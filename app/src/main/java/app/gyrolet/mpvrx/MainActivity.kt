@@ -313,7 +313,6 @@ open class MainActivity : AppCompatActivity() {
   override fun onResume() {
     super.onResume()
     PermissionRecovery.requestRevoked(this, runtimePermissionLauncher)
-    refreshLauncherIcon()
     // The browser is visible again; drop the frozen copy kept for in-player gestures.
     PlayerSheetTransitions.clearBrowserCache()
     // Interactive again without the player having taken over, so its expansion is void.
@@ -387,33 +386,8 @@ open class MainActivity : AppCompatActivity() {
     const val SYSTEM_BAR_THEME_SWITCH_PROGRESS = 0.55f
     const val TV_EXIT_BACK_WINDOW_MS = 2_000L
 
-    // Per process: alias states only change through LauncherIconManager or the repair receiver.
-    val launcherIconsReconciled =
-      java.util.concurrent.atomic
-        .AtomicBoolean(false)
   }
 
-  /**
-   * Repairing launcher aliases reads the state of every alias, one PackageManager binder call each,
-   * so it runs once per process off the main thread instead of on every return to the browser.
-   */
-  private fun refreshLauncherIcon() {
-    if (!launcherIconsReconciled.compareAndSet(false, true)) {
-      app.gyrolet.mpvrx.ui.preferences.LauncherIconManager
-        .refreshTaskIcon(this)
-      return
-    }
-    lifecycleScope.launch {
-      kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        runCatching {
-          app.gyrolet.mpvrx.ui.preferences.LauncherIconManager
-            .reconcile(applicationContext)
-        }.onFailure { Log.w("LauncherIcon", "Unable to reconcile launcher aliases", it) }
-      }
-      app.gyrolet.mpvrx.ui.preferences.LauncherIconManager
-        .refreshTaskIcon(this@MainActivity)
-    }
-  }
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)

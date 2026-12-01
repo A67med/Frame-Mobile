@@ -60,7 +60,6 @@ import app.gyrolet.mpvrx.ui.utils.navigateTo
 import com.a67med.frame.core.FrameAsyncImage
 import com.a67med.frame.core.FrameTmdbClient
 import com.a67med.frame.data.LibraryDao
-import com.a67med.frame.data.LibraryMediaEntity
 import com.a67med.frame.data.LocalMediaKind
 import com.a67med.frame.data.WatchHistoryDao
 import com.a67med.frame.library.SmartLibraryManager
@@ -77,7 +76,8 @@ private enum class LibrarySort(val label: String) {
 
 @Composable
 fun FrameLibraryTab(
-  initialSection: Int = 0,
+  selectedSection: Int,
+  onSectionSelected: (Int) -> Unit,
   bottomContentPadding: Dp,
 ) {
   val context = LocalContext.current
@@ -88,16 +88,15 @@ fun FrameLibraryTab(
   val libraryManager = koinInject<SmartLibraryManager>()
 
   val allMedia by libraryDao.observeAvailableMedia().collectAsState(initial = emptyList())
+  val folders by libraryDao.observeFolders().collectAsState(initial = emptyList())
   val series by libraryDao.observeAllSeries().collectAsState(initial = emptyList())
   val seriesById = remember(series) { series.associateBy { it.tmdbId } }
   val history by watchHistoryDao.observeHistory().collectAsState(initial = emptyList())
   val scanState by libraryManager.scanState.collectAsState()
 
-  var selectedSection by rememberSaveable(initialSection) { mutableIntStateOf(initialSection) }
   var filterQuery by rememberSaveable { mutableStateOf("") }
   var sortMode by rememberSaveable { mutableStateOf(LibrarySort.RECENT) }
   var showUnmatchedOnly by rememberSaveable { mutableStateOf(false) }
-  var manualMatchTarget by remember { mutableStateOf<LibraryMediaEntity?>(null) }
 
   val addFolderLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -175,7 +174,7 @@ fun FrameLibraryTab(
             2 to "History",
           ),
         selected = selectedSection,
-        onSelected = { selectedSection = it },
+        onSelected = onSectionSelected,
       )
 
       if (selectedSection == 0 || selectedSection == 1) {
@@ -232,14 +231,7 @@ fun FrameLibraryTab(
               modifier = Modifier.fillMaxSize(),
             ) {
               items(filteredMovies, key = { it.id }) { movie ->
-                FramePosterCard(
-                  title = movie.title,
-                  subtitle = movie.releaseDate?.take(4) ?: movie.parsedYear?.toString() ?: "Local",
-                  posterUrl = FrameTmdbClient.posterUrl(movie.posterPath),
-                  badgeText = if (movie.tmdbId == null) "Unmatched" else null,
-                  rating = movie.voteAverage.takeIf { it > 0.1 },
-                  onClick = { backStack.navigateTo(FrameMovieDetailScreen(tmdbId = movie.tmdbId, localMediaId = movie.id)) },
-                )
+                FrameLocalPosterCard(media = movie, onClick = { backStack.navigateTo(movie.detailsScreen()) })
               }
             }
           }
@@ -264,11 +256,11 @@ fun FrameLibraryTab(
             ) {
               items(groupedShows, key = { it.first }) { (key, head, eps) ->
                 val seasonCount = eps.mapNotNull { it.seasonNumber }.distinct().size.coerceAtLeast(1)
-                FramePosterCard(
+                FrameLocalPosterCard(
+                  media = head,
                   title = seriesById[head.seriesTmdbId]?.title ?: head.title,
-                  subtitle = "$seasonCount S · ${eps.size} Ep",
-                  posterUrl = FrameTmdbClient.posterUrl(seriesById[head.seriesTmdbId]?.posterPath ?: head.posterPath),
-                  rating = head.voteAverage.takeIf { it > 0.1 },
+                  subtitle = "$seasonCount seasons · ${eps.size} episodes",
+                  posterPath = seriesById[head.seriesTmdbId]?.posterPath ?: head.posterPath,
                   onClick = { backStack.navigateTo(FrameSeriesDetailScreen(seriesTmdbId = head.seriesTmdbId, localSeriesTitle = head.title, localSeriesKey = key)) },
                 )
               }
@@ -342,14 +334,5 @@ fun FrameLibraryTab(
 
 
 
-  val matchItem = manualMatchTarget
-  if (matchItem != null) {
-    FrameManualMatchDialog(
-      media = matchItem,
-      onDismiss = { manualMatchTarget = null },
-      onMatchSelected = { kind, id, s, e -> scope.launch { libraryManager.manualMatchMedia(matchItem.id, kind, id, s, e) } },
-      onClearMatch = { scope.launch { libraryManager.manualMatchMedia(matchItem.id, LocalMediaKind.UNMATCHED, 0) } },
-    )
-  }
 }
 

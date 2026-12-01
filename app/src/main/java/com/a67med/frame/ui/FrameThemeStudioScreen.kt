@@ -61,6 +61,7 @@ import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.preferences.AppearancePreferencesScreen
 import app.gyrolet.mpvrx.ui.theme.AppTheme
 import app.gyrolet.mpvrx.ui.theme.CustomThemeDefinition
+import app.gyrolet.mpvrx.ui.theme.ThemeColorRole
 import app.gyrolet.mpvrx.ui.theme.DarkMode
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.navigateTo
@@ -117,7 +118,7 @@ object FrameThemeStudioScreen : Screen {
         ThemeStudioSnapshot(
           accentHex = activePalette?.primaryDark?.toCssHex6() ?: "#f3ae69",
           canvasHex = activePalette?.backgroundDark?.toCssHex6() ?: "#0c1217",
-          surfaceHex = "#151f27",
+          surfaceHex = activePalette?.darkOverrides?.get(ThemeColorRole.Surface)?.toCssHex6() ?: "#151f27",
           radiusDp = cornerRadiusDp,
           spacingScale = spacingScale,
           headingScale = headingScale,
@@ -444,7 +445,8 @@ object FrameThemeStudioScreen : Screen {
               }
             }
             val canvasSwatches = listOf("#0c1217", "#100f26", "#171410", "#080e0b", "#080f13", "#121216", "#000000")
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Background", style = MaterialTheme.typography.labelMedium)
+            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
               canvasSwatches.forEach { hex ->
                 val color = parseHexColor(hex) ?: Color.Black
                 val isSelected = draft.canvasHex.equals(hex, ignoreCase = true)
@@ -456,6 +458,18 @@ object FrameThemeStudioScreen : Screen {
                       .background(color)
                       .border(if (isSelected) 2.5.dp else 1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape)
                       .clickable { applyDraft(draft.copy(canvasHex = hex), applyCustomPalette = true) },
+                )
+              }
+            }
+            Text("Surfaces", style = MaterialTheme.typography.labelMedium)
+            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+              listOf("#151f27", "#212239", "#30271d", "#172923", "#181819", "#000000").forEach { hex ->
+                val selected = draft.surfaceHex.equals(hex, ignoreCase = true)
+                Box(
+                  Modifier.size(38.dp).clip(CircleShape)
+                    .background(parseHexColor(hex) ?: Color.Black)
+                    .border(if (selected) 2.dp else 1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                    .clickable { applyDraft(draft.copy(surfaceHex = hex), applyCustomPalette = true) },
                 )
               }
             }

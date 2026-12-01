@@ -6,10 +6,11 @@
 
 package com.a67med.frame.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,13 +28,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import app.gyrolet.mpvrx.ui.icons.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -54,8 +56,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -74,6 +76,7 @@ import com.a67med.frame.core.TmdbMediaSummary
 import com.a67med.frame.data.LibraryMediaEntity
 import com.a67med.frame.data.LocalMediaKind
 import com.a67med.frame.data.WatchProgressEntity
+import com.a67med.frame.library.SmartLibraryManager
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import java.util.Locale
@@ -99,6 +102,7 @@ fun FrameBrandTopBar(
   onSearchClick: (() -> Unit)? = null,
   actions: @Composable () -> Unit = {},
 ) {
+  val headingScale by koinInject<FramePreferences>().headingScale.collectAsState()
   TopAppBar(
     title = {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -111,7 +115,7 @@ fun FrameBrandTopBar(
         }
         Text(
           text = title,
-          style = MaterialTheme.typography.titleLarge,
+          style = MaterialTheme.typography.titleLarge.let { it.copy(fontSize = it.fontSize * headingScale) },
           fontWeight = FontWeight.SemiBold,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
@@ -145,6 +149,7 @@ fun FrameSectionHeader(
   onActionClick: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
+  val headingScale by koinInject<FramePreferences>().headingScale.collectAsState()
   Row(
     modifier =
       modifier
@@ -165,7 +170,7 @@ fun FrameSectionHeader(
       }
       Text(
         text = title,
-        style = MaterialTheme.typography.titleMedium,
+        style = MaterialTheme.typography.titleMedium.let { it.copy(fontSize = it.fontSize * headingScale) },
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onBackground,
         modifier = Modifier.semantics { heading() },
@@ -188,22 +193,26 @@ fun FramePosterCard(
   posterUrl: String?,
   badgeText: String? = null,
   rating: Double? = null,
+  progress: Float? = null,
+  onLongClick: (() -> Unit)? = null,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val radius = rememberFrameCornerRadius()
+  val shape = RoundedCornerShape(rememberFrameCornerRadius())
   Column(
-    modifier =
-      modifier
-        .clip(RoundedCornerShape(radius))
-        .clickable(onClick = onClick),
+    modifier = modifier.combinedClickable(
+      onClick = onClick,
+      onLongClick = onLongClick,
+      onLongClickLabel = if (onLongClick != null) "Media actions" else null,
+    ),
   ) {
     Box(
       modifier =
         Modifier
           .fillMaxWidth()
           .aspectRatio(2f / 3f)
-          .clip(RoundedCornerShape(radius))
+          .clip(shape)
+          .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), shape)
           .background(MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
       FrameAsyncImage(
@@ -211,27 +220,12 @@ fun FramePosterCard(
         contentDescription = title,
         modifier = Modifier.fillMaxSize(),
         placeholderContent = {
-          Column(
-            modifier = Modifier.padding(10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-          ) {
-            Image(
-              painter = painterResource(R.drawable.ic_frame_mark),
-              contentDescription = null,
-              modifier = Modifier.size(28.dp),
-              alpha = 0.45f,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-              text = title,
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              textAlign = TextAlign.Center,
-              maxLines = 3,
-              overflow = TextOverflow.Ellipsis,
-            )
-          }
+          Image(
+            painter = painterResource(R.drawable.ic_frame_mark),
+            contentDescription = null,
+            modifier = Modifier.size(30.dp),
+            alpha = 0.55f,
+          )
         },
       )
 
@@ -266,6 +260,14 @@ fun FramePosterCard(
           )
         }
       }
+      if (progress != null && progress > 0f) {
+        LinearProgressIndicator(
+          progress = { progress.coerceIn(0f, 1f) },
+          modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
+          color = MaterialTheme.colorScheme.primary,
+          trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        )
+      }
     }
 
     Spacer(Modifier.height(6.dp))
@@ -274,7 +276,7 @@ fun FramePosterCard(
       style = MaterialTheme.typography.bodyMedium,
       fontWeight = FontWeight.Medium,
       color = MaterialTheme.colorScheme.onBackground,
-      maxLines = 1,
+      maxLines = 2,
       overflow = TextOverflow.Ellipsis,
     )
     if (subtitle.isNotBlank()) {
@@ -295,94 +297,74 @@ fun FrameContinueWatchingCard(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val radius = rememberFrameCornerRadius()
-  val imageUrl =
-    FrameTmdbClient.backdropUrl(item.backdropPath, "w500")
-      ?: FrameTmdbClient.posterUrl(item.posterPath, "w342")
-  val fraction =
-    if (item.durationMs > 0L) {
-      (item.positionMs.toFloat() / item.durationMs.toFloat()).coerceIn(0.03f, 0.98f)
-    } else {
-      0.15f
-    }
+  FramePosterCard(
+    title = item.title,
+    subtitle = item.subtitle,
+    posterUrl = FrameTmdbClient.posterUrl(item.posterPath),
+    progress = item.positionMs.toFloat().div(item.durationMs.coerceAtLeast(1)).takeIf { item.durationMs > 0L },
+    onClick = onClick,
+    modifier = modifier.width(128.dp),
+  )
+}
 
-  Surface(
-    shape = RoundedCornerShape(radius),
-    color = MaterialTheme.colorScheme.surfaceContainerLow,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-    modifier = modifier.width(236.dp).clip(RoundedCornerShape(radius)).clickable(onClick = onClick),
-  ) {
-    Column {
-      Box(
-        modifier =
-          Modifier
-            .fillMaxWidth()
-            .aspectRatio(16f / 9f),
-      ) {
-        FrameAsyncImage(
-          url = imageUrl,
-          contentDescription = item.title,
-          modifier = Modifier.fillMaxSize(),
-          placeholderContent = {
-            Image(
-              painter = painterResource(R.drawable.ic_frame_mark),
-              contentDescription = null,
-              modifier = Modifier.size(32.dp),
-              alpha = 0.4f,
-            )
+@Composable
+fun FrameLocalPosterCard(
+  media: LibraryMediaEntity,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  title: String = media.title,
+  subtitle: String = media.releaseDate?.take(4) ?: media.parsedYear?.toString().orEmpty(),
+  posterPath: String? = media.posterPath,
+) {
+  val manager = koinInject<SmartLibraryManager>()
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val isEpisode = media.mediaKind == LocalMediaKind.EPISODE.name
+  var showMenu by remember { mutableStateOf(false) }
+  var match by remember { mutableStateOf(false) }
+  Box(modifier) {
+    FramePosterCard(
+      title = title,
+      subtitle = subtitle,
+      posterUrl = FrameTmdbClient.posterUrl(posterPath),
+      onClick = onClick,
+      onLongClick = { showMenu = true },
+    )
+    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+      DropdownMenuItem(
+        text = { Text(if (isEpisode) "Open episodes" else "Play or resume") },
+        onClick = {
+          showMenu = false
+          if (isEpisode) onClick() else scope.launch { manager.launchPlayback(context, media) }
+        },
+      )
+      DropdownMenuItem(
+        text = { Text(if (isEpisode) "Correct episode match" else "Correct metadata match") },
+        onClick = {
+          showMenu = false
+          match = true
+        },
+      )
+      if (!isEpisode) {
+        DropdownMenuItem(
+          text = { Text("Mark as watched") },
+          onClick = {
+            showMenu = false
+            scope.launch { manager.markWatched(media) }
           },
         )
-        Box(
-          modifier =
-            Modifier
-              .fillMaxSize()
-              .background(
-                Brush.verticalGradient(
-                  listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)),
-                ),
-              ),
-        )
-        Surface(
-          shape = CircleShape,
-          color = MaterialTheme.colorScheme.primary,
-          modifier = Modifier.align(Alignment.Center).size(40.dp),
-        ) {
-          Box(contentAlignment = Alignment.Center) {
-            Icon(
-              imageVector = Icons.RoundedFilled.PlayArrow,
-              contentDescription = "Resume",
-              tint = MaterialTheme.colorScheme.onPrimary,
-              modifier = Modifier.size(24.dp),
-            )
-          }
-        }
-        LinearProgressIndicator(
-          progress = { fraction },
-          modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
-          color = MaterialTheme.colorScheme.primary,
-          trackColor = Color.White.copy(alpha = 0.25f),
-        )
-      }
-
-      Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-        Text(
-          text = item.title,
-          style = MaterialTheme.typography.titleSmall,
-          fontWeight = FontWeight.SemiBold,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-        if (item.subtitle.isNotBlank()) {
-          Text(
-            text = item.subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        }
       }
     }
+  }
+  if (match) {
+    FrameManualMatchDialog(
+      media = media,
+      onDismiss = { match = false },
+      onMatchSelected = { kind, id, season, episode ->
+        scope.launch { manager.manualMatchMedia(media.id, kind, id, season, episode) }
+      },
+      onClearMatch = { scope.launch { manager.manualMatchMedia(media.id, LocalMediaKind.UNMATCHED, 0) } },
+    )
   }
 }
 

@@ -118,6 +118,7 @@ object AppearancePreferencesScreen : ScrollableSettingsScreen {
     }
     var isAppFontSheetOpen by rememberSaveable { mutableStateOf(false) }
     val backgroundType by preferences.backgroundType.collectAsState()
+    val amoledMode by preferences.amoledMode.collectAsState()
     val storedThumbnailMode by browserPreferences.thumbnailMode.collectAsState()
     val thumbnailGenerator by browserPreferences.thumbnailGenerator.collectAsState()
     val thumbnailFramePosition by browserPreferences.thumbnailFramePosition.collectAsState()
@@ -129,7 +130,6 @@ object AppearancePreferencesScreen : ScrollableSettingsScreen {
     val customThemes = remember(customTheme) { CustomThemeDefinition.parseCollection(customTheme) }
     val selectedCustomTheme = customThemes.firstOrNull { it.name == selectedCustomThemeName }
     // The wallpaper-derived theme is managed from the wallpaper editor, so it's hidden from the picker.
-    val pickerThemes = remember(customThemes) { customThemes.filterNot { it.name == WALLPAPER_DERIVED_THEME_NAME } }
     val selectedThemeLabel =
       if (selectedCustomTheme?.name == WALLPAPER_DERIVED_THEME_NAME) {
         stringResource(R.string.pref_appearance_custom_wallpaper_title)
@@ -308,45 +308,6 @@ object AppearancePreferencesScreen : ScrollableSettingsScreen {
 
                   PreferenceDivider()
 
-                  val amoledMode by preferences.amoledMode.collectAsState()
-                  ThemePicker(
-                    currentTheme = appTheme,
-                    customThemes = pickerThemes,
-                    selectedCustomThemeName = selectedCustomThemeName,
-                    isDarkMode = isDarkMode,
-                    amoledMode = amoledMode,
-                    onThemeSelected = { theme, position ->
-                      if ((theme != appTheme || selectedCustomThemeName.isNotBlank()) &&
-                        themeTransition?.isAnimating != true
-                      ) {
-                        themeTransition?.startTransition(position)
-                        scope.launch {
-                          delay(50)
-                          preferences.appTheme.set(theme)
-                          preferences.selectedCustomThemeName.set("")
-                        }
-                      }
-                    },
-                    onAddCustomTheme = { backstack.navigateTo(CustomThemeEditorScreen()) },
-                    onCustomThemeSelected = { theme, position ->
-                      if (theme.name != selectedCustomThemeName && themeTransition?.isAnimating != true) {
-                        themeTransition?.startTransition(position)
-                        scope.launch {
-                          delay(50)
-                          preferences.selectedCustomThemeName.set(theme.name)
-                        }
-                      }
-                    },
-                    onEditCustomTheme = { name -> backstack.navigateTo(CustomThemeEditorScreen(name)) },
-                    onDeleteCustomTheme = { name ->
-                      val remainingThemes = customThemes.filterNot { it.name == name }
-                      preferences.customTheme.set(CustomThemeDefinition.serializeCollection(remainingThemes))
-                      if (selectedCustomThemeName == name) preferences.selectedCustomThemeName.set("")
-                    },
-                    modifier = Modifier.padding(vertical = 8.dp),
-                  )
-
-                  PreferenceDivider()
 
                   WallpaperPreferenceCard(
                     modifier = Modifier.settingsSearchTarget(R.string.pref_appearance_custom_wallpaper_title),
@@ -355,24 +316,6 @@ object AppearancePreferencesScreen : ScrollableSettingsScreen {
                   )
 
                   PreferenceCard {
-                    DevicePreference(R.string.pref_app_icon_title) {
-                      ExpressivePreferenceItem {
-                        Preference(
-                          modifier = Modifier.settingsSearchTarget(R.string.pref_app_icon_title),
-                          title = { Text(stringResource(R.string.pref_app_icon_title)) },
-                          summary = {
-                            Text(
-                              stringResource(R.string.pref_app_icon_summary),
-                              color = MaterialTheme.colorScheme.outline,
-                            )
-                          },
-                          onClick = { backstack.navigateTo(AppIconPreferencesScreen) },
-                        )
-                      }
-
-                      PreferenceDivider()
-                    }
-
                     ExpressivePreferenceItem {
                       Preference(
                         title = { Text(stringResource(R.string.bg_pref_title)) },
@@ -653,7 +596,7 @@ object AppearancePreferencesScreen : ScrollableSettingsScreen {
             ExpressivePreferenceGroup {
               val showFramePosition =
                 thumbnailGenerator != ThumbnailGenerator.MediaStore && thumbnailMode == ThumbnailMode.FrameAtPosition
-              val itemCount = if (showFramePosition) 6 else 5
+              val itemCount = if (showFramePosition) 5 else 4
               val showVideoThumbnails by browserPreferences.showVideoThumbnails.collectAsState()
               SwitchPreference(
                 modifier = Modifier.settingsSearchTarget(R.string.pref_appearance_show_video_thumbnails_title),
@@ -828,122 +771,6 @@ object AppearancePreferencesScreen : ScrollableSettingsScreen {
                 groupSize = itemCount,
               )
 
-              val showNetworkThumbnails by preferences.showNetworkThumbnails.collectAsState()
-              SwitchPreference(
-                modifier = Modifier.settingsSearchTarget(R.string.pref_appearance_show_network_thumbnails_title),
-                value = showNetworkThumbnails,
-                onValueChange = { preferences.showNetworkThumbnails.set(it) },
-                title = {
-                  Text(
-                    text =
-                      stringResource(
-                        id = R.string.pref_appearance_show_network_thumbnails_title,
-                      ),
-                  )
-                },
-                summary = {
-                  Text(
-                    text =
-                      stringResource(
-                        id = R.string.pref_appearance_show_network_thumbnails_summary,
-                      ),
-                    color = MaterialTheme.colorScheme.outline,
-                  )
-                },
-                enabled = showVideoThumbnails,
-                groupIndex = itemCount - 1,
-                groupSize = itemCount,
-              )
-            }
-          }
-
-          item {
-            PreferenceSectionHeader(
-              position = PreferenceSectionPosition.Middle,
-              title = stringResource(R.string.pref_appearance_category_navigation),
-            )
-          }
-
-          item {
-            val showMusicTab by preferences.showMusicTab.collectAsState()
-            val showProfileTab by preferences.showProfileTab.collectAsState()
-            val showNetworkTab by preferences.showNetworkTab.collectAsState()
-            val showJellyfinTab by preferences.showJellyfinTab.collectAsState()
-            val savedOrder by preferences.bottomNavigationOrder.collectAsState()
-            val names = listOf("HOME", "MUSIC", "NETWORK", "JELLYFIN", "PROFILE")
-            val ordered =
-              listOf("HOME") +
-                (savedOrder.filter { it in names } + names)
-                  .distinct()
-                  .filterNot { it == "HOME" }
-            val tabItems =
-              ordered.map { id ->
-                when (id) {
-                  "HOME" ->
-                    ReorderableTabItem(
-                      id,
-                      stringResource(R.string.pref_nav_home_title),
-                      stringResource(R.string.pref_nav_home_summary),
-                      true,
-                      required = true,
-                    )
-                  "MUSIC" ->
-                    ReorderableTabItem(
-                      id,
-                      stringResource(R.string.pref_nav_music_title),
-                      stringResource(R.string.pref_nav_music_summary),
-                      showMusicTab,
-                      titleRes = R.string.pref_nav_music_title,
-                    )
-                  "NETWORK" ->
-                    ReorderableTabItem(
-                      id,
-                      stringResource(R.string.pref_nav_network_title),
-                      stringResource(R.string.pref_nav_network_summary),
-                      showNetworkTab,
-                      titleRes = R.string.pref_nav_network_title,
-                    )
-                  "JELLYFIN" ->
-                    ReorderableTabItem(
-                      id,
-                      stringResource(R.string.pref_nav_jellyfin_title),
-                      stringResource(R.string.pref_nav_jellyfin_summary),
-                      showJellyfinTab,
-                      titleRes = R.string.pref_nav_jellyfin_title,
-                    )
-                  else ->
-                    ReorderableTabItem(
-                      id,
-                      stringResource(R.string.pref_nav_profile_title),
-                      stringResource(R.string.pref_nav_profile_summary),
-                      showProfileTab,
-                      titleRes = R.string.pref_nav_profile_title,
-                    )
-                }
-              }
-            Column(modifier = Modifier.fillMaxWidth()) {
-              ExpressivePreferenceGroup {
-                ReorderableTabPreferences(
-                  tabs = tabItems,
-                  onEnabledChange = { id, enabled ->
-                    when (id) {
-                      "MUSIC" -> preferences.showMusicTab.set(enabled)
-                      "NETWORK" -> preferences.showNetworkTab.set(enabled)
-                      "JELLYFIN" -> preferences.showJellyfinTab.set(enabled)
-                      "PROFILE" -> preferences.showProfileTab.set(enabled)
-                    }
-                  },
-                  onMove = { id, destination ->
-                    if (id != "HOME") {
-                      val current = ordered.toMutableList()
-                      current.remove(id)
-                      current.add(destination.coerceIn(1, current.size), id)
-                      preferences.bottomNavigationOrder.set(current)
-                    }
-                  },
-                )
-              }
-              ProfileLayoutPreferences(preferences)
             }
           }
 

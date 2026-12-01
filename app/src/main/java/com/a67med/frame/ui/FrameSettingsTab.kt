@@ -6,11 +6,8 @@
 
 package com.a67med.frame.ui
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,7 +21,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import app.gyrolet.mpvrx.ui.icons.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -42,9 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.preferences.SubtitlesPreferences
@@ -53,6 +48,7 @@ import app.gyrolet.mpvrx.ui.icons.AppIcon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.preferences.AboutScreen
 import app.gyrolet.mpvrx.ui.preferences.AdvancedPreferencesScreen
+import app.gyrolet.mpvrx.ui.preferences.AudioPreferencesScreen
 import app.gyrolet.mpvrx.ui.preferences.DecoderPreferencesScreen
 import app.gyrolet.mpvrx.ui.preferences.GesturePreferencesScreen
 import app.gyrolet.mpvrx.ui.preferences.PlayerControlsPreferencesScreen
@@ -63,7 +59,9 @@ import app.gyrolet.mpvrx.ui.utils.navigateTo
 import com.a67med.frame.core.FrameImageCache
 import com.a67med.frame.core.FramePreferences
 import com.a67med.frame.data.RadarCacheDao
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
 @Composable
@@ -91,15 +89,12 @@ fun FrameSettingsTab(
   Scaffold(
     containerColor = Color.Transparent,
     topBar = {
-      FrameBrandTopBar(
-        title = "Settings",
-        onSearchClick = { backStack.navigateTo(FrameSearchScreen) },
-      )
+      FrameBrandTopBar(title = "Settings")
     },
   ) { padding ->
     LazyColumn(
       modifier = Modifier.fillMaxSize().padding(padding),
-      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomContentPadding + 28.dp),
+      contentPadding = PaddingValues(top = 8.dp, bottom = bottomContentPadding + 20.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
       if (!statusToast.isNullOrBlank()) {
@@ -115,149 +110,90 @@ fun FrameSettingsTab(
         }
       }
 
-      // 2. Appearance & Theme Studio
       item {
-        SettingsSection(title = "Appearance & Theme Studio") {
-          SettingsAction(
-            icon = Icons.RoundedFilled.Palette,
-            title = "Frame Theme Studio",
-            subtitle = "Cinematic presets, AMOLED, Material You, and custom colors",
-            onClick = { backStack.navigateTo(FrameThemeStudioScreen) },
-          )
+        SettingsSection("Appearance & themes") {
+          SettingsAction(Icons.RoundedFilled.Palette, "Theme Studio", "Theme, colors, and layout", onClick = {
+            backStack.navigateTo(FrameThemeStudioScreen)
+          })
         }
       }
 
-      // 3. Metadata & Subtitle Services
       item {
-        SettingsSection(title = "Metadata & Subtitle Services") {
+        SettingsSection("Library & storage") {
+          SettingsAction(Icons.RoundedFilled.FolderOpen, "Source and excluded folders", "Manage where Frame looks for videos", onClick = {
+            backStack.navigateTo(FrameSourceFoldersScreen)
+          })
+          SettingsSwitch("Automatically refresh library", "Check sources when you return to Frame", autoScan) {
+            framePrefs.autoScanOnLaunch.set(it)
+          }
+        }
+      }
+
+      item {
+        SettingsSection("Playback") {
+          SettingsAction(Icons.RoundedFilled.Slideshow, "Player behavior", "Resume, next video, speed, and picture-in-picture", onClick = {
+            backStack.navigateTo(PlayerPreferencesScreen)
+          })
+          SettingsAction(Icons.RoundedFilled.DeveloperBoard, "Video and decoding", "Hardware decoding, HDR, and shaders", onClick = {
+            backStack.navigateTo(DecoderPreferencesScreen)
+          })
+          SettingsAction(Icons.RoundedFilled.VolumeUp, "Audio", "Track languages, output, and equalizer", onClick = {
+            backStack.navigateTo(AudioPreferencesScreen)
+          })
+          SettingsAction(Icons.RoundedFilled.Gesture, "Gestures", "Seeking, volume, and brightness", onClick = {
+            backStack.navigateTo(GesturePreferencesScreen)
+          })
+          SettingsAction(Icons.RoundedFilled.GridView, "Player controls", "Choose portrait and landscape buttons", onClick = {
+            backStack.navigateTo(PlayerControlsPreferencesScreen)
+          })
+        }
+      }
+
+      item {
+        SettingsSection("Subtitles") {
+          SettingsAction(Icons.RoundedFilled.Subtitles, "Subtitle appearance and timing", "Font, language, position, and delay", onClick = {
+            backStack.navigateTo(SubtitlesPreferencesScreen)
+          })
           SettingsAction(
-            icon = Icons.RoundedFilled.Movie,
-            title = "TMDB Metadata Service",
-            subtitle = if (tmdbKey.isNotBlank()) "Configured · Powers library matching, Radar" else "Not configured · Tap to add your free TMDB key",
-            onClick = { showTmdbDialog = true },
-          )
-          SettingsAction(
-            icon = Icons.RoundedFilled.Subtitles,
-            title = "OpenSubtitles & Online Subtitles",
-            subtitle =
-              if (osApiKey.isNotBlank()) {
-                "OpenSubtitles REST API v1 configured · Combined with Wyzie & SubHub"
-              } else {
-                "Tap to add OpenSubtitles API key & optional account login"
-              },
+            Icons.RoundedFilled.Subtitles,
+            "OpenSubtitles",
+            if (osApiKey.isNotBlank()) "Connected" else "Add an API key or account",
             onClick = { showOpenSubtitlesDialog = true },
           )
-          SettingsAction(
-            icon = Icons.RoundedFilled.Subtitles,
-            title = "Subtitle Appearance, Dual Subs & Sync",
-            subtitle = "Fonts, size, colors, position, Arabic/language defaults, and delay",
-            onClick = { backStack.navigateTo(SubtitlesPreferencesScreen) },
-          )
         }
       }
 
-      // 4. Playback & Controls (Preserved mpvRx Player Settings)
       item {
-        SettingsSection(title = "Playback & Player Engine") {
+        SettingsSection("Metadata services") {
           SettingsAction(
-            icon = Icons.RoundedFilled.Slideshow,
-            title = "Player & Playback Behavior",
-            subtitle = "Resume, PiP, chapters, background video playback, speed & orientation",
-            onClick = { backStack.navigateTo(PlayerPreferencesScreen) },
+            Icons.RoundedFilled.Movie,
+            "TMDB",
+            if (tmdbKey.isNotBlank()) "Connected" else "Connect for metadata and Radar",
+            onClick = { showTmdbDialog = true },
           )
-          SettingsAction(
-            icon = Icons.RoundedFilled.DeveloperBoard,
-            title = "Video Decoder, HDR & Shaders",
-            subtitle = "Hardware/software decoding, Vulkan/OpenGL, tone mapping, Anime4K & thermals",
-            onClick = { backStack.navigateTo(DecoderPreferencesScreen) },
-          )
-          SettingsAction(
-            icon = Icons.RoundedFilled.Gesture,
-            title = "Gestures & Player Controls",
-            subtitle = "Double-tap seek, brightness/volume swipes, and customizable HUD layout",
-            onClick = { backStack.navigateTo(GesturePreferencesScreen) },
-          )
-          SettingsAction(
-            icon = Icons.RoundedFilled.GridView,
-            title = "Customize Player Buttons",
-            subtitle = "Arrange portrait and landscape player control bars",
-            onClick = { backStack.navigateTo(PlayerControlsPreferencesScreen) },
-          )
-          SettingsAction(
-            icon = Icons.RoundedFilled.Language,
-            title = "Advanced Settings",
-            subtitle = "Backup, restore and mpv configuration",
-            onClick = { backStack.navigateTo(AdvancedPreferencesScreen) },
-          )
-        }
-      }
-
-      // 5. Privacy, Library & Cache Management
-      item {
-        SettingsSection(title = "Library & Storage") {
-          SettingsAction(
-            icon = Icons.RoundedFilled.FolderOpen,
-            title = "Source and excluded folders",
-            subtitle = "Choose where Frame looks for videos",
-            onClick = { backStack.navigateTo(FrameSourceFoldersScreen) },
-          )
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-          ) {
-            Column(Modifier.weight(1f)) {
-              Text("Auto-scan folders on launch", style = MaterialTheme.typography.titleSmall)
-              Text("Incrementally check selected folders for added or removed videos", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Switch(checked = autoScan, onCheckedChange = { framePrefs.autoScanOnLaunch.set(it) })
-          }
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-          ) {
-            Column(Modifier.weight(1f)) {
-              Text("Offline Mode Only", style = MaterialTheme.typography.titleSmall)
-              Text("Block all online TMDB/subtitle/artwork requests and use cached data only", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Switch(checked = offlineOnly, onCheckedChange = { framePrefs.offlineModeOnly.set(it) })
-          }
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            OutlinedButton(
-              onClick = {
-                scope.launch {
-                  FrameImageCache.clearCache(context)
-                  radarCacheDao.clearAll()
-                  statusToast = "Cleared image and offline Radar caches"
-                }
-              },
-              modifier = Modifier.weight(1f),
-            ) {
-              Text("Clear Caches")
-            }
-            OutlinedButton(
-              onClick = { backStack.navigateTo(AdvancedPreferencesScreen) },
-              modifier = Modifier.weight(1f),
-            ) {
-              Text("Backup / Restore")
-            }
+          SettingsSwitch("Offline mode", "Use cached metadata and artwork", offlineOnly) {
+            framePrefs.offlineModeOnly.set(it)
           }
         }
       }
 
-      // 6. About & Updates
       item {
-        SettingsSection(title = "About & Updates") {
-          SettingsAction(
-            icon = Icons.RoundedFilled.Info,
-            title = "About Frame",
-            subtitle = "Version v0.1.0 · AGPL-3.0 licensing, upstream mpvRx attribution & updates",
-            onClick = { backStack.navigateTo(AboutScreen) },
-          )
+        SettingsSection("Application & cache") {
+          SettingsAction(Icons.RoundedFilled.Delete, "Clear cached artwork and Radar data", "Free space on this device", onClick = {
+            scope.launch {
+              withContext(Dispatchers.IO) {
+                FrameImageCache.clearCache(context)
+                radarCacheDao.clearAll()
+              }
+              statusToast = "Cleared artwork and Radar caches"
+            }
+          })
+          SettingsAction(Icons.RoundedFilled.Tune, "Advanced settings", "Backup, restore, and mpv configuration", onClick = {
+            backStack.navigateTo(AdvancedPreferencesScreen)
+          })
+          SettingsAction(Icons.RoundedFilled.Info, "About Frame", "Version and licenses", onClick = {
+            backStack.navigateTo(AboutScreen)
+          })
         }
       }
     }
@@ -366,59 +302,34 @@ fun FrameSettingsTab(
 }
 
 @Composable
-private fun SettingsSection(
-  title: String,
-  content: @Composable () -> Unit,
-) {
-  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+private fun SettingsSection(title: String, content: @Composable () -> Unit) {
+  Column {
     Text(
       text = title,
-      style = MaterialTheme.typography.labelLarge,
+      modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+      style = MaterialTheme.typography.titleSmall,
       color = MaterialTheme.colorScheme.primary,
-      fontWeight = FontWeight.SemiBold,
-      modifier = Modifier.padding(horizontal = 4.dp),
     )
-    Surface(
-      shape = RoundedCornerShape(16.dp),
-      color = MaterialTheme.colorScheme.surfaceContainerLow,
-      border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-      modifier = Modifier.fillMaxWidth(),
-    ) {
-      Column { content() }
-    }
+    content()
   }
 }
 
 @Composable
-private fun SettingsAction(
-  icon: AppIcon,
-  title: String,
-  subtitle: String,
-  onClick: () -> Unit,
-) {
-  Row(
-    modifier =
-      Modifier
-        .fillMaxWidth()
-        .clickable(onClick = onClick)
-        .padding(horizontal = 14.dp, vertical = 13.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(14.dp),
-  ) {
-    Surface(
-      shape = RoundedCornerShape(10.dp),
-      color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-      modifier = Modifier.size(38.dp),
-    ) {
-      Box(contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(20.dp))
-      }
-    }
-    Column(modifier = Modifier.weight(1f)) {
-      Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    }
-    Icon(Icons.RoundedFilled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-  }
+private fun SettingsAction(icon: AppIcon, title: String, subtitle: String, onClick: () -> Unit) {
+  ListItem(
+    modifier = Modifier.clickable(onClick = onClick),
+    headlineContent = { Text(title) },
+    supportingContent = { Text(subtitle) },
+    leadingContent = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+    trailingContent = { Icon(Icons.RoundedFilled.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp)) },
+  )
 }
 
+@Composable
+private fun SettingsSwitch(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+  ListItem(
+    headlineContent = { Text(title) },
+    supportingContent = { Text(subtitle) },
+    trailingContent = { Switch(checked = checked, onCheckedChange = onChange) },
+  )
+}

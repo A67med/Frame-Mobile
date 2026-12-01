@@ -9,6 +9,7 @@ package com.a67med.frame.theme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import app.gyrolet.mpvrx.ui.theme.CustomThemeDefinition
+import app.gyrolet.mpvrx.ui.theme.ThemeColorRole
 import java.util.Locale
 
 data class FrameThemeDesign(
@@ -51,6 +52,7 @@ data class FrameStyleTheme(
 
   fun toCustomThemeDefinition(): CustomThemeDefinition {
     val accent = parseHexColor(accentHex) ?: Color(0xFFF3AE69)
+    val surface = parseHexColor(surfaceHex) ?: Color(0xFF151F27)
     val canvas = parseHexColor(canvasHex) ?: Color(0xFF0C1217)
     val secondary = parseHexColor(inkMutedHex) ?: Color(0xFFA9BAC5)
     val tertiary = parseHexColor(elevatedHex) ?: Color(0xFF22323D)
@@ -67,6 +69,7 @@ data class FrameStyleTheme(
       tertiaryDark = tertiary,
       backgroundLight = lightCanvas,
       backgroundDark = canvas,
+      darkOverrides = mapOf(ThemeColorRole.Surface to surface, ThemeColorRole.SurfaceContainerLow to surface),
     )
   }
 

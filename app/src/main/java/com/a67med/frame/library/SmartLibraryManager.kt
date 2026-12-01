@@ -374,6 +374,24 @@ class SmartLibraryManager(
     }
   }
 
+  suspend fun markWatched(media: LibraryMediaEntity) {
+    val key = mediaKeyFor(media)
+    val record = watchHistoryDao.getProgress(key) ?: WatchProgressEntity(
+      mediaKey = key,
+      documentUri = media.documentUri,
+      tmdbId = media.tmdbId,
+      seriesTmdbId = media.seriesTmdbId,
+      mediaKind = media.mediaKind,
+      title = media.title,
+      subtitle = media.releaseDate?.take(4).orEmpty(),
+      posterPath = media.posterPath,
+      backdropPath = media.backdropPath,
+      seasonNumber = media.seasonNumber,
+      episodeNumber = media.episodeNumber,
+    )
+    watchHistoryDao.upsertProgress(record.copy(watched = true, positionMs = 0, lastWatchedAt = System.currentTimeMillis()))
+  }
+
   /**
    * Launches playback directly in the preserved mpvRx PlayerActivity, passing media title,
    * URI, and optional next-episode queue, and records initial play activity.
