@@ -17,6 +17,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -224,9 +226,11 @@ class RadarRepository(
   suspend fun fetchTrending(
     mediaFilter: String = "all", // "all" | "movie" | "tv"
     page: Int = 1,
+    forceRefresh: Boolean = false,
   ): Result<RadarPageResult> =
     withContext(Dispatchers.IO) {
       val cacheKey = "trending:$mediaFilter:$page"
+      freshCachedPage(cacheKey, forceRefresh)?.let { return@withContext Result.success(it) }
       val today = CairoTime.todayCairo()
 
       val networkResult =
@@ -271,20 +275,21 @@ class RadarRepository(
       cacheOrFallback(cacheKey, networkResult)
     }
 
-  suspend fun fetchReleases(
-    upcoming: Boolean,
+  suspend fun fetchUpcoming(
     mediaFilter: String = "all", // "all" | "movie" | "tv"
     page: Int = 1,
+    forceRefresh: Boolean = false,
   ): Result<RadarPageResult> =
     withContext(Dispatchers.IO) {
       val today = CairoTime.todayCairo()
-      val cacheKey = "releases:${if (upcoming) "upcoming" else "recent"}:$mediaFilter:$page:$today"
+      val cacheKey = "releases:upcoming:$mediaFilter:$page:$today"
+      freshCachedPage(cacheKey, forceRefresh)?.let { return@withContext Result.success(it) }
 
       val networkResult =
         runCatching {
           coroutineScope {
-            val from = if (upcoming) today.plusDays(1) else today.minusDays(60)
-            val to = if (upcoming) today.plusDays(180) else today
+            val from = today.plusDays(1)
+            val to = today.plusDays(180)
 
             val movieDeferred =
               if (mediaFilter == "all" || mediaFilter == "movie") {
@@ -294,8 +299,8 @@ class RadarRepository(
                       "page" to page.toString(),
                       "primary_release_date.gte" to from.toString(),
                       "primary_release_date.lte" to to.toString(),
-                      "sort_by" to if (upcoming) "primary_release_date.asc" else "primary_release_date.desc",
-                      "with_release_type" to if (upcoming) "2|3" else "2|3|4",
+                      "sort_by" to "primary_release_date.asc",
+                      "with_release_type" to "2|3",
                     ),
                   )
                 }
@@ -311,7 +316,7 @@ class RadarRepository(
                       "page" to page.toString(),
                       "first_air_date.gte" to from.toString(),
                       "first_air_date.lte" to to.toString(),
-                      "sort_by" to if (upcoming) "first_air_date.asc" else "first_air_date.desc",
+                      "sort_by" to "first_air_date.asc",
                       "include_null_first_air_dates" to "false",
                     ),
                   )
@@ -345,7 +350,7 @@ class RadarRepository(
                   voteAverage = m.voteAverage,
                   voteCount = m.voteCount,
                   popularity = m.popularity,
-                  releaseKindLabel = if (upcoming) "Upcoming Film" else "New Film",
+                  releaseKindLabel = "Upcoming Film",
                 ),
               )
             }
@@ -366,17 +371,12 @@ class RadarRepository(
                   voteAverage = tv.voteAverage,
                   voteCount = tv.voteCount,
                   popularity = tv.popularity,
-                  releaseKindLabel = if (upcoming) "Upcoming Series" else "New Series",
+                  releaseKindLabel = "Upcoming Series",
                 ),
               )
             }
 
-            val sorted =
-              if (upcoming) {
-                combined.sortedWith(compareBy<RadarTitleItem> { it.releaseDateIso }.thenByDescending { it.popularity })
-              } else {
-                combined.sortedWith(compareByDescending<RadarTitleItem> { it.releaseDateIso }.thenByDescending { it.popularity })
-              }
+            val sorted = combined.sortedWith(compareBy<RadarTitleItem> { it.releaseDateIso }.thenByDescending { it.popularity })
 
             val maxPages = maxOf(movieResp?.totalPages ?: 1, tvResp?.totalPages ?: 1).coerceAtMost(500)
             RadarPageResult(items = sorted, page = page, totalPages = maxPages)
@@ -401,12 +401,14 @@ class RadarRepository(
   suspend fun fetchGlobalDigitalReleases(
     upcoming: Boolean = false,
     page: Int = 1,
+    forceRefresh: Boolean = false,
   ): Result<RadarPageResult> =
     withContext(Dispatchers.IO) {
       val today = CairoTime.todayCairo()
       val fromDate = if (upcoming) today.plusDays(1) else today.minusDays(60)
       val toDate = if (upcoming) today.plusDays(120) else today
       val cacheKey = "global_digital:${if (upcoming) "upcoming" else "recent"}:$page:$today"
+      freshCachedPage(cacheKey, forceRefresh)?.let { return@withContext Result.success(it) }
 
       val networkResult =
         runCatching {
@@ -463,10 +465,18 @@ class RadarRepository(
       cacheOrFallback(cacheKey, networkResult)
     }
 
+  private suspend fun freshCachedPage(cacheKey: String, forceRefresh: Boolean): RadarPageResult? {
+    if (forceRefresh) return null
+    val entry = cacheDao.get(cacheKey) ?: return null
+    if (System.currentTimeMillis() - entry.updatedAt !in 0..900_000L) return null
+    return runCatching { json.decodeFromString<RadarPageResult>(entry.payloadJson).copy(fromCache = true) }.getOrNull()
+  }
+
   private suspend fun cacheOrFallback(
     cacheKey: String,
     result: Result<RadarPageResult>,
   ): Result<RadarPageResult> {
+    currentCoroutineContext().ensureActive()
     if (result.isSuccess) {
       val page = result.getOrThrow()
       runCatching {

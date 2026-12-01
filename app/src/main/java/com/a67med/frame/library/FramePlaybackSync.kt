@@ -7,117 +7,69 @@
 package com.a67med.frame.library
 
 import android.util.Log
-import app.gyrolet.mpvrx.domain.playbackstate.repository.PlaybackStateRepository
-import app.gyrolet.mpvrx.utils.media.PlaybackStateEvents
+import androidx.core.net.toUri
+import app.gyrolet.mpvrx.database.entities.PlaybackStateEntity
 import com.a67med.frame.data.LibraryDao
+import com.a67med.frame.data.LibraryMediaEntity
 import com.a67med.frame.data.WatchHistoryDao
 import com.a67med.frame.data.WatchProgressEntity
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 
-/**
- * Bridges libmpv playback-state persistence events into Frame's watch history
- * and Continue Watching rows without modifying PlayerActivity's native playback loop.
- */
+internal fun LibraryMediaEntity.watchRecord() = WatchProgressEntity(
+  mediaKey = SmartLibraryManager.mediaKeyFor(this),
+  documentUri = documentUri,
+  tmdbId = tmdbId,
+  seriesTmdbId = seriesTmdbId,
+  mediaKind = mediaKind,
+  title = title,
+  subtitle = if (seasonNumber != null && episodeNumber != null) {
+    "S%02dE%02d%s".format(seasonNumber, episodeNumber, episodeTitle?.let { " · $it" }.orEmpty())
+  } else {
+    releaseDate?.take(4) ?: parsedYear?.toString().orEmpty()
+  },
+  posterPath = posterPath,
+  backdropPath = stillPath ?: backdropPath,
+  seasonNumber = seasonNumber,
+  episodeNumber = episodeNumber,
+)
+
 class FramePlaybackSync(
-  private val playbackStateRepository: PlaybackStateRepository,
-  private val libraryDao: LibraryDao,
-  private val watchHistoryDao: WatchHistoryDao,
+  private val library: LibraryDao,
+  private val history: WatchHistoryDao,
 ) {
-  fun start(scope: CoroutineScope) {
-    scope.launch(Dispatchers.IO) {
-      PlaybackStateEvents.changes.collect { mediaIdentifier ->
-        runCatching { syncMediaIdentifier(mediaIdentifier) }
-          .onFailure { Log.w(TAG, "Failed to sync playback state for $mediaIdentifier", it) }
-      }
-    }
-  }
+  suspend fun record(sourceUri: String?, title: String, state: PlaybackStateEntity, isAudio: Boolean) {
+    if (isAudio || sourceUri == null || sourceUri.toUri().scheme !in setOf("content", "file")) return
+    try {
+      val local = library.getMediaByUri(sourceUri)
+      val existing = history.getProgressByDocumentUri(sourceUri)
+        ?: local?.let { history.getProgress(SmartLibraryManager.mediaKeyFor(it)) }
+      val parsed = MediaFilenameParser.parse(title)
+      val record = local?.watchRecord()?.let { if (existing == null) it else it.copy(mediaKey = existing.mediaKey) }
+        ?: existing
+        ?: WatchProgressEntity(
+          mediaKey = "direct:" + state.mediaTitle,
+          documentUri = sourceUri,
+          title = parsed.title.ifBlank { title },
+          subtitle = parsed.year?.toString().orEmpty(),
+          mediaKind = parsed.mediaKind.name,
+          seasonNumber = parsed.season,
+          episodeNumber = parsed.episode,
+        )
+      val watched = state.hasBeenWatched || existing?.watched == true
+      val position = if (watched) 0L else state.lastPosition.coerceAtLeast(0) * 1_000L
+      val duration = (state.lastPosition.toLong() + state.timeRemaining) * 1_000
+      if (existing == null && !watched && position == 0L && duration <= 0L) return
 
-  private suspend fun syncMediaIdentifier(mediaIdentifier: String) {
-    val state = playbackStateRepository.getVideoDataByTitle(mediaIdentifier) ?: return
-    val positionMs = (state.lastPosition.coerceAtLeast(0)) * 1_000L
-    val durationSec = (state.lastPosition + state.timeRemaining).coerceAtLeast(0)
-    val durationMs = durationSec * 1_000L
-    val watched = state.hasBeenWatched || (durationMs > 0L && positionMs.toFloat() / durationMs >= 0.90f)
-
-    val libraryMedia =
-      libraryDao.getMediaByUri(mediaIdentifier)
-        ?: libraryDao.getMediaByFileName(mediaIdentifier)
-
-    if (libraryMedia != null) {
-      val mediaKey = SmartLibraryManager.mediaKeyFor(libraryMedia)
-      val existing = watchHistoryDao.getProgress(mediaKey)
-      watchHistoryDao.upsertProgress(
-        WatchProgressEntity(
-          mediaKey = mediaKey,
-          documentUri = libraryMedia.documentUri,
-          tmdbId = libraryMedia.tmdbId,
-          seriesTmdbId = libraryMedia.seriesTmdbId,
-          mediaKind = libraryMedia.mediaKind,
-          title = libraryMedia.title,
-          subtitle =
-            if (libraryMedia.seasonNumber != null && libraryMedia.episodeNumber != null) {
-              "S%02dE%02d%s".format(
-                libraryMedia.seasonNumber,
-                libraryMedia.episodeNumber,
-                libraryMedia.episodeTitle?.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty(),
-              )
-            } else {
-              libraryMedia.releaseDate?.take(4).orEmpty()
-            },
-          posterPath = libraryMedia.posterPath,
-          backdropPath = libraryMedia.stillPath ?: libraryMedia.backdropPath,
-          seasonNumber = libraryMedia.seasonNumber,
-          episodeNumber = libraryMedia.episodeNumber,
-          positionMs = positionMs,
-          durationMs = if (durationMs > 0L) durationMs else (existing?.durationMs ?: 0L),
-          watched = watched,
-          lastWatchedAt = System.currentTimeMillis(),
-        ),
-      )
-      return
-    }
-
-    val existingByUri = watchHistoryDao.getProgressByDocumentUri(mediaIdentifier)
-    if (existingByUri != null) {
-      watchHistoryDao.upsertProgress(
-        existingByUri.copy(
-          positionMs = positionMs,
-          durationMs = if (durationMs > 0L) durationMs else existingByUri.durationMs,
-          watched = watched,
-          lastWatchedAt = System.currentTimeMillis(),
-        ),
-      )
-      return
-    }
-
-    // Record standalone directly opened files or network streams into history.
-    val parsed = MediaFilenameParser.parse(mediaIdentifier)
-    val mediaKey = "direct:${mediaIdentifier.hashCode()}"
-    watchHistoryDao.upsertProgress(
-      WatchProgressEntity(
-        mediaKey = mediaKey,
-        documentUri = mediaIdentifier,
-        mediaKind = parsed.mediaKind.name,
-        title = parsed.title.ifBlank { mediaIdentifier },
-        subtitle =
-          if (parsed.season != null && parsed.episode != null) {
-            "S%02dE%02d".format(parsed.season, parsed.episode)
-          } else {
-            parsed.year?.toString().orEmpty()
-          },
-        seasonNumber = parsed.season,
-        episodeNumber = parsed.episode,
-        positionMs = positionMs,
-        durationMs = durationMs,
+      history.upsertProgress(record.copy(
         watched = watched,
+        positionMs = position,
+        durationMs = duration.takeIf { it > 0 } ?: existing?.durationMs ?: 0,
         lastWatchedAt = System.currentTimeMillis(),
-      ),
-    )
-  }
-
-  companion object {
-    private const val TAG = "FramePlaybackSync"
+      ))
+    } catch (error: CancellationException) {
+      throw error
+    } catch (error: Exception) {
+      Log.w("FramePlayback", "Couldn’t update watch history", error)
+    }
   }
 }

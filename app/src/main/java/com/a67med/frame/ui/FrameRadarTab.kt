@@ -86,9 +86,9 @@ fun FrameRadarTab(onOpenMetadataSettings: () -> Unit, bottomContentPadding: Dp) 
     loading = true
     error = null
     val result = when (category) {
-      RadarCategory.TRENDING -> radar.fetchTrending(mediaFilter, page)
-      RadarCategory.DIGITAL -> radar.fetchGlobalDigitalReleases(upcoming = digitalUpcoming, page = page)
-      RadarCategory.UPCOMING -> radar.fetchReleases(upcoming = true, mediaFilter = mediaFilter, page = page)
+      RadarCategory.TRENDING -> radar.fetchTrending(mediaFilter, page, forceRefresh = retry > 0)
+      RadarCategory.DIGITAL -> radar.fetchGlobalDigitalReleases(upcoming = digitalUpcoming, page = page, forceRefresh = retry > 0)
+      RadarCategory.UPCOMING -> radar.fetchUpcoming(mediaFilter = mediaFilter, page = page, forceRefresh = retry > 0)
     }
     currentCoroutineContext().ensureActive()
     result.onSuccess {
@@ -174,7 +174,7 @@ fun FrameRadarTab(onOpenMetadataSettings: () -> Unit, bottomContentPadding: Dp) 
             FramePosterCard(
               title = title.title,
               subtitle = if (category == RadarCategory.TRENDING) title.releaseDateIso?.take(4).orEmpty()
-              else title.displayDate ?: title.releaseDateIso.orEmpty(),
+              else title.displayDate.ifBlank { title.releaseDateIso.orEmpty() },
               posterUrl = FrameTmdbClient.posterUrl(title.posterPath, "w342"),
               onClick = {
                 backStack.navigateTo(

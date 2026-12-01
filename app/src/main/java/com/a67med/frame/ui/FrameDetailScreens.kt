@@ -247,7 +247,7 @@ data class FrameMovieDetailScreen(
                 OutlinedButton(
                   onClick = {
                     scope.launch {
-                      watchHistoryDao.setWatched(SmartLibraryManager.mediaKeyFor(playable), true)
+                      libraryManager.markWatched(playable)
                     }
                   },
                 ) {
@@ -476,7 +476,7 @@ data class FrameSeriesDetailScreen(
               if (firstPlayable != null) {
                 Button(
                   onClick = {
-                    scope.launch { libraryManager.launchPlayback(context, firstPlayable, filteredLocal.filter { it.available }) }
+                    scope.launch { libraryManager.launchPlayback(context, firstPlayable) }
                   },
                 ) {
                   Icon(Icons.RoundedFilled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -515,7 +515,7 @@ data class FrameSeriesDetailScreen(
                   .padding(horizontal = 16.dp, vertical = 5.dp)
                   .clip(RoundedCornerShape(12.dp))
                   .clickable {
-                    scope.launch { libraryManager.launchPlayback(context, ep, filteredLocal) }
+                    scope.launch { libraryManager.launchPlayback(context, ep) }
                   },
             ) {
               Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {

@@ -222,10 +222,6 @@ class App :
     startIdleMpvCoreReaper()
     startWidgetUpdates()
     startWatchStatsTracking()
-    runCatching {
-      getKoin().get<com.a67med.frame.library.FramePlaybackSync>().start(applicationScope)
-    }.onFailure { Log.w(TAG, "FramePlaybackSync startup failed", it) }
-
     applicationScope.launch {
       runCatching {
         val preferences: PlayerPreferences = getKoin().get()

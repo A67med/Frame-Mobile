@@ -316,6 +316,8 @@ class MediaPlaybackService :
   private val gesturePreferences: GesturePreferences by inject()
   private val playlistRepository: PlaylistRepository by inject()
   private val playbackStateRepository: PlaybackStateRepository by inject()
+  private val framePlaybackSync: com.a67med.frame.library.FramePlaybackSync by inject()
+  private val frameLibrary: com.a67med.frame.library.SmartLibraryManager by inject()
   private val torrentStreamingEngine: TorrentStreamingEngine by inject()
   private val subtitlesPreferences: SubtitlesPreferences by inject()
   private val lyricsRepository: LyricsRepository by inject()
@@ -1375,7 +1377,18 @@ class MediaPlaybackService :
         PlaybackSession.setPropertyBoolean("pause", false)
       }
       autoplay || queueState.repeatMode == RepeatMode.ALL -> {
-        if (!playNextFromSession()) stopPlaybackAndService()
+        val next = PlaybackQueueReducer.peekNext(queueState)
+        if (next?.frameLibrary == true) {
+          serviceScope.launch {
+            val available = frameLibrary.canPlayIndexed(next.originalUri)
+            if (!canHandleDetachedTransport() || !PlaybackSession.isCurrentGeneration(expectedGeneration) ||
+              PlaybackQueueReducer.peekNext(PlaybackSession.queue.value)?.queueEntryId != next.queueEntryId
+            ) return@launch
+            if (!available || !playNextFromSession()) stopPlaybackAndService()
+          }
+        } else if (!playNextFromSession()) {
+          stopPlaybackAndService()
+        }
       }
       else -> stopPlaybackAndService()
     }
@@ -2002,6 +2015,7 @@ class MediaPlaybackService :
         )
       playbackStateRepository.upsert(playbackState)
       PlaybackStateEvents.notifyChanged(identifier)
+      framePlaybackSync.record(snapshot.sourceUri, snapshot.mediaTitle, playbackState, snapshot.isAudio)
     }.onFailure { error ->
       Log.e(TAG, "Error saving playback state from service", error)
     }
@@ -2021,6 +2035,7 @@ class MediaPlaybackService :
       PlaybackStateSnapshot(
         mediaIdentifier = identifier,
         mediaTitle = mediaTitle.ifBlank { identifier },
+        sourceUri = item.originalUri,
         currentPosition = position.toInt(),
         duration = duration.toInt(),
         isPositionRestorePending =

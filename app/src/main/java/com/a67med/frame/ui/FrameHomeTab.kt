@@ -72,16 +72,15 @@ fun FrameHomeTab(
   val scope = rememberCoroutineScope()
   val library = koinInject<LibraryDao>()
   val manager = koinInject<SmartLibraryManager>()
-  val history = koinInject<WatchHistoryDao>()
   val folders by library.observeFolders().collectAsState(initial = emptyList())
   val media by library.observeAvailableMedia().collectAsState(initial = emptyList())
-  val unfinished by history.observeContinueWatching().collectAsState(initial = emptyList())
+  val unfinished by remember(manager) { manager.observeContinueWatching() }.collectAsState(initial = emptyList())
   val scan by manager.scanState.collectAsState()
   val spacing = rememberFrameSpacingScale()
   var streamDialog by remember { mutableStateOf(false) }
 
   val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-    if (uri != null) manager.launchDirectUri(context, uri)
+    if (uri != null) manager.launchPickedVideo(context, uri)
   }
 
   val featured = remember(media) {
@@ -144,13 +143,7 @@ fun FrameHomeTab(
           ) {
             items(unfinished, key = { it.mediaKey }) { item ->
               FrameContinueWatchingCard(item = item, onClick = {
-                scope.launch {
-                  val local = library.getMediaByUri(item.documentUri)
-                  when {
-                    local?.available == true -> manager.launchPlayback(context, local)
-                    local == null -> manager.launchDirectUri(context, item.documentUri.toUri(), item.title)
-                  }
-                }
+                scope.launch { manager.launchHistory(context, item) }
               })
             }
           }

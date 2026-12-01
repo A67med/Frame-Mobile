@@ -34,6 +34,21 @@ class LocalShowsTest {
     assertEquals(1, groups.getValue("local:example show|2024").size)
   }
 
+  @Test
+  fun autoplayStopsAtGapsAndUsesKnownSeasonFinales() {
+    val first = episode(1, 1)
+    val second = episode(1, 2)
+    val fourth = episode(1, 4)
+    val nextSeason = episode(2, 1)
+    val queue = listOf(first, second, fourth, nextSeason)
+
+    assertEquals(second, nextLocalEpisode(first, queue, emptyMap()))
+    assertEquals(null, nextLocalEpisode(second, queue, mapOf(1 to 4)))
+    assertEquals(null, nextLocalEpisode(fourth, queue, emptyMap()))
+    assertEquals(nextSeason, nextLocalEpisode(fourth, queue, mapOf(1 to 4)))
+    assertEquals(null, nextLocalEpisode(fourth, listOf(nextSeason.copy(available = false)), mapOf(1 to 4)))
+  }
+
   private fun episode(season: Int, number: Int, tmdb: Int? = null): LibraryMediaEntity =
     LibraryMediaEntity(
       folderId = 1,

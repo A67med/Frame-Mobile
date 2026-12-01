@@ -30,3 +30,16 @@ internal fun localShowGroups(media: List<LibraryMediaEntity>): Map<String, List<
       )
     }
 }
+
+internal fun nextLocalEpisode(
+  current: LibraryMediaEntity,
+  episodes: List<LibraryMediaEntity>,
+  seasonLengths: Map<Int, Int>,
+): LibraryMediaEntity? {
+  val season = current.seasonNumber ?: return null
+  val number = current.episodeNumber ?: return null
+  val sameSeason = episodes.firstOrNull { it.available && it.seasonNumber == season && it.episodeNumber == number + 1 }
+  if (sameSeason != null) return sameSeason
+  if (season == 0 || seasonLengths[season] != number) return null
+  return episodes.firstOrNull { it.available && it.seasonNumber == season + 1 && it.episodeNumber == 1 }
+}

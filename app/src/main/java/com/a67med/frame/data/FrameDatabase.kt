@@ -21,7 +21,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     WatchProgressEntity::class,
     RadarCacheEntity::class,
   ],
-  version = 3,
+  version = 4,
   exportSchema = true,
 )
 abstract class FrameDatabase : RoomDatabase() {
@@ -77,10 +77,17 @@ abstract class FrameDatabase : RoomDatabase() {
         }
       }
 
+    internal val MIGRATION_3_4 =
+      object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL("ALTER TABLE frame_series ADD COLUMN seasonEpisodeCountsJson TEXT NOT NULL DEFAULT '{}'")
+        }
+      }
+
     fun create(context: Context): FrameDatabase =
       Room
         .databaseBuilder(context.applicationContext, FrameDatabase::class.java, DB_NAME)
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
         .build()
   }
 }

@@ -96,6 +96,7 @@ data class SeriesEntity(
   val castJson: String = "[]",
   val numberOfSeasons: Int = 1,
   val updatedAt: Long = System.currentTimeMillis(),
+  @ColumnInfo(defaultValue = "'{}'") val seasonEpisodeCountsJson: String = "{}",
 )
 
 @Entity(

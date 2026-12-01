@@ -93,6 +93,7 @@ fun FrameLibraryTab(
   val seriesById = remember(series) { series.associateBy { it.tmdbId } }
   val history by watchHistoryDao.observeHistory().collectAsState(initial = emptyList())
   val scanState by libraryManager.scanState.collectAsState()
+  val progressByUri = remember(history) { history.associateBy { it.documentUri } }
 
   var filterQuery by rememberSaveable { mutableStateOf("") }
   var sortMode by rememberSaveable { mutableStateOf(LibrarySort.RECENT) }
@@ -109,7 +110,7 @@ fun FrameLibraryTab(
 
   val openFileLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-      if (uri != null) libraryManager.launchDirectUri(context, uri)
+      if (uri != null) libraryManager.launchPickedVideo(context, uri)
     }
 
   val filteredMovies =
@@ -231,7 +232,11 @@ fun FrameLibraryTab(
               modifier = Modifier.fillMaxSize(),
             ) {
               items(filteredMovies, key = { it.id }) { movie ->
-                FrameLocalPosterCard(media = movie, onClick = { backStack.navigateTo(movie.detailsScreen()) })
+                FrameLocalPosterCard(
+                  media = movie,
+                  progress = progressByUri[movie.documentUri]?.posterProgress(),
+                  onClick = { backStack.navigateTo(movie.detailsScreen()) },
+                )
               }
             }
           }
@@ -258,6 +263,7 @@ fun FrameLibraryTab(
                 val seasonCount = eps.mapNotNull { it.seasonNumber }.distinct().size.coerceAtLeast(1)
                 FrameLocalPosterCard(
                   media = head,
+                  progress = eps.firstNotNullOfOrNull { progressByUri[it.documentUri]?.posterProgress() },
                   title = seriesById[head.seriesTmdbId]?.title ?: head.title,
                   subtitle = "$seasonCount seasons · ${eps.size} episodes",
                   posterPath = seriesById[head.seriesTmdbId]?.posterPath ?: head.posterPath,
@@ -289,14 +295,7 @@ fun FrameLibraryTab(
                       .fillMaxWidth()
                       .clip(RoundedCornerShape(12.dp))
                       .clickable {
-                        scope.launch {
-                          val local = libraryDao.getMediaByUri(entry.documentUri)
-                          if (local != null && local.available) {
-                            libraryManager.launchPlayback(context, local)
-                          } else {
-                            libraryManager.launchDirectUri(context, entry.documentUri.toUri(), entry.title)
-                          }
-                        }
+                        scope.launch { libraryManager.launchHistory(context, entry) }
                       },
                 ) {
                   Row(
@@ -317,7 +316,7 @@ fun FrameLibraryTab(
                         color = if (entry.watched) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                       )
                     }
-                    TextButton(onClick = { scope.launch { watchHistoryDao.setWatched(entry.mediaKey, !entry.watched) } }) {
+                    TextButton(onClick = { scope.launch { libraryManager.setWatched(entry, !entry.watched) } }) {
                       Text(if (entry.watched) "Unwatch" else "Watched")
                     }
                   }

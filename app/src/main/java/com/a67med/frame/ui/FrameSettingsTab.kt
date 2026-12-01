@@ -29,6 +29,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +43,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import android.text.format.Formatter
 import app.gyrolet.mpvrx.preferences.SubtitlesPreferences
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.ui.icons.AppIcon
@@ -85,6 +87,15 @@ fun FrameSettingsTab(
   var showTmdbDialog by remember { mutableStateOf(false) }
   var showOpenSubtitlesDialog by remember { mutableStateOf(false) }
   var statusToast by remember { mutableStateOf<String?>(null) }
+  var artworkSize by remember { mutableStateOf<Long?>(null) }
+  var radarSize by remember { mutableStateOf<Long?>(null) }
+  var clearCache by remember { mutableStateOf(false) }
+
+  suspend fun updateCacheSize() {
+    artworkSize = withContext(Dispatchers.IO) { FrameImageCache.sizeBytes(context) }
+    radarSize = radarCacheDao.sizeBytes()
+  }
+  LaunchedEffect(Unit) { updateCacheSize() }
 
   Scaffold(
     containerColor = Color.Transparent,
@@ -179,15 +190,15 @@ fun FrameSettingsTab(
 
       item {
         SettingsSection("Application & cache") {
-          SettingsAction(Icons.RoundedFilled.Delete, "Clear cached artwork and Radar data", "Free space on this device", onClick = {
-            scope.launch {
-              withContext(Dispatchers.IO) {
-                FrameImageCache.clearCache(context)
-                radarCacheDao.clearAll()
-              }
-              statusToast = "Cleared artwork and Radar caches"
-            }
-          })
+          SettingsAction(
+            Icons.RoundedFilled.Delete,
+            "Cache management",
+            artworkSize?.let { artwork ->
+              "Artwork " + Formatter.formatShortFileSize(context, artwork) +
+                " · Radar " + Formatter.formatShortFileSize(context, radarSize ?: 0)
+            } ?: "Measuring cache…",
+            onClick = { clearCache = true },
+          )
           SettingsAction(Icons.RoundedFilled.Tune, "Advanced settings", "Backup, restore, and mpv configuration", onClick = {
             backStack.navigateTo(AdvancedPreferencesScreen)
           })
@@ -197,6 +208,28 @@ fun FrameSettingsTab(
         }
       }
     }
+  }
+
+  if (clearCache) {
+    AlertDialog(
+      onDismissRequest = { clearCache = false },
+      title = { Text("Clear cache?") },
+      text = { Text("Remove cached artwork and Radar data. Frame can fetch them again when online.") },
+      dismissButton = { TextButton(onClick = { clearCache = false }) { Text("Cancel") } },
+      confirmButton = {
+        TextButton(onClick = {
+          clearCache = false
+          scope.launch {
+            withContext(Dispatchers.IO) {
+              FrameImageCache.clearCache(context)
+              radarCacheDao.clearAll()
+            }
+            updateCacheSize()
+            statusToast = "Cleared artwork and Radar caches"
+          }
+        }) { Text("Clear") }
+      },
+    )
   }
 
   if (showTmdbDialog) {

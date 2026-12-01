@@ -235,6 +235,8 @@ class PlayerActivity :
    * Repository for managing playback state.
    */
   private val playbackStateRepository: PlaybackStateRepository by inject()
+  private val framePlaybackSync: com.a67med.frame.library.FramePlaybackSync by inject()
+  private val frameLibrary: com.a67med.frame.library.SmartLibraryManager by inject()
 
   private val torrentStreamingEngine: TorrentStreamingEngine by inject()
 
@@ -5821,6 +5823,7 @@ class PlayerActivity :
           )
         playbackStateRepository.upsert(playbackState)
         PlaybackStateEvents.notifyChanged(snapshot.mediaIdentifier)
+        framePlaybackSync.record(snapshot.sourceUri, snapshot.mediaTitle, playbackState, snapshot.isAudio)
       }.onFailure { e ->
         if (immediate && lastImmediatePlaybackStateSnapshot == snapshot) {
           lastImmediatePlaybackStateSnapshot = null
@@ -5876,6 +5879,7 @@ class PlayerActivity :
       PlaybackStateSnapshot(
         mediaIdentifier = saveIdentifier,
         mediaTitle = mediaTitle,
+        sourceUri = item.originalUri,
         currentPosition = position.toInt(),
         duration = duration.toInt(),
         isPositionRestorePending =
@@ -8238,7 +8242,28 @@ class PlayerActivity :
    * Play the next video in the playlist
    */
   override fun playNextQueueItem() {
-    if (!PlaybackSession.hasNext() || !beginMediaRequest()) return
+    val next = PlaybackQueueReducer.peekNext(PlaybackSession.queue.value) ?: return
+    if (next.frameLibrary) {
+      val generation = PlaybackSession.state.value.generation
+      lifecycleScope.launch {
+        val available = frameLibrary.canPlayIndexed(next.originalUri)
+        if (!PlaybackSession.isCurrentGeneration(generation) ||
+          PlaybackQueueReducer.peekNext(PlaybackSession.queue.value)?.queueEntryId != next.queueEntryId
+        ) return@launch
+        if (available) {
+          advanceQueue()
+        } else {
+          isAdvancingAtEof = false
+          finishAtEofIfRequested()
+        }
+      }
+    } else {
+      advanceQueue()
+    }
+  }
+
+  private fun advanceQueue() {
+    if (!beginMediaRequest()) return
     PlaybackSession.selectNext() ?: return
     syncPlaylistFromSession()
     loadPlaylistItemInternal(

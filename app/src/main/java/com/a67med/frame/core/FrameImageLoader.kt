@@ -34,12 +34,22 @@ import okhttp3.Request
 import org.koin.compose.koinInject
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Lightweight two-tier (LruCache + disk) bitmap cache for TMDB posters, backdrops, stills,
  * and cast portraits without introducing extra image-loader dependencies.
  */
 object FrameImageCache {
+  private val writes = AtomicInteger()
+  private val generation = AtomicInteger()
+  private val diskLock = Any()
+  private const val DISK_LIMIT = 96L * 1024 * 1024
+
+  private fun directory(context: Context) = File(context.cacheDir, "frame_images")
+
+  fun sizeBytes(context: Context): Long = directory(context).listFiles()?.sumOf { it.length() } ?: 0L
+
   private val memoryCache =
     object : LruCache<String, Bitmap>(32 * 1024) { // ~32 MB in KiB
       override fun sizeOf(
@@ -57,13 +67,17 @@ object FrameImageCache {
     memoryCache.get(url)?.takeUnless { it.isRecycled }?.let { return it }
 
     return withContext(Dispatchers.IO) {
-      val cacheDir = File(context.cacheDir, "frame_images").apply { if (!exists()) mkdirs() }
+      val revision = generation.get()
+      val cacheDir = directory(context)
+      synchronized(diskLock) { if (!cacheDir.exists()) cacheDir.mkdirs() }
       val diskFile = File(cacheDir, "${sha256Short(url)}.img")
 
       if (diskFile.isFile && diskFile.length() > 0L) {
-        val decoded = decodeSampled(diskFile.readBytes())
+        val decoded = runCatching { decodeSampled(diskFile.readBytes()) }.getOrNull()
         if (decoded != null) {
-          memoryCache.put(url, decoded)
+          synchronized(diskLock) {
+            if (revision == generation.get()) memoryCache.put(url, decoded)
+          }
           return@withContext decoded
         }
       }
@@ -76,8 +90,13 @@ object FrameImageCache {
           if (!response.isSuccessful) return@runCatching null
           val bytes = response.body.bytes()
           val bitmap = decodeSampled(bytes) ?: return@runCatching null
-          runCatching { diskFile.writeBytes(bytes) }
-          memoryCache.put(url, bitmap)
+          synchronized(diskLock) {
+            if (revision == generation.get()) {
+              runCatching { diskFile.writeBytes(bytes) }
+              memoryCache.put(url, bitmap)
+              if (writes.incrementAndGet() % 12 == 1) trim(cacheDir)
+            }
+          }
           bitmap
         }
       }.getOrNull()
@@ -85,8 +104,22 @@ object FrameImageCache {
   }
 
   fun clearCache(context: Context) {
-    memoryCache.evictAll()
-    runCatching { File(context.cacheDir, "frame_images").deleteRecursively() }
+    synchronized(diskLock) {
+      generation.incrementAndGet()
+      memoryCache.evictAll()
+      directory(context).listFiles()?.forEach { if (it.isFile) it.delete() }
+    }
+  }
+
+  private fun trim(dir: File) {
+    val files = dir.listFiles().orEmpty()
+    var total = files.sumOf { it.length() }
+    if (total <= DISK_LIMIT) return
+    for (file in files.sortedBy { it.lastModified() }) {
+      val bytes = file.length()
+      if (file.delete()) total -= bytes
+      if (total <= DISK_LIMIT) break
+    }
   }
 
   private fun decodeSampled(bytes: ByteArray): Bitmap? {

@@ -36,6 +36,12 @@ interface LibraryDao {
   @Query("SELECT * FROM frame_library_media WHERE " + ACTIVE_MEDIA + " ORDER BY addedAt DESC")
   fun observeAvailableMedia(): Flow<List<LibraryMediaEntity>>
 
+  @Query("SELECT * FROM frame_library_media WHERE " + ACTIVE_MEDIA)
+  suspend fun getAvailableMedia(): List<LibraryMediaEntity>
+
+  @Query("SELECT EXISTS(SELECT 1 FROM frame_library_media WHERE documentUri = :uri AND " + ACTIVE_MEDIA + ")")
+  suspend fun isIndexedAndAvailable(uri: String): Boolean
+
   @Query("SELECT * FROM frame_library_media WHERE documentUri = :uri LIMIT 1")
   suspend fun getMediaByUri(uri: String): LibraryMediaEntity?
 
@@ -82,7 +88,7 @@ interface LibraryDao {
 interface WatchHistoryDao {
   @Query(
     "SELECT * FROM frame_watch_progress WHERE " +
-      "watched = 0 AND positionMs > 10000 ORDER BY lastWatchedAt DESC LIMIT 25",
+      "watched = 0 AND positionMs >= 10000 ORDER BY lastWatchedAt DESC LIMIT 25",
   )
   fun observeContinueWatching(): Flow<List<WatchProgressEntity>>
 
@@ -94,7 +100,7 @@ interface WatchHistoryDao {
     mediaKey: String,
   ): WatchProgressEntity?
 
-  @Query("SELECT * FROM frame_watch_progress WHERE documentUri = :uri LIMIT 1")
+  @Query("SELECT * FROM frame_watch_progress WHERE documentUri = :uri ORDER BY lastWatchedAt DESC LIMIT 1")
   suspend fun getProgressByDocumentUri(
     uri: String,
   ): WatchProgressEntity?
@@ -128,4 +134,7 @@ interface RadarCacheDao {
 
   @Query("DELETE FROM frame_radar_cache")
   suspend fun clearAll()
+
+  @Query("SELECT COALESCE(SUM(length(CAST(payloadJson AS BLOB))), 0) FROM frame_radar_cache")
+  suspend fun sizeBytes(): Long
 }

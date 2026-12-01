@@ -301,11 +301,14 @@ fun FrameContinueWatchingCard(
     title = item.title,
     subtitle = item.subtitle,
     posterUrl = FrameTmdbClient.posterUrl(item.posterPath),
-    progress = item.positionMs.toFloat().div(item.durationMs.coerceAtLeast(1)).takeIf { item.durationMs > 0L },
+    progress = item.posterProgress(),
     onClick = onClick,
     modifier = modifier.width(128.dp),
   )
 }
+
+internal fun WatchProgressEntity.posterProgress(): Float? =
+  if (!watched && durationMs > 0 && positionMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else null
 
 @Composable
 fun FrameLocalPosterCard(
@@ -315,6 +318,7 @@ fun FrameLocalPosterCard(
   title: String = media.title,
   subtitle: String = media.releaseDate?.take(4) ?: media.parsedYear?.toString().orEmpty(),
   posterPath: String? = media.posterPath,
+  progress: Float? = null,
 ) {
   val manager = koinInject<SmartLibraryManager>()
   val context = LocalContext.current
@@ -327,6 +331,7 @@ fun FrameLocalPosterCard(
       title = title,
       subtitle = subtitle,
       posterUrl = FrameTmdbClient.posterUrl(posterPath),
+      progress = progress,
       onClick = onClick,
       onLongClick = { showMenu = true },
     )

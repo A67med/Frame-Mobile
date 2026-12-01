@@ -12,11 +12,19 @@ import android.net.Uri
 import androidx.core.net.toUri
 import android.os.SystemClock
 import android.util.Log
+import android.widget.Toast
+import app.gyrolet.mpvrx.domain.playbackstate.repository.PlaybackStateRepository
+import app.gyrolet.mpvrx.preferences.PlayerPreferences
+import app.gyrolet.mpvrx.ui.player.PlaybackIdentity
+import app.gyrolet.mpvrx.ui.player.PlaybackItem
 import app.gyrolet.mpvrx.ui.player.PlayerActivity
+import app.gyrolet.mpvrx.ui.player.PreparedPlaybackLaunchStore
 import app.gyrolet.mpvrx.utils.media.MediaLibraryEvents
 import com.a67med.frame.core.FramePreferences
 import com.a67med.frame.core.FrameTmdbClient
 import com.a67med.frame.core.TmdbCastMember
+import com.a67med.frame.core.TmdbSeasonDetail
+import com.a67med.frame.core.TmdbTvDetail
 import com.a67med.frame.data.LibraryDao
 import com.a67med.frame.data.LibraryFolderEntity
 import com.a67med.frame.data.LibraryMediaEntity
@@ -32,7 +40,9 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -67,6 +77,8 @@ class SmartLibraryManager(
   private val watchHistoryDao: WatchHistoryDao,
   private val tmdbClient: FrameTmdbClient,
   private val preferences: FramePreferences,
+  private val nativeHistory: PlaybackStateRepository,
+  private val playerPreferences: PlayerPreferences,
 ) {
   private val scanMutex = Mutex()
   private val json = Json { ignoreUnknownKeys = true }
@@ -191,7 +203,7 @@ class SmartLibraryManager(
             }
           }
 
-          val seriesCache = mutableMapOf<String, Int?>()
+          val seriesCache = TvScanCache()
           val canMatch = preferences.autoMatchWithTmdb.get() && tmdbClient.hasApiKey() && !preferences.offlineModeOnly.get()
           for ((index, entry) in discovered.entries.withIndex()) {
             currentCoroutineContext().ensureActive()
@@ -366,7 +378,7 @@ class SmartLibraryManager(
       else ->
         withContext(Dispatchers.IO) {
           runCatching {
-            val enriched = enrichWithTmdb(item.copy(matchedManually = false), mutableMapOf())
+            val enriched = enrichWithTmdb(item.copy(matchedManually = false), TvScanCache())
             libraryDao.updateMedia(enriched)
             enriched
           }
@@ -374,107 +386,129 @@ class SmartLibraryManager(
     }
   }
 
+  private suspend fun progressFor(media: LibraryMediaEntity): WatchProgressEntity? =
+    watchHistoryDao.getProgressByDocumentUri(media.documentUri) ?: watchHistoryDao.getProgress(mediaKeyFor(media))
+
   suspend fun markWatched(media: LibraryMediaEntity) {
-    val key = mediaKeyFor(media)
-    val record = watchHistoryDao.getProgress(key) ?: WatchProgressEntity(
-      mediaKey = key,
-      documentUri = media.documentUri,
-      tmdbId = media.tmdbId,
-      seriesTmdbId = media.seriesTmdbId,
-      mediaKind = media.mediaKind,
-      title = media.title,
-      subtitle = media.releaseDate?.take(4).orEmpty(),
-      posterPath = media.posterPath,
-      backdropPath = media.backdropPath,
-      seasonNumber = media.seasonNumber,
-      episodeNumber = media.episodeNumber,
-    )
-    watchHistoryDao.upsertProgress(record.copy(watched = true, positionMs = 0, lastWatchedAt = System.currentTimeMillis()))
+    val record = progressFor(media) ?: media.watchRecord()
+    setWatched(record, true)
   }
 
-  /**
-   * Launches playback directly in the preserved mpvRx PlayerActivity, passing media title,
-   * URI, and optional next-episode queue, and records initial play activity.
-   */
-  suspend fun launchPlayback(
-    activityContext: Context,
-    media: LibraryMediaEntity,
-    episodeQueue: List<LibraryMediaEntity> = emptyList(),
-  ) {
-    val mediaKey = mediaKeyFor(media)
-    val existingProgress = watchHistoryDao.getProgress(mediaKey)
-    val displayTitle =
-      if (media.mediaKind == LocalMediaKind.EPISODE.name && media.seasonNumber != null && media.episodeNumber != null) {
-        val code = "S%02dE%02d".format(media.seasonNumber, media.episodeNumber)
-        val epName = media.episodeTitle?.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
-        "${media.title} — $code$epName"
+  suspend fun setWatched(record: WatchProgressEntity, watched: Boolean) {
+    watchHistoryDao.upsertProgress(record.copy(watched = watched, positionMs = if (watched) 0 else record.positionMs))
+    val identity = PlaybackIdentity.forUri(record.documentUri)
+    nativeHistory.getVideoDataByTitle(identity)?.let { state ->
+      nativeHistory.upsert(state.copy(hasBeenWatched = watched, lastPosition = if (watched) 0 else state.lastPosition))
+    }
+  }
+
+  fun observeContinueWatching() =
+    watchHistoryDao.observeContinueWatching()
+      .combine(libraryDao.observeAvailableMedia()) { history, media ->
+        val keys = media.mapTo(hashSetOf(), ::mediaKeyFor)
+        val uris = media.mapTo(hashSetOf()) { it.documentUri }
+        history.filter {
+          it.mediaKey in keys || it.documentUri in uris ||
+            (it.mediaKey.startsWith("direct:") && canRead(it.documentUri))
+        }
+      }.flowOn(Dispatchers.IO)
+
+  private fun canRead(uri: String): Boolean {
+    val parsed = uri.toUri()
+    return when (parsed.scheme) {
+      "content" -> runCatching { resolver.openAssetFileDescriptor(parsed, "r")?.use { true } == true }.getOrDefault(false)
+      "file" -> parsed.path?.let { java.io.File(it).canRead() } == true
+      else -> false
+    }
+  }
+
+  suspend fun canPlayIndexed(uri: String): Boolean =
+    withContext(Dispatchers.IO) { libraryDao.isIndexedAndAvailable(uri) && canRead(uri) }
+
+  suspend fun launchHistory(activityContext: Context, record: WatchProgressEntity) {
+    val available = libraryDao.getAvailableMedia()
+    val local = available.firstOrNull { it.documentUri == record.documentUri }
+      ?: available.firstOrNull { mediaKeyFor(it) == record.mediaKey }
+    when {
+      local != null -> launchPlayback(activityContext, local)
+      record.mediaKey.startsWith("direct:") && withContext(Dispatchers.IO) { canRead(record.documentUri) } ->
+        launchDirectUri(activityContext, record.documentUri.toUri(), record.title)
+      else -> Toast.makeText(activityContext, "This video is no longer accessible", Toast.LENGTH_SHORT).show()
+    }
+  }
+
+  suspend fun launchPlayback(activityContext: Context, media: LibraryMediaEntity) {
+    if (!canPlayIndexed(media.documentUri)) {
+      Toast.makeText(activityContext, "This video is no longer accessible", Toast.LENGTH_SHORT).show()
+      return
+    }
+    val lineup = withContext(Dispatchers.IO) {
+      if (media.mediaKind != LocalMediaKind.EPISODE.name) return@withContext listOf(media)
+      val episodes = localShowGroups(libraryDao.getAvailableMedia()).values.firstOrNull { entries -> entries.any { it.id == media.id } }.orEmpty()
+      val series = media.seriesTmdbId?.let { libraryDao.getSeries(it) }
+      val lengths = runCatching { json.decodeFromString<Map<Int, Int>>(series?.seasonEpisodeCountsJson ?: "{}") }.getOrDefault(emptyMap())
+      buildList {
+        var next: LibraryMediaEntity? = media
+        while (next != null) {
+          add(next)
+          next = nextLocalEpisode(next, episodes, lengths)
+        }
+      }
+    }
+    val items = lineup.map { entry ->
+      PlaybackItem.fromUri(
+        uri = entry.documentUri,
+        title = entry.episodeCode()?.let { "${entry.title} — $it" } ?: entry.title,
+        mimeType = "video/*",
+      ).copy(frameLibrary = true)
+    }
+    val initialPosition =
+      if (playerPreferences.savePositionOnQuit.get() &&
+        nativeHistory.getVideoDataByTitle(PlaybackIdentity.forUri(media.documentUri)) == null
+      ) {
+        progressFor(media)?.takeIf { !it.watched && it.positionMs >= 10_000L }?.positionMs
       } else {
-        media.title
+        null
       }
 
-    watchHistoryDao.upsertProgress(
-      WatchProgressEntity(
-        mediaKey = mediaKey,
-        documentUri = media.documentUri,
-        tmdbId = media.tmdbId,
-        seriesTmdbId = media.seriesTmdbId,
-        mediaKind = media.mediaKind,
-        title = media.title,
-        subtitle =
-          if (media.seasonNumber != null && media.episodeNumber != null) {
-            "S%02dE%02d%s".format(
-              media.seasonNumber,
-              media.episodeNumber,
-              media.episodeTitle?.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty(),
-            )
-          } else {
-            media.releaseDate?.take(4).orEmpty()
-          },
-        posterPath = media.posterPath,
-        backdropPath = media.stillPath ?: media.backdropPath,
-        seasonNumber = media.seasonNumber,
-        episodeNumber = media.episodeNumber,
-        positionMs = existingProgress?.positionMs ?: 15_000L,
-        durationMs = existingProgress?.durationMs ?: ((media.runtimeMinutes ?: 0) * 60_000L),
-        watched = false,
-        lastWatchedAt = System.currentTimeMillis(),
-      ),
-    )
-
+    val token = PreparedPlaybackLaunchStore.stage(items, currentIndex = 0)
     val intent =
       Intent(activityContext, PlayerActivity::class.java).apply {
         action = Intent.ACTION_VIEW
         setDataAndType(media.documentUri.toUri(), "video/*")
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        putExtra("title", displayTitle)
+        putExtra("title", items.first().title)
+        putExtra(PlayerActivity.EXTRA_PREPARED_PLAYBACK_QUEUE, true)
+        putExtra(PlayerActivity.EXTRA_PREPARED_PLAYBACK_TOKEN, token)
+        initialPosition?.let { putExtra("position", it.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) }
         putExtra("introdb_title", media.title)
         putExtra("introdb_media_type", if (media.mediaKind == LocalMediaKind.EPISODE.name) "tv" else "movie")
-        val resolvedTmdbId = media.seriesTmdbId ?: media.tmdbId
-        if (resolvedTmdbId != null) {
-          putExtra("frame_tmdb_id", resolvedTmdbId)
-          putExtra("introdb_tmdb_id", resolvedTmdbId)
+        (media.seriesTmdbId ?: media.tmdbId)?.let {
+          putExtra("frame_tmdb_id", it)
+          putExtra("introdb_tmdb_id", it)
         }
-        if (!media.imdbId.isNullOrBlank()) {
-          putExtra("frame_imdb_id", media.imdbId)
-          putExtra("introdb_imdb_id", media.imdbId)
+        media.imdbId?.let {
+          putExtra("frame_imdb_id", it)
+          putExtra("introdb_imdb_id", it)
         }
-        if (media.seasonNumber != null) {
-          putExtra("frame_season", media.seasonNumber)
-          putExtra("introdb_season", media.seasonNumber)
+        media.seasonNumber?.let {
+          putExtra("frame_season", it)
+          putExtra("introdb_season", it)
         }
-        if (media.episodeNumber != null) {
-          putExtra("frame_episode", media.episodeNumber)
-          putExtra("introdb_episode", media.episodeNumber)
-        }
-        if (episodeQueue.size > 1) {
-          val uris = ArrayList(episodeQueue.map { it.documentUri.toUri() })
-          val idx = episodeQueue.indexOfFirst { it.id == media.id }.coerceAtLeast(0)
-          putParcelableArrayListExtra("playlist", uris)
-          putExtra("playlist_index", idx)
+        media.episodeNumber?.let {
+          putExtra("frame_episode", it)
+          putExtra("introdb_episode", it)
         }
       }
     activityContext.startActivity(intent)
   }
+
+  private fun LibraryMediaEntity.episodeCode(): String? =
+    if (seasonNumber != null && episodeNumber != null) {
+      "S%02dE%02d%s".format(seasonNumber, episodeNumber, episodeTitle?.let { " · $it" }.orEmpty())
+    } else {
+      null
+    }
 
   /**
    * Launches a direct video URI or user-entered HTTP/HTTPS/SMB/WebDAV URL in PlayerActivity.
@@ -494,32 +528,49 @@ class SmartLibraryManager(
     activityContext.startActivity(intent)
   }
 
+  fun launchPickedVideo(activityContext: Context, uri: Uri) {
+    runCatching { resolver.takePersistableUriPermission(uri, readGrant) }
+    launchDirectUri(activityContext, uri)
+  }
+
+  private class TvScanCache {
+    val ids = mutableMapOf<String, Int?>()
+    val shows = mutableMapOf<Int, TmdbTvDetail?>()
+    val seasons = mutableMapOf<Pair<Int, Int>, TmdbSeasonDetail?>()
+  }
+
   private suspend fun enrichWithTmdb(
     item: LibraryMediaEntity,
-    seriesCache: MutableMap<String, Int?>,
+    seriesCache: TvScanCache,
   ): LibraryMediaEntity {
     val kind = runCatching { LocalMediaKind.valueOf(item.mediaKind) }.getOrDefault(LocalMediaKind.MOVIE)
     return if (kind == LocalMediaKind.EPISODE) {
       val cacheKey = "${item.parsedTitle.lowercase()}|${item.parsedYear ?: ""}"
       val seriesId =
-        if (cacheKey in seriesCache) {
-          seriesCache[cacheKey]
+        if (cacheKey in seriesCache.ids) {
+          seriesCache.ids[cacheKey]
         } else {
           val match =
             tmdbClient.searchTv(item.parsedTitle, item.parsedYear).getOrNull()?.results?.firstOrNull()
               ?: tmdbClient.searchTv(item.parsedTitle, null).getOrNull()?.results?.firstOrNull()
           val id = match?.id
-          seriesCache[cacheKey] = id
+          seriesCache.ids[cacheKey] = id
           id
         }
 
       if (seriesId == null) return item
-      val series = tmdbClient.getTvDetails(seriesId).getOrNull() ?: return item
-      upsertSeriesRecord(series)
+      if (seriesId !in seriesCache.shows) {
+        seriesCache.shows[seriesId] = tmdbClient.getTvDetails(seriesId).getOrNull()?.also { upsertSeriesRecord(it) }
+      }
+      val series = seriesCache.shows[seriesId] ?: return item
 
       val sNum = item.seasonNumber ?: 1
       val eNum = item.episodeNumber ?: 1
-      val season = tmdbClient.getTvSeason(seriesId, sNum).getOrNull()
+      val seasonKey = seriesId to sNum
+      if (seasonKey !in seriesCache.seasons) {
+        seriesCache.seasons[seasonKey] = tmdbClient.getTvSeason(seriesId, sNum).getOrNull()
+      }
+      val season = seriesCache.seasons[seasonKey]
       val ep = season?.episodes?.firstOrNull { it.episodeNumber == eNum }
 
       item.copy(
@@ -578,6 +629,9 @@ class SmartLibraryManager(
         genresCsv = series.genres.joinToString(", ") { it.name },
         castJson = encodeCast(series.credits?.cast.orEmpty()),
         numberOfSeasons = series.numberOfSeasons,
+        seasonEpisodeCountsJson = json.encodeToString(
+          series.seasons.filter { it.episodeCount > 0 }.associate { it.seasonNumber to it.episodeCount },
+        ),
         updatedAt = System.currentTimeMillis(),
       ),
     )

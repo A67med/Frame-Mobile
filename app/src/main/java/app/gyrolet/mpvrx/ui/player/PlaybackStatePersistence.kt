@@ -41,6 +41,7 @@ internal data class PlaybackStateSnapshot(
   /** A live stream's position is a moment in a broadcast that will be gone on the next visit. */
   val isLive: Boolean = false,
   val isAudio: Boolean = false,
+  val sourceUri: String? = null,
 )
 
 internal object PlaybackStatePersistence {
