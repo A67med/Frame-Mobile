@@ -250,7 +250,14 @@ class SmartLibraryManager(
                 if (item.tmdbId != null) matched++
               }
             }
-            if (item != previous) libraryDao.upsertMedia(item.copy(updatedAt = System.currentTimeMillis()))
+            if (item != previous) {
+              val updated = item.copy(updatedAt = System.currentTimeMillis())
+              if (previous != null && previous.documentUri != updated.documentUri) {
+                libraryDao.replaceMediaUri(updated, previous.documentUri)
+              } else {
+                libraryDao.upsertMedia(updated)
+              }
+            }
             candidates.filter { it.available && it.id != previous?.id }.forEach { libraryDao.setMediaAvailable(it.id, false) }
             if (index % 50 == 49) _scanState.value = _scanState.value.copy(scannedCount = index + 1)
           }
@@ -404,14 +411,8 @@ class SmartLibraryManager(
 
   fun observeContinueWatching() =
     watchHistoryDao.observeContinueWatching()
-      .combine(libraryDao.observeAvailableMedia()) { history, media ->
-        val keys = media.mapTo(hashSetOf(), ::mediaKeyFor)
-        val uris = media.mapTo(hashSetOf()) { it.documentUri }
-        history.filter {
-          it.mediaKey in keys || it.documentUri in uris ||
-            (it.mediaKey.startsWith("direct:") && canRead(it.documentUri))
-        }
-      }.flowOn(Dispatchers.IO)
+      .combine(libraryDao.observeAvailableMedia()) { history, media -> playableHistory(history, media, ::canRead) }
+      .flowOn(Dispatchers.IO)
 
   private fun canRead(uri: String): Boolean {
     val parsed = uri.toUri()
@@ -478,6 +479,7 @@ class SmartLibraryManager(
         setDataAndType(media.documentUri.toUri(), "video/*")
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         putExtra("title", items.first().title)
+        putExtra("internal_launch", true)
         putExtra(PlayerActivity.EXTRA_PREPARED_PLAYBACK_QUEUE, true)
         putExtra(PlayerActivity.EXTRA_PREPARED_PLAYBACK_TOKEN, token)
         initialPosition?.let { putExtra("position", it.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) }
@@ -659,4 +661,16 @@ class SmartLibraryManager(
         else -> "uri:${media.documentUri}"
       }
   }
+}
+
+internal fun playableHistory(
+  history: List<WatchProgressEntity>,
+  media: List<LibraryMediaEntity>,
+  canRead: (String) -> Boolean,
+): List<WatchProgressEntity> {
+  val keys = media.mapTo(hashSetOf()) { SmartLibraryManager.mediaKeyFor(it) }
+  val uris = media.mapTo(hashSetOf()) { it.documentUri }
+  return history.asSequence().filter {
+    it.mediaKey in keys || it.documentUri in uris || (it.mediaKey.startsWith("direct:") && canRead(it.documentUri))
+  }.take(25).toList()
 }

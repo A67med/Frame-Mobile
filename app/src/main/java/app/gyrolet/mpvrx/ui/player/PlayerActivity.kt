@@ -6933,15 +6933,21 @@ class PlayerActivity :
         .takeIf { it.isFinite() && it >= 0 }
         ?.also { intent.removeExtra(EXTRA_START_POSITION_SECONDS) }
         ?.let { PlaybackPositionRestoreOverride(positionSeconds = it, paused = false) }
-    val effectivePositionOverride =
+    val requestedPositionOverride =
       positionRestoreOverride ?: scriptRestore ?: snapshotJump ?: AudiobookPlayback.positionForLoad(item, intent)
     val restoreSavedPosition = playerPreferences.savePositionOnQuit.get()
     val resumeMode = playerPreferences.resumePlaybackMode.get()
     // A video that was never played has nothing to restore, so it must not start held paused
     // behind the restore work that runs after FILE_LOADED.
     val savedState =
-      if (effectivePositionOverride == null && restoreSavedPosition && !item.isDefinitelyAudioOnly()) {
+      if (requestedPositionOverride == null && restoreSavedPosition && !item.isDefinitelyAudioOnly()) {
         resolvePlaybackState(item.stableId, legacyMediaIdentifier)
+      } else {
+        null
+      }
+    val effectivePositionOverride =
+      requestedPositionOverride ?: if (item.frameLibrary && savedState?.hasBeenWatched == true) {
+        PlaybackPositionRestoreOverride(positionSeconds = null, paused = false)
       } else {
         null
       }

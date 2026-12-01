@@ -10,6 +10,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
@@ -57,6 +58,15 @@ interface LibraryDao {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertMedia(item: LibraryMediaEntity): Long
 
+  @Query("UPDATE frame_watch_progress SET documentUri = :newUri WHERE documentUri = :oldUri")
+  suspend fun moveProgressToUri(oldUri: String, newUri: String)
+
+  @Transaction
+  suspend fun replaceMediaUri(item: LibraryMediaEntity, oldUri: String) {
+    upsertMedia(item)
+    moveProgressToUri(oldUri, item.documentUri)
+  }
+
   @Update
   suspend fun updateMedia(item: LibraryMediaEntity)
 
@@ -88,7 +98,7 @@ interface LibraryDao {
 interface WatchHistoryDao {
   @Query(
     "SELECT * FROM frame_watch_progress WHERE " +
-      "watched = 0 AND positionMs >= 10000 ORDER BY lastWatchedAt DESC LIMIT 25",
+      "watched = 0 AND positionMs >= 10000 ORDER BY lastWatchedAt DESC",
   )
   fun observeContinueWatching(): Flow<List<WatchProgressEntity>>
 

@@ -2,12 +2,29 @@ package com.a67med.frame.library
 
 import com.a67med.frame.data.LibraryMediaEntity
 import com.a67med.frame.data.LocalMediaKind
+import com.a67med.frame.data.WatchProgressEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalShowsTest {
+  @Test
+  fun inaccessibleHistoryCannotHideOlderPlayableItems() {
+    val local = episode(1, 1)
+    val direct = "content://external/movie"
+    val missing = (1..30).map { WatchProgressEntity("missing:$it", "content://missing/$it", title = "Missing") }
+    val indexed = WatchProgressEntity("legacy", local.documentUri, title = "Indexed")
+    val external = WatchProgressEntity("direct:external", direct, title = "External")
+    val checked = mutableListOf<String>()
+    val result = playableHistory(missing + indexed + external, listOf(local)) { uri ->
+      checked.add(uri)
+      uri == direct
+    }
+    assertEquals(listOf(indexed, external), result)
+    assertEquals(listOf(direct), checked)
+  }
+
   @Test
   fun folderExclusionsUseWholePathSegmentsAndVolumes() {
     val provider = "com.android.externalstorage.documents"
