@@ -228,6 +228,13 @@ object MainScreen : Screen, TvEdgeToEdgeScreen {
   @SuppressLint("ComposableNaming")
   @Composable
   override fun Content() {
+    com.a67med.frame.ui.FrameMainShell()
+  }
+
+  @SuppressLint("ComposableNaming")
+  @Suppress("unused")
+  @Composable
+  private fun LegacyMainScreenContent() {
     val backStack = LocalBackStack.current
     val appearancePreferences = koinInject<AppearancePreferences>()
     val playerPreferences = koinInject<PlayerPreferences>()

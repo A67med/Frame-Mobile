@@ -265,9 +265,6 @@ open class MainActivity : AppCompatActivity() {
               Navigator()
             }
           }
-          // Above the browser and outside its inset padding: the music player fills the window.
-          InAppMusicPlayerSheet(musicSheet)
-          RemotePairingPrompt()
           if (showRendererBuildNotice) {
             val acknowledgeNotice = {
               rendererNoticePreferences.edit().putBoolean(NON_VULKAN_NOTICE_SHOWN, true).apply()

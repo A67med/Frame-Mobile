@@ -18,6 +18,7 @@ import kotlinx.coroutines.sync.withLock
 class OnlineSubtitleOrchestrator(
   private val wyzieProvider: OnlineSubtitleProvider,
   private val subtitleHubProvider: OnlineSubtitleProvider,
+  private val openSubtitlesProvider: OnlineSubtitleProvider? = null,
 ) {
   suspend fun search(
     request: OnlineSubtitleSearchRequest,
@@ -25,9 +26,19 @@ class OnlineSubtitleOrchestrator(
     subtitleHubRequest: OnlineSubtitleSearchRequest = request,
     includeWyzie: Boolean = true,
     includeSubtitleHub: Boolean = true,
+    includeOpenSubtitles: Boolean = true,
     onResults: suspend (List<OnlineSubtitle>) -> Unit = {},
   ): Result<List<OnlineSubtitle>> =
     when (mode) {
+      OnlineSubtitleSearchMode.OPENSUBTITLES -> {
+        val provider =
+          openSubtitlesProvider
+            ?: return Result.failure(IllegalStateException("OpenSubtitles provider is not available"))
+        provider
+          .searchIncrementally(request) { results ->
+            onResults(normalize(results.scopeToEpisode(request)))
+          }.map { normalize(it.scopeToEpisode(request)) }
+      }
       OnlineSubtitleSearchMode.WYZIE ->
         wyzieProvider
           .searchIncrementally(request) { results ->
@@ -40,6 +51,7 @@ class OnlineSubtitleOrchestrator(
           subtitleHubRequest = subtitleHubRequest,
           includeWyzie = includeWyzie,
           includeSubtitleHub = includeSubtitleHub,
+          includeOpenSubtitles = includeOpenSubtitles && openSubtitlesProvider != null,
           onResults = onResults,
         )
     }
@@ -50,6 +62,9 @@ class OnlineSubtitleOrchestrator(
   ): Result<Uri> {
     val provider =
       when (subtitle.provider) {
+        SubtitleProvider.OPENSUBTITLES ->
+          openSubtitlesProvider
+            ?: return Result.failure(IllegalStateException("OpenSubtitles provider is not available"))
         SubtitleProvider.WYZIE -> wyzieProvider
         SubtitleProvider.MPVRX_SUBTITLE_HUB -> subtitleHubProvider
       }
@@ -62,6 +77,7 @@ class OnlineSubtitleOrchestrator(
     subtitleHubRequest: OnlineSubtitleSearchRequest,
     includeWyzie: Boolean,
     includeSubtitleHub: Boolean,
+    includeOpenSubtitles: Boolean,
     onResults: suspend (List<OnlineSubtitle>) -> Unit,
   ): Result<List<OnlineSubtitle>> =
     coroutineScope {
@@ -80,6 +96,16 @@ class OnlineSubtitleOrchestrator(
 
       val jobs =
         buildList {
+          if (includeOpenSubtitles && openSubtitlesProvider != null) {
+            add(
+              async {
+                openSubtitlesProvider
+                  .searchIncrementally(wyzieRequest) { results ->
+                    publish(SubtitleProvider.OPENSUBTITLES, results.scopeToEpisode(wyzieRequest))
+                  }.map { it.scopeToEpisode(wyzieRequest) }
+              },
+            )
+          }
           if (includeWyzie) {
             add(
               async {
@@ -118,17 +144,23 @@ class OnlineSubtitleOrchestrator(
       }
     }
 
-  private fun normalize(subtitles: List<OnlineSubtitle>): List<OnlineSubtitle> {
+  internal fun normalize(subtitles: List<OnlineSubtitle>): List<OnlineSubtitle> {
     val providerOrder =
       mapOf(
-        SubtitleProvider.WYZIE to 0,
-        SubtitleProvider.MPVRX_SUBTITLE_HUB to 1,
+        SubtitleProvider.OPENSUBTITLES to 0,
+        SubtitleProvider.WYZIE to 1,
+        SubtitleProvider.MPVRX_SUBTITLE_HUB to 2,
       )
 
     return subtitles
       .distinctBy { subtitle ->
-        subtitle.url.lowercase().ifBlank {
-          "${subtitle.provider}:${subtitle.id}:${subtitle.displayName}:${subtitle.language}"
+        val normalizedUrl = subtitle.url.trim().lowercase()
+        val normalizedName = (subtitle.release ?: subtitle.fileName ?: subtitle.displayName).trim().lowercase()
+        val normalizedLang = subtitle.language?.trim()?.lowercase().orEmpty()
+        if (normalizedUrl.startsWith("http")) {
+          normalizedUrl
+        } else {
+          "$normalizedLang|$normalizedName|${subtitle.format?.lowercase().orEmpty()}"
         }
       }.sortedWith(
         compareByDescending<OnlineSubtitle> { it.isHashMatch }

@@ -184,6 +184,7 @@ class App :
         FileManagerModule,
         app.gyrolet.mpvrx.di.domainModule,
         app.gyrolet.mpvrx.di.DownloadModule,
+        com.a67med.frame.di.FrameModule,
       )
     }
     if (!BuildConfig.MPV_SUPPORTS_VULKAN) {
@@ -204,7 +205,7 @@ class App :
         .collect { LogcatTap.setEnabled(it) }
     }
     registerActivityLifecycleCallbacks(this)
-    if (BuildConfig.ENABLE_UPDATE_FEATURE) {
+    if (BuildConfig.ENABLE_UPDATE_FEATURE && BuildConfig.ALLOW_PUBLIC_RELEASE_CHECKS) {
       applicationScope.launch(Dispatchers.IO) {
         delay(1_500L)
         runCatching {
@@ -221,12 +222,9 @@ class App :
     startIdleMpvCoreReaper()
     startWidgetUpdates()
     startWatchStatsTracking()
-    applicationScope.launch(Dispatchers.IO) {
-      delay(2_000L)
-      runCatching {
-        getKoin().get<app.gyrolet.mpvrx.domain.jellyfin.JellyfinOfflineSyncManager>().ensureStarted()
-      }.onFailure { Log.w(TAG, "Failed to start Jellyfin offline sync manager", it) }
-    }
+    runCatching {
+      getKoin().get<com.a67med.frame.library.FramePlaybackSync>().start(applicationScope)
+    }.onFailure { Log.w(TAG, "FramePlaybackSync startup failed", it) }
 
     applicationScope.launch {
       runCatching {
@@ -248,27 +246,6 @@ class App :
         }
       }.onFailure { error ->
         Log.e(TAG, "Failed to initialize MediaInfoActivityAlias setting on launch", error)
-      }
-      runCatching {
-        val preferences: PlayerPreferences = getKoin().get()
-        val enableWebLinks = preferences.enableWebStreamLinkIntents.get()
-        if (!BuildConfig.ENABLE_YTDLP) return@runCatching
-        val componentName = ComponentName(this@App, "app.gyrolet.mpvrx.ui.player.WebStreamLinksActivityAlias")
-        val newState =
-          if (enableWebLinks) {
-            PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-          } else {
-            PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-          }
-        if (packageManager.getComponentEnabledSetting(componentName) != newState) {
-          packageManager.setComponentEnabledSetting(
-            componentName,
-            newState,
-            PackageManager.DONT_KILL_APP,
-          )
-        }
-      }.onFailure { error ->
-        Log.e(TAG, "Failed to initialize WebStreamLinksActivityAlias setting on launch", error)
       }
     }
 
@@ -374,7 +351,6 @@ class App :
     if (startedActivityCount++ == 0) {
       mediaStoreLiveMonitor.start()
       getKoin().get<app.gyrolet.mpvrx.domain.syncplay.SyncplayManager>().onAppForegrounded()
-      TvRemoteServer.onAppForeground(this)
       scheduleFastThumbnailWarmupOnce()
       scheduleMetadataMaintenanceOnce()
       scheduleImageCacheCleanupOnce()
@@ -387,7 +363,6 @@ class App :
     if (startedActivityCount == 0 && !activity.isChangingConfigurations) {
       isInForeground = false
       mediaStoreLiveMonitor.stop()
-      TvRemoteServer.onAppBackground(this)
       pauseVideoWhenBackgroundPlaybackDisabled(activity)
       getKoin().get<app.gyrolet.mpvrx.domain.syncplay.SyncplayManager>().onAppBackgrounded()
       scheduleSettingsAutoBackup()
@@ -449,8 +424,7 @@ class App :
   }
 
   override fun onActivityResumed(activity: Activity) {
-    TvInputDispatcher.onActivityResumed(activity)
-    if (BuildConfig.ENABLE_UPDATE_FEATURE) {
+    if (BuildConfig.ENABLE_UPDATE_FEATURE && BuildConfig.ALLOW_PUBLIC_RELEASE_CHECKS) {
       applicationScope.launch(Dispatchers.IO) {
         runCatching {
           app.gyrolet.mpvrx.domain.update.UpdateInstaller
@@ -480,9 +454,7 @@ class App :
     if (activity is PlayerActivity) PlaybackPerformanceTrace.begin("ON_PAUSE")
   }
 
-  override fun onActivityPaused(activity: Activity) {
-    TvInputDispatcher.onActivityPaused(activity)
-  }
+  override fun onActivityPaused(activity: Activity) = Unit
 
   override fun onActivityPostPaused(activity: Activity) {
     if (activity is PlayerActivity) PlaybackPerformanceTrace.end("ON_PAUSE")

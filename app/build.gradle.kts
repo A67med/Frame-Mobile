@@ -113,7 +113,6 @@ android {
         minorApiLevel = 2
       }
   }
-  ndkVersion = "27.3.13750724"
 
   defaultConfig {
     applicationId = "com.a67med.frame"
@@ -129,12 +128,6 @@ android {
     buildConfigField("String", "GIT_SHA", "\"${getCommitSha()}\"")
     buildConfigField("int", "GIT_COUNT", getCommitCount())
     buildConfigField("boolean", "ALLOW_PUBLIC_RELEASE_CHECKS", "false")
-
-    externalNativeBuild {
-      cmake {
-        abiFilters += activeAbis
-      }
-    }
   }
 
   signingConfigs {
@@ -145,13 +138,6 @@ android {
         keyAlias = releaseKeyAlias
         keyPassword = releaseKeyPassword
       }
-    }
-  }
-
-  externalNativeBuild {
-    cmake {
-      path = file("src/main/cpp/CMakeLists.txt")
-      version = "3.22.1"
     }
   }
 
@@ -201,27 +187,8 @@ android {
     }
 
     configureEach {
-      val enableYtdlp = name in sideloadDistributions
-      buildConfigField("boolean", "ENABLE_YTDLP", enableYtdlp.toString())
-      buildConfigField("boolean", "ENABLE_TORRENT", enableYtdlp.toString())
-      if (enableYtdlp) proguardFile("src/sideload/proguard-rules.pro")
-      externalNativeBuild {
-        cmake {
-          arguments += "-DMPVRX_ENABLE_YTDLP=${if (enableYtdlp) "ON" else "OFF"}"
-        }
-      }
-    }
-  }
-
-  sourceSets {
-    sideloadDistributions.forEach { flavor ->
-      getByName(flavor).apply {
-        // AGP's built-in Kotlin requires custom Kotlin directories on this source set.
-        kotlin.directories.add("src/sideload/java")
-        manifest.srcFile("src/sideload/AndroidManifest.xml")
-        assets.directories.add("src/ytdlp/assets")
-        jniLibs.directories.add("src/ytdlp/jniLibs")
-      }
+      buildConfigField("boolean", "ENABLE_YTDLP", "false")
+      buildConfigField("boolean", "ENABLE_TORRENT", "false")
     }
   }
 
@@ -435,16 +402,8 @@ dependencies {
   implementation(libs.kyant.backdrop)
   implementation(libs.kyant.shapes)
 
-  // Keep both the Java API and native payloads out of the Play Store compilation classpath.
-  sideloadDistributions.forEach { flavor ->
-    "${flavor}Implementation"(libs.libtorrent4j)
-    "${flavor}Implementation"(libs.libtorrent4j.android.arm64)
-    "${flavor}Implementation"(libs.libtorrent4j.android.arm)
-    if (enableX86) {
-      "${flavor}Implementation"(libs.libtorrent4j.android.x86)
-      "${flavor}Implementation"(libs.libtorrent4j.android.x8664)
-    }
-  }
+  testImplementation(libs.junit)
+  testImplementation(libs.kotlinx.coroutines.test)
 }
 
 // ---------------- Git helpers ----------------

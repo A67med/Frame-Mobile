@@ -61,7 +61,13 @@ val domainModule =
     single { OnlineSubtitleFileStore(androidContext(), get()) }
     single { WyzieSearchRepository(androidContext(), get(), get(), get(), get()) }
     single { MpvRxSubtitleHubRepository(get(), get(), get(), get()) }
-    single { OnlineSubtitleOrchestrator(get<WyzieSearchRepository>(), get<MpvRxSubtitleHubRepository>()) }
+    single {
+      OnlineSubtitleOrchestrator(
+        wyzieProvider = get<WyzieSearchRepository>(),
+        subtitleHubProvider = get<MpvRxSubtitleHubRepository>(),
+        openSubtitlesProvider = get<com.a67med.frame.subtitles.OpenSubtitlesRepository>(),
+      )
+    }
     single { IntroDbRepository(get(), get(), androidContext()) }
     single { GitHubContributorsRepository(get(), get(), androidContext()) }
     single { OpenCodeClient(get(), get()) }

@@ -9,15 +9,11 @@
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
-    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="29"
-        tools:ignore="ScopedStorage" />
-    <uses-permission
-        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
@@ -26,15 +22,7 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
-    
-    <!-- RECORD_AUDIO supports optional audio visualization; multicast supports casting.
-         Neither permission should make its hardware a Google Play installation requirement. -->
-    <uses-feature
-        android:name="android.hardware.microphone"
-        android:required="false" />
     <uses-feature
         android:name="android.hardware.wifi"
         android:required="false" />
@@ -70,7 +58,6 @@
         android:enableOnBackInvokedCallback="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
-        android:requestLegacyExternalStorage="true"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.mpvrx"
@@ -127,18 +114,6 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/media_player_widget_info" />
-        </receiver>
-
-        <receiver
-            android:name=".ui.player.MediaPlayerPillWidget"
-            android:exported="false"
-            android:label="@string/media_widget_pill_name">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/media_player_pill_widget_info" />
         </receiver>
 
         <activity
@@ -201,7 +176,6 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="video/*" />
-                <data android:mimeType="audio/*" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -216,7 +190,6 @@
                 <data android:scheme="https" />
 
                 <data android:mimeType="video/*" />
-                <data android:mimeType="audio/*" />
                 <data android:mimeType="application/rmvb" />
                 <data android:mimeType="application/avi" />
                 <data android:mimeType="application/mkv" />
@@ -270,7 +243,6 @@
                 <category android:name="android.intent.category.DEFAULT" />
 
                 <data android:mimeType="video/*" />
-                <data android:mimeType="audio/*" />
                 <data android:mimeType="image/*" />
             </intent-filter>
             <intent-filter>
@@ -336,30 +308,6 @@
                 <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.m4v" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.m4v" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.m4v" />
-
-                <data android:pathPattern=".*\\.flac" />
-                <data android:pathPattern=".*\\..*\\.flac" />
-                <data android:pathPattern=".*\\..*\\..*\\.flac" />
-                <data android:pathPattern=".*\\..*\\..*\\..*\\.flac" />
-                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.flac" />
-                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.flac" />
-                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.flac" />
-
-                <data android:pathPattern=".*\\.mp3" />
-                <data android:pathPattern=".*\\..*\\.mp3" />
-                <data android:pathPattern=".*\\..*\\..*\\.mp3" />
-                <data android:pathPattern=".*\\..*\\..*\\..*\\.mp3" />
-                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.mp3" />
-                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.mp3" />
-                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.mp3" />
-
-                <data android:pathPattern=".*\\.ogg" />
-                <data android:pathPattern=".*\\..*\\.ogg" />
-                <data android:pathPattern=".*\\..*\\..*\\.ogg" />
-                <data android:pathPattern=".*\\..*\\..*\\..*\\.ogg" />
-                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.ogg" />
-                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.ogg" />
-                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.ogg" />
 
                 <data android:pathPattern=".*\\.m3u" />
                 <data android:pathPattern=".*\\.m3u8" />
@@ -429,7 +377,6 @@
                 <category android:name="android.intent.category.DEFAULT" />
 
                 <data android:mimeType="video/*" />
-                <data android:mimeType="audio/*" />
                 <data android:mimeType="image/*" />
                 <data android:mimeType="text/*" />
                 <data android:mimeType="application/x-subrip" />
@@ -454,7 +401,6 @@
                 <data android:scheme="content" />
                 <data android:scheme="file" />
                 <data android:mimeType="video/*" />
-                <data android:mimeType="audio/*" />
                 <data android:mimeType="image/*" />
                 <data android:mimeType="text/*" />
                 <data android:mimeType="application/x-subrip" />
@@ -492,20 +438,6 @@
                 <data android:scheme="file" />
             </intent-filter>
         </receiver>
-
-        <activity
-            android:name=".ui.tv.TvPickerActivity"
-            android:exported="false" />
-        <provider
-            android:name=".ui.tv.TvDocumentsProvider"
-            android:authorities="${applicationId}.tvdocuments"
-            android:exported="true"
-            android:grantUriPermissions="true"
-            android:permission="android.permission.MANAGE_DOCUMENTS">
-            <intent-filter>
-                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
-            </intent-filter>
-        </provider>
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.provider"
@@ -524,4 +456,5 @@
         </receiver>
     </application>
 </manifest>
+
 

@@ -422,34 +422,12 @@ object PreferencesScreen : ScrollableSettingsScreen {
         tint = colorScheme.onSecondaryContainer,
         iconContainerColor = colorScheme.secondaryContainer,
         items =
-          listOfNotNull(
-            if (app.gyrolet.mpvrx.BuildConfig.ENABLE_YTDLP || !app.gyrolet.mpvrx.BuildConfig.IS_PLAY_STORE_BUILD) {
-              SettingsDestination(
-                title = stringResource(R.string.ui_network),
-                summary = stringResource(R.string.pref_network_summary),
-                icon = Icons.RoundedFilled.Language,
-                screen = NetworkConfigurationPreferencesScreen,
-              )
-            } else {
-              null
-            },
+          listOf(
             SettingsDestination(
-              title = stringResource(R.string.pref_media_servers_title),
-              summary = stringResource(R.string.pref_media_servers_summary),
-              icon = Icons.RoundedFilled.BringYourOwnIp,
-              screen = MediaServersPreferencesScreen,
-            ),
-            SettingsDestination(
-              title =
-                stringResource(
-                  if (television) R.string.remote_settings_title_tv else R.string.remote_settings_title_phone,
-                ),
-              summary =
-                stringResource(
-                  if (television) R.string.remote_settings_summary_tv else R.string.remote_settings_summary_phone,
-                ),
-              icon = Icons.RoundedFilled.Tv,
-              screen = RemoteControlScreen,
+              title = stringResource(R.string.ui_network),
+              summary = stringResource(R.string.pref_network_summary),
+              icon = Icons.RoundedFilled.Language,
+              screen = NetworkConfigurationPreferencesScreen,
             ),
           ),
       ),
@@ -503,12 +481,6 @@ object PreferencesScreen : ScrollableSettingsScreen {
               summary = stringResource(R.string.pref_about_summary),
               icon = Icons.RoundedFilled.Info,
               screen = AboutScreen,
-            ),
-            SettingsDestination(
-              title = stringResource(R.string.pref_hall_of_fame_title),
-              summary = stringResource(R.string.pref_hall_of_fame_summary),
-              icon = Icons.RoundedFilled.Star,
-              screen = HallOfFameScreen,
             ),
           ),
       ),

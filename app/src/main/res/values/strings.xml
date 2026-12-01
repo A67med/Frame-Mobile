@@ -141,7 +141,13 @@
   <string name="video_action_mark_watched">Mark watched</string>
   <string name="video_action_mark_unwatched">Mark unwatched</string>
   <!-- Theme names -->
-  <string name="theme_default">Default</string>
+  <string name="theme_frame">Frame</string>
+  <string name="theme_project_hail_mary">Project Hail Mary</string>
+  <string name="theme_la_la_land">La La Land</string>
+  <string name="theme_dune">Dune</string>
+  <string name="theme_doomsday">Doomsday</string>
+  <string name="theme_zodiac">Zodiac</string>
+  <string name="theme_default">Lavender</string>
   <string name="theme_classic">Classic</string>
   <string name="theme_dynamic">Dynamic</string>
   <string name="theme_aurora">Aurora</string>

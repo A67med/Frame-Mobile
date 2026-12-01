@@ -73,7 +73,7 @@ class SubtitlesPreferences(
   val pickerPath = preferenceStore.getString("sub_picker_path")
 
   val subtitleSaveFolder = preferenceStore.getString("sub_save_folder", "")
-  val subdlLanguages = preferenceStore.getStringSet("subdl_languages", setOf("en"))
+  val subdlLanguages = preferenceStore.getStringSet("subdl_languages", setOf("ar", "en"))
   val subtitleSearchLanguages = subdlLanguages
   val onlineSubtitleSearchMode = preferenceStore.getOnlineSubtitleSearchMode()
   val subtitleHubSources = preferenceStore.getStringSet("subtitle_hub_sources", MpvRxSubtitleHubSources.DEFAULT)
@@ -104,6 +104,7 @@ private fun PreferenceStore.getOnlineSubtitleSearchMode() =
     serializer = { it.name },
     deserializer = { stored ->
       when (stored) {
+        OnlineSubtitleSearchMode.OPENSUBTITLES.name -> OnlineSubtitleSearchMode.OPENSUBTITLES
         OnlineSubtitleSearchMode.WYZIE.name -> OnlineSubtitleSearchMode.WYZIE
         OnlineSubtitleSearchMode.SUBHUB.name,
         "MPVRX_SUBTITLE_HUB",

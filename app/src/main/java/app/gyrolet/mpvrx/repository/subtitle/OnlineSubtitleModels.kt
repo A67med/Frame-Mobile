@@ -14,6 +14,7 @@ import android.net.Uri
 enum class SubtitleProvider(
   val displayName: String,
 ) {
+  OPENSUBTITLES("OpenSubtitles"),
   WYZIE("Wyzie"),
   MPVRX_SUBTITLE_HUB("SubHub"),
 }
@@ -21,9 +22,10 @@ enum class SubtitleProvider(
 enum class OnlineSubtitleSearchMode(
   val displayName: String,
 ) {
+  OPENSUBTITLES("OpenSubtitles"),
   WYZIE("Wyzie"),
   SUBHUB("SubHub"),
-  HYBRID("Hybrid"),
+  HYBRID("Hybrid (All Providers)"),
 }
 
 data class OnlineSubtitleSearchRequest(
