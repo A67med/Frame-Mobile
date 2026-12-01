@@ -10,47 +10,70 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
   entities = [
-    ProfileEntity::class,
     LibraryFolderEntity::class,
     LibraryMediaEntity::class,
     SeriesEntity::class,
     WatchProgressEntity::class,
-    WatchlistItemEntity::class,
-    CollectionEntity::class,
-    CollectionItemEntity::class,
-    FollowedPersonEntity::class,
     RadarCacheEntity::class,
-    CustomThemeEntity::class,
   ],
-  version = 1,
+  version = 2,
   exportSchema = true,
 )
 abstract class FrameDatabase : RoomDatabase() {
-  abstract fun profileDao(): ProfileDao
-
   abstract fun libraryDao(): LibraryDao
 
   abstract fun watchHistoryDao(): WatchHistoryDao
 
-  abstract fun watchlistDao(): WatchlistDao
-
-  abstract fun collectionDao(): CollectionDao
-
-  abstract fun followingDao(): FollowingDao
-
   abstract fun radarCacheDao(): RadarCacheDao
-
-  abstract fun customThemeDao(): CustomThemeDao
 
   companion object {
     const val DB_NAME = "frame_cinema.db"
 
+    internal val MIGRATION_1_2 =
+      object : Migration(1, 2) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          val mainProfile = "COALESCE((SELECT id FROM frame_profiles ORDER BY isDefault DESC, createdAt, id LIMIT 1), 1)"
+          db.execSQL("ALTER TABLE frame_watch_progress RENAME TO frame_legacy_watch_progress")
+          db.execSQL(
+            """
+            CREATE TABLE frame_watch_progress (
+              mediaKey TEXT NOT NULL PRIMARY KEY, documentUri TEXT NOT NULL, tmdbId INTEGER,
+              seriesTmdbId INTEGER, mediaKind TEXT NOT NULL, title TEXT NOT NULL, subtitle TEXT NOT NULL,
+              posterPath TEXT, backdropPath TEXT, seasonNumber INTEGER, episodeNumber INTEGER,
+              positionMs INTEGER NOT NULL, durationMs INTEGER NOT NULL, watched INTEGER NOT NULL,
+              lastWatchedAt INTEGER NOT NULL
+            )
+            """.trimIndent(),
+          )
+          db.execSQL(
+            """
+            INSERT INTO frame_watch_progress
+            SELECT mediaKey, documentUri, tmdbId, seriesTmdbId, mediaKind, title, subtitle,
+              posterPath, backdropPath, seasonNumber, episodeNumber, positionMs, durationMs, watched, lastWatchedAt
+            FROM frame_legacy_watch_progress WHERE profileId = $mainProfile
+            """.trimIndent(),
+          )
+          db.execSQL("DELETE FROM frame_legacy_watch_progress WHERE profileId = $mainProfile")
+          db.execSQL("ALTER TABLE frame_profiles RENAME TO frame_legacy_profiles")
+          db.execSQL("CREATE INDEX index_frame_watch_progress_lastWatchedAt ON frame_watch_progress(lastWatchedAt)")
+          db.execSQL("ALTER TABLE frame_collections RENAME TO frame_legacy_collections")
+          db.execSQL("ALTER TABLE frame_collection_items RENAME TO frame_legacy_collection_items")
+          db.execSQL("ALTER TABLE frame_watchlist RENAME TO frame_legacy_watchlist")
+          db.execSQL("ALTER TABLE frame_followed_people RENAME TO frame_legacy_followed_people")
+          db.execSQL("ALTER TABLE frame_custom_themes RENAME TO frame_legacy_custom_themes")
+          db.execSQL("DELETE FROM frame_radar_cache WHERE cacheKey LIKE 'following:%'")
+        }
+      }
+
     fun create(context: Context): FrameDatabase =
       Room
         .databaseBuilder(context.applicationContext, FrameDatabase::class.java, DB_NAME)
+        .addMigrations(MIGRATION_1_2)
         .build()
   }
 }

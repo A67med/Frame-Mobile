@@ -8,18 +8,14 @@ package com.a67med.frame.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,7 +25,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -63,20 +58,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
-import app.gyrolet.mpvrx.ui.browser.networkstreaming.NetworkStreamingScreen
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.navigateTo
 import com.a67med.frame.core.FrameAsyncImage
 import com.a67med.frame.core.FramePreferences
 import com.a67med.frame.core.FrameTmdbClient
-import com.a67med.frame.data.CollectionDao
-import com.a67med.frame.data.CollectionEntity
 import com.a67med.frame.data.LibraryDao
 import com.a67med.frame.data.LibraryMediaEntity
 import com.a67med.frame.data.LocalMediaKind
 import com.a67med.frame.data.WatchHistoryDao
-import com.a67med.frame.data.WatchlistDao
 import com.a67med.frame.library.SmartLibraryManager
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -97,18 +88,13 @@ fun FrameLibraryTab(
   val backStack = LocalBackStack.current
   val scope = rememberCoroutineScope()
   val libraryDao = koinInject<LibraryDao>()
-  val watchlistDao = koinInject<WatchlistDao>()
   val watchHistoryDao = koinInject<WatchHistoryDao>()
-  val collectionDao = koinInject<CollectionDao>()
   val libraryManager = koinInject<SmartLibraryManager>()
   val framePrefs = koinInject<FramePreferences>()
 
-  val activeProfileId by framePrefs.activeProfileId.collectAsState()
   val folders by libraryDao.observeFolders().collectAsState(initial = emptyList())
   val allMedia by libraryDao.observeAllMedia().collectAsState(initial = emptyList())
-  val watchlist by watchlistDao.observeWatchlist(activeProfileId).collectAsState(initial = emptyList())
-  val history by watchHistoryDao.observeHistory(activeProfileId).collectAsState(initial = emptyList())
-  val collections by collectionDao.observeCollections(activeProfileId).collectAsState(initial = emptyList())
+  val history by watchHistoryDao.observeHistory().collectAsState(initial = emptyList())
   val scanState by libraryManager.scanState.collectAsState()
 
   var selectedSection by rememberSaveable(initialSection) { mutableIntStateOf(initialSection) }
@@ -116,7 +102,6 @@ fun FrameLibraryTab(
   var sortMode by rememberSaveable { mutableStateOf(LibrarySort.RECENT) }
   var showUnmatchedOnly by rememberSaveable { mutableStateOf(false) }
   var showDirectUrlDialog by remember { mutableStateOf(false) }
-  var showNewCollectionDialog by remember { mutableStateOf(false) }
   var manualMatchTarget by remember { mutableStateOf<LibraryMediaEntity?>(null) }
 
   val addFolderLauncher =
@@ -196,10 +181,8 @@ fun FrameLibraryTab(
           listOf(
             0 to "Movies",
             1 to "TV Shows",
-            2 to "Watchlist",
-            3 to "History",
-            4 to "Collections",
-            5 to "Folders & Network",
+            2 to "History",
+            3 to "Folders",
           ),
         selected = selectedSection,
         onSelected = { selectedSection = it },
@@ -303,42 +286,8 @@ fun FrameLibraryTab(
           }
         }
 
-        // 2: Watchlist
+        // History
         2 -> {
-          if (watchlist.isEmpty()) {
-            FrameEmptyState(
-              title = "Watchlist is empty",
-              message = "Save movies and TV series from Radar, Search, or detail screens to keep track of what you want to watch.",
-            )
-          } else {
-            LazyVerticalGrid(
-              columns = GridCells.Adaptive(minSize = 114.dp),
-              contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomContentPadding + 24.dp),
-              horizontalArrangement = Arrangement.spacedBy(12.dp),
-              verticalArrangement = Arrangement.spacedBy(14.dp),
-              modifier = Modifier.fillMaxSize(),
-            ) {
-              items(watchlist, key = { "${it.mediaType}_${it.tmdbId}" }) { item ->
-                FramePosterCard(
-                  title = item.title,
-                  subtitle = "${item.mediaType.uppercase()} · ${item.releaseDate?.take(4) ?: ""}".trimEnd(' ', '·'),
-                  posterUrl = FrameTmdbClient.posterUrl(item.posterPath),
-                  rating = item.voteAverage.takeIf { it > 0.1 },
-                  onClick = {
-                    if (item.mediaType == "tv") {
-                      backStack.navigateTo(FrameSeriesDetailScreen(seriesTmdbId = item.tmdbId))
-                    } else {
-                      backStack.navigateTo(FrameMovieDetailScreen(tmdbId = item.tmdbId))
-                    }
-                  },
-                )
-              }
-            }
-          }
-        }
-
-        // 3: History
-        3 -> {
           if (history.isEmpty()) {
             FrameEmptyState(
               title = "No watch history yet",
@@ -386,7 +335,7 @@ fun FrameLibraryTab(
                         color = if (entry.watched) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                       )
                     }
-                    TextButton(onClick = { scope.launch { watchHistoryDao.setWatched(activeProfileId, entry.mediaKey, !entry.watched) } }) {
+                    TextButton(onClick = { scope.launch { watchHistoryDao.setWatched(entry.mediaKey, !entry.watched) } }) {
                       Text(if (entry.watched) "Unwatch" else "Watched")
                     }
                   }
@@ -396,80 +345,8 @@ fun FrameLibraryTab(
           }
         }
 
-        // 4: Collections
-        4 -> {
-          LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomContentPadding + 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            item {
-              Button(onClick = { showNewCollectionDialog = true }, modifier = Modifier.fillMaxWidth()) {
-                Text("Create Collection")
-              }
-            }
-            if (collections.isEmpty()) {
-              item {
-                FrameEmptyState(
-                  title = "No collections yet",
-                  message = "Group favorite films, trilogies, or director retrospectives per profile.",
-                )
-              }
-            } else {
-              items(collections, key = { it.id }) { col ->
-                val itemsInCol by collectionDao.observeCollectionItems(col.id).collectAsState(initial = emptyList())
-                Surface(
-                  shape = RoundedCornerShape(14.dp),
-                  color = MaterialTheme.colorScheme.surfaceContainerLow,
-                  border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-                  modifier = Modifier.fillMaxWidth(),
-                ) {
-                  Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                      modifier = Modifier.fillMaxWidth(),
-                      verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                      Column(Modifier.weight(1f)) {
-                        Text(col.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Text("${itemsInCol.size} title${if (itemsInCol.size == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                      }
-                      TextButton(onClick = { scope.launch { collectionDao.deleteCollection(col.id) } }) {
-                        Text("Delete", color = MaterialTheme.colorScheme.error)
-                      }
-                    }
-                    itemsInCol.take(6).forEach { entry ->
-                      Row(
-                        modifier =
-                          Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable {
-                              if (entry.tmdbId != null) {
-                                if (entry.mediaType == "tv") {
-                                  backStack.navigateTo(FrameSeriesDetailScreen(seriesTmdbId = entry.tmdbId))
-                                } else {
-                                  backStack.navigateTo(FrameMovieDetailScreen(tmdbId = entry.tmdbId))
-                                }
-                              }
-                            }.padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                      ) {
-                        Text(entry.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { scope.launch { collectionDao.removeCollectionItem(col.id, entry.itemKey) } }) {
-                          Text("Remove")
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-
-        // 5: Folders & Network
-        5 -> {
+        // Source folders
+        3 -> {
           LazyColumn(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomContentPadding + 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -492,16 +369,6 @@ fun FrameLibraryTab(
                 OutlinedButton(onClick = { showDirectUrlDialog = true }, modifier = Modifier.weight(1f)) {
                   Text("Direct Video URL")
                 }
-              }
-            }
-            item {
-              OutlinedButton(
-                onClick = { backStack.navigateTo(NetworkStreamingScreen) },
-                modifier = Modifier.fillMaxWidth(),
-              ) {
-                Icon(Icons.RoundedFilled.Language, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Browse Local Network (SMB / WebDAV / FTP)")
               }
             }
             item {
@@ -555,37 +422,6 @@ fun FrameLibraryTab(
     )
   }
 
-  if (showNewCollectionDialog) {
-    var name by remember { mutableStateOf("") }
-    AlertDialog(
-      onDismissRequest = { showNewCollectionDialog = false },
-      title = { Text("New Collection") },
-      text = {
-        OutlinedTextField(
-          value = name,
-          onValueChange = { name = it },
-          label = { Text("Collection name") },
-          singleLine = true,
-          modifier = Modifier.fillMaxWidth(),
-        )
-      },
-      confirmButton = {
-        Button(
-          onClick = {
-            val trimmed = name.trim()
-            if (trimmed.isNotEmpty()) {
-              scope.launch {
-                collectionDao.insertCollection(CollectionEntity(profileId = activeProfileId, name = trimmed))
-                showNewCollectionDialog = false
-              }
-            }
-          },
-          enabled = name.isNotBlank(),
-        ) { Text("Create") }
-      },
-      dismissButton = { TextButton(onClick = { showNewCollectionDialog = false }) { Text("Cancel") } },
-    )
-  }
 
   val matchItem = manualMatchTarget
   if (matchItem != null) {

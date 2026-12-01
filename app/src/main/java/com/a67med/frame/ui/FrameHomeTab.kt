@@ -42,7 +42,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -52,7 +51,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
-import app.gyrolet.mpvrx.ui.browser.networkstreaming.NetworkStreamingScreen
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.navigateTo
@@ -69,7 +67,6 @@ import org.koin.compose.koinInject
 fun FrameHomeTab(
   onNavigateToLibrary: (initialSection: Int) -> Unit,
   onNavigateToRadar: () -> Unit,
-  onNavigateToYou: () -> Unit,
   bottomContentPadding: androidx.compose.ui.unit.Dp,
 ) {
   val context = LocalContext.current
@@ -80,11 +77,10 @@ fun FrameHomeTab(
   val libraryManager = koinInject<SmartLibraryManager>()
   val framePrefs = koinInject<FramePreferences>()
 
-  val activeProfileId by framePrefs.activeProfileId.collectAsState()
   val autoScan by framePrefs.autoScanOnLaunch.collectAsState()
   val folders by libraryDao.observeFolders().collectAsState(initial = emptyList())
   val allMedia by libraryDao.observeAvailableMedia().collectAsState(initial = emptyList())
-  val continueWatching by watchHistoryDao.observeContinueWatching(activeProfileId).collectAsState(initial = emptyList())
+  val continueWatching by watchHistoryDao.observeContinueWatching().collectAsState(initial = emptyList())
   val scanState by libraryManager.scanState.collectAsState()
 
   var showDirectUrlDialog by remember { mutableStateOf(false) }
@@ -165,7 +161,7 @@ fun FrameHomeTab(
         }
       }
 
-      // Quick Entry Actions (Open Video, Play URL, Network Shares, Add Folder)
+      // Playback shortcuts
       item {
         Row(
           modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -189,12 +185,6 @@ fun FrameHomeTab(
             Spacer(Modifier.width(6.dp))
             Text("Stream URL", maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
-          OutlinedButton(
-            onClick = { backStack.navigateTo(NetworkStreamingScreen) },
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-          ) {
-            Icon(Icons.RoundedFilled.Language, contentDescription = "Network Shares", modifier = Modifier.size(18.dp))
-          }
         }
       }
 
@@ -205,7 +195,7 @@ fun FrameHomeTab(
             title = "Continue Watching",
             eyebrow = "Resume",
             actionLabel = "History",
-            onActionClick = { onNavigateToLibrary(3) },
+            onActionClick = { onNavigateToLibrary(2) },
           )
           LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),

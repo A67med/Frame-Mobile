@@ -9,7 +9,7 @@ package com.a67med.frame.core
 import app.gyrolet.mpvrx.preferences.preference.PreferenceStore
 
 /**
- * Persistent Frame-specific preferences (profiles, metadata credentials, OpenSubtitles credentials,
+ * Persistent Frame-specific preferences (metadata credentials, OpenSubtitles credentials,
  * Theme Studio layout tokens, and smart-library scan behavior).
  *
  * No API keys or personal secrets are hardcoded; all credentials remain user-configured and local.
@@ -17,9 +17,6 @@ import app.gyrolet.mpvrx.preferences.preference.PreferenceStore
 class FramePreferences(
   preferenceStore: PreferenceStore,
 ) {
-  // Active local profile
-  val activeProfileId = preferenceStore.getLong("frame_active_profile_id", 1L)
-
   // Metadata service (TMDB v3 API key or v4 Read Access Bearer Token)
   val tmdbApiKey = preferenceStore.getString("frame_tmdb_api_key", "")
   val tmdbLanguage = preferenceStore.getString("frame_tmdb_language", "en-US")

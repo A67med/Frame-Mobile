@@ -2,9 +2,7 @@ package com.a67med.frame.discovery
 
 import com.a67med.frame.core.TmdbCountryReleaseDates
 import com.a67med.frame.core.TmdbMediaSummary
-import com.a67med.frame.core.TmdbPersonCredit
 import com.a67med.frame.core.TmdbReleaseDateEntry
-import com.a67med.frame.data.FollowedPersonEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -84,55 +82,4 @@ class RadarAggregatorTest {
     assertNull(item)
   }
 
-  @Test
-  fun followingFeedDeduplicatesSharedTitleAcrossMultiplePeopleAndSplitsUpcomingVsRecent() {
-    val director = FollowedPersonEntity(profileId = 1L, personId = 525, name = "Christopher Nolan", roleFilter = "directing")
-    val actor = FollowedPersonEntity(profileId = 1L, personId = 2037, name = "Cillian Murphy", roleFilter = "acting")
-
-    val sharedUpcoming =
-      TmdbPersonCredit(
-        id = 999,
-        mediaType = "movie",
-        title = "The Odyssey",
-        releaseDate = "2027-07-17",
-        job = "Director",
-        character = "Lead",
-        popularity = 100.0,
-      )
-    val recentActorFilm =
-      TmdbPersonCredit(
-        id = 888,
-        mediaType = "movie",
-        title = "Small Things Like These",
-        releaseDate = "2026-06-10",
-        character = "Bill Furlong",
-        popularity = 40.0,
-      )
-    val uncreditedCameo =
-      TmdbPersonCredit(
-        id = 777,
-        mediaType = "movie",
-        title = "Cameo Clip",
-        releaseDate = "2026-09-01",
-        character = "Himself (archive footage)",
-      )
-
-    val directorCredits = RadarAggregator.filterCreditsForFollow(emptyList(), listOf(sharedUpcoming), "directing")
-    val actorCredits = RadarAggregator.filterCreditsForFollow(listOf(sharedUpcoming, recentActorFilm, uncreditedCameo), emptyList(), "acting")
-
-    val feed =
-      RadarAggregator.mergeFollowingCredits(
-        personCredits = listOf(director to directorCredits, actor to actorCredits),
-        today = LocalDate.of(2026, 12, 1),
-      )
-
-    // Deduplicated shared upcoming film carries BOTH followed people
-    assertEquals(1, feed.upcoming.size)
-    assertEquals("The Odyssey", feed.upcoming.first().title)
-    assertEquals(2, feed.upcoming.first().followedPeople.size)
-
-    // Recent excludes archive footage cameo and keeps genuine film
-    assertEquals(1, feed.recent.size)
-    assertEquals("Small Things Like These", feed.recent.first().title)
-  }
 }

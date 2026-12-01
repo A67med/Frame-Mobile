@@ -47,21 +47,9 @@ private enum class FrameDestination(
   HOME("Home", Icons.RoundedFilled.Home),
   LIBRARY("Library", Icons.RoundedFilled.VideoLibrary),
   RADAR("Radar", Icons.RoundedFilled.Explore),
-  FOLLOWING("Following", Icons.RoundedFilled.Person),
-  YOU("You", Icons.RoundedFilled.AccountCircle),
+  SETTINGS("Settings", Icons.RoundedFilled.Settings),
 }
 
-/**
- * Primary 5-destination Frame mobile shell:
- * 1. Home
- * 2. Library
- * 3. Radar
- * 4. Following
- * 5. You
- *
- * Adapts cleanly between compact portrait bottom navigation and wide/landscape navigation rail,
- * respects IME visibility and edge-to-edge insets, and returns to Home on Back before exiting.
- */
 @Composable
 fun FrameMainShell() {
   var selectedDestination by rememberSaveable { mutableIntStateOf(0) }
@@ -89,7 +77,7 @@ fun FrameMainShell() {
   }
 
   val activeContent: @Composable (androidx.compose.ui.unit.Dp) -> Unit = { bottomPad ->
-    when (FrameDestination.entries[selectedDestination]) {
+    when (FrameDestination.entries.getOrElse(selectedDestination) { FrameDestination.HOME }) {
       FrameDestination.HOME ->
         FrameHomeTab(
           onNavigateToLibrary = { section ->
@@ -97,7 +85,6 @@ fun FrameMainShell() {
             selectedDestination = FrameDestination.LIBRARY.ordinal
           },
           onNavigateToRadar = { selectedDestination = FrameDestination.RADAR.ordinal },
-          onNavigateToYou = { selectedDestination = FrameDestination.YOU.ordinal },
           bottomContentPadding = bottomPad,
         )
       FrameDestination.LIBRARY ->
@@ -107,16 +94,11 @@ fun FrameMainShell() {
         )
       FrameDestination.RADAR ->
         FrameRadarTab(
-          onOpenMetadataSettings = { selectedDestination = FrameDestination.YOU.ordinal },
+          onOpenMetadataSettings = { selectedDestination = FrameDestination.SETTINGS.ordinal },
           bottomContentPadding = bottomPad,
         )
-      FrameDestination.FOLLOWING ->
-        FrameFollowingTab(
-          onOpenMetadataSettings = { selectedDestination = FrameDestination.YOU.ordinal },
-          bottomContentPadding = bottomPad,
-        )
-      FrameDestination.YOU ->
-        FrameYouTab(
+      FrameDestination.SETTINGS ->
+        FrameSettingsTab(
           bottomContentPadding = bottomPad,
         )
     }

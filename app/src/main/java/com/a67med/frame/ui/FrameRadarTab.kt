@@ -13,11 +13,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,7 +26,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import app.gyrolet.mpvrx.ui.icons.Icon
@@ -63,7 +60,6 @@ import app.gyrolet.mpvrx.ui.utils.navigateTo
 import com.a67med.frame.core.FrameAsyncImage
 import com.a67med.frame.core.FramePreferences
 import com.a67med.frame.core.FrameTmdbClient
-import com.a67med.frame.data.FollowingDao
 import com.a67med.frame.discovery.RadarRepository
 import com.a67med.frame.discovery.RadarTitleItem
 import kotlinx.coroutines.launch
@@ -74,7 +70,6 @@ private enum class RadarSubTab(val label: String) {
   GLOBAL_DIGITAL("Global Digital"),
   RECENT("Recent"),
   UPCOMING("Upcoming"),
-  FOLLOWED("From Followed"),
 }
 
 @Composable
@@ -86,12 +81,9 @@ fun FrameRadarTab(
   val scope = rememberCoroutineScope()
   val radarRepo = koinInject<RadarRepository>()
   val tmdbClient = koinInject<FrameTmdbClient>()
-  val followingDao = koinInject<FollowingDao>()
   val framePrefs = koinInject<FramePreferences>()
 
-  val activeProfileId by framePrefs.activeProfileId.collectAsState()
   val tmdbKey by framePrefs.tmdbApiKey.collectAsState()
-  val followedPeople by followingDao.observeFollowed(activeProfileId).collectAsState(initial = emptyList())
 
   var selectedSubTab by rememberSaveable { mutableStateOf(RadarSubTab.TRENDING) }
   var mediaFilter by rememberSaveable { mutableStateOf("all") } // "all" | "movie" | "tv"
@@ -112,45 +104,32 @@ fun FrameRadarTab(
   ) {
     if (append) isLoadingMore = true else isLoading = true
     errorText = null
-    if (selectedSubTab == RadarSubTab.FOLLOWED) {
-      val res = radarRepo.fetchFollowingFeed(activeProfileId, followedPeople)
-      res
-        .onSuccess { feed ->
-          itemsList = feed.upcoming + feed.recent
-          currentPage = 1
-          totalPages = 1
-          fromCache = feed.fromCache
-          coverageNote = null
-        }.onFailure { err -> errorText = err.message }
-    } else {
-      val res =
-        when (selectedSubTab) {
-          RadarSubTab.TRENDING -> radarRepo.fetchTrending(mediaFilter, page)
-          RadarSubTab.GLOBAL_DIGITAL -> radarRepo.fetchGlobalDigitalReleases(upcoming = digitalUpcoming, page = page)
-          RadarSubTab.RECENT -> radarRepo.fetchReleases(upcoming = false, mediaFilter = mediaFilter, page = page)
-          RadarSubTab.UPCOMING -> radarRepo.fetchReleases(upcoming = true, mediaFilter = mediaFilter, page = page)
-          RadarSubTab.FOLLOWED -> error("Handled above")
-        }
-      res
-        .onSuccess { result ->
-          val merged =
-            if (append) {
-              (itemsList + result.items).distinctBy { it.uniqueKey }
-            } else {
-              result.items.distinctBy { it.uniqueKey }
-            }
-          itemsList = merged
-          currentPage = result.page
-          totalPages = result.totalPages
-          fromCache = result.fromCache
-          coverageNote = result.coverageNote
-        }.onFailure { err -> errorText = err.message }
-    }
+    val res =
+      when (selectedSubTab) {
+        RadarSubTab.TRENDING -> radarRepo.fetchTrending(mediaFilter, page)
+        RadarSubTab.GLOBAL_DIGITAL -> radarRepo.fetchGlobalDigitalReleases(upcoming = digitalUpcoming, page = page)
+        RadarSubTab.RECENT -> radarRepo.fetchReleases(upcoming = false, mediaFilter = mediaFilter, page = page)
+        RadarSubTab.UPCOMING -> radarRepo.fetchReleases(upcoming = true, mediaFilter = mediaFilter, page = page)
+      }
+    res
+      .onSuccess { result ->
+        val merged =
+          if (append) {
+            (itemsList + result.items).distinctBy { it.uniqueKey }
+          } else {
+            result.items.distinctBy { it.uniqueKey }
+          }
+        itemsList = merged
+        currentPage = result.page
+        totalPages = result.totalPages
+        fromCache = result.fromCache
+        coverageNote = result.coverageNote
+      }.onFailure { err -> errorText = err.message }
     isLoading = false
     isLoadingMore = false
   }
 
-  LaunchedEffect(selectedSubTab, mediaFilter, digitalUpcoming, tmdbKey, followedPeople.size) {
+  LaunchedEffect(selectedSubTab, mediaFilter, digitalUpcoming, tmdbKey) {
     loadPage(page = 1, append = false)
   }
 
@@ -209,7 +188,6 @@ fun FrameRadarTab(
             }
           }
         }
-        RadarSubTab.FOLLOWED -> Unit
       }
 
       if (fromCache) {
@@ -234,7 +212,7 @@ fun FrameRadarTab(
       } else if (!tmdbClient.hasApiKey() && itemsList.isEmpty()) {
         FrameEmptyState(
           title = "Connect TMDB to power Radar",
-          message = "Add your free TMDB API key or Read Access Token in You > Metadata Services to explore trending cinema, worldwide digital releases, and upcoming films.",
+          message = "Add your free TMDB API key or Read Access Token in Settings > Metadata Services to explore trending cinema, worldwide digital releases, and upcoming films.",
           primaryActionLabel = "Open Metadata Settings",
           onPrimaryAction = onOpenMetadataSettings,
         )
@@ -247,18 +225,8 @@ fun FrameRadarTab(
         )
       } else if (itemsList.isEmpty()) {
         FrameEmptyState(
-          title =
-            if (selectedSubTab == RadarSubTab.FOLLOWED) {
-              "No followed activity yet"
-            } else {
-              "No verified releases in this window"
-            },
-          message =
-            if (selectedSubTab == RadarSubTab.FOLLOWED) {
-              "Follow actors, directors, and filmmakers in the Following tab to track their releases here."
-            } else {
-              "Try switching between Recent and Upcoming or refreshing later."
-            },
+          title = "No verified releases in this window",
+          message = "Try switching between Recent and Upcoming or refreshing later.",
         )
       } else if (selectedSubTab == RadarSubTab.GLOBAL_DIGITAL || selectedSubTab == RadarSubTab.RECENT || selectedSubTab == RadarSubTab.UPCOMING) {
         // Date-oriented list layout for Global Digital, Recent, and Upcoming releases
@@ -311,7 +279,7 @@ fun FrameRadarTab(
           }
         }
       } else {
-        // Poster grid for Trending and Followed highlights
+        // Poster grid for Trending
         LazyVerticalGrid(
           columns = GridCells.Adaptive(minSize = 114.dp),
           contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomContentPadding + 24.dp),
@@ -320,12 +288,7 @@ fun FrameRadarTab(
           modifier = Modifier.fillMaxSize(),
         ) {
           items(itemsList, key = { it.uniqueKey }) { item ->
-            val sub =
-              if (item.followedPeople.isNotEmpty()) {
-                item.followedPeople.joinToString(", ") { it.name }
-              } else {
-                item.displayDate.ifBlank { item.releaseKindLabel }
-              }
+            val sub = item.displayDate.ifBlank { item.releaseKindLabel }
             FramePosterCard(
               title = item.title,
               subtitle = sub,

@@ -369,16 +369,15 @@ class SmartLibraryManager(
 
   /**
    * Launches playback directly in the preserved mpvRx PlayerActivity, passing media title,
-   * URI, and optional next-episode queue, and records initial play activity for the active profile.
+   * URI, and optional next-episode queue, and records initial play activity.
    */
   suspend fun launchPlayback(
     activityContext: Context,
     media: LibraryMediaEntity,
     episodeQueue: List<LibraryMediaEntity> = emptyList(),
   ) {
-    val profileId = preferences.activeProfileId.get()
     val mediaKey = mediaKeyFor(media)
-    val existingProgress = watchHistoryDao.getProgress(profileId, mediaKey)
+    val existingProgress = watchHistoryDao.getProgress(mediaKey)
     val displayTitle =
       if (media.mediaKind == LocalMediaKind.EPISODE.name && media.seasonNumber != null && media.episodeNumber != null) {
         val code = "S%02dE%02d".format(media.seasonNumber, media.episodeNumber)
@@ -390,7 +389,6 @@ class SmartLibraryManager(
 
     watchHistoryDao.upsertProgress(
       WatchProgressEntity(
-        profileId = profileId,
         mediaKey = mediaKey,
         documentUri = media.documentUri,
         tmdbId = media.tmdbId,

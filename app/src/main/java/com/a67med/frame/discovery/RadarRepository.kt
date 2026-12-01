@@ -11,7 +11,6 @@ import com.a67med.frame.core.FrameTmdbClient
 import com.a67med.frame.core.TmdbCountryReleaseDates
 import com.a67med.frame.core.TmdbMediaSummary
 import com.a67med.frame.core.TmdbPersonCredit
-import com.a67med.frame.data.FollowedPersonEntity
 import com.a67med.frame.data.RadarCacheDao
 import com.a67med.frame.data.RadarCacheEntity
 import kotlinx.coroutines.Dispatchers
@@ -43,18 +42,10 @@ data class RadarTitleItem(
   val marketsCount: Int = 0,
   val marketCodes: List<String> = emptyList(),
   val sourceNotes: List<String> = emptyList(),
-  val followedPeople: List<FollowedCreditAssociation> = emptyList(),
 ) {
   val uniqueKey: String get() = "$mediaType:$tmdbId"
 }
 
-@Serializable
-data class FollowedCreditAssociation(
-  val personId: Int,
-  val name: String,
-  val profilePath: String? = null,
-  val roleLabel: String,
-)
 
 @Serializable
 data class RadarPageResult(
@@ -65,15 +56,8 @@ data class RadarPageResult(
   val coverageNote: String? = null,
 )
 
-@Serializable
-data class FollowingFeedResult(
-  val recent: List<RadarTitleItem>,
-  val upcoming: List<RadarTitleItem>,
-  val fromCache: Boolean = false,
-)
-
 /**
- * Pure aggregation & filtering engine for Radar, Global Digital Releases, and Following.
+ * Pure aggregation & filtering engine for Radar and cast filmographies.
  * Kept pure and testable on JVM without Android dependencies.
  */
 object RadarAggregator {
@@ -179,10 +163,10 @@ object RadarAggregator {
   }
 
   /**
-   * Filters a followed person's TMDB combined credits (excluding uncredited cameos, archive
+   * Filters a person's TMDB combined credits (excluding uncredited cameos, archive
    * footage, self/talk-show appearances, and one-off TV guest spots).
    */
-  fun filterCreditsForFollow(
+  fun filterFilmography(
     cast: List<TmdbPersonCredit>,
     crew: List<TmdbPersonCredit>,
     roleFilter: String,
@@ -211,85 +195,6 @@ object RadarAggregator {
     }
   }
 
-  /**
-   * Merges and deduplicates titles across ALL followed people while preserving every followed
-   * person's association and role on shared projects. Splits into Recent (last 365 days, newest
-   * first) and Upcoming (after today in Cairo, soonest first).
-   */
-  fun mergeFollowingCredits(
-    personCredits: List<Pair<FollowedPersonEntity, List<Pair<TmdbPersonCredit, String>>>>,
-    today: LocalDate = CairoTime.todayCairo(),
-    recentWindowDays: Long = 365L,
-  ): FollowingFeedResult {
-    data class MutableBucket(
-      val credit: TmdbPersonCredit,
-      val parsedDate: CairoTime.ParsedReleaseDate,
-      val people: MutableList<FollowedCreditAssociation>,
-    )
-
-    val merged = LinkedHashMap<String, MutableBucket>()
-    val earliestRecent = today.minusDays(recentWindowDays)
-
-    for ((person, credits) in personCredits) {
-      for ((credit, roleLabel) in credits) {
-        val parsed = CairoTime.parseReleaseDate(credit.displayDate) ?: continue
-        if (parsed.calendarDate.isBefore(earliestRecent)) continue
-
-        val key = "${credit.mediaType}:${credit.id}"
-        val assoc =
-          FollowedCreditAssociation(
-            personId = person.personId,
-            name = person.name,
-            profilePath = person.profilePath,
-            roleLabel = roleLabel,
-          )
-        val bucket = merged[key]
-        if (bucket == null) {
-          merged[key] = MutableBucket(credit, parsed, mutableListOf(assoc))
-        } else if (bucket.people.none { it.personId == person.personId }) {
-          bucket.people.add(assoc)
-        }
-      }
-    }
-
-    val allItems =
-      merged.values.map { bucket ->
-        RadarTitleItem(
-          tmdbId = bucket.credit.id,
-          mediaType = bucket.credit.mediaType,
-          title = bucket.credit.displayTitle,
-          overview = bucket.credit.overview.orEmpty(),
-          posterPath = bucket.credit.posterPath,
-          backdropPath = bucket.credit.backdropPath,
-          releaseDateIso = bucket.parsedDate.isoDay,
-          displayDate = bucket.parsedDate.formatDisplay(),
-          relativeDate = bucket.parsedDate.formatRelative(today),
-          isDateOnly = bucket.parsedDate.isDateOnly,
-          voteAverage = bucket.credit.voteAverage,
-          voteCount = bucket.credit.voteCount,
-          popularity = bucket.credit.popularity,
-          releaseKindLabel = if (bucket.parsedDate.calendarDate.isAfter(today)) "Upcoming" else "Released",
-          followedPeople = bucket.people.toList(),
-        )
-      }
-
-    val upcoming =
-      allItems
-        .filter { item ->
-          val d = CairoTime.parseReleaseDate(item.releaseDateIso)?.calendarDate
-          d != null && d.isAfter(today)
-        }.sortedWith(compareBy<RadarTitleItem> { it.releaseDateIso }.thenByDescending { it.popularity })
-
-    val recent =
-      allItems
-        .filter { item ->
-          val d = CairoTime.parseReleaseDate(item.releaseDateIso)?.calendarDate
-          d != null && !d.isAfter(today)
-        }.sortedWith(compareByDescending<RadarTitleItem> { it.releaseDateIso }.thenByDescending { it.popularity })
-
-    return FollowingFeedResult(recent = recent, upcoming = upcoming)
-  }
-
   private fun isCameoOrSelfAppearance(credit: TmdbPersonCredit): Boolean {
     val ch = credit.character?.trim()?.lowercase().orEmpty()
     if (ch.isEmpty()) return false
@@ -304,8 +209,7 @@ object RadarAggregator {
 }
 
 /**
- * Full Radar & Following repository with offline Room caching, pagination, worldwide Global
- * Digital Releases aggregation, and unlimited followed-people credit resolution.
+ * Radar discovery with Room caching, pagination and worldwide digital dates.
  */
 class RadarRepository(
   private val tmdbClient: FrameTmdbClient,
@@ -557,58 +461,6 @@ class RadarRepository(
         }
 
       cacheOrFallback(cacheKey, networkResult)
-    }
-
-  /**
-   * Loads recent and upcoming qualifying works across EVERY followed person for the active profile.
-   * Deduplicates shared titles while preserving all followed-person associations, with offline cache.
-   */
-  suspend fun fetchFollowingFeed(
-    profileId: Long,
-    followedPeople: List<FollowedPersonEntity>,
-  ): Result<FollowingFeedResult> =
-    withContext(Dispatchers.IO) {
-      if (followedPeople.isEmpty()) {
-        return@withContext Result.success(FollowingFeedResult(emptyList(), emptyList()))
-      }
-
-      val cacheKey = "following:$profileId:${followedPeople.map { "${it.personId}:${it.roleFilter}" }.sorted().joinToString(",")}"
-      val today = CairoTime.todayCairo()
-
-      val networkResult =
-        runCatching {
-          val fetched =
-            coroutineScope {
-              followedPeople.map { person ->
-                async {
-                  val detail = tmdbClient.getPersonDetails(person.personId).getOrThrow()
-                  val credits =
-                    RadarAggregator.filterCreditsForFollow(
-                      cast = detail.combinedCredits?.cast.orEmpty(),
-                      crew = detail.combinedCredits?.crew.orEmpty(),
-                      roleFilter = person.roleFilter,
-                    )
-                  person to credits
-                }
-              }.awaitAll()
-            }
-          RadarAggregator.mergeFollowingCredits(fetched, today = today)
-        }
-
-      if (networkResult.isSuccess) {
-        val payload = networkResult.getOrThrow()
-        runCatching {
-          cacheDao.put(RadarCacheEntity(cacheKey, json.encodeToString(payload), System.currentTimeMillis()))
-        }
-        Result.success(payload)
-      } else {
-        val cached = cacheDao.get(cacheKey)?.let { runCatching { json.decodeFromString<FollowingFeedResult>(it.payloadJson) }.getOrNull() }
-        if (cached != null) {
-          Result.success(cached.copy(fromCache = true))
-        } else {
-          networkResult
-        }
-      }
     }
 
   private suspend fun cacheOrFallback(

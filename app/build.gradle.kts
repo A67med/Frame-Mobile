@@ -408,15 +408,16 @@ dependencies {
 
 // ---------------- Git helpers ----------------
 
-fun getCommitCount(): String = runCommand("git rev-list --count HEAD") ?: "0"
+fun getCommitCount(): String = runCommand("git rev-list --count HEAD")?.toIntOrNull()?.toString() ?: "0"
 
-fun getCommitSha(): String = runCommand("git rev-parse --short HEAD") ?: "unknown"
+fun getCommitSha(): String = runCommand("git rev-parse --short HEAD")?.takeIf { it.matches(Regex("[0-9a-f]{4,40}")) } ?: "unknown"
 
 fun runCommand(command: String): String? =
   try {
     val parts = command.split(' ')
     val process =
       ProcessBuilder(parts)
+        .directory(rootProject.projectDir)
         .redirectErrorStream(true)
         .start()
 
@@ -426,8 +427,7 @@ fun runCommand(command: String): String? =
         .readText()
         .trim()
 
-    process.waitFor()
-    output.ifEmpty { null }
+    output.takeIf { process.waitFor() == 0 && it.isNotEmpty() }
   } catch (e: Exception) {
     null
   }

@@ -7,8 +7,6 @@
 package com.a67med.frame.ui
 
 import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,7 +17,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,16 +27,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import app.gyrolet.mpvrx.ui.icons.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -53,13 +45,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,13 +66,11 @@ import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.navigateTo
 import app.gyrolet.mpvrx.ui.utils.popSafely
 import com.a67med.frame.core.FramePreferences
-import com.a67med.frame.data.CustomThemeDao
-import com.a67med.frame.data.CustomThemeEntity
-import com.a67med.frame.theme.FrameStyleFormat
+import com.a67med.frame.theme.FrameThemes
 import com.a67med.frame.theme.FrameStyleTheme
 import com.a67med.frame.theme.FrameThemeDesign
+import com.a67med.frame.theme.toCssHex6
 import com.a67med.frame.theme.parseHexColor
-import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import org.koin.compose.koinInject
 
@@ -102,19 +90,15 @@ private data class ThemeStudioSnapshot(
  * - Default Frame cinematic theme + 6 Frame presets + all compatible mpvRx presets
  * - Light, Dark, System, AMOLED pure black, and Material You (Dynamic) modes
  * - Custom accent & surface colors, corner radius, spacing, heading scale, typography, background dim
- * - Live interactive preview, Undo / Redo history, Save / Rename / Duplicate / Delete custom themes
- * - Portable `.framestyle` import & export (compatible with Frame Desktop palette tokens)
+ * - Live interactive preview and Undo / Redo history
  */
 @Serializable
 object FrameThemeStudioScreen : Screen {
   @Composable
   override fun Content() {
-    val context = LocalContext.current
     val backStack = LocalBackStack.current
-    val scope = rememberCoroutineScope()
     val appearancePrefs = koinInject<AppearancePreferences>()
     val framePrefs = koinInject<FramePreferences>()
-    val customThemeDao = koinInject<CustomThemeDao>()
 
     val darkMode by appearancePrefs.darkMode.collectAsState()
     val amoledMode by appearancePrefs.amoledMode.collectAsState()
@@ -125,13 +109,14 @@ object FrameThemeStudioScreen : Screen {
     val headingScale by framePrefs.headingScale.collectAsState()
     val surfaceStyle by framePrefs.surfaceStyle.collectAsState()
     val bgDim by framePrefs.backgroundDim.collectAsState()
-    val savedCustomThemes by customThemeDao.observeAll().collectAsState(initial = emptyList())
 
+    val activePalette = CustomThemeDefinition.parseCollection(appearancePrefs.customTheme.get())
+      .firstOrNull { it.name == appearancePrefs.selectedCustomThemeName.get() }
     var draft by remember {
       mutableStateOf(
         ThemeStudioSnapshot(
-          accentHex = "#f3ae69",
-          canvasHex = "#0c1217",
+          accentHex = activePalette?.primaryDark?.toCssHex6() ?: "#f3ae69",
+          canvasHex = activePalette?.backgroundDark?.toCssHex6() ?: "#0c1217",
           surfaceHex = "#151f27",
           radiusDp = cornerRadiusDp,
           spacingScale = spacingScale,
@@ -145,9 +130,6 @@ object FrameThemeStudioScreen : Screen {
     val redoStack = remember { mutableStateListOf<ThemeStudioSnapshot>() }
 
     var statusBanner by remember { mutableStateOf<String?>(null) }
-    var showSaveDialog by remember { mutableStateOf(false) }
-    var showImportTextDialog by remember { mutableStateOf(false) }
-    var renameTarget by remember { mutableStateOf<CustomThemeEntity?>(null) }
 
     fun applyDraft(
       next: ThemeStudioSnapshot,
@@ -172,54 +154,6 @@ object FrameThemeStudioScreen : Screen {
         appearancePrefs.selectedCustomThemeName.set(def.name)
       }
     }
-
-    val importFileLauncher =
-      rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-          scope.launch {
-            runCatching {
-              val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.readText().orEmpty()
-              val parsed = FrameStyleFormat.parse(raw).getOrThrow()
-              customThemeDao.upsert(CustomThemeEntity(parsed.id, parsed.name, FrameStyleFormat.serialize(parsed)))
-              val def = parsed.toCustomThemeDefinition()
-              appearancePrefs.customTheme.set(CustomThemeDefinition.serializeCollection(listOf(def)))
-              appearancePrefs.selectedCustomThemeName.set(def.name)
-              applyDraft(
-                ThemeStudioSnapshot(
-                  accentHex = parsed.accentHex,
-                  canvasHex = parsed.canvasHex,
-                  surfaceHex = parsed.surfaceHex,
-                  radiusDp = parsed.design.radius,
-                  spacingScale = parsed.design.density,
-                  headingScale = parsed.design.headingScale,
-                  surfaceStyle = parsed.design.surface,
-                  bgDim = parsed.backgroundDim,
-                ),
-                recordUndo = true,
-              )
-              statusBanner = "Imported '${parsed.name}' (.framestyle)"
-            }.onFailure { err ->
-              statusBanner = "Import failed: ${err.message}"
-            }
-          }
-        }
-      }
-
-    val exportFileLauncher =
-      rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        if (uri != null) {
-          scope.launch {
-            runCatching {
-              val style = buildFrameStyle("Frame Custom", draft)
-              val text = FrameStyleFormat.serialize(style)
-              context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
-              statusBanner = "Exported .framestyle theme cleanly"
-            }.onFailure { err ->
-              statusBanner = "Export failed: ${err.message}"
-            }
-          }
-        }
-      }
 
     Scaffold(
       topBar = {
@@ -405,7 +339,7 @@ object FrameThemeStudioScreen : Screen {
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Frame Cinematic Presets", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-              FrameStyleFormat.BUILT_IN_PRESETS.forEach { preset ->
+              FrameThemes.BUILT_IN_PRESETS.forEach { preset ->
                 val appThemeMatch =
                   when (preset.id) {
                     "frame" -> AppTheme.Frame
@@ -568,205 +502,16 @@ object FrameThemeStudioScreen : Screen {
           }
         }
 
-        // 7. Save / Import / Export (.framestyle)
-        item {
-          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Custom Themes & .framestyle", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-              Button(onClick = { showSaveDialog = true }, modifier = Modifier.weight(1f)) {
-                Text("Save Theme")
-              }
-              FilledTonalButton(onClick = { importFileLauncher.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f)) {
-                Text("Import File")
-              }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-              OutlinedButton(onClick = { exportFileLauncher.launch("frame-custom.framestyle") }, modifier = Modifier.weight(1f)) {
-                Text("Export .framestyle")
-              }
-              OutlinedButton(onClick = { showImportTextDialog = true }, modifier = Modifier.weight(1f)) {
-                Text("Paste .framestyle")
-              }
-            }
-
-            savedCustomThemes.forEach { entity ->
-              Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth(),
-              ) {
-                Row(
-                  modifier = Modifier.padding(12.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                  Text(
-                    entity.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier =
-                      Modifier
-                        .weight(1f)
-                        .clickable {
-                          FrameStyleFormat.parse(entity.framestyleText, entity.id).onSuccess { parsed ->
-                            val def = parsed.toCustomThemeDefinition()
-                            appearancePrefs.customTheme.set(CustomThemeDefinition.serializeCollection(listOf(def)))
-                            appearancePrefs.selectedCustomThemeName.set(def.name)
-                            applyDraft(
-                              ThemeStudioSnapshot(
-                                parsed.accentHex,
-                                parsed.canvasHex,
-                                parsed.surfaceHex,
-                                parsed.design.radius,
-                                parsed.design.density,
-                                parsed.design.headingScale,
-                                parsed.design.surface,
-                                parsed.backgroundDim,
-                              ),
-                              recordUndo = true,
-                            )
-                            statusBanner = "Applied '${entity.name}'"
-                          }
-                        },
-                  )
-                  Row {
-                    TextButton(onClick = { renameTarget = entity }) { Text("Rename") }
-                    TextButton(onClick = {
-                      scope.launch {
-                        val copyId = "user:copy-${System.currentTimeMillis().toString(36)}"
-                        val copyName = "${entity.name} Copy"
-                        val updatedText = entity.framestyleText.replaceFirst(Regex("(?m)^name:.*$"), "name: $copyName")
-                        customThemeDao.upsert(CustomThemeEntity(copyId, copyName, updatedText))
-                      }
-                    }) { Text("Duplicate") }
-                    TextButton(onClick = {
-                      scope.launch { customThemeDao.delete(entity.id) }
-                    }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
-                  }
-                }
-              }
-            }
-          }
-        }
       }
     }
 
-    if (showSaveDialog) {
-      var name by remember { mutableStateOf("") }
-      AlertDialog(
-        onDismissRequest = { showSaveDialog = false },
-        title = { Text("Save Custom Theme") },
-        text = {
-          OutlinedTextField(
-            value = name,
-            onValueChange = { name = it },
-            label = { Text("Theme name") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-          )
-        },
-        confirmButton = {
-          Button(
-            onClick = {
-              val trimmed = name.trim()
-              if (trimmed.isNotEmpty()) {
-                scope.launch {
-                  val style = buildFrameStyle(trimmed, draft)
-                  customThemeDao.upsert(CustomThemeEntity(style.id, style.name, FrameStyleFormat.serialize(style)))
-                  val def = style.toCustomThemeDefinition()
-                  appearancePrefs.customTheme.set(CustomThemeDefinition.serializeCollection(listOf(def)))
-                  appearancePrefs.selectedCustomThemeName.set(def.name)
-                  statusBanner = "Saved theme '${style.name}'"
-                  showSaveDialog = false
-                }
-              }
-            },
-            enabled = name.isNotBlank(),
-          ) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = { showSaveDialog = false }) { Text("Cancel") } },
-      )
-    }
-
-    if (showImportTextDialog) {
-      var rawText by remember { mutableStateOf("") }
-      AlertDialog(
-        onDismissRequest = { showImportTextDialog = false },
-        title = { Text("Import .framestyle Text") },
-        text = {
-          OutlinedTextField(
-            value = rawText,
-            onValueChange = { rawText = it },
-            label = { Text("Paste .framestyle contents") },
-            minLines = 6,
-            maxLines = 10,
-            modifier = Modifier.fillMaxWidth(),
-          )
-        },
-        confirmButton = {
-          Button(
-            onClick = {
-              scope.launch {
-                FrameStyleFormat
-                  .parse(rawText)
-                  .onSuccess { parsed ->
-                    customThemeDao.upsert(CustomThemeEntity(parsed.id, parsed.name, FrameStyleFormat.serialize(parsed)))
-                    val def = parsed.toCustomThemeDefinition()
-                    appearancePrefs.customTheme.set(CustomThemeDefinition.serializeCollection(listOf(def)))
-                    appearancePrefs.selectedCustomThemeName.set(def.name)
-                    statusBanner = "Imported '${parsed.name}'"
-                    showImportTextDialog = false
-                  }.onFailure { err ->
-                    statusBanner = "Invalid .framestyle: ${err.message}"
-                  }
-              }
-            },
-            enabled = rawText.isNotBlank(),
-          ) { Text("Import") }
-        },
-        dismissButton = { TextButton(onClick = { showImportTextDialog = false }) { Text("Cancel") } },
-      )
-    }
-
-    val renaming = renameTarget
-    if (renaming != null) {
-      var updatedName by remember(renaming.id) { mutableStateOf(renaming.name) }
-      AlertDialog(
-        onDismissRequest = { renameTarget = null },
-        title = { Text("Rename Theme") },
-        text = {
-          OutlinedTextField(
-            value = updatedName,
-            onValueChange = { updatedName = it },
-            label = { Text("New name") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-          )
-        },
-        confirmButton = {
-          Button(
-            onClick = {
-              val trimmed = updatedName.trim()
-              if (trimmed.isNotEmpty()) {
-                scope.launch {
-                  val newText = renaming.framestyleText.replaceFirst(Regex("(?m)^name:.*$"), "name: $trimmed")
-                  customThemeDao.upsert(renaming.copy(name = trimmed, framestyleText = newText, updatedAt = System.currentTimeMillis()))
-                  renameTarget = null
-                }
-              }
-            },
-            enabled = updatedName.isNotBlank(),
-          ) { Text("Rename") }
-        },
-        dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancel") } },
-      )
-    }
   }
 
   private fun buildFrameStyle(
     name: String,
     snap: ThemeStudioSnapshot,
   ): FrameStyleTheme =
-    FrameStyleFormat
+    FrameThemes
       .defaultTheme()
       .copy(
         id = "user:${name.lowercase().replace(Regex("[^a-z0-9]+"), "-")}-${System.currentTimeMillis().toString(36)}",

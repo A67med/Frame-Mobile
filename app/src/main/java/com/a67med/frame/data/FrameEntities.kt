@@ -11,17 +11,6 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "frame_profiles")
-data class ProfileEntity(
-  @PrimaryKey(autoGenerate = true) val id: Long = 0L,
-  val name: String,
-  val avatarColorHex: String = "#F3AE69",
-  val avatarInitial: String = "F",
-  val preferredSubtitleLang: String = "ar,en",
-  val isDefault: Boolean = false,
-  val createdAt: Long = System.currentTimeMillis(),
-)
-
 @Entity(
   tableName = "frame_library_folders",
   indices = [Index(value = ["treeUri"], unique = true)],
@@ -109,12 +98,10 @@ data class SeriesEntity(
 
 @Entity(
   tableName = "frame_watch_progress",
-  primaryKeys = ["profileId", "mediaKey"],
-  indices = [Index(value = ["profileId", "lastWatchedAt"])],
+  indices = [Index(value = ["lastWatchedAt"])],
 )
 data class WatchProgressEntity(
-  val profileId: Long,
-  val mediaKey: String,
+  @PrimaryKey val mediaKey: String,
   val documentUri: String,
   val tmdbId: Int? = null,
   val seriesTmdbId: Int? = null,
@@ -131,86 +118,9 @@ data class WatchProgressEntity(
   val lastWatchedAt: Long = System.currentTimeMillis(),
 )
 
-@Entity(
-  tableName = "frame_watchlist",
-  primaryKeys = ["profileId", "mediaType", "tmdbId"],
-  indices = [Index(value = ["profileId", "addedAt"])],
-)
-data class WatchlistItemEntity(
-  val profileId: Long,
-  val tmdbId: Int,
-  val mediaType: String, // "movie" or "tv"
-  val title: String,
-  val posterPath: String? = null,
-  val backdropPath: String? = null,
-  val releaseDate: String? = null,
-  val voteAverage: Double = 0.0,
-  val overview: String = "",
-  val addedAt: Long = System.currentTimeMillis(),
-)
-
-@Entity(
-  tableName = "frame_collections",
-  indices = [Index(value = ["profileId"])],
-)
-data class CollectionEntity(
-  @PrimaryKey(autoGenerate = true) val id: Long = 0L,
-  val profileId: Long,
-  val name: String,
-  val description: String = "",
-  val createdAt: Long = System.currentTimeMillis(),
-  val updatedAt: Long = System.currentTimeMillis(),
-)
-
-@Entity(
-  tableName = "frame_collection_items",
-  primaryKeys = ["collectionId", "itemKey"],
-  foreignKeys = [
-    ForeignKey(
-      entity = CollectionEntity::class,
-      parentColumns = ["id"],
-      childColumns = ["collectionId"],
-      onDelete = ForeignKey.CASCADE,
-    ),
-  ],
-)
-data class CollectionItemEntity(
-  val collectionId: Long,
-  val itemKey: String, // "local:<id>" or "tmdb:<type>:<id>"
-  val tmdbId: Int? = null,
-  val mediaType: String = "movie",
-  val title: String,
-  val posterPath: String? = null,
-  val releaseDate: String? = null,
-  val addedAt: Long = System.currentTimeMillis(),
-)
-
-@Entity(
-  tableName = "frame_followed_people",
-  primaryKeys = ["profileId", "personId"],
-  indices = [Index(value = ["profileId", "followedAt"])],
-)
-data class FollowedPersonEntity(
-  val profileId: Long,
-  val personId: Int,
-  val name: String,
-  val profilePath: String? = null,
-  val roleFilter: String = "any", // "any" | "acting" | "directing"
-  val knownForDepartment: String = "",
-  val followedAt: Long = System.currentTimeMillis(),
-)
-
 @Entity(tableName = "frame_radar_cache")
 data class RadarCacheEntity(
   @PrimaryKey val cacheKey: String,
   val payloadJson: String,
-  val updatedAt: Long = System.currentTimeMillis(),
-)
-
-@Entity(tableName = "frame_custom_themes")
-data class CustomThemeEntity(
-  @PrimaryKey val id: String,
-  val name: String,
-  val framestyleText: String,
   val updatedAt: Long = System.currentTimeMillis(),
 )

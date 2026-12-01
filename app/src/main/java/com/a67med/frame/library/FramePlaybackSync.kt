@@ -9,7 +9,6 @@ package com.a67med.frame.library
 import android.util.Log
 import app.gyrolet.mpvrx.domain.playbackstate.repository.PlaybackStateRepository
 import app.gyrolet.mpvrx.utils.media.PlaybackStateEvents
-import com.a67med.frame.core.FramePreferences
 import com.a67med.frame.data.LibraryDao
 import com.a67med.frame.data.WatchHistoryDao
 import com.a67med.frame.data.WatchProgressEntity
@@ -18,14 +17,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
- * Bridges libmpv playback-state persistence events into Frame's active-profile watch history
+ * Bridges libmpv playback-state persistence events into Frame's watch history
  * and Continue Watching rows without modifying PlayerActivity's native playback loop.
  */
 class FramePlaybackSync(
   private val playbackStateRepository: PlaybackStateRepository,
   private val libraryDao: LibraryDao,
   private val watchHistoryDao: WatchHistoryDao,
-  private val preferences: FramePreferences,
 ) {
   fun start(scope: CoroutineScope) {
     scope.launch(Dispatchers.IO) {
@@ -38,7 +36,6 @@ class FramePlaybackSync(
 
   private suspend fun syncMediaIdentifier(mediaIdentifier: String) {
     val state = playbackStateRepository.getVideoDataByTitle(mediaIdentifier) ?: return
-    val profileId = preferences.activeProfileId.get()
     val positionMs = (state.lastPosition.coerceAtLeast(0)) * 1_000L
     val durationSec = (state.lastPosition + state.timeRemaining).coerceAtLeast(0)
     val durationMs = durationSec * 1_000L
@@ -50,10 +47,9 @@ class FramePlaybackSync(
 
     if (libraryMedia != null) {
       val mediaKey = SmartLibraryManager.mediaKeyFor(libraryMedia)
-      val existing = watchHistoryDao.getProgress(profileId, mediaKey)
+      val existing = watchHistoryDao.getProgress(mediaKey)
       watchHistoryDao.upsertProgress(
         WatchProgressEntity(
-          profileId = profileId,
           mediaKey = mediaKey,
           documentUri = libraryMedia.documentUri,
           tmdbId = libraryMedia.tmdbId,
@@ -83,7 +79,7 @@ class FramePlaybackSync(
       return
     }
 
-    val existingByUri = watchHistoryDao.getProgressByDocumentUri(profileId, mediaIdentifier)
+    val existingByUri = watchHistoryDao.getProgressByDocumentUri(mediaIdentifier)
     if (existingByUri != null) {
       watchHistoryDao.upsertProgress(
         existingByUri.copy(
@@ -96,12 +92,11 @@ class FramePlaybackSync(
       return
     }
 
-    // Record standalone directly opened files or network streams into active-profile history.
+    // Record standalone directly opened files or network streams into history.
     val parsed = MediaFilenameParser.parse(mediaIdentifier)
     val mediaKey = "direct:${mediaIdentifier.hashCode()}"
     watchHistoryDao.upsertProgress(
       WatchProgressEntity(
-        profileId = profileId,
         mediaKey = mediaKey,
         documentUri = mediaIdentifier,
         mediaKind = parsed.mediaKind.name,

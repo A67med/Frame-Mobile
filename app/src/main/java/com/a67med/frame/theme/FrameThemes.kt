@@ -9,12 +9,8 @@ package com.a67med.frame.theme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import app.gyrolet.mpvrx.ui.theme.CustomThemeDefinition
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import java.util.Locale
 
-@Serializable
 data class FrameThemeDesign(
   val radius: Int = 12, // 0..24 dp
   val density: Float = 1.0f, // 0.85..1.20
@@ -30,13 +26,6 @@ data class FrameThemeDesign(
     )
 }
 
-/**
- * Portable Frame Theme Studio theme model compatible with Frame Desktop's `.framestyle`
- * manifest and `@tokens` color palette specification.
- *
- * Note: Desktop-only `@css`, `@html`, and `@js` DOM hooks are preserved passively on import/export
- * when present, while Android renders native Material 3 Expressive color/typography/shape tokens.
- */
 data class FrameStyleTheme(
   val id: String,
   val name: String,
@@ -62,7 +51,6 @@ data class FrameStyleTheme(
 
   fun toCustomThemeDefinition(): CustomThemeDefinition {
     val accent = parseHexColor(accentHex) ?: Color(0xFFF3AE69)
-    val surface = parseHexColor(surfaceHex) ?: Color(0xFF151F27)
     val canvas = parseHexColor(canvasHex) ?: Color(0xFF0C1217)
     val secondary = parseHexColor(inkMutedHex) ?: Color(0xFFA9BAC5)
     val tertiary = parseHexColor(elevatedHex) ?: Color(0xFF22323D)
@@ -91,28 +79,7 @@ data class FrameStyleTheme(
     )
 }
 
-object FrameStyleFormat {
-  private val json = Json { ignoreUnknownKeys = true }
-
-  val REQUIRED_TOKEN_KEYS =
-    listOf(
-      "--color-canvas",
-      "--color-surface",
-      "--color-elevated",
-      "--color-raised",
-      "--color-ink",
-      "--color-ink-muted",
-      "--color-ink-subtle",
-      "--color-edge",
-      "--color-edge-soft",
-      "--color-accent",
-      "--color-accent-soft",
-      "--color-danger",
-    )
-
-  /**
-   * Built-in Frame cinematic presets matching Frame Desktop's exact hex palettes.
-   */
+object FrameThemes {
   val BUILT_IN_PRESETS: List<FrameStyleTheme> =
     listOf(
       FrameStyleTheme(
@@ -239,115 +206,6 @@ object FrameStyleFormat {
 
   fun defaultTheme(): FrameStyleTheme = BUILT_IN_PRESETS.first()
 
-  fun serialize(theme: FrameStyleTheme): String {
-    val designJson = json.encodeToString(theme.design.normalized())
-    return buildString {
-      appendLine("# Frame Style")
-      appendLine("name: ${theme.name.take(60)}")
-      appendLine("swatch: ${theme.canvasHex}, ${theme.surfaceHex}, ${theme.accentHex}")
-      if (theme.blurb.isNotBlank()) appendLine("blurb: ${theme.blurb.take(160)}")
-      appendLine("font: ${theme.fontPair}")
-      appendLine("design: $designJson")
-      appendLine("bg-dim: ${"%.2f".format(Locale.US, theme.backgroundDim.coerceIn(0f, 1f))}")
-      appendLine()
-      appendLine("@tokens")
-      appendLine("--color-canvas: ${theme.canvasHex}")
-      appendLine("--color-surface: ${theme.surfaceHex}")
-      appendLine("--color-elevated: ${theme.elevatedHex}")
-      appendLine("--color-raised: ${theme.raisedHex}")
-      appendLine("--color-ink: ${theme.inkHex}")
-      appendLine("--color-ink-muted: ${theme.inkMutedHex}")
-      appendLine("--color-ink-subtle: ${theme.inkSubtleHex}")
-      appendLine("--color-edge: ${theme.edgeHex}")
-      appendLine("--color-edge-soft: ${theme.edgeSoftHex}")
-      appendLine("--color-accent: ${theme.accentHex}")
-      appendLine("--color-accent-soft: ${theme.accentSoftHex}")
-      appendLine("--color-danger: ${theme.dangerHex}")
-    }
-  }
-
-  /**
-   * Parses a `.framestyle` (or `.harborstyle`) text file into a validated [FrameStyleTheme].
-   */
-  fun parse(
-    rawText: String,
-    idOverride: String? = null,
-  ): Result<FrameStyleTheme> =
-    runCatching {
-      val normalized = rawText.removePrefix("\uFEFF").replace("\r\n", "\n")
-      val headers = mutableMapOf<String, String>()
-      val tokens = mutableMapOf<String, String>()
-      var currentBlock: String? = null
-
-      for (rawLine in normalized.split('\n')) {
-        val line = rawLine.trim()
-        if (line.isEmpty() || (currentBlock == null && line.startsWith("#")) || (currentBlock == "tokens" && line.startsWith("#"))) {
-          continue
-        }
-        val blockMatch = Regex("^@(tokens|css|html|js)$", RegexOption.IGNORE_CASE).matchEntire(line)
-        if (blockMatch != null) {
-          currentBlock = blockMatch.groupValues[1].lowercase(Locale.US)
-          continue
-        }
-        when (currentBlock) {
-          null -> {
-            val sep = line.indexOf(':')
-            if (sep > 0) {
-              val key = line.substring(0, sep).trim().lowercase(Locale.US)
-              val value = line.substring(sep + 1).trim()
-              headers[key] = value
-            }
-          }
-          "tokens" -> {
-            val sep = line.indexOf(':')
-            if (sep > 0) {
-              val key = line.substring(0, sep).trim().lowercase(Locale.US)
-              val value = line.substring(sep + 1).trim().removeSuffix(";").trim()
-              tokens[key] = value
-            }
-          }
-          else -> Unit // Preserve compatibility by safely ignoring desktop-only @css/@html/@js blocks
-        }
-      }
-
-      val name = headers["name"]?.trim()?.take(60)?.takeIf { it.isNotEmpty() }
-        ?: throw IllegalArgumentException("Missing required 'name' header in .framestyle file.")
-
-      val missing = REQUIRED_TOKEN_KEYS.filter { tokens[it].isNullOrBlank() }
-      if (missing.isNotEmpty()) {
-        throw IllegalArgumentException("Missing required @tokens keys: ${missing.joinToString(", ")}")
-      }
-
-      val parsedDesign =
-        headers["design"]
-          ?.let { runCatching { json.decodeFromString<FrameThemeDesign>(it).normalized() }.getOrNull() }
-          ?: FrameThemeDesign()
-
-      val slug = name.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "-").trim('-').ifEmpty { "custom" }
-      val id = idOverride ?: "user:$slug-${System.currentTimeMillis().toString(36)}"
-
-      FrameStyleTheme(
-        id = id,
-        name = name,
-        blurb = headers["blurb"].orEmpty().take(160),
-        canvasHex = tokens.getValue("--color-canvas"),
-        surfaceHex = tokens.getValue("--color-surface"),
-        elevatedHex = tokens.getValue("--color-elevated"),
-        raisedHex = tokens.getValue("--color-raised"),
-        inkHex = tokens.getValue("--color-ink"),
-        inkMutedHex = tokens.getValue("--color-ink-muted"),
-        inkSubtleHex = tokens.getValue("--color-ink-subtle"),
-        edgeHex = tokens.getValue("--color-edge"),
-        edgeSoftHex = tokens.getValue("--color-edge-soft"),
-        accentHex = tokens.getValue("--color-accent"),
-        accentSoftHex = tokens.getValue("--color-accent-soft"),
-        dangerHex = tokens.getValue("--color-danger"),
-        fontPair = headers["font"]?.takeIf { it.isNotBlank() } ?: "general-sans",
-        design = parsedDesign,
-        backgroundDim = headers["bg-dim"]?.toFloatOrNull()?.coerceIn(0f, 1f) ?: 0.35f,
-        isBuiltIn = false,
-      )
-    }
 }
 
 fun parseHexColor(raw: String?): Color? {

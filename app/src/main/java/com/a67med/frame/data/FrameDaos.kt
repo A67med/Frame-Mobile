@@ -14,27 +14,6 @@ import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 @Dao
-interface ProfileDao {
-  @Query("SELECT * FROM frame_profiles ORDER BY isDefault DESC, createdAt ASC")
-  fun observeAll(): Flow<List<ProfileEntity>>
-
-  @Query("SELECT * FROM frame_profiles ORDER BY isDefault DESC, createdAt ASC")
-  suspend fun getAll(): List<ProfileEntity>
-
-  @Query("SELECT * FROM frame_profiles WHERE id = :id LIMIT 1")
-  suspend fun getById(id: Long): ProfileEntity?
-
-  @Insert(onConflict = OnConflictStrategy.REPLACE)
-  suspend fun insert(profile: ProfileEntity): Long
-
-  @Update
-  suspend fun update(profile: ProfileEntity)
-
-  @Query("DELETE FROM frame_profiles WHERE id = :id AND isDefault = 0")
-  suspend fun deleteNonDefault(id: Long)
-}
-
-@Dao
 interface LibraryDao {
   @Query("SELECT * FROM frame_library_folders ORDER BY addedAt ASC")
   fun observeFolders(): Flow<List<LibraryFolderEntity>>
@@ -129,135 +108,41 @@ interface LibraryDao {
 @Dao
 interface WatchHistoryDao {
   @Query(
-    "SELECT * FROM frame_watch_progress WHERE profileId = :profileId " +
-      "AND watched = 0 AND positionMs > 10000 ORDER BY lastWatchedAt DESC LIMIT 25",
+    "SELECT * FROM frame_watch_progress WHERE " +
+      "watched = 0 AND positionMs > 10000 ORDER BY lastWatchedAt DESC LIMIT 25",
   )
-  fun observeContinueWatching(profileId: Long): Flow<List<WatchProgressEntity>>
+  fun observeContinueWatching(): Flow<List<WatchProgressEntity>>
 
-  @Query("SELECT * FROM frame_watch_progress WHERE profileId = :profileId ORDER BY lastWatchedAt DESC")
-  fun observeHistory(profileId: Long): Flow<List<WatchProgressEntity>>
+  @Query("SELECT * FROM frame_watch_progress ORDER BY lastWatchedAt DESC")
+  fun observeHistory(): Flow<List<WatchProgressEntity>>
 
-  @Query("SELECT * FROM frame_watch_progress WHERE profileId = :profileId AND mediaKey = :mediaKey LIMIT 1")
+  @Query("SELECT * FROM frame_watch_progress WHERE mediaKey = :mediaKey LIMIT 1")
   suspend fun getProgress(
-    profileId: Long,
     mediaKey: String,
   ): WatchProgressEntity?
 
-  @Query("SELECT * FROM frame_watch_progress WHERE profileId = :profileId AND documentUri = :uri LIMIT 1")
+  @Query("SELECT * FROM frame_watch_progress WHERE documentUri = :uri LIMIT 1")
   suspend fun getProgressByDocumentUri(
-    profileId: Long,
     uri: String,
   ): WatchProgressEntity?
 
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertProgress(progress: WatchProgressEntity)
 
-  @Query("UPDATE frame_watch_progress SET watched = :watched, lastWatchedAt = :now WHERE profileId = :profileId AND mediaKey = :mediaKey")
+  @Query("UPDATE frame_watch_progress SET watched = :watched, lastWatchedAt = :now WHERE mediaKey = :mediaKey")
   suspend fun setWatched(
-    profileId: Long,
     mediaKey: String,
     watched: Boolean,
     now: Long = System.currentTimeMillis(),
   )
 
-  @Query("DELETE FROM frame_watch_progress WHERE profileId = :profileId AND mediaKey = :mediaKey")
+  @Query("DELETE FROM frame_watch_progress WHERE mediaKey = :mediaKey")
   suspend fun removeProgress(
-    profileId: Long,
     mediaKey: String,
   )
 
-  @Query("DELETE FROM frame_watch_progress WHERE profileId = :profileId")
-  suspend fun clearProfileHistory(profileId: Long)
-}
-
-@Dao
-interface WatchlistDao {
-  @Query("SELECT * FROM frame_watchlist WHERE profileId = :profileId ORDER BY addedAt DESC")
-  fun observeWatchlist(profileId: Long): Flow<List<WatchlistItemEntity>>
-
-  @Query("SELECT EXISTS(SELECT 1 FROM frame_watchlist WHERE profileId = :profileId AND mediaType = :mediaType AND tmdbId = :tmdbId)")
-  fun observeIsInWatchlist(
-    profileId: Long,
-    mediaType: String,
-    tmdbId: Int,
-  ): Flow<Boolean>
-
-  @Insert(onConflict = OnConflictStrategy.REPLACE)
-  suspend fun upsert(item: WatchlistItemEntity)
-
-  @Query("DELETE FROM frame_watchlist WHERE profileId = :profileId AND mediaType = :mediaType AND tmdbId = :tmdbId")
-  suspend fun remove(
-    profileId: Long,
-    mediaType: String,
-    tmdbId: Int,
-  )
-
-  @Query("DELETE FROM frame_watchlist WHERE profileId = :profileId")
-  suspend fun clearProfile(profileId: Long)
-}
-
-@Dao
-interface CollectionDao {
-  @Query("SELECT * FROM frame_collections WHERE profileId = :profileId ORDER BY updatedAt DESC")
-  fun observeCollections(profileId: Long): Flow<List<CollectionEntity>>
-
-  @Query("SELECT * FROM frame_collection_items WHERE collectionId = :collectionId ORDER BY addedAt DESC")
-  fun observeCollectionItems(collectionId: Long): Flow<List<CollectionItemEntity>>
-
-  @Insert(onConflict = OnConflictStrategy.REPLACE)
-  suspend fun insertCollection(collection: CollectionEntity): Long
-
-  @Update
-  suspend fun updateCollection(collection: CollectionEntity)
-
-  @Query("DELETE FROM frame_collections WHERE id = :collectionId")
-  suspend fun deleteCollection(collectionId: Long)
-
-  @Insert(onConflict = OnConflictStrategy.REPLACE)
-  suspend fun upsertCollectionItem(item: CollectionItemEntity)
-
-  @Query("DELETE FROM frame_collection_items WHERE collectionId = :collectionId AND itemKey = :itemKey")
-  suspend fun removeCollectionItem(
-    collectionId: Long,
-    itemKey: String,
-  )
-
-  @Query("DELETE FROM frame_collections WHERE profileId = :profileId")
-  suspend fun clearProfile(profileId: Long)
-}
-
-@Dao
-interface FollowingDao {
-  @Query("SELECT * FROM frame_followed_people WHERE profileId = :profileId ORDER BY followedAt DESC")
-  fun observeFollowed(profileId: Long): Flow<List<FollowedPersonEntity>>
-
-  @Query("SELECT * FROM frame_followed_people WHERE profileId = :profileId ORDER BY followedAt DESC")
-  suspend fun getFollowed(profileId: Long): List<FollowedPersonEntity>
-
-  @Query("SELECT EXISTS(SELECT 1 FROM frame_followed_people WHERE profileId = :profileId AND personId = :personId)")
-  fun observeIsFollowing(
-    profileId: Long,
-    personId: Int,
-  ): Flow<Boolean>
-
-  @Insert(onConflict = OnConflictStrategy.REPLACE)
-  suspend fun follow(person: FollowedPersonEntity)
-
-  @Query("DELETE FROM frame_followed_people WHERE profileId = :profileId AND personId = :personId")
-  suspend fun unfollow(
-    profileId: Long,
-    personId: Int,
-  )
-
-  @Query("UPDATE frame_followed_people SET roleFilter = :roleFilter WHERE profileId = :profileId AND personId = :personId")
-  suspend fun updateRole(
-    profileId: Long,
-    personId: Int,
-    roleFilter: String,
-  )
-
-  @Query("DELETE FROM frame_followed_people WHERE profileId = :profileId")
-  suspend fun clearProfile(profileId: Long)
+  @Query("DELETE FROM frame_watch_progress")
+  suspend fun clearHistory()
 }
 
 @Dao
@@ -270,22 +155,4 @@ interface RadarCacheDao {
 
   @Query("DELETE FROM frame_radar_cache")
   suspend fun clearAll()
-}
-
-@Dao
-interface CustomThemeDao {
-  @Query("SELECT * FROM frame_custom_themes ORDER BY updatedAt DESC")
-  fun observeAll(): Flow<List<CustomThemeEntity>>
-
-  @Query("SELECT * FROM frame_custom_themes ORDER BY updatedAt DESC")
-  suspend fun getAll(): List<CustomThemeEntity>
-
-  @Query("SELECT * FROM frame_custom_themes WHERE id = :id LIMIT 1")
-  suspend fun getById(id: String): CustomThemeEntity?
-
-  @Insert(onConflict = OnConflictStrategy.REPLACE)
-  suspend fun upsert(theme: CustomThemeEntity)
-
-  @Query("DELETE FROM frame_custom_themes WHERE id = :id")
-  suspend fun delete(id: String)
 }
