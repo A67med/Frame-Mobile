@@ -43,6 +43,33 @@ val localProperties =
     }
   }
 
+val keystoreProperties =
+  Properties().apply {
+    val keystoreFile = rootProject.file("keystore.properties")
+    if (keystoreFile.exists()) {
+      keystoreFile.inputStream().use { load(it) }
+    }
+  }
+
+val releaseKeystorePath =
+  keystoreProperties.getProperty("storeFile")
+    ?: System.getenv("FRAME_KEYSTORE_PATH")
+val releaseKeystorePassword =
+  keystoreProperties.getProperty("storePassword")
+    ?: System.getenv("FRAME_KEYSTORE_PASSWORD")
+val releaseKeyAlias =
+  keystoreProperties.getProperty("keyAlias")
+    ?: System.getenv("FRAME_KEY_ALIAS")
+val releaseKeyPassword =
+  keystoreProperties.getProperty("keyPassword")
+    ?: System.getenv("FRAME_KEY_PASSWORD")
+val hasReleaseSigning =
+  !releaseKeystorePath.isNullOrBlank() &&
+    !releaseKeystorePassword.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() &&
+    !releaseKeyPassword.isNullOrBlank() &&
+    rootProject.file(releaseKeystorePath).exists()
+
 val targetAbiProp = project.findProperty("targetAbi")?.toString() ?: localProperties.getProperty("targetAbi")
 val enableX86 = project.findProperty("enableX86") != "false"
 val x86Abis = if (enableX86) listOf("x86", "x86_64") else emptyList()
@@ -52,16 +79,13 @@ val activeAbis =
   } else {
     listOf("arm64-v8a", "armeabi-v7a") + x86Abis
   }
-val universalOnlyDistributions = setOf("noVulkan", "fongmi", "playstore")
-// Distributions outside Google Play. Play forbids downloaded executable code (yt-dlp) and torrent
-// streaming, so only these flavors enable yt-dlp and ship yt-dlp and libtorrent native payloads.
+val universalOnlyDistributions = setOf("noVulkan", "fongmi")
+// Native playback flavors preserved from mpvRx foundation.
 val sideloadDistributions = setOf("standard", "noVulkan", "fongmi")
 // AGP cannot build an app bundle while ABI splits produce multiple APKs (issuetracker 402800800).
 val isBundleBuild =
   gradle.startParameter.taskNames.any { it.substringAfterLast(':').startsWith("bundle") }
-val releaseVersionCode = 306
-val versionCodeBandSize = 10_000
-val stableVersionCode = releaseVersionCode * versionCodeBandSize + (versionCodeBandSize - 1)
+val stableVersionCode = 1
 
 plugins {
   alias(libs.plugins.android.application)
@@ -92,12 +116,11 @@ android {
   ndkVersion = "27.3.13750724"
 
   defaultConfig {
-    applicationId = "app.gyrolet.mpvrx"
+    applicationId = "com.a67med.frame"
     minSdk = 26
     targetSdk = 36
-    // Stable occupies the top of its version band.
     versionCode = stableVersionCode
-    versionName = "3.2.0"
+    versionName = "0.1.0"
 
     vectorDrawables {
       useSupportLibrary = true
@@ -105,10 +128,22 @@ android {
 
     buildConfigField("String", "GIT_SHA", "\"${getCommitSha()}\"")
     buildConfigField("int", "GIT_COUNT", getCommitCount())
+    buildConfigField("boolean", "ALLOW_PUBLIC_RELEASE_CHECKS", "false")
 
     externalNativeBuild {
       cmake {
         abiFilters += activeAbis
+      }
+    }
+  }
+
+  signingConfigs {
+    if (hasReleaseSigning) {
+      create("release") {
+        storeFile = rootProject.file(releaseKeystorePath!!)
+        storePassword = releaseKeystorePassword
+        keyAlias = releaseKeyAlias
+        keyPassword = releaseKeyPassword
       }
     }
   }
@@ -128,38 +163,12 @@ android {
       buildConfigField("boolean", "IS_PLAY_STORE_BUILD", "false")
       buildConfigField("boolean", "ENABLE_UPDATE_FEATURE", "true")
       buildConfigField("String", "UPDATE_APK_VARIANT", "\"standard\"")
-      buildConfigField("boolean", "SCOPED_STORAGE_ONLY", "false")
-      buildConfigField("boolean", "MPV_SUPPORTS_VULKAN", "true")
-      buildConfigField("boolean", "MPV_SUPPORTS_MEDIACODEC_VULKAN", "false")
-      // FongMi's mpv ships the GPU motion interpolation core.
-      buildConfigField("boolean", "MPV_SUPPORTS_MOTION_INTERPOLATION", "false")
-      // FongMi's mpv can send Dolby Vision straight to MediaCodec with a separate subtitle Surface.
-      buildConfigField("boolean", "MPV_SUPPORTS_DOLBY_VISION_DIRECT", "false")
-      // FongMi's mpv swaps the Android Surface inside the running video output.
-      buildConfigField("boolean", "MPV_SUPPORTS_IN_PLACE_SURFACE", "false")
-      // FongMi's mpv adds subtitle offset, image subtitle, live, passthrough, disc image,
-      // renderer switch and Android Surface layout options, properties and commands.
-      buildConfigField("boolean", "MPV_SUPPORTS_FONGMI_EXTENSIONS", "false")
-    }
-
-    create("playstore") {
-      dimension = "distribution"
-      // Google Play listing package; sideload builds keep app.gyrolet.mpvrx.
-      applicationId = "com.gyrolet.mpvrx"
-      buildConfigField("boolean", "IS_PLAY_STORE_BUILD", "true")
-      buildConfigField("boolean", "ENABLE_UPDATE_FEATURE", "false")
-      buildConfigField("String", "UPDATE_APK_VARIANT", "\"standard\"")
       buildConfigField("boolean", "SCOPED_STORAGE_ONLY", "true")
       buildConfigField("boolean", "MPV_SUPPORTS_VULKAN", "true")
       buildConfigField("boolean", "MPV_SUPPORTS_MEDIACODEC_VULKAN", "false")
-      // FongMi's mpv ships the GPU motion interpolation core.
       buildConfigField("boolean", "MPV_SUPPORTS_MOTION_INTERPOLATION", "false")
-      // FongMi's mpv can send Dolby Vision straight to MediaCodec with a separate subtitle Surface.
       buildConfigField("boolean", "MPV_SUPPORTS_DOLBY_VISION_DIRECT", "false")
-      // FongMi's mpv swaps the Android Surface inside the running video output.
       buildConfigField("boolean", "MPV_SUPPORTS_IN_PLACE_SURFACE", "false")
-      // FongMi's mpv adds subtitle offset, image subtitle, live, passthrough, disc image,
-      // renderer switch and Android Surface layout options, properties and commands.
       buildConfigField("boolean", "MPV_SUPPORTS_FONGMI_EXTENSIONS", "false")
     }
 
@@ -168,17 +177,12 @@ android {
       buildConfigField("boolean", "IS_PLAY_STORE_BUILD", "false")
       buildConfigField("boolean", "ENABLE_UPDATE_FEATURE", "true")
       buildConfigField("String", "UPDATE_APK_VARIANT", "\"no-vulkan\"")
-      buildConfigField("boolean", "SCOPED_STORAGE_ONLY", "false")
+      buildConfigField("boolean", "SCOPED_STORAGE_ONLY", "true")
       buildConfigField("boolean", "MPV_SUPPORTS_VULKAN", "false")
       buildConfigField("boolean", "MPV_SUPPORTS_MEDIACODEC_VULKAN", "false")
-      // FongMi's mpv ships the GPU motion interpolation core.
       buildConfigField("boolean", "MPV_SUPPORTS_MOTION_INTERPOLATION", "false")
-      // FongMi's mpv can send Dolby Vision straight to MediaCodec with a separate subtitle Surface.
       buildConfigField("boolean", "MPV_SUPPORTS_DOLBY_VISION_DIRECT", "false")
-      // FongMi's mpv swaps the Android Surface inside the running video output.
       buildConfigField("boolean", "MPV_SUPPORTS_IN_PLACE_SURFACE", "false")
-      // FongMi's mpv adds subtitle offset, image subtitle, live, passthrough, disc image,
-      // renderer switch and Android Surface layout options, properties and commands.
       buildConfigField("boolean", "MPV_SUPPORTS_FONGMI_EXTENSIONS", "false")
     }
 
@@ -187,17 +191,12 @@ android {
       buildConfigField("boolean", "IS_PLAY_STORE_BUILD", "false")
       buildConfigField("boolean", "ENABLE_UPDATE_FEATURE", "true")
       buildConfigField("String", "UPDATE_APK_VARIANT", "\"fongmi\"")
-      buildConfigField("boolean", "SCOPED_STORAGE_ONLY", "false")
+      buildConfigField("boolean", "SCOPED_STORAGE_ONLY", "true")
       buildConfigField("boolean", "MPV_SUPPORTS_VULKAN", "true")
       buildConfigField("boolean", "MPV_SUPPORTS_MEDIACODEC_VULKAN", "true")
-      // FongMi's mpv ships the GPU motion interpolation core.
       buildConfigField("boolean", "MPV_SUPPORTS_MOTION_INTERPOLATION", "true")
-      // FongMi's mpv can send Dolby Vision straight to MediaCodec with a separate subtitle Surface.
       buildConfigField("boolean", "MPV_SUPPORTS_DOLBY_VISION_DIRECT", "true")
-      // FongMi's mpv swaps the Android Surface inside the running video output.
       buildConfigField("boolean", "MPV_SUPPORTS_IN_PLACE_SURFACE", "true")
-      // FongMi's mpv adds subtitle offset, image subtitle, live, passthrough, disc image,
-      // renderer switch and Android Surface layout options, properties and commands.
       buildConfigField("boolean", "MPV_SUPPORTS_FONGMI_EXTENSIONS", "true")
     }
 
@@ -244,21 +243,21 @@ android {
     named("release") {
       isMinifyEnabled = true
       isShrinkResources = true
+      if (hasReleaseSigning) {
+        signingConfig = signingConfigs.getByName("release")
+      }
       proguardFiles(
         getDefaultProguardFile("proguard-android-optimize.txt"),
         "proguard-rules.pro",
       )
       ndk {
-        // Include native symbol tables in Play Store app bundles for crash/ANR diagnosis.
-        // Keep the smaller symbol-table level instead of bundling full DWARF info.
         debugSymbolLevel = "SYMBOL_TABLE"
       }
     }
 
     named("debug") {
       applicationIdSuffix = ".debug"
-      versionNameSuffix = "-${getCommitCount()}"
-      resValue("string", "app_name", "mpvRx-Debug")
+      versionNameSuffix = "-dev.${getCommitCount()}"
     }
   }
 
@@ -302,29 +301,11 @@ android {
 }
 
 androidComponents {
-  val abiCodes =
-    mutableMapOf(
-      "armeabi-v7a" to 1,
-      "arm64-v8a" to 2,
-    )
-  if (enableX86) {
-    abiCodes["x86"] = 3
-    abiCodes["x86_64"] = 4
-  }
-
   onVariants { variant ->
     val isUniversalOnly =
       variant.productFlavors.any { (dimension, flavor) ->
         dimension == "distribution" && flavor in universalOnlyDistributions
       }
-
-    // Play Console requires a fresh code for each uploaded commit. Both the APK and AAB
-    // use the same history-derived code; rebuilding a commit keeps its identity stable.
-    val isPlayStoreRelease =
-      variant.buildType == "release" &&
-        variant.productFlavors.any { (dimension, flavor) ->
-          dimension == "distribution" && flavor == "playstore"
-        }
 
     variant.outputs.forEach { output ->
       val abi =
@@ -336,26 +317,7 @@ androidComponents {
         output.enabled.set(false)
       }
 
-      if (isPlayStoreRelease) {
-        output.versionCode.set(
-          providers.provider {
-            check(runCommand("git rev-parse --is-shallow-repository") == "false") {
-              "Play Store release builds require full Git history (fetch-depth: 0)."
-            }
-            val commitCount = getCommitCount().toIntOrNull()
-            check(commitCount != null && commitCount > 0) {
-              "Cannot determine the Play Store version code without a Git commit count."
-            }
-            val playStoreVersionCode = stableVersionCode.toLong() * 10 + commitCount
-            check(playStoreVersionCode <= 2_100_000_000L) {
-              "Play Store version code exceeds Google Play's limit."
-            }
-            playStoreVersionCode.toInt()
-          },
-        )
-      } else {
-        output.versionCode.set((output.versionCode.orNull ?: stableVersionCode) * 10 + (abiCodes[abi] ?: 0))
-      }
+      output.versionCode.set(stableVersionCode)
     }
   }
 }
@@ -447,7 +409,6 @@ dependencies {
   implementation(libs.google.cast.framework)
 
   "standardImplementation"(variantOf(libs.mpvlib.standard) { artifactType("aar") })
-  "playstoreImplementation"(variantOf(libs.mpvlib.standard) { artifactType("aar") })
   "noVulkanImplementation"(variantOf(libs.mpvlib.no.vulkan) { artifactType("aar") })
   "fongmiImplementation"(variantOf(libs.mpvlib.fongmi) { artifactType("aar") })
 

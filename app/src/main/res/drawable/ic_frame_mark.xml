@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Original Frame brand mark for in-app surfaces (About, headers, empty states). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <path
+        android:fillColor="#FFF4F4F5"
+        android:pathData="M12,46V24A12,12 0 0,1 24,12H62V26H26V46Z" />
+    <path
+        android:fillColor="#FFF4F4F5"
+        android:pathData="M88,54V76A12,12 0 0,1 76,88H38V74H74V54Z" />
+    <path
+        android:fillColor="#FFF3AE69"
+        android:pathData="M41,36.6C41,34.4 43.4,33 45.3,34.2L66.2,47.4C68,48.5 68,51.2 66.2,52.3L45.3,65.8C43.4,67 41,65.6 41,63.4Z" />
+</vector>

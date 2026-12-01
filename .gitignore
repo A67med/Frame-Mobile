@@ -14,6 +14,8 @@ build/
 
 # Local configuration
 local.properties
+.android-sdk/
+.local-keys/
 
 # APK / AAB outputs
 *.apk

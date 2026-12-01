@@ -358,133 +358,29 @@ object AboutScreen : ScrollableSettingsScreen {
 
         Spacer(Modifier.height(8.dp))
 
-        // Support / Donation Section
-        if (!BuildConfig.IS_PLAY_STORE_BUILD) {
-          PreferenceSectionHeader(
-            position = PreferenceSectionPosition.First,
-            title = stringResource(R.string.pref_section_support),
-          )
-        }
-        if (!BuildConfig.IS_PLAY_STORE_BUILD) {
-          PreferenceCard {
-            Column(modifier = Modifier.padding(16.dp)) {
-              Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                  imageVector = Icons.RoundedFilled.MonetizationOn,
-                  contentDescription = null,
-                  modifier = Modifier.size(24.dp),
-                  tint = cs.error,
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                  text =
-                    androidx.compose.ui.res
-                      .stringResource(app.gyrolet.mpvrx.R.string.ui_buy_me_a_coffee),
-                  style = MaterialTheme.typography.titleMedium,
-                  fontWeight = FontWeight.Bold,
-                  color = cs.onSurface,
-                )
-              }
-              Spacer(Modifier.height(10.dp))
-              Text(
-                text =
-                  androidx.compose.ui.res.stringResource(
-                    app.gyrolet.mpvrx.R.string.ui_if_you_enjoy_mpvrx_consider_supporting_its_development_every_bit,
-                  ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
-              )
-            }
-            Surface(
-              shape = RoundedCornerShape(12.dp),
-              color = cs.primaryContainer.copy(alpha = 0.4f),
-              modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            ) {
-              Row(
-                modifier =
-                  Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                      SafeClipboard.copyPlainText(
-                        context = context,
-                        label = "mpvrx_upi_id",
-                        text = "panditritesh2001@okhdfcbank",
-                      )
-                    }.padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-              ) {
-                Column(modifier = Modifier.weight(1f)) {
-                  Text(
-                    text =
-                      androidx.compose.ui.res
-                        .stringResource(app.gyrolet.mpvrx.R.string.ui_upi_id),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.outline,
-                  )
-                  Spacer(Modifier.height(2.dp))
-                  Text(
-                    text =
-                      androidx.compose.ui.res.stringResource(
-                        app.gyrolet.mpvrx.R.string.ui_panditritesh2001_okhdfcbank,
-                      ),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = cs.onSurface,
-                  )
-                }
-                Icon(
-                  imageVector = Icons.RoundedFilled.ContentCopy,
-                  contentDescription =
-                    androidx.compose.ui.res.stringResource(
-                      app.gyrolet.mpvrx.R.string.ui_copy_upi_id,
-                    ),
-                  modifier = Modifier.size(20.dp),
-                  tint = cs.primary,
-                )
-              }
-            }
-            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-              Button(
-                onClick = {
-                  try {
-                    val upiIntent =
-                      Intent(
-                        Intent.ACTION_VIEW,
-                        "upi://pay?pa=panditritesh2001@okhdfcbank&pn=Ritesh%20Pandit&cu=INR".toUri(),
-                      )
-                    context.startActivity(upiIntent)
-                  } catch (_: Exception) {
-                    Toast
-                      .makeText(
-                        context,
-                        context.getString(app.gyrolet.mpvrx.R.string.ui_no_upi_app_found),
-                        Toast.LENGTH_SHORT,
-                      ).show()
-                  }
-                },
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors =
-                  ButtonDefaults.buttonColors(
-                    containerColor = cs.error,
-                    contentColor = cs.onError,
-                  ),
-                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
-              ) {
-                Icon(Icons.RoundedFilled.MonetizationOn, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                  androidx.compose.ui.res
-                    .stringResource(app.gyrolet.mpvrx.R.string.ui_send_love),
-                  fontWeight = FontWeight.SemiBold,
-                )
-              }
-            }
+        // Upstream Attribution & Licensing (AGPL-3.0 §5)
+        PreferenceSectionHeader(
+          position = PreferenceSectionPosition.First,
+          title = "Licensing & Attribution",
+        )
+        PreferenceCard {
+          Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+              text = "GNU AGPL-3.0-or-later",
+              style = MaterialTheme.typography.titleMedium,
+              fontWeight = FontWeight.Bold,
+              color = cs.onSurface,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+              text = "Frame for Android is free software licensed under the GNU Affero General Public License v3.0 or later. Built upon the mpvRx v3.2.0 native playback foundation by Ritesh Pandit and the mpvRx / mpvKt / mpv-android contributors.",
+              style = MaterialTheme.typography.bodyMedium,
+              color = cs.onSurfaceVariant,
+            )
           }
         }
 
-        if (!BuildConfig.IS_PLAY_STORE_BUILD) Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(8.dp))
 
         // Updates Section (only show if update feature is enabled)
         if (BuildConfig.ENABLE_UPDATE_FEATURE && updateViewModel != null) {
@@ -493,6 +389,22 @@ object AboutScreen : ScrollableSettingsScreen {
             title = stringResource(R.string.pref_section_updates),
           )
           PreferenceCard {
+            if (!BuildConfig.ALLOW_PUBLIC_RELEASE_CHECKS) {
+              Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                  text = "Private Release Channel",
+                  style = MaterialTheme.typography.titleMedium,
+                  fontWeight = FontWeight.SemiBold,
+                  color = cs.onSurface,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                  text = "Automatic unauthenticated release checks are disabled while the Frame-Mobile repository is private. You can install newer signed Frame APKs manually at any time.",
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = cs.onSurfaceVariant,
+                )
+              }
+            } else {
             val isAutoUpdateEnabled by updateViewModel.isAutoUpdateEnabled.collectAsState()
             val isAutoInstallEnabled by updateViewModel.isAutoInstallEnabled.collectAsState()
             Row(
@@ -579,6 +491,7 @@ object AboutScreen : ScrollableSettingsScreen {
                   fontWeight = FontWeight.SemiBold,
                 )
               }
+            }
             }
           }
 

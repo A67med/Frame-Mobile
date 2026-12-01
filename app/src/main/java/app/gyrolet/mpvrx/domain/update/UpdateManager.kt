@@ -45,8 +45,8 @@ class UpdateManager(
     }
 
   suspend fun checkForUpdate(forceShow: Boolean = false): Release? {
-    // Return null immediately if update checks are disabled for this build.
-    if (!BuildConfig.ENABLE_UPDATE_FEATURE) {
+    // Return null immediately if update checks are disabled or the repository is currently private.
+    if (!BuildConfig.ENABLE_UPDATE_FEATURE || !BuildConfig.ALLOW_PUBLIC_RELEASE_CHECKS) {
       return null
     }
 
@@ -54,7 +54,7 @@ class UpdateManager(
     if (selectUpdateAsset(release) == null) {
       return null
     }
-    val prefs = context.getSharedPreferences("mpvrx_prefs", Context.MODE_PRIVATE)
+    val prefs = context.getSharedPreferences("frame_prefs", Context.MODE_PRIVATE)
     val ignoredVersion =
       prefs.getString(IGNORED_VERSION_KEY, null) ?: prefs.getString(LEGACY_IGNORED_VERSION_KEY, null)
 
@@ -81,7 +81,7 @@ class UpdateManager(
       return
     }
 
-    val prefs = context.getSharedPreferences("mpvrx_prefs", Context.MODE_PRIVATE)
+    val prefs = context.getSharedPreferences("frame_prefs", Context.MODE_PRIVATE)
     prefs
       .edit()
       .putString(IGNORED_VERSION_KEY, version)
@@ -141,15 +141,13 @@ class UpdateManager(
   private fun selectBestApkAsset(assets: List<Asset>): Asset? {
     val compatibleAssets =
       assets.filter { asset ->
-        asset.name.startsWith("mpvRx-", ignoreCase = true) &&
+        asset.name.startsWith("Frame-", ignoreCase = true) &&
           asset.name.endsWith(".apk", ignoreCase = true) &&
           asset.name.matchesApkVariant(BuildConfig.UPDATE_APK_VARIANT)
       }
     if (compatibleAssets.isEmpty()) return null
 
-    // Keep the package the user installed: an ABI split stays on its ABI and a universal APK stays
-    // universal. Moving from an ABI split to universal at the same build is also a versionCode downgrade.
-    val preferredAbis = listOfNotNull(installedApkAbi(), primaryDeviceAbi(), APK_UNIVERSAL).distinct()
+    val preferredAbis = listOfNotNull(primaryDeviceAbi(), APK_UNIVERSAL).distinct()
     for (abi in preferredAbis) {
       val match =
         if (abi == APK_UNIVERSAL) {
@@ -353,7 +351,7 @@ class UpdateManager(
   private fun pruneOtherDownloads(keep: Set<String>) {
     File(context.externalCacheDir ?: context.cacheDir, "updates").listFiles()?.forEach { file ->
       val isUpdateDownload =
-        file.name.startsWith("mpvRx-", ignoreCase = true) &&
+        file.name.startsWith("Frame-", ignoreCase = true) &&
           (file.name.endsWith(".apk") || file.name.endsWith(PART_SUFFIX))
       if (isUpdateDownload && file.name !in keep) file.delete()
     }
@@ -392,7 +390,7 @@ class UpdateManager(
   }
 
   private companion object {
-    const val STABLE_RELEASE_URL = "https://api.github.com/repos/Riteshp2001/mpvRx/releases/latest"
+    const val STABLE_RELEASE_URL = "https://api.github.com/repos/A67med/Frame-Mobile/releases/latest"
     const val IGNORED_VERSION_KEY = "ignored_version_stable"
     const val LEGACY_IGNORED_VERSION_KEY = "ignored_version"
     const val PART_SUFFIX = ".part"

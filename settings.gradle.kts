@@ -50,5 +50,5 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "mpvRx"
+rootProject.name = "Frame-Mobile"
 include(":app")
