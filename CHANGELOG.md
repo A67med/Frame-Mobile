@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.0 — Frame for Android (Stable)
+
+Initial stable release of **Frame** (`com.a67med.frame`), an independent local-first Android cinema application built on the `libmpv` foundation of mpvRx `v3.2.0` (`5866ca52d2e29321ddb5875d13ce378238c2c875`).
+
+### Highlights
+- **Identity & Visual System:** Installed as **Frame** with the original Frame Desktop mark adapted for Android adaptive, legacy, monochrome, and splash icons. Dark cinematic Material 3 Expressive shell with five primary destinations (**Home**, **Library**, **Radar**, **Following**, **You**), responsive tablet navigation rail, and predictive back.
+- **Focused Cinema Scope:** Preserved native `libmpv` playback, HDR shaders (`hdr-toys`), Anime4K, dual subtitles, gestures, Picture-in-Picture, and local network protocols (SMB/WebDAV/SFTP/HTTP). Removed music player, music visualizers, audiobooks, Navidrome, torrenting, yt-dlp/Python/QuickJS, Jellyfin browsing, Android TV surfaces, and broad `MANAGE_EXTERNAL_STORAGE` permissions.
+- **Local-First Smart Library:** SAF (`OpenDocumentTree`) folder scanning, movie/episode filename parser, optional TMDB auto-matching and manual rematch/unmatch, season/episode grouping, direct file/URL playback, and automatic per-profile playback progress sync (`FramePlaybackSync`).
+- **Radar & Worldwide Digital Releases:** Trending, recent, and upcoming discovery plus **Worldwide Global Digital Releases** aggregating TMDB digital (`type == 4`) dates globally without region lock, using `Africa/Cairo` timezone conversion without shifting date-only values.
+- **Following:** Follow unlimited cast and crew members with filtered Recent & Upcoming filmographies (excluding cameos, archive footage, self appearances, and one-off TV guest roles) and cross-person deduplication.
+- **Online Subtitles:** Added official **OpenSubtitles REST API v1** (user-configurable API key, optional login, 64-bit `OpenSubtitlesHash`, TMDB/IMDb/query search, public V3 fallback) alongside Wyzie and SubtitleHub, defaulting to Arabic (`ar`) and English (`en`).
+- **Profiles, Watchlist, Collections & Theme Studio:** Multi-profile Room persistence (`frame_cinema.db`), per-profile Continue Watching/history/watchlist/collections, 6 Frame cinematic presets (`Frame`, `Project Hail Mary`, `La La Land`, `Dune`, `Doomsday`, `Zodiac`), live preview, custom color/geometry editing, undo/redo, and Frame Desktop-compatible `.framestyle` import/export.
+
+### Unverified Physical-Device Scope
+- Built, unit-tested (18/18 JVM tests), linted, signed, and verified via `apksigner` and `aapt2`, but **not yet tested on physical Android hardware** (e.g., Samsung Galaxy A57 / One UI). Hardware decoding, Vulkan/OpenGL rendering, HDR/Dolby Vision output, One UI icon masking, and sustained thermal behavior remain to be verified on-device.
+
+---
+
+## Upstream Foundation History (mpvRx)
+
 These notes are written in plain English and focus on what changed for real use.
 
 ## 3.2.0 — Playback

@@ -89,3 +89,13 @@
     java.lang.Object writeReplace();
     java.lang.Object readResolve();
 }
+
+# Frame — Preserve Room entities/DAOs/Database, Navigation3 Screen routes, and kotlinx.serialization DTOs
+-keep class com.a67med.frame.data.** { *; }
+-keep @kotlinx.serialization.Serializable class com.a67med.frame.** { *; }
+-keepclassmembers class com.a67med.frame.** {
+    *** Companion;
+}
+-keepclasseswithmembers class com.a67med.frame.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
