@@ -56,7 +56,7 @@ import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.theme.wallpaperAwareBackgroundColor
 
-private enum class FrameDestination(val label: String, val icon: AppIcon) {
+internal enum class FrameDestination(val label: String, val icon: AppIcon) {
   HOME("Home", Icons.RoundedFilled.Home),
   LIBRARY("Library", Icons.RoundedFilled.VideoLibrary),
   RADAR("Radar", Icons.RoundedFilled.Explore),
@@ -80,54 +80,7 @@ fun FrameMainShell() {
     containerColor = wallpaperAwareBackgroundColor(),
     bottomBar = {
       if (!isImeOpen) {
-        Box(
-          Modifier.fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-            .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-          contentAlignment = Alignment.Center,
-        ) {
-          val shape = RoundedCornerShape(32.dp)
-          Surface(
-            modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
-            shape = shape,
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            shadowElevation = 4.dp,
-          ) {
-            Row(Modifier.selectableGroup().padding(horizontal = 5.dp, vertical = 4.dp)) {
-              for (tab in FrameDestination.entries) {
-                val selected = tab == destination
-                val scheme = MaterialTheme.colorScheme
-                Column(
-                  modifier = Modifier.weight(1f).heightIn(min = 56.dp).clip(shape).selectable(
-                    selected = selected,
-                    role = Role.Tab,
-                    onClick = { destination = tab },
-                  ),
-                  verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-                  horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                  Box(
-                    Modifier.size(width = 48.dp, height = 26.dp).clip(shape)
-                      .background(if (selected) scheme.secondaryContainer else Color.Transparent),
-                    contentAlignment = Alignment.Center,
-                  ) {
-                    Icon(
-                      tab.icon, contentDescription = null, modifier = Modifier.size(19.dp),
-                      tint = if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
-                    )
-                  }
-                  Text(
-                    tab.label,
-                    color = if (selected) scheme.onSurface else scheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                  )
-                }
-              }
-            }
-          }
-        }
+        FrameNavigationIsland(destination, { destination = it })
       }
     },
   ) { padding ->
@@ -153,6 +106,62 @@ fun FrameMainShell() {
             bottomContentPadding = bottom,
           )
           FrameDestination.SETTINGS -> FrameSettingsTab(bottomContentPadding = bottom)
+        }
+      }
+    }
+  }
+}
+
+@Composable
+internal fun FrameNavigationIsland(
+  destination: FrameDestination,
+  onDestinationSelected: (FrameDestination) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Box(
+    modifier.fillMaxWidth()
+      .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+      .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    val shape = RoundedCornerShape(32.dp)
+    Surface(
+      modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
+      shape = shape,
+      color = MaterialTheme.colorScheme.surfaceContainer,
+      shadowElevation = 4.dp,
+    ) {
+      Row(Modifier.selectableGroup().padding(horizontal = 5.dp, vertical = 4.dp)) {
+        for (tab in FrameDestination.entries) {
+          val selected = tab == destination
+          val scheme = MaterialTheme.colorScheme
+          Column(
+            modifier = Modifier.weight(1f).heightIn(min = 56.dp).clip(shape).selectable(
+              selected = selected,
+              role = Role.Tab,
+              onClick = { onDestinationSelected(tab) },
+            ),
+            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+          ) {
+            Box(
+              Modifier.size(width = 48.dp, height = 26.dp).clip(shape)
+                .background(if (selected) scheme.secondaryContainer else Color.Transparent),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                tab.icon, contentDescription = null, modifier = Modifier.size(19.dp),
+                tint = if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
+              )
+            }
+            Text(
+              tab.label,
+              color = if (selected) scheme.onSurface else scheme.onSurfaceVariant,
+              style = MaterialTheme.typography.labelSmall,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
         }
       }
     }

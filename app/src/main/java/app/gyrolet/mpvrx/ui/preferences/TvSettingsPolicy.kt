@@ -67,7 +67,6 @@ internal object TvSettingsPolicy {
   fun supportsScreen(screen: Screen): Boolean =
     screen != GesturePreferencesScreen &&
       screen != VideoSwipePreferencesScreen &&
-      screen != AppIconPreferencesScreen &&
       screen != CustomButtonScreen &&
       screen !is ControlLayoutEditorScreen
 

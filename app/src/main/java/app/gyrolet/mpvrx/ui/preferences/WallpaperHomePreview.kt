@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -33,7 +32,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleFloatingActionButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -46,16 +44,11 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.domain.media.model.VideoFolder
-import app.gyrolet.mpvrx.preferences.AppearancePreferences
 import app.gyrolet.mpvrx.preferences.BrowserPreferences
 import app.gyrolet.mpvrx.preferences.MediaLayoutMode
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
-import app.gyrolet.mpvrx.ui.browser.ExpressivePillNavigationBar
-import app.gyrolet.mpvrx.ui.browser.MainScreen
 import app.gyrolet.mpvrx.ui.browser.cards.FolderCard
 import app.gyrolet.mpvrx.ui.browser.components.BrowserTopBar
-import app.gyrolet.mpvrx.ui.browser.fab.FabPlacement
-import app.gyrolet.mpvrx.ui.browser.mainNavigationTabs
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.theme.LocalAppWallpaperActive
@@ -66,13 +59,10 @@ import app.gyrolet.mpvrx.ui.theme.rememberLightTextOnWallpaper
 import app.gyrolet.mpvrx.ui.theme.rememberWallpaperScrimColor
 import app.gyrolet.mpvrx.ui.theme.wallpaperAwareBackgroundColor
 import app.gyrolet.mpvrx.ui.utils.calculateResponsiveGridSpans
+import com.a67med.frame.ui.FrameDestination
+import com.a67med.frame.ui.FrameNavigationIsland
 import org.koin.compose.koinInject
 
-/**
- * Full-screen preview of the real home screen drawn over the wallpaper using the *unsaved* editor
- * values. It uses the app's own top bar, folder cards and pill navigation bar (with sample folders),
- * so it follows the same layout, tabs and card settings as the real home. Tap anywhere to close.
- */
 @Composable
 internal fun WallpaperHomePreviewDialog(
   bitmap: Bitmap?,
@@ -84,26 +74,9 @@ internal fun WallpaperHomePreviewDialog(
   alpha: Float,
   onDismiss: () -> Unit,
 ) {
-  val appearancePreferences = koinInject<AppearancePreferences>()
   val browserPreferences = koinInject<BrowserPreferences>()
-  val showMusicTab by appearancePreferences.showMusicTab.collectAsState()
-  val showProfileTab by appearancePreferences.showProfileTab.collectAsState()
-  val showNetworkTab by appearancePreferences.showNetworkTab.collectAsState()
-  val showJellyfinTab by appearancePreferences.showJellyfinTab.collectAsState()
-  val showQuickPlayFab by appearancePreferences.showQuickPlayFab.collectAsState()
   val layoutMode by browserPreferences.folderViewFolderLayoutMode.collectAsState()
-
-  // Same tab order as MainScreen; the pill only shows with 2+ tabs.
-  val navigationTabs =
-    remember(showMusicTab, showProfileTab, showNetworkTab, showJellyfinTab) {
-      mainNavigationTabs(
-        showMusic = showMusicTab,
-        showProfile = showProfileTab,
-        showNetwork = showNetworkTab,
-        showJellyfin = showJellyfinTab,
-      ).takeIf { it.size > 1 }.orEmpty()
-    }
-  val contentBottomPadding = if (navigationTabs.isEmpty()) 0.dp else 88.dp
+  val contentBottomPadding = 88.dp
   val folders = remember { previewFolders() }
 
   Dialog(
@@ -206,35 +179,11 @@ internal fun WallpaperHomePreviewDialog(
           }
         }
 
-        if (showQuickPlayFab) {
-          ToggleFloatingActionButton(
-            modifier =
-              Modifier
-                .align(Alignment.BottomEnd)
-                .then(FabPlacement.overlayButton(clearance = contentBottomPadding)),
-            checked = false,
-            onCheckedChange = {},
-          ) {
-            Icon(imageVector = Icons.RoundedFilled.PlayArrow, contentDescription = null)
-          }
-        }
-
-        if (navigationTabs.isNotEmpty()) {
-          Box(
-            modifier =
-              Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 12.dp),
-          ) {
-            ExpressivePillNavigationBar(
-              visibleTabs = navigationTabs,
-              selectedTab = MainScreen.MainTab.HOME,
-              onTabSelected = {},
-              pagerState = null,
-            )
-          }
-        }
+        FrameNavigationIsland(
+          destination = FrameDestination.HOME,
+          onDestinationSelected = {},
+          modifier = Modifier.align(Alignment.BottomCenter),
+        )
 
         // Swallows every touch so the sample content can't be scrolled or tapped; any tap closes.
         Box(

@@ -1719,43 +1719,13 @@ object SearchablePreferences {
         category = "Appearance",
         screen = AppearancePreferencesScreen,
         anchorItemIndex = 7,
-        SearchEntrySpec(R.string.pref_nav_music_title, listOf("music", "audio", "tab", "navigation")),
-        SearchEntrySpec(R.string.pref_nav_profile_title, listOf("profile", "you", "library", "tab", "navigation")),
-        SearchEntrySpec(
-          R.string.profile_layout_title,
-          listOf("profile", "customize", "layout", "reorder", "hide", "sections"),
-        ),
-        SearchEntrySpec(R.string.profile_layout_sections, listOf("profile", "sections", "order", "visibility")),
-        SearchEntrySpec(
-          R.string.profile_recently_added,
-          listOf("profile", "recently added", "new", "videos", "shelf"),
-          R.string.profile_layout_sections,
-        ),
-        SearchEntrySpec(
-          R.string.navbar_glow_title,
-          listOf("glass", "glow", "navbar", "rim", "highlight", "liquid glass"),
-        ),
-        SearchEntrySpec(
-          R.string.legacy_navigation_bar_title,
-          listOf("legacy", "classic", "bottom", "navigation", "mpvex"),
-        ),
-        SearchEntrySpec(
-          R.string.progressive_navigation_blur_title,
-          listOf("haze", "blur", "progressive", "navigation", "navbar"),
-        ),
-        SearchEntrySpec(R.string.pref_nav_network_title, listOf("network", "stream", "tab", "navigation")),
-        SearchEntrySpec(R.string.pref_nav_jellyfin_title, listOf("jellyfin", "server", "tab", "navigation")),
         SearchEntrySpec(R.string.pref_quick_play_fab_title, listOf("quick play", "fab", "floating button", "random")),
         SearchEntrySpec(R.string.pref_quick_play_fab_direct_title, listOf("quick play", "direct", "random", "chooser")),
       )
       addSearchEntries(
         category = "Appearance",
         screen = AppearancePreferencesScreen,
-        anchorItemIndex = 9,
-        SearchEntrySpec(
-          R.string.connected_mini_player_navigation_title,
-          listOf("mini player", "navigation", "connected", "dock", "separate", "classic"),
-        ),
+        anchorItemIndex = 7,
         SearchEntrySpec(
           R.string.pref_tv_double_back_exit_title,
           listOf("back", "exit", "close", "quit", "twice", "double", "remote", "tv"),
@@ -2406,32 +2376,6 @@ object SearchablePreferences {
           R.string.pref_appearance_custom_wallpaper_transparency,
           listOf("wallpaper", "opacity", "transparency"),
           R.string.pref_appearance_custom_wallpaper_title,
-        ),
-      )
-      addSearchEntries(
-        category = "Appearance",
-        screen = AppIconPreferencesScreen,
-        anchorItemIndex = 0,
-        SearchEntrySpec(R.string.pref_app_icon_title, listOf("app", "launcher", "icon", "logo", "purple")),
-        SearchEntrySpec(
-          R.string.app_icon_section_logo,
-          listOf("app", "icon", "logo", "mark"),
-          R.string.pref_app_icon_title,
-        ),
-        SearchEntrySpec(
-          R.string.app_icon_custom_background,
-          listOf("app", "icon", "custom", "color", "background"),
-          R.string.pref_app_icon_title,
-        ),
-        SearchEntrySpec(
-          R.string.app_icon_use_wallpaper_colors,
-          listOf("app", "icon", "wallpaper", "colors"),
-          R.string.pref_app_icon_title,
-        ),
-        SearchEntrySpec(
-          R.string.app_icon_create_custom_shortcut,
-          listOf("app", "icon", "custom", "home", "shortcut"),
-          R.string.pref_app_icon_title,
         ),
       )
       addSearchEntries(

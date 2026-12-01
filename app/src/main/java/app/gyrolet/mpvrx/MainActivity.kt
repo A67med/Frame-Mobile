@@ -78,7 +78,6 @@ import app.gyrolet.mpvrx.presentation.components.rememberLiquidGlassBackdrop
 import app.gyrolet.mpvrx.ui.browser.LocalNavigationBarHeight
 import app.gyrolet.mpvrx.ui.browser.MainScreen
 import app.gyrolet.mpvrx.ui.browser.NavigationBarState
-import app.gyrolet.mpvrx.ui.browser.TvSideNavigationDefaults
 import app.gyrolet.mpvrx.ui.browser.components.MiniPlayer
 import app.gyrolet.mpvrx.ui.browser.recentlyplayed.RecentlyPlayedScreen
 import app.gyrolet.mpvrx.ui.browser.rememberMiniPlayerShape
@@ -207,7 +206,6 @@ open class MainActivity : AppCompatActivity() {
     setContent {
       // Set up theme and edge-to-edge display
       val dark by appearancePreferences.darkMode.collectAsState()
-      val networkStreamingEnabled by appearancePreferences.showNetworkTab.collectAsState()
       val rendererNoticePreferences =
         remember { getSharedPreferences(RENDERER_NOTICE_PREFERENCES, MODE_PRIVATE) }
       var showRendererBuildNotice by remember {
@@ -234,20 +232,6 @@ open class MainActivity : AppCompatActivity() {
           }
         }
         applyEdgeToEdge(isDarkMode)
-      }
-
-      // Auto-connect to saved network connections.
-      // Gated behind both the user setting and a per-process flag so we only
-      // run SMB/FTP/WebDAV handshakes once per cold start, and only after the
-      // first frame has drawn (post-delay(500)). Previously this fired on every
-      // MainActivity recreation (config change, process restart, etc.) and
-      // re-handshaked every auto-connect entry, wasting battery and bandwidth
-      // even if the user never opened the Network tab.
-      // See issue 1.6 in the startup audit.
-      LaunchedEffect(networkStreamingEnabled) {
-        if (networkStreamingEnabled) {
-          (application as? App)?.autoConnectNetworksOnce()
-        }
       }
 
       MpvrxTheme(transitionState = themeTransitionState) {
@@ -585,12 +569,10 @@ open class MainActivity : AppCompatActivity() {
 
           val miniPlayerModifier =
             if (DeviceFormFactor.isTelevision(context)) {
-              // TV: a compact card in the bottom-end corner, inside the overscan-safe area and clear
-              // of the side rail, instead of a full-width bar covering the rail's Settings item.
               Modifier
                 .align(Alignment.BottomEnd)
                 .padding(
-                  start = TvSideNavigationDefaults.CollapsedWidth + spacing,
+                  start = TvSafeArea.Horizontal,
                   end = TvSafeArea.Horizontal,
                   bottom = TvSafeArea.Vertical,
                 ).widthIn(max = 480.dp)

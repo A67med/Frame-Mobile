@@ -62,7 +62,6 @@ import app.gyrolet.mpvrx.ui.player.VideoOpenAnimation
 import app.gyrolet.mpvrx.ui.preferences.components.PreferenceAction
 import app.gyrolet.mpvrx.ui.preferences.components.RestartRequiredDialog
 import app.gyrolet.mpvrx.ui.preferences.components.SwitchPreference
-import app.gyrolet.mpvrx.ui.preferences.components.ThemePicker
 import app.gyrolet.mpvrx.ui.theme.CustomThemeDefinition
 import app.gyrolet.mpvrx.ui.theme.DarkMode
 import app.gyrolet.mpvrx.ui.theme.LocalThemeTransitionState
@@ -797,7 +796,7 @@ object AppearancePreferencesScreen : ScrollableSettingsScreen {
                     )
                   },
                   groupIndex = 0,
-                  groupSize = 6,
+                  groupSize = 2,
                 )
                 val quickPlayFabDirect by preferences.quickPlayFabDirect.collectAsState()
                 SwitchPreference(
@@ -813,77 +812,7 @@ object AppearancePreferencesScreen : ScrollableSettingsScreen {
                     )
                   },
                   groupIndex = 1,
-                  groupSize = 6,
-                )
-                val navigationBarGlow by preferences.navigationBarGlow.collectAsState()
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.navbar_glow_title),
-                  value = navigationBarGlow,
-                  onValueChange = preferences.navigationBarGlow::set,
-                  title = { Text(stringResource(R.string.navbar_glow_title)) },
-                  summary = {
-                    Text(
-                      stringResource(R.string.navbar_glow_summary),
-                      color = MaterialTheme.colorScheme.outline,
-                    )
-                  },
-                  groupIndex = 2,
-                  groupSize = 6,
-                )
-                val legacyNavigationBar by preferences.legacyNavigationBar.collectAsState()
-                val progressiveNavigationBlur by preferences.progressiveNavigationBlur.collectAsState()
-                LaunchedEffect(legacyNavigationBar, progressiveNavigationBlur) {
-                  if (legacyNavigationBar && progressiveNavigationBlur) {
-                    preferences.progressiveNavigationBlur.set(false)
-                  }
-                }
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.legacy_navigation_bar_title),
-                  value = legacyNavigationBar,
-                  onValueChange = { enabled ->
-                    preferences.legacyNavigationBar.set(enabled)
-                    if (enabled) preferences.progressiveNavigationBlur.set(false)
-                  },
-                  title = { Text(stringResource(R.string.legacy_navigation_bar_title)) },
-                  summary = {
-                    Text(
-                      stringResource(R.string.legacy_navigation_bar_summary),
-                      color = MaterialTheme.colorScheme.outline,
-                    )
-                  },
-                  groupIndex = 3,
-                  groupSize = 6,
-                )
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.progressive_navigation_blur_title),
-                  value = progressiveNavigationBlur && !legacyNavigationBar,
-                  onValueChange = preferences.progressiveNavigationBlur::set,
-                  enabled = !legacyNavigationBar,
-                  title = { Text(stringResource(R.string.progressive_navigation_blur_title)) },
-                  summary = {
-                    Text(
-                      stringResource(R.string.progressive_navigation_blur_summary),
-                      color = MaterialTheme.colorScheme.outline,
-                    )
-                  },
-                  groupIndex = 4,
-                  groupSize = 6,
-                )
-                val connectedMiniPlayerNavigation by preferences.connectedMiniPlayerNavigation.collectAsState()
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.connected_mini_player_navigation_title),
-                  value = connectedMiniPlayerNavigation && !legacyNavigationBar,
-                  onValueChange = preferences.connectedMiniPlayerNavigation::set,
-                  enabled = !legacyNavigationBar,
-                  title = { Text(stringResource(R.string.connected_mini_player_navigation_title)) },
-                  summary = {
-                    Text(
-                      stringResource(R.string.connected_mini_player_navigation_summary),
-                      color = MaterialTheme.colorScheme.outline,
-                    )
-                  },
-                  groupIndex = 5,
-                  groupSize = 6,
+                  groupSize = 2,
                 )
               }
             }

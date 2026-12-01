@@ -40,7 +40,6 @@ import app.gyrolet.mpvrx.presentation.crash.CrashMonitor
 import app.gyrolet.mpvrx.presentation.crash.LogcatTap
 import app.gyrolet.mpvrx.remote.TvInputDispatcher
 import app.gyrolet.mpvrx.remote.TvRemoteServer
-import app.gyrolet.mpvrx.repository.NetworkRepository
 import app.gyrolet.mpvrx.ui.player.MediaPlayerWidget
 import app.gyrolet.mpvrx.ui.player.PlaybackActivityOwner
 import app.gyrolet.mpvrx.ui.player.PlaybackPerformanceTrace
@@ -84,7 +83,6 @@ class App :
         .setMinimumLoggingLevel(Log.WARN)
         .build()
   private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-  private val networkAutoConnectStarted = AtomicBoolean(false)
   private val metadataMaintenanceStarted = AtomicBoolean(false)
   private val fastThumbnailsStarted = AtomicBoolean(false)
   private val imageCacheCleanupStarted = AtomicBoolean(false)
@@ -597,32 +595,6 @@ class App :
       } catch (error: Exception) {
         imageCacheCleanupStarted.set(false)
         Log.w(TAG, "Network image cache cleanup failed", error)
-      }
-    }
-  }
-
-  /** Starts saved-share auto-connect in process scope so Activity recreation cannot cancel it. */
-  internal fun autoConnectNetworksOnce() {
-    if (!networkAutoConnectStarted.compareAndSet(false, true)) return
-
-    applicationScope.launch {
-      try {
-        delay(500)
-        val repository = getKoin().get<NetworkRepository>()
-        repository.getAutoConnectConnections().forEach { connection ->
-          Log.d(TAG, "Auto-connecting to network share: ${connection.name}")
-          repository
-            .connect(connection)
-            .onFailure { error ->
-              Log.e(TAG, "Auto-connect failed for ${connection.name}: ${error.message}")
-            }
-        }
-      } catch (cancellation: CancellationException) {
-        networkAutoConnectStarted.set(false)
-        throw cancellation
-      } catch (error: Exception) {
-        networkAutoConnectStarted.set(false)
-        Log.e(TAG, "Failed to auto-connect saved network shares", error)
       }
     }
   }
