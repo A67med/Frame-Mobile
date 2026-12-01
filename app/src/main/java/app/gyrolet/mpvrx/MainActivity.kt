@@ -132,6 +132,7 @@ private const val NON_VULKAN_NOTICE_SHOWN = "non_vulkan_notice_shown"
  */
 open class MainActivity : AppCompatActivity() {
   private val appearancePreferences by inject<AppearancePreferences>()
+  private val frameLibrary by inject<com.a67med.frame.library.SmartLibraryManager>()
   private val gesturePreferences by inject<GesturePreferences>()
   private var appliedEdgeToEdgeDarkMode: Boolean? = null
   private var openUpdateSheet by mutableStateOf(false)
@@ -319,15 +320,10 @@ open class MainActivity : AppCompatActivity() {
     PlayerSheetTransitions.abandonExpansion()
     mediaDiscoveryJob?.cancel()
     mediaDiscoveryJob =
-      lifecycleScope.launch(Dispatchers.IO) {
-        // Let the cached browser draw first. A second bounded pass catches extraction that was
-        // still finishing when the user switched back; there is no continuous storage polling.
+      lifecycleScope.launch {
+        // Let the cached library draw first, then react to indexed media changes while visible.
         delay(350L)
-        app.gyrolet.mpvrx.utils.storage.UnindexedVideoDiscovery
-          .refresh(applicationContext)
-        delay(2_000L)
-        app.gyrolet.mpvrx.utils.storage.UnindexedVideoDiscovery
-          .refresh(applicationContext)
+        frameLibrary.observeForegroundChanges()
       }
   }
 

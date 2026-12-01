@@ -38,6 +38,7 @@ object MediaFilenameParser {
   private val TV_NXNN = Regex("""(?i)\b(\d{1,2})x(\d{1,3})\b""")
   private val TV_SEASON_EPISODE_WORDS = Regex("""(?i)\bSeason\s*(\d{1,2})\b.*?\b(?:Episode|Ep\.?)\s*(\d{1,3})\b""")
   private val TV_EPISODE_ONLY = Regex("""(?i)\b(?:Episode|Ep\.?|E)\s*(\d{1,3})\b""")
+  private val LEADING_EPISODE_NUMBER = Regex("""^\s*(\d{1,3})(?=\s*[-._ ])""")
   private val FOLDER_SEASON = Regex("""(?i)^(?:Season|Series|S)\s*0?(\d{1,2})$""")
   private val YEAR_IN_PARENS = Regex("""[\(\[](\d{4})[\)\]]""")
   private val YEAR_TOKEN = Regex("""(?<!\d)(19\d{2}|20\d{2})(?!\d)""")
@@ -86,10 +87,10 @@ object MediaFilenameParser {
     }
 
     // 2. Check Season folder + Episode number in filename (e.g., "The Bear/Season 2/Episode 06.mkv")
-    val folderSeasonMatch = parentFolder?.let { FOLDER_SEASON.matchEntire(it) }
-    val episodeOnlyMatch = TV_EPISODE_ONLY.find(baseName)
-    if (folderSeasonMatch != null && episodeOnlyMatch != null) {
-      val season = folderSeasonMatch.groupValues[1].toIntOrNull()
+    val folderSeason = seasonFolderNumber(parentFolder)
+    val episodeOnlyMatch = TV_EPISODE_ONLY.find(baseName) ?: LEADING_EPISODE_NUMBER.find(baseName)
+    if (folderSeason != null && episodeOnlyMatch != null) {
+      val season = folderSeason
       val episode = episodeOnlyMatch.groupValues[1].toIntOrNull()
       val rawSeriesTitle =
         grandParentFolder?.let { cleanTitle(it) }?.takeIf { it.isNotBlank() }
@@ -131,11 +132,17 @@ object MediaFilenameParser {
     )
   }
 
+  private fun seasonFolderNumber(folder: String?): Int? = when {
+    folder == null -> null
+    folder.equals("Specials", ignoreCase = true) -> 0
+    else -> FOLDER_SEASON.matchEntire(folder)?.groupValues?.get(1)?.toIntOrNull()
+  }
+
   private fun inferSeriesTitleFromFolders(
     parentFolder: String?,
     grandParentFolder: String?,
   ): String {
-    if (parentFolder != null && FOLDER_SEASON.matches(parentFolder)) {
+    if (seasonFolderNumber(parentFolder) != null) {
       return grandParentFolder?.let(::cleanTitle).orEmpty()
     }
     return parentFolder?.let(::cleanTitle).orEmpty()

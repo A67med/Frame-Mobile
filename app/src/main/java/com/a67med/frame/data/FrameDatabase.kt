@@ -21,7 +21,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     WatchProgressEntity::class,
     RadarCacheEntity::class,
   ],
-  version = 2,
+  version = 3,
   exportSchema = true,
 )
 abstract class FrameDatabase : RoomDatabase() {
@@ -70,10 +70,17 @@ abstract class FrameDatabase : RoomDatabase() {
         }
       }
 
+    internal val MIGRATION_2_3 =
+      object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL("ALTER TABLE frame_library_folders ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1")
+        }
+      }
+
     fun create(context: Context): FrameDatabase =
       Room
         .databaseBuilder(context.applicationContext, FrameDatabase::class.java, DB_NAME)
-        .addMigrations(MIGRATION_1_2)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
         .build()
   }
 }

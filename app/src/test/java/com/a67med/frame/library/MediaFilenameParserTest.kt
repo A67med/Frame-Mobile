@@ -53,6 +53,18 @@ class MediaFilenameParserTest {
   }
 
   @Test
+  fun recognizesSpecialsAndNumberedFilesInsideSeasonFolders() {
+    val special = MediaFilenameParser.parse("02 - Bonus.mkv", "Example Show/Specials")
+    assertEquals("Example Show", special.title)
+    assertEquals(0, special.season)
+    assertEquals(2, special.episode)
+
+    val episode = MediaFilenameParser.parse("11 - Finale.mp4", "Example Show/Season 10")
+    assertEquals(10, episode.season)
+    assertEquals(11, episode.episode)
+  }
+
+  @Test
   fun filtersSupportedVideoExtensions() {
     assertTrue(MediaFilenameParser.isSupportedVideoFile("movie.MKV"))
     assertTrue(MediaFilenameParser.isSupportedVideoFile("clip.mp4"))

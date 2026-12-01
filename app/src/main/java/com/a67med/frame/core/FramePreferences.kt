@@ -30,6 +30,7 @@ class FramePreferences(
   val enableOpenSubtitlesV3Fallback = preferenceStore.getBoolean("frame_opensubtitles_v3_fallback", true)
 
   // Smart library preferences
+  val excludedFolders = preferenceStore.getStringSet("frame_library_excluded_folders", emptySet())
   val autoScanOnLaunch = preferenceStore.getBoolean("frame_library_auto_scan", true)
   val autoMatchWithTmdb = preferenceStore.getBoolean("frame_library_auto_match_tmdb", true)
 

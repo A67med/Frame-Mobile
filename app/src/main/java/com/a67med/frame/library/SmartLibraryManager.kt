@@ -10,8 +10,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.core.net.toUri
-import androidx.documentfile.provider.DocumentFile
+import android.os.SystemClock
+import android.util.Log
 import app.gyrolet.mpvrx.ui.player.PlayerActivity
+import app.gyrolet.mpvrx.utils.media.MediaLibraryEvents
 import com.a67med.frame.core.FramePreferences
 import com.a67med.frame.core.FrameTmdbClient
 import com.a67med.frame.core.TmdbCastMember
@@ -22,10 +24,16 @@ import com.a67med.frame.data.LocalMediaKind
 import com.a67med.frame.data.SeriesEntity
 import com.a67med.frame.data.WatchHistoryDao
 import com.a67med.frame.data.WatchProgressEntity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -66,198 +74,197 @@ class SmartLibraryManager(
   private val _scanState = MutableStateFlow(LibraryScanState())
   val scanState: StateFlow<LibraryScanState> = _scanState.asStateFlow()
 
-  /**
-   * Persists read permission for a SAF tree URI selected by the user and registers it as a
-   * cinematic library root folder.
-   */
+
+  private var lastScanFinished = 0L
+  private val resolver get() = context.contentResolver
+  private val readGrant = Intent.FLAG_GRANT_READ_URI_PERMISSION
+
   suspend fun addSelectedFolder(treeUri: Uri): Result<LibraryFolderEntity> =
     withContext(Dispatchers.IO) {
-      runCatching {
-        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-        runCatching { context.contentResolver.takePersistableUriPermission(treeUri, flags) }
-
-        val uriStr = treeUri.toString()
-        val existing = libraryDao.getFolderByUri(uriStr)
-        if (existing != null) {
-          val updated = existing.copy(isAvailable = true)
-          libraryDao.updateFolder(updated)
-          return@runCatching updated
-        }
-
-        val doc = DocumentFile.fromTreeUri(context, treeUri)
-        val displayName =
-          doc?.name?.takeIf { it.isNotBlank() }
-            ?: treeUri.lastPathSegment?.substringAfterLast(':')?.substringAfterLast('/')
-            ?: "Media Folder"
-
-        val entity =
-          LibraryFolderEntity(
-            treeUri = uriStr,
-            displayName = displayName,
-            isAvailable = doc?.canRead() == true,
-          )
-        val id = libraryDao.insertFolder(entity)
-        entity.copy(id = id)
-      }
-    }
-
-  suspend fun removeFolder(folderId: Long) =
-    withContext(Dispatchers.IO) {
-      val folders = libraryDao.getFolders()
-      val target = folders.firstOrNull { it.id == folderId }
-      if (target != null) {
+      scanMutex.withLock {
         runCatching {
-          context.contentResolver.releasePersistableUriPermission(
-            target.treeUri.toUri(),
-            Intent.FLAG_GRANT_READ_URI_PERMISSION,
-          )
+          val key = requireNotNull(DocumentKey.from(treeUri))
+          resolver.takePersistableUriPermission(treeUri, readGrant)
+          val existing = libraryDao.getFolders().firstOrNull { DocumentKey.from(it.treeUri.toUri()) == key }
+          if (existing != null) {
+            val updated = existing.copy(treeUri = treeUri.toString(), enabled = true)
+            if (existing != updated) libraryDao.updateFolder(updated)
+            return@runCatching updated
+          }
+          val entity = LibraryFolderEntity(treeUri = treeUri.toString(), displayName = folderName(treeUri.toString()))
+          entity.copy(id = libraryDao.insertFolder(entity))
         }
       }
-      // Watch progress in frame_watch_progress is intentionally preserved across folder removal/re-add!
-      libraryDao.deleteFolder(folderId)
     }
 
-  /**
-   * Incrementally scans all user-selected SAF folders.
-   * - Unavailable / revoked folders mark their items `available = false` without wiping progress.
-   * - Unchanged files (matching URI + fileSize + lastModified) are skipped without re-querying TMDB.
-   * - Newly discovered or renamed files are parsed and matched against TMDB if a key is configured.
-   */
-  suspend fun scanAllFolders(forceRematchUnmatched: Boolean = false): LibraryScanState =
+  suspend fun removeFolder(folderId: Long) {
+    withContext(Dispatchers.IO) {
+      scanMutex.withLock {
+        val target = libraryDao.getFolders().firstOrNull { it.id == folderId } ?: return@withLock
+        libraryDao.updateFolder(target.copy(enabled = false))
+        if (target.treeUri !in preferences.excludedFolders.get()) {
+          runCatching { resolver.releasePersistableUriPermission(target.treeUri.toUri(), readGrant) }
+        }
+      }
+    }
+    scanAllFolders()
+  }
+
+  suspend fun setFolderExcluded(uri: Uri, excluded: Boolean): Result<Unit> {
+    val result = withContext(Dispatchers.IO) {
+      scanMutex.withLock {
+        runCatching {
+          val key = requireNotNull(DocumentKey.from(uri))
+          val previous = preferences.excludedFolders.get()
+          val aliases = previous.filter { DocumentKey.from(it.toUri()) == key }
+          if (excluded) {
+            resolver.takePersistableUriPermission(uri, readGrant)
+            preferences.excludedFolders.set(previous - aliases.toSet() + uri.toString())
+          } else {
+            preferences.excludedFolders.set(previous - aliases.toSet())
+            val sources = libraryDao.getFolders().filter { it.enabled }.map { it.treeUri }.toSet()
+            for (alias in aliases) {
+              if (alias !in sources) runCatching { resolver.releasePersistableUriPermission(alias.toUri(), readGrant) }
+            }
+          }
+        }
+      }
+    }
+    if (result.isSuccess) scanAllFolders()
+    return result
+  }
+
+  fun folderName(uri: String): String =
+    DocumentKey.from(uri.toUri())?.id?.trimEnd('/')?.substringAfterLast('/')?.substringAfterLast(':')
+      ?.ifBlank { uri.toUri().authority.orEmpty() } ?: uri
+
+  suspend fun observeForegroundChanges() {
+    MediaLibraryEvents.changes.onStart { emit(Unit) }.conflate().collect {
+      if (preferences.autoScanOnLaunch.get()) scanAllFolders(automatic = true)
+    }
+  }
+
+  suspend fun scanAllFolders(
+    forceRematchUnmatched: Boolean = false,
+    automatic: Boolean = false,
+  ): LibraryScanState =
     scanMutex.withLock {
       withContext(Dispatchers.IO) {
-        _scanState.value = LibraryScanState(isScanning = true, statusMessage = "Scanning selected folders…")
-        var totalScanned = 0
-        var totalMatched = 0
-        var lastError: String? = null
+        if (automatic && lastScanFinished != 0L) {
+          delay((3_000L - (SystemClock.elapsedRealtime() - lastScanFinished)).coerceAtLeast(0L))
+        }
+        val folders = libraryDao.getFolders().filter { it.enabled }
+        if (folders.isEmpty()) {
+          return@withContext LibraryScanState(statusMessage = "No source folders").also { _scanState.value = it }
+        }
+        _scanState.value = LibraryScanState(isScanning = true, statusMessage = "Checking source folders…")
+        var matched = 0
+        val failed = mutableListOf<String>()
+        try {
+          val existing = libraryDao.getAllMedia().groupBy { DocumentKey.from(it.documentUri.toUri()) }
+          val discovered = linkedMapOf<DocumentKey, Pair<LibraryFolderEntity, LocalDocument>>()
+          val successful = mutableSetOf<Long>()
+          val exclusions = preferences.excludedFolders.get()
+          val grants = resolver.persistedUriPermissions.filter { it.isReadPermission }.map { it.uri }.toSet()
 
-        val folders = libraryDao.getFolders()
-        val seriesCache = mutableMapOf<String, Int?>()
-        val canQueryTmdb =
-          preferences.autoMatchWithTmdb.get() &&
-            tmdbClient.hasApiKey() &&
-            !preferences.offlineModeOnly.get()
-
-        for (folder in folders) {
-          val treeUri = folder.treeUri.toUri()
-          val rootDoc = DocumentFile.fromTreeUri(context, treeUri)
-          val readable = rootDoc != null && rootDoc.exists() && rootDoc.isDirectory && rootDoc.canRead()
-          if (!readable) {
-            libraryDao.updateFolder(folder.copy(isAvailable = false))
-            libraryDao.markFolderMediaUnavailable(folder.id)
-            continue
-          }
-
-          val existingItems = libraryDao.getMediaByFolder(folder.id).associateBy { it.documentUri }
-          val seenUris = mutableSetOf<String>()
-          val discovered = mutableListOf<DiscoveredVideoFile>()
-          collectVideoFiles(rootDoc, "", discovered)
-
-          for (file in discovered) {
-            totalScanned++
-            seenUris.add(file.uri)
-            _scanState.value =
-              _scanState.value.copy(
-                statusMessage = "Indexing ${file.fileName}",
-                scannedCount = totalScanned,
-                matchedCount = totalMatched,
-              )
-
-            val prev = existingItems[file.uri]
-            val unchanged =
-              prev != null &&
-                prev.fileSize == file.size &&
-                prev.lastModified == file.lastModified &&
-                prev.fileName == file.fileName
-
-            if (unchanged && prev != null) {
-              if (!prev.available) {
-                libraryDao.setMediaAvailable(prev.id, true)
-              }
-              if (forceRematchUnmatched && prev.tmdbId == null && !prev.matchedManually && canQueryTmdb) {
-                val enriched = enrichWithTmdb(prev, seriesCache)
-                libraryDao.updateMedia(enriched)
-                if (enriched.tmdbId != null) totalMatched++
-              }
+          for (folder in folders) {
+            currentCoroutineContext().ensureActive()
+            val uri = folder.treeUri.toUri()
+            val files = try {
+              check(uri in grants) { "Folder permission was revoked" }
+              resolver.readVideos(uri, exclusions)
+            } catch (e: CancellationException) {
+              throw e
+            } catch (_: Exception) {
+              failed.add(folder.displayName)
+              if (folder.isAvailable) libraryDao.updateFolder(folder.copy(isAvailable = false))
               continue
             }
+            successful.add(folder.id)
+            for ((key, file) in files) {
+              if (key !in discovered || existing[key]?.any { it.documentUri == file.uri && it.available } == true) {
+                discovered[key] = folder to file
+              }
+            }
+            if (!folder.isAvailable || folder.mediaCount != files.size || folder.lastScannedAt == 0L) {
+              libraryDao.updateFolder(folder.copy(isAvailable = true, lastScannedAt = System.currentTimeMillis(), mediaCount = files.size))
+            }
+          }
 
-            val parsed = MediaFilenameParser.parse(file.fileName, file.relativePath)
-            val baseEntity =
-              LibraryMediaEntity(
-                id = prev?.id ?: 0L,
-                folderId = folder.id,
-                documentUri = file.uri,
-                fileName = file.fileName,
-                relativePath = file.relativePath,
-                fileSize = file.size,
-                lastModified = file.lastModified,
+          val seriesCache = mutableMapOf<String, Int?>()
+          val canMatch = preferences.autoMatchWithTmdb.get() && tmdbClient.hasApiKey() && !preferences.offlineModeOnly.get()
+          for ((index, entry) in discovered.entries.withIndex()) {
+            currentCoroutineContext().ensureActive()
+            val (key, source) = entry
+            val (folder, file) = source
+            val candidates = existing[key].orEmpty()
+            val previous = candidates.firstOrNull { it.documentUri == file.uri }
+              ?: candidates.firstOrNull { it.available } ?: candidates.firstOrNull()
+            val metadata = candidates.firstOrNull { it.matchedManually } ?: previous
+            val path = key.takeIf { it.authority == "com.android.externalstorage.documents" }
+              ?.id?.substringAfter(':')?.substringBeforeLast('/', "")
+              ?: listOf(folder.displayName, file.relativePath).filter(String::isNotBlank).joinToString("/")
+            val parsed = MediaFilenameParser.parse(file.name, path)
+            var item = (metadata ?: LibraryMediaEntity(
+              folderId = folder.id,
+              documentUri = file.uri,
+              fileName = file.name,
+              relativePath = file.relativePath,
+              parsedTitle = parsed.title,
+              title = parsed.title,
+            )).copy(
+              id = previous?.id ?: 0,
+              folderId = folder.id,
+              documentUri = file.uri,
+              fileName = file.name,
+              relativePath = file.relativePath,
+              fileSize = file.size,
+              lastModified = file.modified,
+              available = true,
+              addedAt = previous?.addedAt ?: System.currentTimeMillis(),
+            )
+            if (metadata?.tmdbId == null && metadata?.matchedManually != true) {
+              item = item.copy(
                 mediaKind = parsed.mediaKind.name,
                 parsedTitle = parsed.title,
                 parsedYear = parsed.year,
                 seasonNumber = parsed.season,
                 episodeNumber = parsed.episode,
-                title = prev?.takeIf { it.matchedManually }?.title ?: parsed.title,
-                tmdbId = prev?.takeIf { it.matchedManually }?.tmdbId,
-                seriesTmdbId = prev?.takeIf { it.matchedManually }?.seriesTmdbId,
-                imdbId = prev?.takeIf { it.matchedManually }?.imdbId,
-                overview = prev?.takeIf { it.matchedManually }?.overview.orEmpty(),
-                posterPath = prev?.takeIf { it.matchedManually }?.posterPath,
-                backdropPath = prev?.takeIf { it.matchedManually }?.backdropPath,
-                stillPath = prev?.takeIf { it.matchedManually }?.stillPath,
-                releaseDate = prev?.takeIf { it.matchedManually }?.releaseDate,
-                runtimeMinutes = prev?.takeIf { it.matchedManually }?.runtimeMinutes,
-                voteAverage = prev?.takeIf { it.matchedManually }?.voteAverage ?: 0.0,
-                genresCsv = prev?.takeIf { it.matchedManually }?.genresCsv.orEmpty(),
-                castJson = prev?.takeIf { it.matchedManually }?.castJson ?: "[]",
-                available = true,
-                matchedManually = prev?.matchedManually == true,
-                addedAt = prev?.addedAt ?: System.currentTimeMillis(),
-                updatedAt = System.currentTimeMillis(),
+                title = parsed.title,
               )
-
-            val finalEntity =
-              if (!baseEntity.matchedManually && canQueryTmdb) {
-                runCatching { enrichWithTmdb(baseEntity, seriesCache) }
-                  .onFailure { lastError = it.message }
-                  .getOrDefault(baseEntity)
-              } else {
-                baseEntity
+              if (canMatch && (previous == null || forceRematchUnmatched || previous.fileSize != file.size ||
+                  previous.lastModified != file.modified || previous.fileName != file.name)) {
+                item = enrichWithTmdb(item, seriesCache)
+                if (item.tmdbId != null) matched++
               }
-
-            if (finalEntity.tmdbId != null) totalMatched++
-            libraryDao.upsertMedia(finalEntity)
+            }
+            if (item != previous) libraryDao.upsertMedia(item.copy(updatedAt = System.currentTimeMillis()))
+            candidates.filter { it.available && it.id != previous?.id }.forEach { libraryDao.setMediaAvailable(it.id, false) }
+            if (index % 50 == 49) _scanState.value = _scanState.value.copy(scannedCount = index + 1)
           }
 
-          // Mark removed or temporarily missing files unavailable without deleting user watch progress
-          existingItems.values
-            .filter { it.documentUri !in seenUris && it.available }
-            .forEach { missing -> libraryDao.setMediaAvailable(missing.id, false) }
-
-          libraryDao.updateFolder(
-            folder.copy(
-              isAvailable = true,
-              lastScannedAt = System.currentTimeMillis(),
-              mediaCount = discovered.size,
-            ),
+          for ((key, entries) in existing) {
+            if (key !in discovered) {
+              entries.filter { it.available && it.folderId in successful }
+                .forEach { libraryDao.setMediaAvailable(it.id, false) }
+            }
+          }
+          lastScanFinished = SystemClock.elapsedRealtime()
+          _scanState.value = LibraryScanState(
+            statusMessage = "Indexed ${discovered.size} videos",
+            scannedCount = discovered.size,
+            matchedCount = matched,
+            lastError = failed.takeIf { it.isNotEmpty() }?.joinToString(prefix = "Couldn’t read "),
           )
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          Log.w("FrameLibrary", "Could not refresh the library", e)
+          _scanState.value = LibraryScanState(lastError = "Couldn’t refresh the library")
+        } finally {
+          if (_scanState.value.isScanning) _scanState.value = _scanState.value.copy(isScanning = false)
         }
-
-        val doneState =
-          LibraryScanState(
-            isScanning = false,
-            statusMessage =
-              if (folders.isEmpty()) {
-                "No library folders selected yet"
-              } else {
-                "Indexed $totalScanned video${if (totalScanned == 1) "" else "s"}"
-              },
-            scannedCount = totalScanned,
-            matchedCount = totalMatched,
-            lastError = lastError,
-          )
-        _scanState.value = doneState
-        doneState
+        _scanState.value
       }
     }
 
@@ -488,7 +495,7 @@ class SmartLibraryManager(
           id
         }
 
-      if (seriesId == null) return item.copy(mediaKind = LocalMediaKind.UNMATCHED.name)
+      if (seriesId == null) return item
       val series = tmdbClient.getTvDetails(seriesId).getOrNull() ?: return item
       upsertSeriesRecord(series)
 
@@ -519,7 +526,7 @@ class SmartLibraryManager(
       val match =
         tmdbClient.searchMovies(item.parsedTitle, item.parsedYear).getOrNull()?.results?.firstOrNull()
           ?: tmdbClient.searchMovies(item.parsedTitle, null).getOrNull()?.results?.firstOrNull()
-          ?: return item.copy(mediaKind = LocalMediaKind.UNMATCHED.name)
+          ?: return item
 
       val detail = tmdbClient.getMovieDetails(match.id).getOrNull() ?: return item
       item.copy(
@@ -570,45 +577,7 @@ class SmartLibraryManager(
       },
     )
 
-  private data class DiscoveredVideoFile(
-    val uri: String,
-    val fileName: String,
-    val relativePath: String,
-    val size: Long,
-    val lastModified: Long,
-  )
-
-  private fun collectVideoFiles(
-    dir: DocumentFile,
-    relativePath: String,
-    out: MutableList<DiscoveredVideoFile>,
-    depth: Int = 0,
-  ) {
-    if (depth > MAX_SCAN_DEPTH) return
-    val children = runCatching { dir.listFiles() }.getOrElse { return }
-    for (child in children) {
-      val name = child.name ?: continue
-      if (name.startsWith(".")) continue
-      if (child.isDirectory) {
-        val nextPath = if (relativePath.isEmpty()) name else "$relativePath/$name"
-        collectVideoFiles(child, nextPath, out, depth + 1)
-      } else if (child.isFile && MediaFilenameParser.isSupportedVideoFile(name)) {
-        out.add(
-          DiscoveredVideoFile(
-            uri = child.uri.toString(),
-            fileName = name,
-            relativePath = relativePath,
-            size = child.length(),
-            lastModified = child.lastModified(),
-          ),
-        )
-      }
-    }
-  }
-
   companion object {
-    private const val MAX_SCAN_DEPTH = 8
-
     fun mediaKeyFor(media: LibraryMediaEntity): String =
       when {
         media.mediaKind == LocalMediaKind.EPISODE.name && media.seriesTmdbId != null && media.seasonNumber != null && media.episodeNumber != null ->

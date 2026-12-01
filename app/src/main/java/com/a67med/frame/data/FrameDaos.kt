@@ -13,16 +13,16 @@ import androidx.room.Query
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
+private const val ACTIVE_MEDIA =
+  "available = 1 AND folderId IN (SELECT id FROM frame_library_folders WHERE enabled = 1 AND isAvailable = 1)"
+
 @Dao
 interface LibraryDao {
-  @Query("SELECT * FROM frame_library_folders ORDER BY addedAt ASC")
+  @Query("SELECT * FROM frame_library_folders WHERE enabled = 1 ORDER BY addedAt ASC")
   fun observeFolders(): Flow<List<LibraryFolderEntity>>
 
   @Query("SELECT * FROM frame_library_folders ORDER BY addedAt ASC")
   suspend fun getFolders(): List<LibraryFolderEntity>
-
-  @Query("SELECT * FROM frame_library_folders WHERE treeUri = :treeUri LIMIT 1")
-  suspend fun getFolderByUri(treeUri: String): LibraryFolderEntity?
 
   @Insert(onConflict = OnConflictStrategy.IGNORE)
   suspend fun insertFolder(folder: LibraryFolderEntity): Long
@@ -30,17 +30,11 @@ interface LibraryDao {
   @Update
   suspend fun updateFolder(folder: LibraryFolderEntity)
 
-  @Query("DELETE FROM frame_library_folders WHERE id = :folderId")
-  suspend fun deleteFolder(folderId: Long)
-
   @Query("SELECT * FROM frame_library_media ORDER BY addedAt DESC")
-  fun observeAllMedia(): Flow<List<LibraryMediaEntity>>
+  suspend fun getAllMedia(): List<LibraryMediaEntity>
 
-  @Query("SELECT * FROM frame_library_media WHERE available = 1 ORDER BY addedAt DESC")
+  @Query("SELECT * FROM frame_library_media WHERE " + ACTIVE_MEDIA + " ORDER BY addedAt DESC")
   fun observeAvailableMedia(): Flow<List<LibraryMediaEntity>>
-
-  @Query("SELECT * FROM frame_library_media WHERE folderId = :folderId")
-  suspend fun getMediaByFolder(folderId: Long): List<LibraryMediaEntity>
 
   @Query("SELECT * FROM frame_library_media WHERE documentUri = :uri LIMIT 1")
   suspend fun getMediaByUri(uri: String): LibraryMediaEntity?
@@ -51,20 +45,8 @@ interface LibraryDao {
   @Query("SELECT * FROM frame_library_media WHERE id = :id LIMIT 1")
   suspend fun getMediaById(id: Long): LibraryMediaEntity?
 
-  @Query("SELECT * FROM frame_library_media WHERE tmdbId = :tmdbId AND mediaKind = 'MOVIE' LIMIT 1")
+  @Query("SELECT * FROM frame_library_media WHERE tmdbId = :tmdbId AND mediaKind = 'MOVIE' AND " + ACTIVE_MEDIA + " LIMIT 1")
   suspend fun getMovieByTmdbId(tmdbId: Int): LibraryMediaEntity?
-
-  @Query(
-    "SELECT * FROM frame_library_media WHERE seriesTmdbId = :seriesTmdbId " +
-      "ORDER BY COALESCE(seasonNumber, 0) ASC, COALESCE(episodeNumber, 0) ASC, fileName ASC",
-  )
-  fun observeEpisodesForSeries(seriesTmdbId: Int): Flow<List<LibraryMediaEntity>>
-
-  @Query(
-    "SELECT * FROM frame_library_media WHERE seriesTmdbId = :seriesTmdbId " +
-      "ORDER BY COALESCE(seasonNumber, 0) ASC, COALESCE(episodeNumber, 0) ASC, fileName ASC",
-  )
-  suspend fun getEpisodesForSeries(seriesTmdbId: Int): List<LibraryMediaEntity>
 
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertMedia(item: LibraryMediaEntity): Long
@@ -79,15 +61,6 @@ interface LibraryDao {
     now: Long = System.currentTimeMillis(),
   )
 
-  @Query("UPDATE frame_library_media SET available = 0, updatedAt = :now WHERE folderId = :folderId")
-  suspend fun markFolderMediaUnavailable(
-    folderId: Long,
-    now: Long = System.currentTimeMillis(),
-  )
-
-  @Query("DELETE FROM frame_library_media WHERE id = :id")
-  suspend fun deleteMedia(id: Long)
-
   @Query("SELECT * FROM frame_series ORDER BY title ASC")
   fun observeAllSeries(): Flow<List<SeriesEntity>>
 
@@ -98,7 +71,7 @@ interface LibraryDao {
   suspend fun upsertSeries(series: SeriesEntity)
 
   @Query(
-    "SELECT * FROM frame_library_media WHERE " +
+    "SELECT * FROM frame_library_media WHERE " + ACTIVE_MEDIA + " AND " +
       "(LOWER(title) LIKE '%' || LOWER(:query) || '%' OR LOWER(parsedTitle) LIKE '%' || LOWER(:query) || '%' OR LOWER(fileName) LIKE '%' || LOWER(:query) || '%') " +
       "ORDER BY available DESC, title ASC LIMIT 50",
   )

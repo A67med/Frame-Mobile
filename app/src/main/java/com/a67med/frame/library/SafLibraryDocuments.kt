@@ -1,0 +1,105 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * Frame for Android — Modified derivative work based on mpvRx (AGPL-3.0).
+ */
+
+package com.a67med.frame.library
+
+import android.content.ContentResolver
+import android.net.Uri
+import android.os.Build
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
+
+internal data class DocumentKey(
+  val authority: String,
+  val id: String,
+) {
+  fun isIn(folder: DocumentKey): Boolean {
+    if (authority != folder.authority) return false
+    if (id == folder.id) return true
+    return authority == "com.android.externalstorage.documents" &&
+      id.startsWith(if (folder.id.endsWith(':')) folder.id else folder.id.trimEnd('/') + "/")
+  }
+
+  companion object {
+    fun from(uri: Uri): DocumentKey? =
+      runCatching {
+        val id = if (uri.pathSegments.size >= 4 || uri.pathSegments.firstOrNull() == "document") {
+          DocumentsContract.getDocumentId(uri)
+        } else {
+          DocumentsContract.getTreeDocumentId(uri)
+        }
+        DocumentKey(requireNotNull(uri.authority), id.trimEnd('/'))
+      }.getOrNull()
+  }
+}
+
+internal data class LocalDocument(
+  val uri: String,
+  val name: String,
+  val relativePath: String,
+  val size: Long,
+  val modified: Long,
+)
+
+internal fun ContentResolver.readVideos(
+  tree: Uri,
+  exclusions: Set<String>,
+): Map<DocumentKey, LocalDocument> {
+  val rootKey = requireNotNull(DocumentKey.from(tree))
+  val root = DocumentsContract.buildDocumentUriUsingTree(tree, rootKey.id)
+  val excluded = exclusions.mapNotNull { value ->
+    val uri = Uri.parse(value)
+    DocumentKey.from(uri)?.let { key -> key to uri }
+  }
+  val exclusionKeys = excluded.map { it.first }
+  val projection = arrayOf(
+    Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE,
+    Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED,
+  )
+  fun requireRoot() {
+    query(root, arrayOf(Document.COLUMN_MIME_TYPE), null, null, null)?.use { cursor ->
+      check(cursor.moveToFirst() && cursor.getString(0) == Document.MIME_TYPE_DIR) {
+        "Folder is inaccessible"
+      }
+    } ?: error("Folder is inaccessible")
+  }
+
+  requireRoot()
+  if (excluded.any { (key, uri) ->
+      rootKey.isIn(key) || (Build.VERSION.SDK_INT >= 29 && rootKey.authority == key.authority &&
+        runCatching {
+          DocumentsContract.isChildDocument(this, DocumentsContract.buildDocumentUriUsingTree(uri, key.id), root)
+        }.getOrDefault(false))
+    }) return emptyMap()
+
+  val pending = ArrayDeque<Pair<String, String>>()
+  val visited = mutableSetOf<String>()
+  val found = mutableMapOf<DocumentKey, LocalDocument>()
+  pending.add(rootKey.id to "")
+  while (pending.isNotEmpty()) {
+    val (directory, path) = pending.removeLast()
+    if (!visited.add(directory)) continue
+    val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, directory)
+    query(children, projection, null, null, null)?.use { cursor ->
+      check(cursor.extras?.getBoolean(DocumentsContract.EXTRA_LOADING) != true &&
+        cursor.extras?.getString(DocumentsContract.EXTRA_ERROR).isNullOrEmpty()) { "Folder listing is incomplete" }
+      while (cursor.moveToNext()) {
+        val id = checkNotNull(cursor.getString(0))
+        val name = checkNotNull(cursor.getString(1))
+        val key = DocumentKey(rootKey.authority, id)
+        if (name.startsWith(".") || exclusionKeys.any(key::isIn)) continue
+        if (cursor.getString(2) == Document.MIME_TYPE_DIR) {
+          pending.add(id to if (path.isEmpty()) name else "$path/$name")
+        } else if (MediaFilenameParser.isSupportedVideoFile(name)) {
+          val uri = DocumentsContract.buildDocumentUriUsingTree(tree, id)
+          found[key] = LocalDocument(uri.toString(), name, path, cursor.getLong(3), cursor.getLong(4))
+        }
+      }
+    } ?: error("Folder listing is inaccessible")
+  }
+  requireRoot()
+  return found
+}

@@ -45,7 +45,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -73,7 +72,6 @@ import com.a67med.frame.core.TmdbCastMember
 import com.a67med.frame.core.TmdbMediaSummary
 import com.a67med.frame.core.TmdbMovieDetail
 import com.a67med.frame.core.TmdbPersonDetail
-import com.a67med.frame.core.TmdbSeasonDetail
 import com.a67med.frame.core.TmdbTvDetail
 import com.a67med.frame.data.LibraryDao
 import com.a67med.frame.data.LibraryMediaEntity
@@ -81,6 +79,8 @@ import com.a67med.frame.data.LocalMediaKind
 import com.a67med.frame.data.WatchHistoryDao
 import com.a67med.frame.library.LocalCastSummary
 import com.a67med.frame.library.SmartLibraryManager
+import com.a67med.frame.library.localShowGroups
+import com.a67med.frame.library.localShowNameKey
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -390,6 +390,7 @@ data class FrameMovieDetailScreen(
 data class FrameSeriesDetailScreen(
   val seriesTmdbId: Int? = null,
   val localSeriesTitle: String? = null,
+  val localSeriesKey: String? = null,
 ) : Screen {
   @Composable
   override fun Content() {
@@ -399,61 +400,30 @@ data class FrameSeriesDetailScreen(
     val libraryDao = koinInject<LibraryDao>()
     val tmdbClient = koinInject<FrameTmdbClient>()
     val libraryManager = koinInject<SmartLibraryManager>()
-    val prefs = koinInject<FramePreferences>()
-
-    val localEpisodes by
-      (if (seriesTmdbId != null) {
-        libraryDao.observeEpisodesForSeries(seriesTmdbId)
-      } else {
-        libraryDao.observeAllMedia()
-      }).collectAsState(initial = emptyList())
-
-    val filteredLocal =
-      remember(localEpisodes, seriesTmdbId, localSeriesTitle) {
-        if (seriesTmdbId != null) {
-          localEpisodes
-        } else {
-          localEpisodes.filter {
-            it.mediaKind == LocalMediaKind.EPISODE.name &&
-              it.title.equals(localSeriesTitle, ignoreCase = true)
-          }
+    val localMedia by libraryDao.observeAvailableMedia().collectAsState(initial = emptyList())
+    val cachedSeries by libraryDao.observeAllSeries().collectAsState(initial = emptyList())
+    val filteredLocal = remember(localMedia, seriesTmdbId, localSeriesKey, localSeriesTitle) {
+      val groups = localShowGroups(localMedia)
+      val key = localSeriesKey ?: seriesTmdbId?.let { "tmdb:$it" }
+      key?.let(groups::get) ?: groups.values.firstOrNull { episodes ->
+        episodes.any { episode ->
+          key == "local:${episode.localShowNameKey()}" ||
+            (key == null && episode.title.equals(localSeriesTitle, ignoreCase = true))
         }
-      }
-
+      }.orEmpty()
+    }
+    val offlineSeries = cachedSeries.firstOrNull { it.tmdbId == seriesTmdbId }
     var tvDetail by remember { mutableStateOf<TmdbTvDetail?>(null) }
-    var selectedSeason by remember { mutableIntStateOf(filteredLocal.firstOrNull()?.seasonNumber ?: 1) }
-    var seasonDetail by remember { mutableStateOf<TmdbSeasonDetail?>(null) }
     var matchTarget by remember { mutableStateOf<LibraryMediaEntity?>(null) }
 
     LaunchedEffect(seriesTmdbId) {
-      if (seriesTmdbId != null && tmdbClient.hasApiKey()) {
+      if (seriesTmdbId != null && offlineSeries == null && tmdbClient.hasApiKey()) {
         tvDetail = tmdbClient.getTvDetails(seriesTmdbId).getOrNull()
-        val firstSeason =
-          tvDetail?.seasons?.firstOrNull { it.seasonNumber > 0 }?.seasonNumber
-            ?: filteredLocal.firstOrNull()?.seasonNumber
-            ?: 1
-        selectedSeason = firstSeason
       }
     }
 
-    LaunchedEffect(seriesTmdbId, selectedSeason) {
-      if (seriesTmdbId != null && tmdbClient.hasApiKey()) {
-        seasonDetail = tmdbClient.getTvSeason(seriesTmdbId, selectedSeason).getOrNull()
-      }
-    }
-
-
-    val title = tvDetail?.name?.ifBlank { null } ?: localSeriesTitle ?: filteredLocal.firstOrNull()?.title ?: "TV Series"
-    val seasonsList =
-      remember(tvDetail, filteredLocal) {
-        val fromTmdb = tvDetail?.seasons?.map { it.seasonNumber }?.filter { it > 0 }.orEmpty()
-        val fromLocal = filteredLocal.mapNotNull { it.seasonNumber }.distinct()
-        (fromTmdb + fromLocal).distinct().sorted().ifEmpty { listOf(1) }
-      }
-    val localBySeasonEp =
-      remember(filteredLocal) {
-        filteredLocal.associateBy { (it.seasonNumber ?: 1) to (it.episodeNumber ?: 0) }
-      }
+    val title = tvDetail?.name?.ifBlank { null } ?: offlineSeries?.title ?: localSeriesTitle ?: filteredLocal.firstOrNull()?.title ?: "TV Series"
+    val seasons = remember(filteredLocal) { filteredLocal.groupBy { it.seasonNumber } }
 
     Scaffold(
       topBar = {
@@ -475,7 +445,7 @@ data class FrameSeriesDetailScreen(
         item {
           Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
             FrameAsyncImage(
-              url = FrameTmdbClient.backdropUrl(tvDetail?.backdropPath ?: filteredLocal.firstOrNull()?.backdropPath),
+              url = FrameTmdbClient.backdropUrl(tvDetail?.backdropPath ?: offlineSeries?.backdropPath ?: filteredLocal.firstOrNull()?.backdropPath),
               contentDescription = title,
               modifier = Modifier.fillMaxSize(),
             )
@@ -489,8 +459,7 @@ data class FrameSeriesDetailScreen(
               Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
               val meta =
                 buildList {
-                  tvDetail?.firstAirDate?.take(4)?.let { add(it) }
-                  if (seasonsList.isNotEmpty()) add("${seasonsList.size} Season${if (seasonsList.size == 1) "" else "s"}")
+                  (tvDetail?.firstAirDate ?: offlineSeries?.firstAirDate)?.take(4)?.let { add(it) }
                   if (filteredLocal.isNotEmpty()) add("${filteredLocal.count { it.available }} local")
                 }
               if (meta.isNotEmpty()) {
@@ -517,62 +486,26 @@ data class FrameSeriesDetailScreen(
               }
             }
 
-            val overview = tvDetail?.overview?.ifBlank { null } ?: filteredLocal.firstOrNull()?.overview.orEmpty()
+            val overview = tvDetail?.overview?.ifBlank { null } ?: offlineSeries?.overview.orEmpty()
             if (overview.isNotBlank()) {
               Text(overview, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
           }
         }
 
-        item {
-          FrameFilterChipsRow(
-            options = seasonsList.map { it to "Season $it" },
-            selected = selectedSeason,
-            onSelected = { selectedSeason = it },
-          )
+        if (filteredLocal.isEmpty()) {
+          item { Text("No local episodes", modifier = Modifier.padding(16.dp)) }
         }
-
-        val tmdbEpisodes = seasonDetail?.episodes.orEmpty()
-        if (tmdbEpisodes.isNotEmpty()) {
-          items(tmdbEpisodes, key = { "${it.seasonNumber}_${it.episodeNumber}" }) { ep ->
-            val localFile = localBySeasonEp[ep.seasonNumber to ep.episodeNumber]
-            Surface(
-              shape = RoundedCornerShape(12.dp),
-              color = MaterialTheme.colorScheme.surfaceContainerLow,
-              modifier =
-                Modifier
-                  .fillMaxWidth()
-                  .padding(horizontal = 16.dp, vertical = 5.dp)
-                  .clip(RoundedCornerShape(12.dp))
-                  .clickable(enabled = localFile?.available == true) {
-                    if (localFile != null) {
-                      scope.launch { libraryManager.launchPlayback(context, localFile, filteredLocal.filter { it.available }) }
-                    }
-                  },
-            ) {
-              Row(modifier = Modifier.padding(10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                FrameAsyncImage(
-                  url = FrameTmdbClient.stillUrl(ep.stillPath),
-                  contentDescription = ep.name,
-                  modifier = Modifier.width(104.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)),
-                )
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                  Text("E${ep.episodeNumber} · ${ep.name}", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                  if (!ep.overview.isNullOrBlank()) {
-                    Text(ep.overview, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                  }
-                  Text(
-                    if (localFile?.available == true) "Available locally · Tap to play" else (CairoTime.parseReleaseDate(ep.airDate)?.formatDisplay() ?: "Not in local folder"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (localFile?.available == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                  )
-                }
-              }
+        for ((season, episodes) in seasons) {
+          item(key = "season:$season") {
+            val label = when (season) {
+              null -> "Episodes"
+              0 -> "Specials"
+              else -> "Season $season"
             }
+            Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(16.dp))
           }
-        } else {
-          val localSeasonEps = filteredLocal.filter { (it.seasonNumber ?: 1) == selectedSeason }
-          items(localSeasonEps, key = { it.id }) { ep ->
+          items(episodes, key = { it.id }) { ep ->
             Surface(
               shape = RoundedCornerShape(12.dp),
               color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -581,8 +514,8 @@ data class FrameSeriesDetailScreen(
                   .fillMaxWidth()
                   .padding(horizontal = 16.dp, vertical = 5.dp)
                   .clip(RoundedCornerShape(12.dp))
-                  .clickable(enabled = ep.available) {
-                    scope.launch { libraryManager.launchPlayback(context, ep, localSeasonEps.filter { it.available }) }
+                  .clickable {
+                    scope.launch { libraryManager.launchPlayback(context, ep, filteredLocal) }
                   },
             ) {
               Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -871,7 +804,7 @@ object FrameSearchScreen : Screen {
                   .clip(RoundedCornerShape(10.dp))
                   .clickable {
                     if (media.mediaKind == LocalMediaKind.EPISODE.name) {
-                      backStack.navigateTo(FrameSeriesDetailScreen(seriesTmdbId = media.seriesTmdbId, localSeriesTitle = media.title))
+                      backStack.navigateTo(FrameSeriesDetailScreen(seriesTmdbId = media.seriesTmdbId, localSeriesTitle = media.title, localSeriesKey = if (media.seriesTmdbId == null) "local:${media.localShowNameKey()}" else null))
                     } else {
                       backStack.navigateTo(FrameMovieDetailScreen(tmdbId = media.tmdbId, localMediaId = media.id))
                     }

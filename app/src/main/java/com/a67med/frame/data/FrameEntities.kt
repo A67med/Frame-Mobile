@@ -6,6 +6,7 @@
 
 package com.a67med.frame.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -23,6 +24,7 @@ data class LibraryFolderEntity(
   val lastScannedAt: Long = 0L,
   val isAvailable: Boolean = true,
   val mediaCount: Int = 0,
+  @ColumnInfo(defaultValue = "1") val enabled: Boolean = true,
 )
 
 enum class LocalMediaKind {

@@ -25,14 +25,11 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import app.gyrolet.mpvrx.ui.icons.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -52,7 +49,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -62,13 +58,13 @@ import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.navigateTo
 import com.a67med.frame.core.FrameAsyncImage
-import com.a67med.frame.core.FramePreferences
 import com.a67med.frame.core.FrameTmdbClient
 import com.a67med.frame.data.LibraryDao
 import com.a67med.frame.data.LibraryMediaEntity
 import com.a67med.frame.data.LocalMediaKind
 import com.a67med.frame.data.WatchHistoryDao
 import com.a67med.frame.library.SmartLibraryManager
+import com.a67med.frame.library.localShowGroups
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -90,10 +86,10 @@ fun FrameLibraryTab(
   val libraryDao = koinInject<LibraryDao>()
   val watchHistoryDao = koinInject<WatchHistoryDao>()
   val libraryManager = koinInject<SmartLibraryManager>()
-  val framePrefs = koinInject<FramePreferences>()
 
-  val folders by libraryDao.observeFolders().collectAsState(initial = emptyList())
-  val allMedia by libraryDao.observeAllMedia().collectAsState(initial = emptyList())
+  val allMedia by libraryDao.observeAvailableMedia().collectAsState(initial = emptyList())
+  val series by libraryDao.observeAllSeries().collectAsState(initial = emptyList())
+  val seriesById = remember(series) { series.associateBy { it.tmdbId } }
   val history by watchHistoryDao.observeHistory().collectAsState(initial = emptyList())
   val scanState by libraryManager.scanState.collectAsState()
 
@@ -101,7 +97,6 @@ fun FrameLibraryTab(
   var filterQuery by rememberSaveable { mutableStateOf("") }
   var sortMode by rememberSaveable { mutableStateOf(LibrarySort.RECENT) }
   var showUnmatchedOnly by rememberSaveable { mutableStateOf(false) }
-  var showDirectUrlDialog by remember { mutableStateOf(false) }
   var manualMatchTarget by remember { mutableStateOf<LibraryMediaEntity?>(null) }
 
   val addFolderLauncher =
@@ -139,18 +134,14 @@ fun FrameLibraryTab(
 
   val groupedShows =
     remember(allMedia, filterQuery, sortMode) {
-      val eps = allMedia.filter { it.mediaKind == LocalMediaKind.EPISODE.name }
-      val groups =
-        eps
-          .groupBy { it.seriesTmdbId?.let { id -> "tmdb:$id" } ?: "local:${it.title.lowercase()}" }
-          .values
-          .mapNotNull { list -> list.firstOrNull()?.let { it to list } }
-          .filter { (head, _) -> filterQuery.isBlank() || head.title.contains(filterQuery, ignoreCase = true) }
+      val groups = localShowGroups(allMedia).entries
+        .map { (key, episodes) -> Triple(key, episodes.firstOrNull { it.seriesTmdbId != null } ?: episodes.first(), episodes) }
+        .filter { (_, head, _) -> filterQuery.isBlank() || head.title.contains(filterQuery, ignoreCase = true) }
       when (sortMode) {
-        LibrarySort.RECENT -> groups.sortedByDescending { (_, list) -> list.maxOf { it.addedAt } }
-        LibrarySort.TITLE -> groups.sortedBy { (head, _) -> head.title.lowercase() }
-        LibrarySort.YEAR -> groups.sortedByDescending { (head, _) -> head.releaseDate.orEmpty() }
-        LibrarySort.RATING -> groups.sortedByDescending { (head, _) -> head.voteAverage }
+        LibrarySort.RECENT -> groups.sortedByDescending { (_, _, list) -> list.maxOf { it.addedAt } }
+        LibrarySort.TITLE -> groups.sortedBy { (_, head, _) -> head.title.lowercase() }
+        LibrarySort.YEAR -> groups.sortedByDescending { (_, head, _) -> head.releaseDate.orEmpty() }
+        LibrarySort.RATING -> groups.sortedByDescending { (_, head, _) -> head.voteAverage }
       }
     }
 
@@ -161,8 +152,8 @@ fun FrameLibraryTab(
         title = "Library",
         onSearchClick = { backStack.navigateTo(FrameSearchScreen) },
         actions = {
-          IconButton(onClick = { addFolderLauncher.launch(null) }) {
-            Icon(Icons.RoundedFilled.CreateNewFolder, contentDescription = "Add Media Folder")
+          IconButton(onClick = { backStack.navigateTo(FrameSourceFoldersScreen) }) {
+            Icon(Icons.RoundedFilled.CreateNewFolder, contentDescription = "Manage source folders")
           }
           IconButton(onClick = { scope.launch { libraryManager.scanAllFolders(forceRematchUnmatched = true) } }) {
             Icon(Icons.RoundedFilled.Refresh, contentDescription = "Rescan Folders")
@@ -182,7 +173,6 @@ fun FrameLibraryTab(
             0 to "Movies",
             1 to "TV Shows",
             2 to "History",
-            3 to "Folders",
           ),
         selected = selectedSection,
         onSelected = { selectedSection = it },
@@ -244,9 +234,9 @@ fun FrameLibraryTab(
               items(filteredMovies, key = { it.id }) { movie ->
                 FramePosterCard(
                   title = movie.title,
-                  subtitle = movie.releaseDate?.take(4) ?: movie.parsedYear?.toString() ?: if (movie.available) "Local" else "Offline",
+                  subtitle = movie.releaseDate?.take(4) ?: movie.parsedYear?.toString() ?: "Local",
                   posterUrl = FrameTmdbClient.posterUrl(movie.posterPath),
-                  badgeText = if (!movie.available) "Unavailable" else if (movie.tmdbId == null) "Unmatched" else null,
+                  badgeText = if (movie.tmdbId == null) "Unmatched" else null,
                   rating = movie.voteAverage.takeIf { it > 0.1 },
                   onClick = { backStack.navigateTo(FrameMovieDetailScreen(tmdbId = movie.tmdbId, localMediaId = movie.id)) },
                 )
@@ -272,14 +262,14 @@ fun FrameLibraryTab(
               verticalArrangement = Arrangement.spacedBy(14.dp),
               modifier = Modifier.fillMaxSize(),
             ) {
-              items(groupedShows, key = { (head, _) -> head.seriesTmdbId ?: head.id }) { (head, eps) ->
+              items(groupedShows, key = { it.first }) { (key, head, eps) ->
                 val seasonCount = eps.mapNotNull { it.seasonNumber }.distinct().size.coerceAtLeast(1)
                 FramePosterCard(
-                  title = head.title,
+                  title = seriesById[head.seriesTmdbId]?.title ?: head.title,
                   subtitle = "$seasonCount S · ${eps.size} Ep",
-                  posterUrl = FrameTmdbClient.posterUrl(head.posterPath),
+                  posterUrl = FrameTmdbClient.posterUrl(seriesById[head.seriesTmdbId]?.posterPath ?: head.posterPath),
                   rating = head.voteAverage.takeIf { it > 0.1 },
-                  onClick = { backStack.navigateTo(FrameSeriesDetailScreen(seriesTmdbId = head.seriesTmdbId, localSeriesTitle = head.title)) },
+                  onClick = { backStack.navigateTo(FrameSeriesDetailScreen(seriesTmdbId = head.seriesTmdbId, localSeriesTitle = head.title, localSeriesKey = key)) },
                 )
               }
             }
@@ -291,7 +281,7 @@ fun FrameLibraryTab(
           if (history.isEmpty()) {
             FrameEmptyState(
               title = "No watch history yet",
-              message = "Movies and episodes you play in this profile appear here with resume positions preserved.",
+              message = "Your movies and episodes appear here after playback.",
             )
           } else {
             LazyColumn(
@@ -345,82 +335,11 @@ fun FrameLibraryTab(
           }
         }
 
-        // Source folders
-        3 -> {
-          LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomContentPadding + 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            item {
-              Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(onClick = { addFolderLauncher.launch(null) }, modifier = Modifier.weight(1f)) {
-                  Text("Add Folder (SAF)")
-                }
-                FilledTonalButton(onClick = { scope.launch { libraryManager.scanAllFolders(forceRematchUnmatched = true) } }, modifier = Modifier.weight(1f)) {
-                  Text("Scan Now")
-                }
-              }
-            }
-            item {
-              Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(onClick = { openFileLauncher.launch(arrayOf("video/*")) }, modifier = Modifier.weight(1f)) {
-                  Text("Open Video File")
-                }
-                OutlinedButton(onClick = { showDirectUrlDialog = true }, modifier = Modifier.weight(1f)) {
-                  Text("Direct Video URL")
-                }
-              }
-            }
-            item {
-              FrameSectionHeader(title = "Selected Media Folders (${folders.size})", eyebrow = "Scoped Storage")
-            }
-            if (folders.isEmpty()) {
-              item {
-                Text(
-                  "No folders selected yet. Only folders you explicitly choose here are scanned into your Frame cinema library.",
-                  style = MaterialTheme.typography.bodyMedium,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-              }
-            } else {
-              items(folders, key = { it.id }) { folder ->
-                Surface(
-                  shape = RoundedCornerShape(12.dp),
-                  color = MaterialTheme.colorScheme.surfaceContainerLow,
-                  modifier = Modifier.fillMaxWidth(),
-                ) {
-                  Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                  ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                      Text(folder.displayName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                      Text(
-                        "${folder.mediaCount} video${if (folder.mediaCount == 1) "" else "s"} · ${if (folder.isAvailable) "Accessible" else "Unavailable — re-select folder"}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (folder.isAvailable) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
-                      )
-                    }
-                    TextButton(onClick = { scope.launch { libraryManager.removeFolder(folder.id) } }) {
-                      Text("Remove", color = MaterialTheme.colorScheme.error)
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
+
       }
     }
   }
 
-  if (showDirectUrlDialog) {
-    FrameDirectUrlDialog(
-      onDismiss = { showDirectUrlDialog = false },
-      onPlayUrl = { url, title -> libraryManager.launchDirectUri(context, url.toUri(), title) },
-    )
-  }
 
 
   val matchItem = manualMatchTarget

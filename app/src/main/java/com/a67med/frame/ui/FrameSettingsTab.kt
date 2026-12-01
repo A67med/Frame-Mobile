@@ -194,7 +194,13 @@ fun FrameSettingsTab(
 
       // 5. Privacy, Library & Cache Management
       item {
-        SettingsSection(title = "Library, Privacy & Data") {
+        SettingsSection(title = "Library & Storage") {
+          SettingsAction(
+            icon = Icons.RoundedFilled.FolderOpen,
+            title = "Source and excluded folders",
+            subtitle = "Choose where Frame looks for videos",
+            onClick = { backStack.navigateTo(FrameSourceFoldersScreen) },
+          )
           Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,

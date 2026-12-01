@@ -35,7 +35,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,12 +53,12 @@ import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.navigateTo
-import com.a67med.frame.core.FramePreferences
 import com.a67med.frame.core.FrameTmdbClient
 import com.a67med.frame.data.LibraryDao
 import com.a67med.frame.data.LocalMediaKind
 import com.a67med.frame.data.WatchHistoryDao
 import com.a67med.frame.library.SmartLibraryManager
+import com.a67med.frame.library.localShowNameKey
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -75,24 +74,13 @@ fun FrameHomeTab(
   val libraryDao = koinInject<LibraryDao>()
   val watchHistoryDao = koinInject<WatchHistoryDao>()
   val libraryManager = koinInject<SmartLibraryManager>()
-  val framePrefs = koinInject<FramePreferences>()
 
-  val autoScan by framePrefs.autoScanOnLaunch.collectAsState()
   val folders by libraryDao.observeFolders().collectAsState(initial = emptyList())
   val allMedia by libraryDao.observeAvailableMedia().collectAsState(initial = emptyList())
   val continueWatching by watchHistoryDao.observeContinueWatching().collectAsState(initial = emptyList())
   val scanState by libraryManager.scanState.collectAsState()
 
   var showDirectUrlDialog by remember { mutableStateOf(false) }
-
-  // Incremental startup scan once per session when folders exist
-  var initialScanTriggered by remember { mutableStateOf(false) }
-  LaunchedEffect(folders.size, autoScan) {
-    if (autoScan && folders.isNotEmpty() && !initialScanTriggered) {
-      initialScanTriggered = true
-      libraryManager.scanAllFolders()
-    }
-  }
 
   val addFolderLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -282,7 +270,7 @@ fun FrameHomeTab(
                   rating = media.voteAverage.takeIf { it > 0.1 },
                   onClick = {
                     if (media.mediaKind == LocalMediaKind.EPISODE.name) {
-                      backStack.navigateTo(FrameSeriesDetailScreen(seriesTmdbId = media.seriesTmdbId, localSeriesTitle = media.title))
+                      backStack.navigateTo(FrameSeriesDetailScreen(seriesTmdbId = media.seriesTmdbId, localSeriesTitle = media.title, localSeriesKey = if (media.seriesTmdbId == null) "local:${media.localShowNameKey()}" else null))
                     } else {
                       backStack.navigateTo(FrameMovieDetailScreen(tmdbId = media.tmdbId, localMediaId = media.id))
                     }
