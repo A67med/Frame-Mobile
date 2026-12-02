@@ -119,6 +119,7 @@ data class WatchProgressEntity(
   val durationMs: Long = 0L,
   val watched: Boolean = false,
   val lastWatchedAt: Long = System.currentTimeMillis(),
+  val nativeIdentity: String? = null,
 )
 
 @Entity(tableName = "frame_radar_cache")
@@ -127,3 +128,6 @@ data class RadarCacheEntity(
   val payloadJson: String,
   val updatedAt: Long = System.currentTimeMillis(),
 )
+
+@Entity(tableName = "frame_pending_playback_reset")
+data class PendingPlaybackReset(@PrimaryKey val identity: String)

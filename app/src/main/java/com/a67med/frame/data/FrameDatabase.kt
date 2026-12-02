@@ -20,8 +20,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     SeriesEntity::class,
     WatchProgressEntity::class,
     RadarCacheEntity::class,
+    PendingPlaybackReset::class,
   ],
-  version = 4,
+  version = 5,
   exportSchema = true,
 )
 abstract class FrameDatabase : RoomDatabase() {
@@ -84,10 +85,17 @@ abstract class FrameDatabase : RoomDatabase() {
         }
       }
 
+    internal val MIGRATION_4_5 = object : Migration(4, 5) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE frame_watch_progress ADD COLUMN nativeIdentity TEXT")
+        db.execSQL("CREATE TABLE frame_pending_playback_reset (identity TEXT NOT NULL PRIMARY KEY)")
+      }
+    }
+
     fun create(context: Context): FrameDatabase =
       Room
         .databaseBuilder(context.applicationContext, FrameDatabase::class.java, DB_NAME)
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
         .build()
   }
 }

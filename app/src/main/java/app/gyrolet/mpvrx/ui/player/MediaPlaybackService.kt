@@ -1992,23 +1992,21 @@ class MediaPlaybackService :
     if (identifier.isBlank() || capturedSnapshot.mediaIdentifier != identifier) return
 
     runCatching {
-      val oldState = playbackStateRepository.getVideoDataByTitle(identifier)
-      val snapshot =
-        if (capturedSnapshot.externalSubtitles.isBlank() && !oldState?.externalSubtitles.isNullOrBlank()) {
-          capturedSnapshot.copy(externalSubtitles = oldState.externalSubtitles.orEmpty())
-        } else {
-          capturedSnapshot
-        }
-      val playbackState =
+      framePlaybackSync.save(capturedSnapshot.generation, capturedSnapshot.mediaIdentifier, capturedSnapshot.sourceUri, capturedSnapshot.mediaTitle, capturedSnapshot.isAudio) {
+        val oldState = playbackStateRepository.getVideoDataByTitle(identifier)
+        val snapshot =
+          if (capturedSnapshot.externalSubtitles.isBlank() && !oldState?.externalSubtitles.isNullOrBlank()) {
+            capturedSnapshot.copy(externalSubtitles = oldState.externalSubtitles.orEmpty())
+          } else {
+            capturedSnapshot
+          }
         PlaybackStatePersistence.buildEntity(
           oldState = oldState,
           snapshot = snapshot,
           savePositionOnQuit = playerPreferences.savePositionOnQuit.get(),
           watchedThreshold = browserPreferences.watchedThreshold.get(),
         )
-      playbackStateRepository.upsert(playbackState)
-      PlaybackStateEvents.notifyChanged(identifier)
-      framePlaybackSync.record(snapshot.sourceUri, snapshot.mediaTitle, playbackState, snapshot.isAudio)
+      }
     }.onFailure { error ->
       Log.e(TAG, "Error saving playback state from service", error)
     }
@@ -2029,6 +2027,7 @@ class MediaPlaybackService :
         mediaIdentifier = identifier,
         mediaTitle = mediaTitle.ifBlank { identifier },
         sourceUri = item.originalUri,
+        generation = PlaybackSession.state.value.activeGeneration,
         currentPosition = position.toInt(),
         duration = duration.toInt(),
         isPositionRestorePending =

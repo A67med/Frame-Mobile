@@ -25,8 +25,8 @@ val FrameModule =
     single { get<FrameDatabase>().radarCacheDao() }
 
     single { FrameTmdbClient(get(), get()) }
-    single { SmartLibraryManager(androidContext(), get(), get(), get(), get(), get(), get()) }
-    single { FramePlaybackSync(get(), get()) }
+    single { SmartLibraryManager(androidContext(), get(), get(), get(), get(), get(), get(), get()) }
+    single { FramePlaybackSync(androidContext(), get(), get(), get(), get()) }
     single { RadarRepository(get(), get()) }
     single { OpenSubtitlesRepository(get(), get(), get(), get()) }
   }

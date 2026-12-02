@@ -22,6 +22,9 @@ interface PlaybackStateDao {
   @Query("SELECT * FROM PlaybackStateEntity WHERE mediaTitle = :mediaTitle LIMIT 1")
   suspend fun getVideoDataByTitle(mediaTitle: String): PlaybackStateEntity?
 
+  @Query("UPDATE PlaybackStateEntity SET lastPosition = 0, timeRemaining = 0, hasBeenWatched = 0, newLabelOverride = NULL WHERE mediaTitle IN (:identities)")
+  suspend fun resetProgress(identities: List<String>)
+
   @Query("DELETE FROM PlaybackStateEntity")
   suspend fun clearAllPlaybackStates()
 

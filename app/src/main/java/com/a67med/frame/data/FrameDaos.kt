@@ -130,6 +130,21 @@ interface WatchHistoryDao {
     mediaKey: String,
   )
 
+  @Query("SELECT * FROM frame_watch_progress")
+  suspend fun allHistory(): List<WatchProgressEntity>
+
+  @Insert(onConflict = OnConflictStrategy.IGNORE)
+  suspend fun enqueueResets(resets: List<PendingPlaybackReset>)
+
+  @Query("SELECT identity FROM frame_pending_playback_reset")
+  suspend fun pendingResets(): List<String>
+
+  @Query("DELETE FROM frame_pending_playback_reset WHERE identity IN (:identities)")
+  suspend fun finishResets(identities: List<String>)
+
+  @Query("DELETE FROM frame_watch_progress WHERE mediaKey IN (:keys)")
+  suspend fun removeSelected(keys: List<String>)
+
   @Query("DELETE FROM frame_watch_progress")
   suspend fun clearHistory()
 }

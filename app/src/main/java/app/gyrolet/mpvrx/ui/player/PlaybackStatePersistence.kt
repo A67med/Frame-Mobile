@@ -42,6 +42,7 @@ internal data class PlaybackStateSnapshot(
   val isLive: Boolean = false,
   val isAudio: Boolean = false,
   val sourceUri: String? = null,
+  val generation: Long = 0L,
 )
 
 internal object PlaybackStatePersistence {

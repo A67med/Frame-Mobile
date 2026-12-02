@@ -6,14 +6,26 @@
 
 package com.a67med.frame.library
 
-import android.util.Log
+import android.content.Context
+import androidx.room.withTransaction
+import app.gyrolet.mpvrx.domain.playbackstate.repository.PlaybackStateRepository
+import app.gyrolet.mpvrx.ui.player.PlaybackIdentity
+import app.gyrolet.mpvrx.ui.player.PlaybackSession
+import app.gyrolet.mpvrx.ui.player.resolveLocalPath
+import app.gyrolet.mpvrx.utils.media.PlaybackStateEvents
+import com.a67med.frame.data.FrameDatabase
+import com.a67med.frame.data.PendingPlaybackReset
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import androidx.core.net.toUri
 import app.gyrolet.mpvrx.database.entities.PlaybackStateEntity
 import com.a67med.frame.data.LibraryDao
 import com.a67med.frame.data.LibraryMediaEntity
 import com.a67med.frame.data.WatchHistoryDao
 import com.a67med.frame.data.WatchProgressEntity
-import kotlinx.coroutines.CancellationException
 
 internal fun LibraryMediaEntity.watchRecord() = WatchProgressEntity(
   mediaKey = SmartLibraryManager.mediaKeyFor(this),
@@ -34,42 +46,113 @@ internal fun LibraryMediaEntity.watchRecord() = WatchProgressEntity(
 )
 
 class FramePlaybackSync(
+  private val context: Context,
+  private val db: FrameDatabase,
+  private val native: PlaybackStateRepository,
   private val library: LibraryDao,
   private val history: WatchHistoryDao,
 ) {
-  suspend fun record(sourceUri: String?, title: String, state: PlaybackStateEntity, isAudio: Boolean) {
-    if (isAudio || sourceUri == null || sourceUri.toUri().scheme !in setOf("content", "file")) return
-    try {
-      val local = library.getMediaByUri(sourceUri)
-      val existing = history.getProgressByDocumentUri(sourceUri)
-        ?: local?.let { history.getProgress(SmartLibraryManager.mediaKeyFor(it)) }
-      val parsed = MediaFilenameParser.parse(title)
-      val record = local?.watchRecord()?.let { if (existing == null) it else it.copy(mediaKey = existing.mediaKey) }
-        ?: existing
-        ?: WatchProgressEntity(
-          mediaKey = "direct:" + state.mediaTitle,
-          documentUri = sourceUri,
-          title = parsed.title.ifBlank { title },
-          subtitle = parsed.year?.toString().orEmpty(),
-          mediaKind = parsed.mediaKind.name,
-          seasonNumber = parsed.season,
-          episodeNumber = parsed.episode,
-        )
-      val watched = state.hasBeenWatched || existing?.watched == true
-      val position = if (watched) 0L else state.lastPosition.coerceAtLeast(0) * 1_000L
-      val duration = (state.lastPosition.toLong() + state.timeRemaining) * 1_000
-      if (existing == null && !watched && position == 0L && duration <= 0L) return
+  private val mutex = Mutex()
+  private val removedThrough = mutableMapOf<String, Long>()
+  private var revision = 0L
 
-      history.upsertProgress(record.copy(
-        watched = watched,
-        positionMs = position,
-        durationMs = duration.takeIf { it > 0 } ?: existing?.durationMs ?: 0,
-        lastWatchedAt = System.currentTimeMillis(),
-      ))
-    } catch (error: CancellationException) {
-      throw error
-    } catch (error: Exception) {
-      Log.w("FramePlayback", "Couldn’t update watch history", error)
+  internal data class Removal(
+    val entry: WatchProgressEntity,
+    val states: List<PlaybackStateEntity>,
+    val revision: Long,
+  )
+
+  internal suspend fun save(generation: Long, identity: String, uri: String?, title: String, audio: Boolean,
+    build: suspend () -> PlaybackStateEntity,
+  ) = mutex.withLock {
+    if (generation <= (removedThrough[identity] ?: -1L)) return@withLock
+    val state = build()
+    native.upsert(state)
+    record(uri, title, state, audio)
+    PlaybackStateEvents.notifyChanged(identity)
+    revision++
+  }
+
+  private fun identities(entry: WatchProgressEntity): Set<String> = buildSet {
+    add(PlaybackIdentity.forUri(entry.documentUri))
+    entry.nativeIdentity?.let(::add)
+    entry.mediaKey.removePrefix("direct:").takeIf { it.startsWith("media:v2:") }?.let(::add)
+    entry.documentUri.toUri().resolveLocalPath(context)?.let { add(PlaybackIdentity.forLocalPath(it)) }
+  }
+
+  internal suspend fun remove(keys: Set<String>?): Removal? = withContext(Dispatchers.IO) {
+    mutex.withLock {
+      val records = history.allHistory().filter { keys == null || it.mediaKey in keys }
+      val ids = records.flatMap(::identities).distinct()
+      val single = records.singleOrNull()?.takeIf { keys?.size == 1 }
+      val states = if (single != null) ids.mapNotNull { native.getVideoDataByTitle(it) } else emptyList()
+      withContext(NonCancellable) {
+        db.withTransaction {
+          history.enqueueResets(ids.map(::PendingPlaybackReset))
+          if (keys == null) history.clearHistory()
+          else records.map { it.mediaKey }.chunked(500).forEach { history.removeSelected(it) }
+        }
+        val generation = PlaybackSession.state.value.generation
+        ids.forEach { removedThrough[it] = generation }
+        revision++
+        native.applyPendingResets()
+        ids.forEach(PlaybackStateEvents::notifyChanged)
+      }
+      single?.let { Removal(it, states, revision) }
     }
+  }
+
+  internal suspend fun undo(removal: Removal): Boolean = mutex.withLock {
+    if (revision != removal.revision || history.getProgress(removal.entry.mediaKey) != null) return@withLock false
+    withContext(NonCancellable) {
+      native.applyPendingResets()
+      removal.states.forEach { native.upsert(it) }
+      history.upsertProgress(removal.entry)
+      revision++
+    }
+    true
+  }
+
+  suspend fun setWatched(entry: WatchProgressEntity, watched: Boolean) = mutex.withLock {
+    history.upsertProgress(entry.copy(watched = watched, positionMs = if (watched) 0L else entry.positionMs))
+    withContext(Dispatchers.IO) {
+      for (id in identities(entry)) native.getVideoDataByTitle(id)?.let {
+        native.upsert(it.copy(hasBeenWatched = watched, lastPosition = if (watched) 0 else it.lastPosition))
+        PlaybackStateEvents.notifyChanged(id)
+      }
+    }
+    revision++
+    Unit
+  }
+
+  private suspend fun record(sourceUri: String?, title: String, state: PlaybackStateEntity, isAudio: Boolean) {
+    if (isAudio || sourceUri == null || sourceUri.toUri().scheme !in setOf("content", "file")) return
+    val local = library.getMediaByUri(sourceUri)
+    val existing = history.getProgressByDocumentUri(sourceUri)
+      ?: local?.let { history.getProgress(SmartLibraryManager.mediaKeyFor(it)) }
+    val parsed = MediaFilenameParser.parse(title)
+    val record = local?.watchRecord()?.let { if (existing == null) it else it.copy(mediaKey = existing.mediaKey) }
+      ?: existing
+      ?: WatchProgressEntity(
+        mediaKey = "direct:" + state.mediaTitle,
+        documentUri = sourceUri,
+        title = parsed.title.ifBlank { title },
+        subtitle = parsed.year?.toString().orEmpty(),
+        mediaKind = parsed.mediaKind.name,
+        seasonNumber = parsed.season,
+        episodeNumber = parsed.episode,
+      )
+    val watched = state.hasBeenWatched || existing?.watched == true
+    val position = if (watched) 0L else state.lastPosition.coerceAtLeast(0) * 1_000L
+    val duration = (state.lastPosition.toLong() + state.timeRemaining) * 1_000
+    if (existing == null && !watched && position == 0L && duration <= 0L) return
+
+    history.upsertProgress(record.copy(
+      nativeIdentity = state.mediaTitle,
+      watched = watched,
+      positionMs = position,
+      durationMs = duration.takeIf { it > 0 } ?: existing?.durationMs ?: 0,
+      lastWatchedAt = System.currentTimeMillis(),
+    ))
   }
 }

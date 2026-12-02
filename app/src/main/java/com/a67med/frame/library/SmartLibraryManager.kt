@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.sync.Mutex
@@ -79,7 +80,11 @@ class SmartLibraryManager(
   private val preferences: FramePreferences,
   private val nativeHistory: PlaybackStateRepository,
   private val playerPreferences: PlayerPreferences,
+  private val sync: FramePlaybackSync,
 ) {
+  private val resumeMutex = Mutex()
+  private var lastResumeLaunch = -2_000L
+  private val accessibilityChange = MutableStateFlow(0L)
   private val scanMutex = Mutex()
   private val json = Json { ignoreUnknownKeys = true }
 
@@ -152,6 +157,7 @@ class SmartLibraryManager(
 
   suspend fun observeForegroundChanges() {
     MediaLibraryEvents.changes.onStart { emit(Unit) }.conflate().collect {
+      accessibilityChange.value++
       if (preferences.autoScanOnLaunch.get()) scanAllFolders(automatic = true)
     }
   }
@@ -401,18 +407,30 @@ class SmartLibraryManager(
     setWatched(record, true)
   }
 
-  suspend fun setWatched(record: WatchProgressEntity, watched: Boolean) {
-    watchHistoryDao.upsertProgress(record.copy(watched = watched, positionMs = if (watched) 0 else record.positionMs))
-    val identity = PlaybackIdentity.forUri(record.documentUri)
-    nativeHistory.getVideoDataByTitle(identity)?.let { state ->
-      nativeHistory.upsert(state.copy(hasBeenWatched = watched, lastPosition = if (watched) 0 else state.lastPosition))
+  suspend fun setWatched(record: WatchProgressEntity, watched: Boolean) = sync.setWatched(record, watched)
+
+  fun observeContinueWatching() = combine(
+    watchHistoryDao.observeContinueWatching(), libraryDao.observeAvailableMedia(), accessibilityChange,
+  ) { history, media, _ -> playableHistory(history, media, ::canRead) }.flowOn(Dispatchers.IO)
+
+  suspend fun quickResume(activityContext: Context): Boolean {
+    if (!resumeMutex.tryLock()) return false
+    try {
+      if (SystemClock.elapsedRealtime() - lastResumeLaunch < 1_000) return false
+      val candidates = observeContinueWatching().first()
+      for (record in candidates) {
+        if (launchRecord(activityContext, record, unfinishedOnly = true)) {
+          lastResumeLaunch = SystemClock.elapsedRealtime()
+          return true
+        }
+      }
+      accessibilityChange.value++
+      Toast.makeText(activityContext, "No accessible unfinished videos", Toast.LENGTH_SHORT).show()
+      return false
+    } finally {
+      resumeMutex.unlock()
     }
   }
-
-  fun observeContinueWatching() =
-    watchHistoryDao.observeContinueWatching()
-      .combine(libraryDao.observeAvailableMedia()) { history, media -> playableHistory(history, media, ::canRead) }
-      .flowOn(Dispatchers.IO)
 
   private fun canRead(uri: String): Boolean {
     val parsed = uri.toUri()
@@ -427,21 +445,29 @@ class SmartLibraryManager(
     withContext(Dispatchers.IO) { libraryDao.isIndexedAndAvailable(uri) && canRead(uri) }
 
   suspend fun launchHistory(activityContext: Context, record: WatchProgressEntity) {
-    val available = libraryDao.getAvailableMedia()
-    val local = available.firstOrNull { it.documentUri == record.documentUri }
-      ?: available.firstOrNull { mediaKeyFor(it) == record.mediaKey }
-    when {
-      local != null -> launchPlayback(activityContext, local)
-      record.mediaKey.startsWith("direct:") && withContext(Dispatchers.IO) { canRead(record.documentUri) } ->
-        launchDirectUri(activityContext, record.documentUri.toUri(), record.title)
-      else -> Toast.makeText(activityContext, "This video is no longer accessible", Toast.LENGTH_SHORT).show()
+    if (!launchRecord(activityContext, record)) {
+      accessibilityChange.value++
+      Toast.makeText(activityContext, "This video is no longer accessible", Toast.LENGTH_SHORT).show()
     }
   }
 
-  suspend fun launchPlayback(activityContext: Context, media: LibraryMediaEntity) {
+  private suspend fun launchRecord(context: Context, record: WatchProgressEntity, unfinishedOnly: Boolean = false): Boolean {
+    val fresh = watchHistoryDao.getProgress(record.mediaKey) ?: return false
+    if (unfinishedOnly && !fresh.resumable()) return false
+    val available = libraryDao.getAvailableMedia()
+    val local = available.firstOrNull { it.documentUri == fresh.documentUri }
+      ?: available.firstOrNull { mediaKeyFor(it) == fresh.mediaKey }
+    val position = fresh.positionMs.takeIf { !fresh.watched && it >= 10_000 }
+    if (local != null) return launchPlayback(context, local, position, reportMissing = false)
+    if (!fresh.mediaKey.startsWith("direct:") || !withContext(Dispatchers.IO) { canRead(fresh.documentUri) }) return false
+    launchDirectUri(context, fresh.documentUri.toUri(), fresh.title, position)
+    return true
+  }
+
+  suspend fun launchPlayback(activityContext: Context, media: LibraryMediaEntity, resumeMs: Long? = null, reportMissing: Boolean = true): Boolean {
     if (!canPlayIndexed(media.documentUri)) {
-      Toast.makeText(activityContext, "This video is no longer accessible", Toast.LENGTH_SHORT).show()
-      return
+      if (reportMissing) Toast.makeText(activityContext, "This video is no longer accessible", Toast.LENGTH_SHORT).show()
+      return false
     }
     val lineup = withContext(Dispatchers.IO) {
       if (media.mediaKind != LocalMediaKind.EPISODE.name) return@withContext listOf(media)
@@ -463,7 +489,7 @@ class SmartLibraryManager(
         mimeType = "video/*",
       ).copy(frameLibrary = true)
     }
-    val initialPosition =
+    val initialPosition = resumeMs ?:
       if (playerPreferences.savePositionOnQuit.get() &&
         nativeHistory.getVideoDataByTitle(PlaybackIdentity.forUri(media.documentUri)) == null
       ) {
@@ -503,6 +529,7 @@ class SmartLibraryManager(
         }
       }
     activityContext.startActivity(intent)
+    return true
   }
 
   private fun LibraryMediaEntity.episodeCode(): String? =
@@ -519,12 +546,14 @@ class SmartLibraryManager(
     activityContext: Context,
     uri: Uri,
     title: String? = null,
+    positionMs: Long? = null,
   ) {
     val intent =
       Intent(activityContext, PlayerActivity::class.java).apply {
         action = Intent.ACTION_VIEW
         setDataAndType(uri, "video/*")
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        positionMs?.let { putExtra("position", it.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) }
         if (!title.isNullOrBlank()) putExtra("title", title)
       }
     activityContext.startActivity(intent)
@@ -663,14 +692,26 @@ class SmartLibraryManager(
   }
 }
 
+private fun WatchProgressEntity.resumable() =
+  !watched && positionMs >= 10_000L && (durationMs <= 0L || positionMs < durationMs)
+
 internal fun playableHistory(
   history: List<WatchProgressEntity>,
   media: List<LibraryMediaEntity>,
   canRead: (String) -> Boolean,
 ): List<WatchProgressEntity> {
-  val keys = media.mapTo(hashSetOf()) { SmartLibraryManager.mediaKeyFor(it) }
-  val uris = media.mapTo(hashSetOf()) { it.documentUri }
-  return history.asSequence().filter {
-    it.mediaKey in keys || it.documentUri in uris || (it.mediaKey.startsWith("direct:") && canRead(it.documentUri))
-  }.take(25).toList()
+  val indexedUris = media.mapTo(hashSetOf()) { it.documentUri }
+  val byKey = media.associateBy(SmartLibraryManager::mediaKeyFor)
+  return history.asSequence()
+    .filter { it.resumable() }
+    .sortedByDescending { it.lastWatchedAt }
+    .filter { entry ->
+      val uri = when {
+        entry.documentUri in indexedUris -> entry.documentUri
+        entry.mediaKey in byKey -> byKey.getValue(entry.mediaKey).documentUri
+        entry.mediaKey.startsWith("direct:") -> entry.documentUri
+        else -> null
+      }
+      uri != null && canRead(uri)
+    }.take(25).toList()
 }

@@ -5774,19 +5774,17 @@ class PlayerActivity :
           delay(250)
         }
 
-        val oldState = playbackStateRepository.getVideoDataByTitle(snapshot.mediaIdentifier)
-        Log.d(TAG, "Saving playback state for: ${snapshot.mediaTitle} (identifier: ${snapshot.mediaIdentifier})")
+        framePlaybackSync.save(snapshot.generation, snapshot.mediaIdentifier, snapshot.sourceUri, snapshot.mediaTitle, snapshot.isAudio) {
+          val oldState = playbackStateRepository.getVideoDataByTitle(snapshot.mediaIdentifier)
+          Log.d(TAG, "Saving playback state for: ${snapshot.mediaTitle} (identifier: ${snapshot.mediaIdentifier})")
 
-        val playbackState =
           PlaybackStatePersistence.buildEntity(
             oldState = oldState,
             snapshot = snapshot,
             savePositionOnQuit = playerPreferences.savePositionOnQuit.get(),
             watchedThreshold = browserPreferences.watchedThreshold.get(),
           )
-        playbackStateRepository.upsert(playbackState)
-        PlaybackStateEvents.notifyChanged(snapshot.mediaIdentifier)
-        framePlaybackSync.record(snapshot.sourceUri, snapshot.mediaTitle, playbackState, snapshot.isAudio)
+        }
       }.onFailure { e ->
         if (immediate && lastImmediatePlaybackStateSnapshot == snapshot) {
           lastImmediatePlaybackStateSnapshot = null
@@ -5843,6 +5841,7 @@ class PlayerActivity :
         mediaIdentifier = saveIdentifier,
         mediaTitle = mediaTitle,
         sourceUri = item.originalUri,
+        generation = PlaybackSession.state.value.activeGeneration,
         currentPosition = position.toInt(),
         duration = duration.toInt(),
         isPositionRestorePending =
