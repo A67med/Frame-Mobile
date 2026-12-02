@@ -489,24 +489,26 @@ open class MainActivity : AppCompatActivity() {
           CompositionLocalProvider(
             LocalNavigationBarHeight provides NavigationBarState.bottomOverlayClearance,
           ) {
-            ScreenNavDisplay(
-              modifier =
-                Modifier
-                  .fillMaxSize()
-                  .coveredByInAppMusicSheet(musicSheet)
-                  .playerSheetBackdrop()
-                  .captureLiquidGlassBackdrop(miniPlayerBackdrop, liquidGlassEnabled),
-              backStack = typedBackstack,
-              opaqueFrom = app.gyrolet.mpvrx.ui.preferences.PreferencesScreen,
-              tvSafeArea = true,
-              bottomOverlayClearance = NavigationBarState.miniPlayerClearance,
-              bottomOverlayExempt = setOf(MainScreen, RecentlyPlayedScreen),
-              onBack = {
-                if (typedBackstack.size <= 1 || !typedBackstack.popSafely()) {
-                  this@MainActivity.finish()
-                }
-              },
-            )
+            com.a67med.frame.ui.FrameSearchTransition {
+              ScreenNavDisplay(
+                modifier =
+                  Modifier
+                    .fillMaxSize()
+                    .coveredByInAppMusicSheet(musicSheet)
+                    .playerSheetBackdrop()
+                    .captureLiquidGlassBackdrop(miniPlayerBackdrop, liquidGlassEnabled),
+                backStack = typedBackstack,
+                opaqueFrom = app.gyrolet.mpvrx.ui.preferences.PreferencesScreen,
+                tvSafeArea = true,
+                bottomOverlayClearance = NavigationBarState.miniPlayerClearance,
+                bottomOverlayExempt = setOf(MainScreen, RecentlyPlayedScreen),
+                onBack = {
+                  if (typedBackstack.size <= 1 || !typedBackstack.popSafely()) {
+                    this@MainActivity.finish()
+                  }
+                },
+              )
+            }
           }
 
           val playerHandoff =

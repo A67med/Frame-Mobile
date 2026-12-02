@@ -7,6 +7,11 @@
 package com.a67med.frame.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,7 +26,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import app.gyrolet.mpvrx.ui.icons.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -43,6 +47,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.gyrolet.mpvrx.ui.preferences.SearchablePreferences
+import app.gyrolet.mpvrx.ui.preferences.SettingsSearchNavigation
+import app.gyrolet.mpvrx.ui.preferences.LiquidGlassPreferencesScreen
 import android.text.format.Formatter
 import app.gyrolet.mpvrx.preferences.SubtitlesPreferences
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
@@ -65,6 +72,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
+
+private data class Setting(
+  val section: String, val icon: AppIcon, val title: String, val detail: String,
+  val checked: Boolean? = null, val action: () -> Unit,
+)
 
 @Composable
 fun FrameSettingsTab(
@@ -97,17 +109,42 @@ fun FrameSettingsTab(
   }
   LaunchedEffect(Unit) { updateCacheSize() }
 
-  Scaffold(
-    containerColor = Color.Transparent,
-    topBar = {
-      FrameBrandTopBar(title = "Settings")
-    },
-  ) { padding ->
-    LazyColumn(
-      modifier = Modifier.fillMaxSize().padding(padding),
-      contentPadding = PaddingValues(top = 8.dp, bottom = bottomContentPadding + 20.dp),
-      verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
+  var query by rememberSaveable { mutableStateOf("") }
+  var searching by rememberSaveable { mutableStateOf(false) }
+  val rows = listOf(
+    Setting("Appearance", Icons.RoundedFilled.Palette, "Theme Studio", "Colors, typography and navigation island") { backStack.navigateTo(FrameThemeStudioScreen) },
+    Setting("Library and storage", Icons.RoundedFilled.FolderOpen, "Source and excluded folders", "Choose where Frame looks for videos") { backStack.navigateTo(FrameSourceFoldersScreen) },
+    Setting("Library and storage", Icons.RoundedFilled.Refresh, "Automatically refresh library", "Check sources when you return", autoScan) { framePrefs.autoScanOnLaunch.set(!autoScan) },
+    Setting("Playback", Icons.RoundedFilled.Slideshow, "Player behavior", "Resume, next episode, speed and picture-in-picture") { backStack.navigateTo(PlayerPreferencesScreen) },
+    Setting("Playback", Icons.RoundedFilled.DeveloperBoard, "Video and decoding", "Hardware decoding, HDR and shaders") { backStack.navigateTo(DecoderPreferencesScreen) },
+    Setting("Playback", Icons.RoundedFilled.VolumeUp, "Audio", "Track languages, output and equalizer") { backStack.navigateTo(AudioPreferencesScreen) },
+    Setting("Playback", Icons.RoundedFilled.Gesture, "Gestures", "Seek, volume and brightness") { backStack.navigateTo(GesturePreferencesScreen) },
+    Setting("Playback", Icons.RoundedFilled.GridView, "Player controls", "Portrait and landscape buttons") { backStack.navigateTo(PlayerControlsPreferencesScreen) },
+    Setting("Subtitles", Icons.RoundedFilled.Subtitles, "Subtitle appearance and timing", "Font, language, position and delay") { backStack.navigateTo(SubtitlesPreferencesScreen) },
+    Setting("Subtitles", Icons.RoundedFilled.Subtitles, "OpenSubtitles", if (osApiKey.isBlank()) "Add an API key or account" else "Connected") { showOpenSubtitlesDialog = true },
+    Setting("Metadata services", Icons.RoundedFilled.Movie, "TMDB", if (tmdbKey.isBlank()) "Connect for metadata and Radar" else "Connected") { showTmdbDialog = true },
+    Setting("Metadata services", Icons.RoundedFilled.LinkOff, "Offline mode", "Use cached artwork and metadata", offlineOnly) { framePrefs.offlineModeOnly.set(!offlineOnly) },
+    Setting("Application", Icons.RoundedFilled.Delete, "Cache management", artworkSize?.let { "Artwork " + Formatter.formatShortFileSize(context, it) +
+      " · Radar " + Formatter.formatShortFileSize(context, radarSize ?: 0L) } ?: "Measuring cache…") { clearCache = true },
+    Setting("Application", Icons.RoundedFilled.Tune, "Advanced settings", "Backup, restore and mpv configuration") { backStack.navigateTo(AdvancedPreferencesScreen) },
+    Setting("Application", Icons.RoundedFilled.Info, "About Frame", "Version and licenses") { backStack.navigateTo(AboutScreen) },
+  )
+  val matches = rows.filter { row -> listOf(row.section, row.title, row.detail).any { it.contains(query.trim(), ignoreCase = true) } }
+  val resources = androidx.compose.ui.platform.LocalResources.current
+  val details = remember(query, resources) {
+    SearchablePreferences.search(query, includeSecureFolder = false, screens = setOf(
+      PlayerPreferencesScreen, DecoderPreferencesScreen, AudioPreferencesScreen, GesturePreferencesScreen,
+      PlayerControlsPreferencesScreen, SubtitlesPreferencesScreen, LiquidGlassPreferencesScreen,
+    ), getStringRes = resources::getString)
+  }
+  Scaffold(containerColor = Color.Transparent, contentWindowInsets = WindowInsets(0), topBar = {
+    FrameBrandTopBar(title = "Settings", onSearchClick = { searching = !searching; query = "" })
+  }) { padding ->
+    LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomContentPadding + 16.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      if (searching) item {
+        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Search settings") }, singleLine = true)
+      }
       if (!statusToast.isNullOrBlank()) {
         item {
           Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer) {
@@ -121,90 +158,58 @@ fun FrameSettingsTab(
         }
       }
 
-      item {
-        SettingsSection("Appearance & themes") {
-          SettingsAction(Icons.RoundedFilled.Palette, "Theme Studio", "Theme, colors, and layout", onClick = {
-            backStack.navigateTo(FrameThemeStudioScreen)
-          })
-        }
-      }
-
-      item {
-        SettingsSection("Library & storage") {
-          SettingsAction(Icons.RoundedFilled.FolderOpen, "Source and excluded folders", "Manage where Frame looks for videos", onClick = {
-            backStack.navigateTo(FrameSourceFoldersScreen)
-          })
-          SettingsSwitch("Automatically refresh library", "Check sources when you return to Frame", autoScan) {
-            framePrefs.autoScanOnLaunch.set(it)
+      if (matches.isEmpty() && details.isEmpty()) item { Text("No matching settings", Modifier.padding(16.dp)) }
+      matches.groupBy { it.section }.forEach { (section, entries) ->
+        item(key = section) {
+          if (section == "Appearance") {
+            val item = entries.single()
+            Surface(onClick = item.action, color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(18.dp)) {
+              Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Icon(item.icon, null, Modifier.size(28.dp))
+                Column(Modifier.weight(1f)) {
+                  Text(item.title, style = MaterialTheme.typography.titleLarge)
+                  Text(item.detail, style = MaterialTheme.typography.bodySmall)
+                }
+                Icon(Icons.RoundedFilled.ChevronRight, null)
+              }
+            }
+          } else {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              Text(section, Modifier.padding(start = 4.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Column {
+                  entries.forEachIndexed { index, item ->
+                    if (index > 0) HorizontalDivider(Modifier.padding(start = 54.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    Row(Modifier.fillMaxWidth().then(if (item.checked != null) Modifier.toggleable(item.checked, role = Role.Switch, onValueChange = { item.action() })
+                      else Modifier.clickable(onClick = item.action)).padding(horizontal = 14.dp, vertical = 12.dp),
+                      verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                      Icon(item.icon, null, Modifier.size(21.dp), tint = MaterialTheme.colorScheme.primary)
+                      Column(Modifier.weight(1f)) {
+                        Text(item.title, style = MaterialTheme.typography.bodyLarge)
+                        Text(item.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                      }
+                      if (item.checked != null) Switch(item.checked, onCheckedChange = null)
+                      else Icon(Icons.RoundedFilled.ChevronRight, null, Modifier.size(16.dp))
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
-
-      item {
-        SettingsSection("Playback") {
-          SettingsAction(Icons.RoundedFilled.Slideshow, "Player behavior", "Resume, next video, speed, and picture-in-picture", onClick = {
-            backStack.navigateTo(PlayerPreferencesScreen)
-          })
-          SettingsAction(Icons.RoundedFilled.DeveloperBoard, "Video and decoding", "Hardware decoding, HDR, and shaders", onClick = {
-            backStack.navigateTo(DecoderPreferencesScreen)
-          })
-          SettingsAction(Icons.RoundedFilled.VolumeUp, "Audio", "Track languages, output, and equalizer", onClick = {
-            backStack.navigateTo(AudioPreferencesScreen)
-          })
-          SettingsAction(Icons.RoundedFilled.Gesture, "Gestures", "Seeking, volume, and brightness", onClick = {
-            backStack.navigateTo(GesturePreferencesScreen)
-          })
-          SettingsAction(Icons.RoundedFilled.GridView, "Player controls", "Choose portrait and landscape buttons", onClick = {
-            backStack.navigateTo(PlayerControlsPreferencesScreen)
-          })
-        }
-      }
-
-      item {
-        SettingsSection("Subtitles") {
-          SettingsAction(Icons.RoundedFilled.Subtitles, "Subtitle appearance and timing", "Font, language, position, and delay", onClick = {
-            backStack.navigateTo(SubtitlesPreferencesScreen)
-          })
-          SettingsAction(
-            Icons.RoundedFilled.Subtitles,
-            "OpenSubtitles",
-            if (osApiKey.isNotBlank()) "Connected" else "Add an API key or account",
-            onClick = { showOpenSubtitlesDialog = true },
-          )
-        }
-      }
-
-      item {
-        SettingsSection("Metadata services") {
-          SettingsAction(
-            Icons.RoundedFilled.Movie,
-            "TMDB",
-            if (tmdbKey.isNotBlank()) "Connected" else "Connect for metadata and Radar",
-            onClick = { showTmdbDialog = true },
-          )
-          SettingsSwitch("Offline mode", "Use cached metadata and artwork", offlineOnly) {
-            framePrefs.offlineModeOnly.set(it)
+      if (details.isNotEmpty()) {
+        item { Text("Player settings", style = MaterialTheme.typography.titleSmall) }
+        items(details.size) { index ->
+          val pref = details[index].preference
+          val title = pref.titleRes?.let(resources::getString) ?: pref.title.orEmpty()
+          Surface(onClick = { SettingsSearchNavigation.open(pref); backStack.navigateTo(pref.screen) },
+            color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(12.dp)) {
+            Column(Modifier.fillMaxWidth().padding(12.dp)) {
+              Text(title, style = MaterialTheme.typography.bodyLarge)
+              Text(pref.category, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
           }
-        }
-      }
-
-      item {
-        SettingsSection("Application & cache") {
-          SettingsAction(
-            Icons.RoundedFilled.Delete,
-            "Cache management",
-            artworkSize?.let { artwork ->
-              "Artwork " + Formatter.formatShortFileSize(context, artwork) +
-                " · Radar " + Formatter.formatShortFileSize(context, radarSize ?: 0)
-            } ?: "Measuring cache…",
-            onClick = { clearCache = true },
-          )
-          SettingsAction(Icons.RoundedFilled.Tune, "Advanced settings", "Backup, restore, and mpv configuration", onClick = {
-            backStack.navigateTo(AdvancedPreferencesScreen)
-          })
-          SettingsAction(Icons.RoundedFilled.Info, "About Frame", "Version and licenses", onClick = {
-            backStack.navigateTo(AboutScreen)
-          })
         }
       }
     }
@@ -332,37 +337,4 @@ fun FrameSettingsTab(
       dismissButton = { TextButton(onClick = { showOpenSubtitlesDialog = false }) { Text("Cancel") } },
     )
   }
-}
-
-@Composable
-private fun SettingsSection(title: String, content: @Composable () -> Unit) {
-  Column {
-    Text(
-      text = title,
-      modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-      style = MaterialTheme.typography.titleSmall,
-      color = MaterialTheme.colorScheme.primary,
-    )
-    content()
-  }
-}
-
-@Composable
-private fun SettingsAction(icon: AppIcon, title: String, subtitle: String, onClick: () -> Unit) {
-  ListItem(
-    modifier = Modifier.clickable(onClick = onClick),
-    headlineContent = { Text(title) },
-    supportingContent = { Text(subtitle) },
-    leadingContent = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-    trailingContent = { Icon(Icons.RoundedFilled.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp)) },
-  )
-}
-
-@Composable
-private fun SettingsSwitch(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-  ListItem(
-    headlineContent = { Text(title) },
-    supportingContent = { Text(subtitle) },
-    trailingContent = { Switch(checked = checked, onCheckedChange = onChange) },
-  )
 }

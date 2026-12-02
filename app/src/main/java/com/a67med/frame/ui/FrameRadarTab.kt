@@ -101,6 +101,7 @@ fun FrameRadarTab(onOpenMetadataSettings: () -> Unit, bottomContentPadding: Dp) 
 
   Scaffold(
     containerColor = Color.Transparent,
+    contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
     topBar = {
       FrameBrandTopBar(
         title = "Radar",
@@ -163,14 +164,20 @@ fun FrameRadarTab(onOpenMetadataSettings: () -> Unit, bottomContentPadding: Dp) 
           horizontalArrangement = Arrangement.spacedBy(12.dp),
           contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomContentPadding + 20.dp),
         ) {
-          if (cached || category == RadarCategory.DIGITAL) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-              val note = if (category == RadarCategory.DIGITAL) "Reported worldwide digital dates"
-              else "Showing cached results"
-              Text(note, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+          val feature = titles.firstOrNull { it.backdropPath != null } ?: titles.first()
+          item(key = "featured", span = { GridItemSpan(maxLineSpan) }) {
+            val date = feature.displayDate.ifBlank { feature.releaseDateIso.orEmpty() }
+            val meta = listOf(category.label, feature.releaseKindLabel, date).filter(String::isNotBlank).joinToString(" · ")
+            FrameFeature(feature.title, meta, feature.overview,
+              FrameTmdbClient.backdropUrl(feature.backdropPath) ?: FrameTmdbClient.posterUrl(feature.posterPath)) {
+              TextButton(onClick = { backStack.navigateTo(if (feature.mediaType == "tv") FrameSeriesDetailScreen(seriesTmdbId = feature.tmdbId)
+                else FrameMovieDetailScreen(tmdbId = feature.tmdbId)) }) { Text("Details") }
             }
           }
-          items(titles, key = RadarTitleItem::uniqueKey) { title ->
+          if (cached) item(span = { GridItemSpan(maxLineSpan) }) {
+            Text("Cached results", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+          }
+          items(titles.filterNot { it.uniqueKey == feature.uniqueKey }, key = RadarTitleItem::uniqueKey) { title ->
             FramePosterCard(
               title = title.title,
               subtitle = if (category == RadarCategory.TRENDING) title.releaseDateIso?.take(4).orEmpty()

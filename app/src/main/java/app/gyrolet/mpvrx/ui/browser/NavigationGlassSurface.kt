@@ -4,6 +4,7 @@ import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CircleShape
@@ -18,11 +19,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
-import app.gyrolet.mpvrx.ui.liquidglass.connectedGlassRim
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
-import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
 
 @Composable
@@ -32,57 +31,30 @@ internal fun NavigationGlassSurface(
   glowStrength: Float,
   modifier: Modifier = Modifier,
   shape: Shape = CircleShape,
-  connectionProgress: Float = 0f,
+  radius: Float,
+  opacity: Float,
+  blur: Float,
+  highlight: Float,
+  refract: Boolean,
 ) {
-  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-    Box(
-      modifier
-        .clip(shape)
-        .background(surfaceColor.copy(alpha = 1f))
-        .navigationGlassRim(glowStrength, shape, connectionProgress),
-    )
-    return
+  val blurStyle = remember(surfaceColor, blur) {
+    HazeBlurStyle {
+      blurRadius(blur.dp)
+      backgroundColor(surfaceColor)
+      colorEffects(emptyList())
+      noiseFactor(0f)
+    }
   }
-
-  val blurStyle =
-    remember(surfaceColor) {
-      HazeBlurStyle {
-        blurRadius(24.dp)
-        backgroundColor(surfaceColor)
-        colorEffects(listOf(HazeColorEffect.tint(Color.Transparent)))
-        noiseFactor(0f)
-      }
-    }
-  val backing =
-    if (backdrop !=
-      null
-    ) {
-      Modifier.hazeBlur(input = HazeInput.Sources(backdrop), style = blurStyle)
+  val backing = if (backdrop != null) Modifier.hazeBlur(input = HazeInput.Sources(backdrop), style = blurStyle) else Modifier
+  Box(modifier.clip(shape)) {
+    if (refract && Build.VERSION.SDK_INT >= 33 && backdrop != null && glowStrength > 0f) {
+      RefractedNavigationGlass(surfaceColor, glowStrength, Modifier.matchParentSize(), backing, radius, opacity)
     } else {
-      Modifier
+      Box(Modifier.matchParentSize().then(backing).background(surfaceColor.copy(alpha = opacity)))
     }
-  if (shape == CircleShape &&
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-    backdrop != null &&
-    glowStrength > 0f
-  ) {
-    RefractedNavigationGlass(surfaceColor, glowStrength, modifier, backing)
-  } else {
-    Box(
-      modifier
-        .clip(shape)
-        .then(backing)
-        .background(surfaceColor.copy(alpha = if (backdrop != null) 0.55f else 0.82f))
-        .navigationGlassRim(glowStrength, shape, connectionProgress),
-    )
+    if (highlight > 0f) Box(Modifier.matchParentSize().border(1.dp, androidx.compose.material3.MaterialTheme.colorScheme.onSurface.copy(alpha = highlight * 0.36f), shape))
   }
 }
-
-internal fun Modifier.navigationGlassRim(
-  strength: Float = 1f,
-  shape: Shape = CircleShape,
-  connectionProgress: Float = 0f,
-): Modifier = connectedGlassRim(shape, joinedAtTop = true, strength = strength, connectionProgress = connectionProgress)
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 @Composable
@@ -91,6 +63,8 @@ private fun RefractedNavigationGlass(
   glowStrength: Float,
   modifier: Modifier,
   backing: Modifier,
+  radius: Float,
+  opacity: Float,
 ) {
   val shader = remember { RuntimeShader(NAVIGATION_GLASS_SHADER) }
   Box(
@@ -104,6 +78,8 @@ private fun RefractedNavigationGlass(
       }.graphicsLayer {
         shader.setFloatUniform("resolution", size.width, size.height)
         shader.setFloatUniform("density", density)
+        shader.setFloatUniform("cornerRadius", radius * density)
+        shader.setFloatUniform("opacity", opacity)
         shader.setFloatUniform("outset", 24.dp.roundToPx().toFloat())
         shader.setFloatUniform("glowStrength", glowStrength)
         shader.setFloatUniform("surfaceTint", surfaceColor.red, surfaceColor.green, surfaceColor.blue)
@@ -116,6 +92,8 @@ private const val NAVIGATION_GLASS_SHADER = """
 uniform shader backdrop;
 uniform float2 resolution;
 uniform float density;
+uniform float cornerRadius;
+uniform float opacity;
 uniform float outset;
 uniform float glowStrength;
 uniform float3 surfaceTint;
@@ -129,18 +107,18 @@ half3 sampleLight(float2 position, float2 tangent) {
 
 half4 main(float2 position) {
     float2 halfSize = resolution * 0.5 - outset;
-    float radius = halfSize.y;
+    float radius = min(cornerRadius, min(halfSize.x, halfSize.y));
     float2 local = position - resolution * 0.5;
-    float2 capsule = float2(max(abs(local.x) - halfSize.x + radius, 0.0), local.y);
-    float distanceToCenter = length(capsule);
-    float distanceToEdge = distanceToCenter - radius;
+    float2 q = abs(local) - halfSize + radius;
+    float2 arc = max(q, 0.0);
+    float distanceToEdge = length(arc) + min(max(q.x, q.y), 0.0) - radius;
     float coverage = 1.0 - smoothstep(-0.5, 0.5, distanceToEdge);
     if (coverage <= 0.0) return half4(0.0);
 
-    float2 normal = float2(capsule.x * sign(local.x), capsule.y) / max(distanceToCenter, 0.001);
+    float2 normal = sign(local) * (length(arc) > 0.001 ? normalize(arc) : (q.x > q.y ? float2(1,0) : float2(0,1)));
     float2 tangent = float2(-normal.y, normal.x);
     float depth = max(-distanceToEdge, 0.0) / density;
-    half3 surface = mix(backdrop.eval(position).rgb, surfaceTint, 0.55);
+    half3 surface = mix(backdrop.eval(position).rgb, surfaceTint, opacity);
     if (depth >= 16.0 || glowStrength <= 0.0) return half4(surface * coverage, coverage);
 
     float rim = exp(-0.0565 * depth - 0.0322 * depth * depth);
@@ -153,7 +131,7 @@ half4 main(float2 position) {
     half luminance = dot(refracted, half3(0.2126, 0.7152, 0.0722));
     refracted = clamp(mix(half3(luminance), refracted, 1.25), 0.0, 1.0);
 
-    half3 sheen = half3(0.1735, 0.0529, 0.0184) + refracted * half3(0.0953, 0.3152, 0.3822);
+    half3 sheen = (refracted - surface) * 0.78 + half3(0.12);
     half3 color = surface + sheen * rim * upperLight * glowStrength;
     float highlight = exp(-pow((depth - 0.35) / 0.42, 2.0));
     float highlightLight = 0.12 + 0.88 * sqrt(max((1.0 - normal.y) * 0.5, 0.0));

@@ -9,6 +9,13 @@ package com.a67med.frame.core
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
+import android.os.Build
+import android.util.Size
+import androidx.core.net.toUri
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -57,6 +64,31 @@ object FrameImageCache {
         value: Bitmap,
       ): Int = (value.byteCount / 1024).coerceAtLeast(1)
     }
+
+  private val localDecoders = Semaphore(2)
+
+  suspend fun localStill(context: Context, uri: String): Bitmap? = withContext(Dispatchers.IO) {
+    val key = "still:$uri"
+    memoryCache.get(key)?.let { return@withContext it }
+    localDecoders.withPermit {
+      memoryCache.get(key)?.let { return@withPermit it }
+      val source = uri.toUri()
+      if (source.scheme !in setOf("file", "content")) return@withPermit null
+      val frame = if (Build.VERSION.SDK_INT >= 27) runCatching {
+        val retriever = MediaMetadataRetriever()
+        try {
+          retriever.setDataSource(context, source)
+          val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+          val timeUs = duration?.let { it * 400L } ?: -1L
+          retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 720, 405)
+        } finally { retriever.release() }
+      }.getOrNull() else null
+      val bitmap = frame ?: if (Build.VERSION.SDK_INT >= 29) runCatching {
+        context.contentResolver.loadThumbnail(source, Size(720, 405), null)
+      }.getOrNull() else null
+      bitmap?.also { memoryCache.put(key, it) }
+    }
+  }
 
   suspend fun load(
     context: Context,
@@ -149,20 +181,18 @@ fun FrameAsyncImage(
   modifier: Modifier = Modifier,
   contentScale: ContentScale = ContentScale.Crop,
   placeholderColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+  localUri: String? = null,
   placeholderContent: (@Composable () -> Unit)? = null,
 ) {
   val context = LocalContext.current
   val httpClient = koinInject<OkHttpClient>()
   val framePrefs = koinInject<FramePreferences>()
-  var bitmap by remember(url) { mutableStateOf<Bitmap?>(null) }
+  val offline by framePrefs.offlineModeOnly.collectAsState()
+  var bitmap by remember(url, localUri) { mutableStateOf<Bitmap?>(null) }
 
-  LaunchedEffect(url) {
-    bitmap =
-      if (!url.isNullOrBlank()) {
-        FrameImageCache.load(context, httpClient, url, framePrefs.offlineModeOnly.get())
-      } else {
-        null
-      }
+  LaunchedEffect(url, localUri, offline) {
+    bitmap = url?.let { FrameImageCache.load(context, httpClient, it, offline) }
+      ?: localUri?.let { FrameImageCache.localStill(context, it) }
   }
 
   Box(

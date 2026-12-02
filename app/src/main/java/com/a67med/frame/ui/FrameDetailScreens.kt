@@ -42,7 +42,27 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.animation.EnterExitState
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.navigation3.ui.LocalNavAnimatedContentScope
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -103,6 +123,7 @@ data class FrameMovieDetailScreen(
     val libraryManager = koinInject<SmartLibraryManager>()
     val prefs = koinInject<FramePreferences>()
 
+    val watchHistory by watchHistoryDao.observeHistory().collectAsState(initial = emptyList())
     var localMedia by remember { mutableStateOf<LibraryMediaEntity?>(null) }
     var tmdbDetail by remember { mutableStateOf<TmdbMovieDetail?>(null) }
     var isLoading by remember { mutableStateOf(true) }
@@ -176,6 +197,7 @@ data class FrameMovieDetailScreen(
             FrameAsyncImage(
               url = FrameTmdbClient.backdropUrl(backdropPath, "w780") ?: FrameTmdbClient.posterUrl(posterPath, "w500"),
               contentDescription = title,
+              localUri = localMedia?.documentUri,
               modifier = Modifier.fillMaxSize(),
             )
             Box(
@@ -195,11 +217,12 @@ data class FrameMovieDetailScreen(
             ) {
               FrameAsyncImage(
                 url = FrameTmdbClient.posterUrl(posterPath, "w342"),
+                localUri = localMedia?.documentUri,
                 contentDescription = title,
                 modifier = Modifier.width(88.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)),
               )
               Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(title, style = MaterialTheme.typography.headlineMedium, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val metaParts =
                   buildList {
                     parsedDate?.let { add(it.formatDisplay()) }
@@ -228,6 +251,7 @@ data class FrameMovieDetailScreen(
         item {
           Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val playable = localMedia
+            val progress = watchHistory.firstOrNull { it.documentUri == playable?.documentUri }
             if (playable != null) {
               Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 Button(
@@ -237,7 +261,7 @@ data class FrameMovieDetailScreen(
                 ) {
                   Icon(Icons.RoundedFilled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
                   Spacer(Modifier.width(6.dp))
-                  Text(if (playable.available) "Play" else "File Unavailable")
+                  Text(if (!playable.available) "Unavailable" else if (progress?.posterProgress() != null) "Resume" else "Play")
                 }
                 FilledTonalButton(onClick = { showMatchDialog = true }) {
                   Text("Match")
@@ -247,11 +271,11 @@ data class FrameMovieDetailScreen(
                 OutlinedButton(
                   onClick = {
                     scope.launch {
-                      libraryManager.markWatched(playable)
+                      if (progress != null) libraryManager.setWatched(progress, !progress.watched) else libraryManager.markWatched(playable)
                     }
                   },
                 ) {
-                  Text("Mark Watched")
+                  Text(if (progress?.watched == true) "Mark unwatched" else "Mark watched")
                 }
                 OutlinedButton(
                   onClick = {
@@ -337,7 +361,7 @@ data class FrameMovieDetailScreen(
         if (recs.isNotEmpty()) {
           item {
             Spacer(Modifier.height(12.dp))
-            FrameSectionHeader(title = "More Like This", eyebrow = "Related")
+            FrameSectionHeader(title = "More like this")
             LazyRow(
               contentPadding = PaddingValues(horizontal = 16.dp),
               horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -401,6 +425,8 @@ data class FrameSeriesDetailScreen(
     val tmdbClient = koinInject<FrameTmdbClient>()
     val libraryManager = koinInject<SmartLibraryManager>()
     val localMedia by libraryDao.observeAvailableMedia().collectAsState(initial = emptyList())
+    val progress by koinInject<WatchHistoryDao>().observeHistory().collectAsState(initial = emptyList())
+    val byUri = remember(progress) { progress.associateBy { it.documentUri } }
     val cachedSeries by libraryDao.observeAllSeries().collectAsState(initial = emptyList())
     val filteredLocal = remember(localMedia, seriesTmdbId, localSeriesKey, localSeriesTitle) {
       val groups = localShowGroups(localMedia)
@@ -445,6 +471,7 @@ data class FrameSeriesDetailScreen(
         item {
           Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
             FrameAsyncImage(
+              localUri = filteredLocal.firstOrNull()?.documentUri,
               url = FrameTmdbClient.backdropUrl(tvDetail?.backdropPath ?: offlineSeries?.backdropPath ?: filteredLocal.firstOrNull()?.backdropPath),
               contentDescription = title,
               modifier = Modifier.fillMaxSize(),
@@ -456,7 +483,7 @@ data class FrameSeriesDetailScreen(
                   .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))),
             )
             Column(modifier = Modifier.align(Alignment.BottomStart).padding(16.dp)) {
-              Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+              Text(title, style = MaterialTheme.typography.headlineMedium, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, fontWeight = FontWeight.Medium)
               val meta =
                 buildList {
                   (tvDetail?.firstAirDate ?: offlineSeries?.firstAirDate)?.take(4)?.let { add(it) }
@@ -525,7 +552,11 @@ data class FrameSeriesDetailScreen(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                   )
-                  Text(ep.fileName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                  val saved = byUri[ep.documentUri]
+                  saved?.posterProgress()?.let { fraction ->
+                    androidx.compose.material3.LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth().height(3.dp))
+                  }
+                  Text(if (saved?.watched == true) "Watched · " + ep.fileName else ep.fileName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 TextButton(onClick = { matchTarget = ep }) { Text("Match") }
               }
@@ -661,7 +692,7 @@ data class FramePersonDetailScreen(
                 modifier = Modifier.size(96.dp).clip(CircleShape),
               )
               Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(p.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(p.name, style = MaterialTheme.typography.headlineMedium, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, fontWeight = FontWeight.Medium)
                 if (!p.knownForDepartment.isNullOrBlank()) {
                   Text(p.knownForDepartment, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 }
@@ -736,11 +767,21 @@ object FrameSearchScreen : Screen {
   @Composable
   override fun Content() {
     val backStack = LocalBackStack.current
-    val scope = rememberCoroutineScope()
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val transition = LocalNavAnimatedContentScope.current.transition
+    var requestedFocus by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(transition) {
+      if (!requestedFocus) {
+        snapshotFlow { transition.currentState }.first { it == EnterExitState.Visible }
+        focus.requestFocus()
+        requestedFocus = true
+      }
+    }
     val libraryDao = koinInject<LibraryDao>()
     val tmdbClient = koinInject<FrameTmdbClient>()
 
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     var localHits by remember { mutableStateOf<List<LibraryMediaEntity>>(emptyList()) }
     var onlineHits by remember { mutableStateOf<List<TmdbMediaSummary>>(emptyList()) }
     var isSearching by remember { mutableStateOf(false) }
@@ -748,11 +789,13 @@ object FrameSearchScreen : Screen {
     LaunchedEffect(query) {
       val trimmed = query.trim()
       if (trimmed.length < 2) {
+        isSearching = false
         localHits = emptyList()
         onlineHits = emptyList()
         return@LaunchedEffect
       }
       isSearching = true
+      onlineHits = emptyList()
       localHits = libraryDao.searchLocalMedia(trimmed)
       if (tmdbClient.hasApiKey()) {
         onlineHits = tmdbClient.searchMulti(trimmed).getOrNull()?.results.orEmpty().take(24)
@@ -762,28 +805,40 @@ object FrameSearchScreen : Screen {
 
     Scaffold(
       topBar = {
-        TopAppBar(
-          title = {
-            OutlinedTextField(
-              value = query,
-              onValueChange = { query = it },
-              placeholder = { Text("Search library, movies, shows, people…") },
-              singleLine = true,
-              modifier = Modifier.fillMaxWidth(),
-            )
-          },
-          navigationIcon = {
-            IconButton(onClick = { backStack.popSafely() }) {
-              Icon(Icons.RoundedFilled.ArrowBack, contentDescription = "Back")
+        Row(Modifier.fillMaxWidth()
+          .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+          .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+          IconButton(onClick = { backStack.popSafely() }) { Icon(Icons.RoundedFilled.ArrowBack, "Back") }
+          val colors = MaterialTheme.colorScheme
+          Surface(Modifier.weight(1f).searchSurfaceTransition(), shape = CircleShape, color = colors.surfaceContainerHigh) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+              verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+              Icon(Icons.RoundedFilled.Search, null, Modifier.size(20.dp))
+              BasicTextField(query, { query = it }, Modifier.weight(1f).focusRequester(focus)
+                .semantics { contentDescription = "Search library and TMDB" },
+                singleLine = true, cursorBrush = SolidColor(colors.primary),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+                decorationBox = { inner ->
+                  Box {
+                    if (query.isEmpty()) Text("Search films and shows", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+                    inner()
+                  }
+                })
             }
-          },
-        )
+          }
+        }
       },
     ) { padding ->
       LazyColumn(
         modifier = Modifier.fillMaxSize().padding(padding),
         contentPadding = PaddingValues(bottom = 32.dp),
       ) {
+        if (query.trim().length >= 2 && !isSearching && localHits.isEmpty() && onlineHits.isEmpty()) {
+          item { Text("No matching titles", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
         if (isSearching) {
           item {
             Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
@@ -812,6 +867,7 @@ object FrameSearchScreen : Screen {
             ) {
               Row(modifier = Modifier.padding(10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 FrameAsyncImage(
+                  localUri = media.documentUri,
                   url = FrameTmdbClient.posterUrl(media.posterPath, "w154"),
                   contentDescription = media.title,
                   modifier = Modifier.width(42.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)),
@@ -825,7 +881,7 @@ object FrameSearchScreen : Screen {
           }
         }
         if (onlineHits.isNotEmpty()) {
-          item { FrameSectionHeader(title = "TMDB Results", eyebrow = "Cinema & People") }
+          item { FrameSectionHeader(title = "TMDB results") }
           items(onlineHits, key = { "${it.mediaType}_${it.id}" }) { hit ->
             Surface(
               shape = RoundedCornerShape(10.dp),

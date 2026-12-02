@@ -106,13 +106,14 @@ object FrameSourceFoldersScreen : Screen {
           scan.lastError?.let {
             Text(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.error)
           }
-          Text("Source folders", Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
+          FrameSectionHeader("Source folders")
         }
         if (folders.isEmpty()) {
           item { Text("Choose where Frame looks for videos.", Modifier.padding(horizontal = 16.dp)) }
         }
         items(folders, key = { it.id }) { folder ->
           ListItem(
+            leadingContent = { Icon(Icons.RoundedFilled.FolderOpen, null, tint = MaterialTheme.colorScheme.primary) },
             headlineContent = { Text(folder.displayName) },
             supportingContent = {
               Text(if (folder.isAvailable) "${folder.mediaCount} videos" else "Folder inaccessible. Re-select it to restore access.")

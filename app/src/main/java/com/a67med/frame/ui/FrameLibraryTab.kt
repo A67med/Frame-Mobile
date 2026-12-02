@@ -6,9 +6,25 @@
 
 package com.a67med.frame.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.ui.platform.LocalDensity
+import com.a67med.frame.library.FramePlaybackSync
+import kotlinx.coroutines.CancellationException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -38,7 +54,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -52,7 +67,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
@@ -98,6 +112,47 @@ fun FrameLibraryTab(
   var filterQuery by rememberSaveable { mutableStateOf("") }
   var sortMode by rememberSaveable { mutableStateOf(LibrarySort.RECENT) }
   var showUnmatchedOnly by rememberSaveable { mutableStateOf(false) }
+
+  val sync = koinInject<FramePlaybackSync>()
+  val resumable by remember(libraryManager) { libraryManager.observeContinueWatching() }.collectAsState(initial = emptyList())
+  val snack = remember { SnackbarHostState() }
+  var selected by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+  var confirmClear by rememberSaveable { mutableStateOf(false) }
+  var sortMenu by remember { mutableStateOf(false) }
+  var searching by rememberSaveable { mutableStateOf(false) }
+  val selecting = selectedSection == 2 && selected.isNotEmpty()
+  val showResume = !selecting && resumable.isNotEmpty() && WindowInsets.ime.getBottom(LocalDensity.current) == 0
+  val listBottom = bottomContentPadding + if (showResume) 84.dp else 16.dp
+  BackHandler(selecting) { selected = arrayListOf() }
+
+  fun toggle(key: String) {
+    selected = ArrayList(if (key in selected) selected - key else selected + key)
+  }
+
+  fun remove(keys: Set<String>?) {
+    scope.launch {
+      try {
+        val undo = sync.remove(keys)
+        selected = arrayListOf()
+        if (undo != null && snack.showSnackbar("Removed from history", "Undo", withDismissAction = true,
+            duration = androidx.compose.material3.SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
+          if (!sync.undo(undo)) snack.showSnackbar("Playback history changed since removal")
+        }
+      } catch (cancelled: CancellationException) {
+        throw cancelled
+      } catch (error: Exception) {
+        snack.showSnackbar("Couldn’t finish updating playback history")
+      }
+    }
+  }
+
+  if (confirmClear) AlertDialog(
+    onDismissRequest = { confirmClear = false },
+    title = { Text("Clear playback history?") },
+    text = { Text("This resets playback history, watched status and saved positions. Your media files, library entries and source folders are kept.") },
+    confirmButton = { TextButton(onClick = { confirmClear = false; remove(null) }) { Text("Clear history") } },
+    dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
+  )
 
   val addFolderLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -147,10 +202,19 @@ fun FrameLibraryTab(
 
   Scaffold(
     containerColor = Color.Transparent,
+    contentWindowInsets = WindowInsets(0),
+    snackbarHost = { SnackbarHost(snack, Modifier.padding(bottom = bottomContentPadding)) },
+    floatingActionButton = {
+      if (showResume) FloatingActionButton(
+        onClick = { scope.launch { libraryManager.quickResume(context) } },
+        modifier = Modifier.padding(bottom = bottomContentPadding),
+        shape = CircleShape, containerColor = MaterialTheme.colorScheme.primary,
+      ) { Icon(Icons.RoundedFilled.PlayArrow, contentDescription = "Resume ${resumable.first().title}") }
+    },
     topBar = {
       FrameBrandTopBar(
         title = "Library",
-        onSearchClick = { backStack.navigateTo(FrameSearchScreen) },
+        onSearchClick = if (selectedSection < 2) ({ searching = !searching; filterQuery = "" }) else null,
         actions = {
           IconButton(onClick = { backStack.navigateTo(FrameSourceFoldersScreen) }) {
             Icon(Icons.RoundedFilled.CreateNewFolder, contentDescription = "Manage source folders")
@@ -175,39 +239,30 @@ fun FrameLibraryTab(
             2 to "History",
           ),
         selected = selectedSection,
-        onSelected = onSectionSelected,
+        onSelected = { selected = arrayListOf(); onSectionSelected(it) },
       )
 
       if (selectedSection == 0 || selectedSection == 1) {
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          OutlinedTextField(
-            value = filterQuery,
-            onValueChange = { filterQuery = it },
-            placeholder = { Text("Filter library…") },
-            singleLine = true,
-            modifier = Modifier.weight(1f),
-          )
-          FilterChip(
-            selected = true,
-            onClick = {
-              val all = LibrarySort.entries
-              sortMode = all[(all.indexOf(sortMode) + 1) % all.size]
-            },
-            label = { Text(sortMode.label) },
-          )
-        }
-        if (selectedSection == 0) {
-          Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) {
-            FilterChip(
-              selected = showUnmatchedOnly,
-              onClick = { showUnmatchedOnly = !showUnmatchedOnly },
-              label = { Text("Unmatched only") },
-            )
+        if (searching) OutlinedTextField(
+          value = filterQuery, onValueChange = { filterQuery = it },
+          label = { Text("Search your library") }, singleLine = true,
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        )
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically) {
+          Box {
+            TextButton(onClick = { sortMenu = true }) {
+              Text(sortMode.label)
+              Icon(Icons.RoundedFilled.KeyboardArrowDown, null, Modifier.size(18.dp))
+            }
+            DropdownMenu(sortMenu, { sortMenu = false }) {
+              LibrarySort.entries.forEach { mode ->
+                DropdownMenuItem(text = { Text(mode.label) }, onClick = { sortMode = mode; sortMenu = false })
+              }
+            }
           }
+          if (selectedSection == 0) FilterChip(selected = showUnmatchedOnly,
+            onClick = { showUnmatchedOnly = !showUnmatchedOnly }, label = { Text("Unmatched only") })
         }
       }
 
@@ -225,8 +280,8 @@ fun FrameLibraryTab(
             )
           } else {
             LazyVerticalGrid(
-              columns = GridCells.Adaptive(minSize = 114.dp),
-              contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomContentPadding + 24.dp),
+              columns = GridCells.Adaptive(minSize = 100.dp),
+              contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = listBottom),
               horizontalArrangement = Arrangement.spacedBy(12.dp),
               verticalArrangement = Arrangement.spacedBy(14.dp),
               modifier = Modifier.fillMaxSize(),
@@ -253,8 +308,8 @@ fun FrameLibraryTab(
             )
           } else {
             LazyVerticalGrid(
-              columns = GridCells.Adaptive(minSize = 114.dp),
-              contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomContentPadding + 24.dp),
+              columns = GridCells.Adaptive(minSize = 100.dp),
+              contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = listBottom),
               horizontalArrangement = Arrangement.spacedBy(12.dp),
               verticalArrangement = Arrangement.spacedBy(14.dp),
               modifier = Modifier.fillMaxSize(),
@@ -282,21 +337,33 @@ fun FrameLibraryTab(
               message = "Your movies and episodes appear here after playback.",
             )
           } else {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+              if (selecting) {
+                Text("${selected.size} selected", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                TextButton(onClick = { selected = ArrayList(history.map { it.mediaKey }) }) { Text("Select all") }
+                IconButton(onClick = { remove(selected.toSet()) }) { Icon(Icons.RoundedFilled.Delete, "Delete selected") }
+                IconButton(onClick = { selected = arrayListOf() }) { Icon(Icons.RoundedFilled.Close, "Cancel selection") }
+              } else {
+                Text("${history.size} entries", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                TextButton(onClick = { confirmClear = true }) { Text("Clear history") }
+              }
+            }
             LazyColumn(
-              contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomContentPadding + 24.dp),
+              contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = listBottom),
               verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
               items(history, key = { it.mediaKey }) { entry ->
                 Surface(
                   shape = RoundedCornerShape(12.dp),
-                  color = MaterialTheme.colorScheme.surfaceContainerLow,
+                  color = if (entry.mediaKey in selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
                   modifier =
                     Modifier
                       .fillMaxWidth()
                       .clip(RoundedCornerShape(12.dp))
-                      .clickable {
-                        scope.launch { libraryManager.launchHistory(context, entry) }
-                      },
+                      .combinedClickable(
+                        onLongClickLabel = "Select entry", onLongClick = { toggle(entry.mediaKey) },
+                        onClick = { if (selecting) toggle(entry.mediaKey) else scope.launch { libraryManager.launchHistory(context, entry) } },
+                      ),
                 ) {
                   Row(
                     modifier = Modifier.padding(10.dp),
@@ -316,8 +383,16 @@ fun FrameLibraryTab(
                         color = if (entry.watched) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                       )
                     }
-                    TextButton(onClick = { scope.launch { libraryManager.setWatched(entry, !entry.watched) } }) {
-                      Text(if (entry.watched) "Unwatch" else "Watched")
+                    if (selecting) Checkbox(entry.mediaKey in selected, onCheckedChange = null)
+                    else Box {
+                      var menu by remember { mutableStateOf(false) }
+                      IconButton(onClick = { menu = true }) { Icon(Icons.RoundedFilled.MoreVert, "Actions for ${entry.title}") }
+                      DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem(text = { Text(if (entry.watched) "Mark unwatched" else "Mark watched") },
+                          onClick = { menu = false; scope.launch { libraryManager.setWatched(entry, !entry.watched) } })
+                        DropdownMenuItem(text = { Text("Select") }, onClick = { menu = false; toggle(entry.mediaKey) })
+                        DropdownMenuItem(text = { Text("Remove from history") }, onClick = { menu = false; remove(setOf(entry.mediaKey)) })
+                      }
                     }
                   }
                 }
@@ -334,4 +409,3 @@ fun FrameLibraryTab(
 
 
 }
-

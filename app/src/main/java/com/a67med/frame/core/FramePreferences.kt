@@ -6,6 +6,7 @@
 
 package com.a67med.frame.core
 
+import com.a67med.frame.theme.NavigationStyle
 import app.gyrolet.mpvrx.preferences.preference.PreferenceStore
 
 /**
@@ -41,6 +42,8 @@ class FramePreferences(
   val surfaceStyle = preferenceStore.getString("frame_theme_surface_style", "solid")
   val backgroundDim = preferenceStore.getFloat("frame_theme_bg_dim", 0.35f)
   val activeFrameThemeId = preferenceStore.getString("frame_theme_active_id", "frame")
+
+  val navigation = preferenceStore.getObject("frame_navigation_island", NavigationStyle(), NavigationStyle::encode, NavigationStyle::decode)
 
   // Privacy & network
   val offlineModeOnly = preferenceStore.getBoolean("frame_offline_mode", false)

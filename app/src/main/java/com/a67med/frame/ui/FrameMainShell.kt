@@ -6,6 +6,21 @@
 
 package com.a67med.frame.ui
 
+import android.app.ActivityManager
+import android.os.Build
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import app.gyrolet.mpvrx.preferences.preference.collectAsState
+import app.gyrolet.mpvrx.ui.browser.NavigationGlassSurface
+import com.a67med.frame.core.FramePreferences
+import com.a67med.frame.theme.*
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
+import org.koin.compose.koinInject
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -31,7 +46,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -68,6 +82,10 @@ fun FrameMainShell() {
   var destination by rememberSaveable { mutableStateOf(FrameDestination.HOME) }
   var librarySection by rememberSaveable { mutableIntStateOf(0) }
   val isImeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+  val navigation by koinInject<FramePreferences>().navigation.collectAsState()
+  val material = effectiveMaterial(navigation)
+  val backdrop = if (!isImeOpen && material != IslandMaterial.Solid) rememberHazeState() else null
+  val reduceMotion = app.gyrolet.mpvrx.ui.theme.AppMotion.shouldReduceMotion()
   val states = rememberSaveableStateHolder()
 
   BackHandler(enabled = destination != FrameDestination.HOME) { destination = FrameDestination.HOME }
@@ -80,11 +98,11 @@ fun FrameMainShell() {
     containerColor = wallpaperAwareBackgroundColor(),
     bottomBar = {
       if (!isImeOpen) {
-        FrameNavigationIsland(destination, { destination = it })
+        FrameNavigationIsland(destination, { destination = it }, style = navigation, backdrop = backdrop)
       }
     },
   ) { padding ->
-    Crossfade(destination, modifier = Modifier.fillMaxSize(), animationSpec = tween(145), label = "Frame tabs") { tab ->
+    Crossfade(destination, modifier = Modifier.fillMaxSize().imePadding().then(if (backdrop == null) Modifier else Modifier.hazeSource(backdrop)), animationSpec = tween(if (reduceMotion) 0 else 145), label = "Frame tabs") { tab ->
       states.SaveableStateProvider(tab.name) {
         val bottom = padding.calculateBottomPadding()
         when (tab) {
@@ -113,54 +131,63 @@ fun FrameMainShell() {
 }
 
 @Composable
+internal fun effectiveMaterial(style: NavigationStyle): IslandMaterial {
+  val context = LocalContext.current
+  val lowRam = remember(context) { context.getSystemService(ActivityManager::class.java)?.isLowRamDevice == true }
+  return style.effectiveMaterial(Build.VERSION.SDK_INT, !lowRam && LocalView.current.isHardwareAccelerated)
+}
+
+@Composable
 internal fun FrameNavigationIsland(
   destination: FrameDestination,
   onDestinationSelected: (FrameDestination) -> Unit,
   modifier: Modifier = Modifier,
+  style: NavigationStyle = koinInject<FramePreferences>().navigation.collectAsState().value,
+  backdrop: HazeState? = null,
+  inset: Boolean = true,
 ) {
+  val floating = style.shape != IslandShape.Edge
+  val radius = when (style.shape) {
+    IslandShape.Capsule -> 999f
+    IslandShape.Rounded -> style.radius.toFloat()
+    IslandShape.Edge -> 0f
+  }
+  val shape = if (style.shape == IslandShape.Capsule) CircleShape else RoundedCornerShape(radius.dp)
+  val colors = MaterialTheme.colorScheme
+  val material = effectiveMaterial(style)
   Box(
     modifier.fillMaxWidth()
-      .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-      .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+      .then(if (inset) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)) else Modifier)
+      .padding(horizontal = if (floating) style.margin.dp else 0.dp, vertical = if (floating) 4.dp else 0.dp),
     contentAlignment = Alignment.Center,
   ) {
-    val shape = RoundedCornerShape(32.dp)
-    Surface(
-      modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
-      shape = shape,
-      color = MaterialTheme.colorScheme.surfaceContainer,
-      shadowElevation = 4.dp,
-    ) {
-      Row(Modifier.selectableGroup().padding(horizontal = 5.dp, vertical = 4.dp)) {
+    Box(Modifier.then(if (floating) Modifier.widthIn(max = 460.dp) else Modifier).fillMaxWidth().clip(shape)) {
+      if (material == IslandMaterial.Solid || backdrop == null) {
+        Box(Modifier.matchParentSize().background(colors.surfaceContainerHigh))
+      } else {
+        NavigationGlassSurface(backdrop, colors.surfaceContainer, style.intensity / 100f, Modifier.matchParentSize(), shape,
+          radius, style.opacity / 100f, style.blur * (0.5f + style.intensity / 100f), style.highlight / 100f, material == IslandMaterial.Liquid)
+      }
+      Row(Modifier.selectableGroup().padding(horizontal = 4.dp)) {
         for (tab in FrameDestination.entries) {
           val selected = tab == destination
-          val scheme = MaterialTheme.colorScheme
+          val showLabel = style.labels == IslandLabels.Always || (style.labels == IslandLabels.Active && selected)
+          val pill = selected && style.indicator == IslandIndicator.Pill
           Column(
-            modifier = Modifier.weight(1f).heightIn(min = 56.dp).clip(shape).selectable(
-              selected = selected,
-              role = Role.Tab,
-              onClick = { onDestinationSelected(tab) },
-            ),
+            modifier = Modifier.weight(1f).heightIn(min = style.height.dp).clip(CircleShape).selectable(
+              selected = selected, role = Role.Tab, onClick = { onDestinationSelected(tab) },
+            ).padding(vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
           ) {
-            Box(
-              Modifier.size(width = 48.dp, height = 26.dp).clip(shape)
-                .background(if (selected) scheme.secondaryContainer else Color.Transparent),
-              contentAlignment = Alignment.Center,
-            ) {
-              Icon(
-                tab.icon, contentDescription = null, modifier = Modifier.size(19.dp),
-                tint = if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
-              )
+            Box(Modifier.size(width = 46.dp, height = 26.dp).clip(CircleShape)
+              .background(if (pill) colors.primaryContainer else Color.Transparent), contentAlignment = Alignment.Center) {
+              Icon(tab.icon, contentDescription = if (showLabel) null else tab.label, modifier = Modifier.size(20.dp),
+                tint = if (pill) colors.onPrimaryContainer else if (selected) colors.primary else colors.onSurfaceVariant)
             }
-            Text(
-              tab.label,
-              color = if (selected) scheme.onSurface else scheme.onSurfaceVariant,
-              style = MaterialTheme.typography.labelSmall,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
+            if (showLabel) Text(tab.label, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+              color = if (selected) colors.onSurface else colors.onSurfaceVariant, overflow = TextOverflow.Ellipsis)
+            if (selected && style.indicator == IslandIndicator.Dot) Box(Modifier.size(4.dp).background(colors.primary, CircleShape))
           }
         }
       }

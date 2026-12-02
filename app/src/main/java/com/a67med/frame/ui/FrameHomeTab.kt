@@ -6,13 +6,34 @@
 
 package com.a67med.frame.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import app.gyrolet.mpvrx.ui.theme.appPressFeedback
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -25,8 +46,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,10 +57,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -49,12 +66,10 @@ import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.navigateTo
-import com.a67med.frame.core.FrameAsyncImage
 import com.a67med.frame.core.FrameTmdbClient
 import com.a67med.frame.data.LibraryDao
 import com.a67med.frame.data.LibraryMediaEntity
 import com.a67med.frame.data.LocalMediaKind
-import com.a67med.frame.data.WatchHistoryDao
 import com.a67med.frame.library.SmartLibraryManager
 import com.a67med.frame.library.localShowGroups
 import com.a67med.frame.library.localShowNameKey
@@ -73,7 +88,8 @@ fun FrameHomeTab(
   val library = koinInject<LibraryDao>()
   val manager = koinInject<SmartLibraryManager>()
   val folders by library.observeFolders().collectAsState(initial = emptyList())
-  val media by library.observeAvailableMedia().collectAsState(initial = emptyList())
+  val mediaState by remember(library) { library.observeAvailableMedia() }.collectAsState(initial = null)
+  val media = mediaState.orEmpty()
   val unfinished by remember(manager) { manager.observeContinueWatching() }.collectAsState(initial = emptyList())
   val scan by manager.scanState.collectAsState()
   val spacing = rememberFrameSpacingScale()
@@ -83,134 +99,126 @@ fun FrameHomeTab(
     if (uri != null) manager.launchPickedVideo(context, uri)
   }
 
-  val featured = remember(media) {
-    media.firstOrNull { it.mediaKind != LocalMediaKind.EPISODE.name && !it.backdropPath.isNullOrBlank() }
+  val newTitles = remember(media) {
+    val shows = localShowGroups(media).values.map { episodes -> episodes.maxBy { it.addedAt } }
+    (media.filter { it.mediaKind != LocalMediaKind.EPISODE.name } + shows).sortedByDescending { it.addedAt }.take(16)
   }
-  val newTitles = remember(media, featured) {
-    val shows = localShowGroups(media).values.map { eps ->
-      val newest = eps.maxOf { it.addedAt }
-      val poster = eps.firstOrNull { it.seriesTmdbId != null } ?: eps.first()
-      newest to poster
+  val featured = remember(newTitles, media, unfinished) {
+    val resume = unfinished.mapNotNull { entry -> media.firstOrNull { it.documentUri == entry.documentUri } }
+    (resume + newTitles.sortedByDescending { it.backdropPath != null }).distinctBy { it.id }.take(5)
+  }
+
+  val topInset = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
+  LazyColumn(
+    modifier = Modifier.fillMaxSize(),
+    contentPadding = PaddingValues(bottom = bottomContentPadding + 20.dp),
+    verticalArrangement = Arrangement.spacedBy(14.dp * spacing),
+  ) {
+    item(key = "feature") {
+      Box(Modifier.fillMaxWidth()) {
+        if (featured.isNotEmpty()) {
+          Column {
+            val pages = rememberPagerState { featured.size }
+            HorizontalPager(pages, key = { featured[it].id }, userScrollEnabled = featured.size > 1) { index ->
+              val movie = featured[index]
+              val resume = unfinished.firstOrNull { it.documentUri == movie.documentUri }
+              val playable by produceState(false, movie.documentUri, resume) { value = manager.canPlayIndexed(movie.documentUri) }
+              val meta = listOfNotNull(movie.releaseDate?.take(4) ?: movie.parsedYear?.toString(),
+                movie.episodeNumber?.let { "Episode $it" }, movie.runtimeMinutes?.takeIf { it > 0 }?.let { "$it min" },
+                movie.genresCsv.split(",").firstOrNull()?.takeIf { it.isNotBlank() }).joinToString(" · ")
+              FrameFeature(movie.title, meta, movie.overview,
+                FrameTmdbClient.backdropUrl(movie.stillPath ?: movie.backdropPath) ?: FrameTmdbClient.posterUrl(movie.posterPath), movie.documentUri,
+                minHeight = topInset + 300.dp, contentTop = topInset + 88.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  if (playable) Button(onClick = { scope.launch {
+                    if (resume != null) manager.launchHistory(context, resume) else manager.launchPlayback(context, movie)
+                  } }) {
+                    Icon(Icons.RoundedFilled.PlayArrow, null, Modifier.size(18.dp))
+                    Text(if (resume != null) "Resume" else "Play", Modifier.padding(start = 4.dp))
+                  }
+                  TextButton(onClick = { backStack.navigateTo(movie.detailsScreen()) }) { Text("Details") }
+                }
+              }
+            }
+            if (featured.size > 1) Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)) {
+              repeat(featured.size) { index ->
+                Box(Modifier.size(if (index == pages.currentPage) 16.dp else 5.dp, 5.dp).background(
+                  if (index == pages.currentPage) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape))
+              }
+            }
+          }
+        } else {
+          Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(start = 20.dp, end = 20.dp, top = topInset + 80.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (mediaState == null || scan.isScanning) {
+              LinearProgressIndicator(Modifier.fillMaxWidth())
+            } else {
+              Text("Start your library", style = MaterialTheme.typography.headlineMedium)
+              Text(if (folders.isEmpty()) "Choose the folders that hold your movies and TV shows."
+                else "Frame hasn’t found videos in your source folders.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { backStack.navigateTo(FrameSourceFoldersScreen) }) {
+                  Text(if (folders.isEmpty()) "Choose folders" else "Manage folders")
+                }
+                TextButton(onClick = onNavigateToRadar) { Text("Explore Radar") }
+              }
+            }
+          }
+        }
+        HomeOverlay(onSearch = { backStack.navigateTo(FrameSearchScreen) })
+      }
     }
-    (media.filter { it.mediaKind != LocalMediaKind.EPISODE.name && it.id != featured?.id }.map { it.addedAt to it } +
-      shows).sortedByDescending { it.first }.take(12).map { it.second }
-  }
-
-  Scaffold(
-    containerColor = Color.Transparent,
-    topBar = {
-      FrameBrandTopBar(
-        title = "Frame",
-        showBrandMark = true,
-        onSearchClick = { backStack.navigateTo(FrameSearchScreen) },
-      )
-    },
-  ) { padding ->
-    LazyColumn(
-      modifier = Modifier.fillMaxSize().padding(padding),
-      contentPadding = PaddingValues(top = 8.dp, bottom = bottomContentPadding + 20.dp),
-      verticalArrangement = Arrangement.spacedBy(18.dp * spacing),
-    ) {
+    item {
+      Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        for (file in listOf(true, false)) {
+          Surface(onClick = { if (file) filePicker.launch(arrayOf("video/*")) else streamDialog = true },
+            modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              Icon(if (file) Icons.RoundedFilled.FolderOpen else Icons.RoundedFilled.Link, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+              Text(if (file) "Open file" else "Stream URL", style = MaterialTheme.typography.labelLarge)
+            }
+          }
+        }
+      }
+    }
+    if (scan.isScanning || scan.lastError != null) {
       item {
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+          if (scan.isScanning) LinearProgressIndicator(Modifier.fillMaxWidth())
+          scan.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        }
+      }
+    }
+    if (unfinished.isNotEmpty()) {
+      item {
+        FrameSectionHeader("Continue watching", actionLabel = "History", onActionClick = { onNavigateToLibrary(2) })
+        LazyRow(
+          contentPadding = PaddingValues(horizontal = 16.dp),
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-          Button(onClick = { filePicker.launch(arrayOf("video/*")) }, modifier = Modifier.weight(1f)) {
-            Icon(Icons.RoundedFilled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text("Open file", modifier = Modifier.padding(start = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-          }
-          OutlinedButton(onClick = { streamDialog = true }, modifier = Modifier.weight(1f)) {
-            Icon(Icons.RoundedFilled.Link, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text("Stream URL", modifier = Modifier.padding(start = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+          items(unfinished, key = { it.mediaKey }) { item ->
+            FrameContinueWatchingCard(item = item, onClick = {
+              scope.launch { manager.launchHistory(context, item) }
+            })
           }
         }
       }
-      if (scan.isScanning || scan.lastError != null) {
-        item {
-          Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            if (scan.isScanning) LinearProgressIndicator(Modifier.fillMaxWidth())
-            scan.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-          }
-        }
-      }
-      if (unfinished.isNotEmpty()) {
-        item {
-          FrameSectionHeader("Continue watching", actionLabel = "History", onActionClick = { onNavigateToLibrary(2) })
-          LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-          ) {
-            items(unfinished, key = { it.mediaKey }) { item ->
-              FrameContinueWatchingCard(item = item, onClick = {
-                scope.launch { manager.launchHistory(context, item) }
-              })
-            }
-          }
-        }
-      }
-      if (media.isEmpty() && !scan.isScanning) {
-        item {
-          Column(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-          ) {
-            Text("Start your library", style = MaterialTheme.typography.headlineMedium)
-            Text(
-              if (folders.isEmpty()) "Choose the folders that hold your movies and TV shows."
-              else "Frame hasn’t found any videos in your source folders.",
-              style = MaterialTheme.typography.bodyLarge,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
+    }
+    if (newTitles.isNotEmpty()) {
+      item {
+        FrameSectionHeader("Recently added", actionLabel = "Library", onActionClick = { onNavigateToLibrary(0) })
+        LazyRow(
+          contentPadding = PaddingValues(horizontal = 16.dp),
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          items(newTitles, key = { it.id }) { item ->
+            FrameLocalPosterCard(
+              media = item,
+              onClick = { backStack.navigateTo(item.detailsScreen()) },
+              modifier = Modifier.width(118.dp),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              Button(onClick = { backStack.navigateTo(FrameSourceFoldersScreen) }) {
-                Text(if (folders.isEmpty()) "Choose folders" else "Manage folders")
-              }
-              TextButton(onClick = onNavigateToRadar) { Text("Explore Radar") }
-            }
-          }
-        }
-      }
-
-      if (featured != null) {
-        item {
-          val shape = RoundedCornerShape(rememberFrameCornerRadius())
-          Surface(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            shape = shape,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            onClick = { backStack.navigateTo(featured.detailsScreen()) },
-          ) {
-            Column {
-              FrameAsyncImage(
-                url = FrameTmdbClient.backdropUrl(featured.backdropPath),
-                contentDescription = null,
-                modifier = Modifier.fillMaxWidth().aspectRatio(2.35f).clip(shape),
-              )
-              Column(Modifier.padding(16.dp)) {
-                Text(featured.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                val year = featured.releaseDate?.take(4) ?: featured.parsedYear?.toString()
-                if (year != null) Text(year, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-              }
-            }
-          }
-        }
-      }
-
-      if (newTitles.isNotEmpty()) {
-        item {
-          FrameSectionHeader("Recently added", actionLabel = "Library", onActionClick = { onNavigateToLibrary(0) })
-          LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-          ) {
-            items(newTitles, key = { it.id }) { item ->
-              FrameLocalPosterCard(
-                media = item,
-                onClick = { backStack.navigateTo(item.detailsScreen()) },
-                modifier = Modifier.width(118.dp),
-              )
-            }
           }
         }
       }
@@ -222,6 +230,28 @@ fun FrameHomeTab(
       onDismiss = { streamDialog = false },
       onPlayUrl = { url, title -> manager.launchDirectUri(context, url.toUri(), title) },
     )
+  }
+}
+
+@Composable
+private fun HomeOverlay(onSearch: () -> Unit) {
+  val colors = MaterialTheme.colorScheme
+  val interactions = remember { MutableInteractionSource() }
+  Box(Modifier.fillMaxWidth()) {
+    // Fade the artwork behind the status icons and the two controls.
+    Spacer(Modifier.fillMaxWidth()
+      .height(WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() + 76.dp)
+      .background(Brush.verticalGradient(listOf(colors.background.copy(alpha = 0.78f), Color.Transparent))))
+    Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+      .padding(start = 16.dp, end = 16.dp, top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically) {
+      FrameMark(Modifier.size(38.dp).semantics { contentDescription = "Frame" })
+      IconButton(onClick = onSearch, interactionSource = interactions,
+        modifier = Modifier.size(48.dp).searchSurfaceTransition().appPressFeedback(interactions, pressedScale = 0.92f),
+        shape = CircleShape, colors = IconButtonDefaults.iconButtonColors(
+          containerColor = colors.surfaceContainerHigh.copy(alpha = 0.94f), contentColor = colors.onSurface,
+        )) { Icon(Icons.RoundedFilled.Search, "Search", Modifier.size(22.dp)) }
+    }
   }
 }
 
