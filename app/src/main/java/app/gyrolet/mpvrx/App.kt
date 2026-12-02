@@ -29,7 +29,6 @@ import app.gyrolet.mpvrx.di.FileManagerModule
 import app.gyrolet.mpvrx.di.PreferencesModule
 import app.gyrolet.mpvrx.domain.network.NetworkImageRepository
 import app.gyrolet.mpvrx.preferences.AdvancedPreferences
-import app.gyrolet.mpvrx.preferences.AppearancePreferences
 import app.gyrolet.mpvrx.preferences.DecoderPreferences
 import app.gyrolet.mpvrx.preferences.PlayerPreferences
 import app.gyrolet.mpvrx.preferences.SettingsRestoreGuard
@@ -38,16 +37,11 @@ import app.gyrolet.mpvrx.presentation.crash.AppLogFile
 import app.gyrolet.mpvrx.presentation.crash.AppLogging
 import app.gyrolet.mpvrx.presentation.crash.CrashMonitor
 import app.gyrolet.mpvrx.presentation.crash.LogcatTap
-import app.gyrolet.mpvrx.remote.TvInputDispatcher
-import app.gyrolet.mpvrx.remote.TvRemoteServer
-import app.gyrolet.mpvrx.ui.player.MediaPlayerWidget
 import app.gyrolet.mpvrx.ui.player.PlaybackActivityOwner
 import app.gyrolet.mpvrx.ui.player.PlaybackPerformanceTrace
 import app.gyrolet.mpvrx.ui.player.PlaybackPhase
 import app.gyrolet.mpvrx.ui.player.PlaybackSession
 import app.gyrolet.mpvrx.ui.player.PlayerActivity
-import app.gyrolet.mpvrx.ui.theme.AppTheme
-import app.gyrolet.mpvrx.ui.theme.DarkMode
 import app.gyrolet.mpvrx.utils.logging.Log
 import app.gyrolet.mpvrx.utils.memory.BitmapMemoryCaches
 import `is`.xyz.mpv.FastThumbnails
@@ -92,14 +86,6 @@ class App :
     app.gyrolet.mpvrx.utils.media
       .MediaStoreLiveMonitor(this, applicationScope)
   }
-
-  private data class WidgetAppearanceState(
-    val darkMode: DarkMode,
-    val appTheme: AppTheme,
-    val customTheme: String,
-    val selectedCustomThemeName: String,
-    val amoledMode: Boolean,
-  )
 
   private data class WatchTrackingState(
     val item: app.gyrolet.mpvrx.ui.player.PlaybackItem?,
@@ -181,7 +167,6 @@ class App :
         DatabaseModule,
         FileManagerModule,
         app.gyrolet.mpvrx.di.domainModule,
-        app.gyrolet.mpvrx.di.DownloadModule,
         com.a67med.frame.di.FrameModule,
       )
     }
@@ -218,7 +203,6 @@ class App :
     CrashMonitor.ensureInstalled(this)
     CrashMonitor.recordPreviousExits(this)
     startIdleMpvCoreReaper()
-    startWidgetUpdates()
     startWatchStatsTracking()
     applicationScope.launch {
       runCatching {
@@ -267,29 +251,6 @@ class App :
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
     PlaybackSession.updateStatisticsLanguage(this)
-    MediaPlayerWidget.requestUpdate(this)
-  }
-
-  private fun startWidgetUpdates() {
-    val appearancePreferences: AppearancePreferences = getKoin().get()
-    applicationScope.launch {
-      combine(
-        appearancePreferences.darkMode.changes(),
-        appearancePreferences.appTheme.changes(),
-        appearancePreferences.customTheme.changes(),
-        appearancePreferences.selectedCustomThemeName.changes(),
-        appearancePreferences.amoledMode.changes(),
-      ) { darkMode, appTheme, customTheme, selectedCustomThemeName, amoledMode ->
-        WidgetAppearanceState(darkMode, appTheme, customTheme, selectedCustomThemeName, amoledMode)
-      }.distinctUntilChanged().collect {
-        MediaPlayerWidget.requestUpdate(this@App)
-      }
-    }
-    applicationScope.launch {
-      combine(PlaybackSession.state, PlaybackSession.queue) { state, queue -> state to queue }
-        .distinctUntilChanged()
-        .collect { MediaPlayerWidget.requestUpdate(this@App) }
-    }
   }
 
   private fun startWatchStatsTracking() {

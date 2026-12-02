@@ -63,7 +63,6 @@ class AdvancedPreferences(
     }
   }
 
-  val enableP2pStreaming = preferenceStore.getBoolean("enable_p2p_streaming", true)
 
   init {
     // Playback always uses the media notification, which needs no notification permission.

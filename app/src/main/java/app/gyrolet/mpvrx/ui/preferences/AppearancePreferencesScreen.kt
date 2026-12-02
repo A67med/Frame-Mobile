@@ -634,10 +634,6 @@ object AppearancePreferencesScreen : ScrollableSettingsScreen {
                       scope.launch {
                         try {
                           thumbnailRepository.setThumbnailGenerator(selected)
-                          app.gyrolet.mpvrx.ui.player.MediaPlayerWidget
-                            .clearArtworkCache()
-                          app.gyrolet.mpvrx.ui.player.MediaPlayerWidget
-                            .requestUpdate(context)
                           progressToast.update(thumbnailCacheClearedMessage, AppToastType.Success)
                         } catch (cancelled: kotlinx.coroutines.CancellationException) {
                           progressToast.cancel()

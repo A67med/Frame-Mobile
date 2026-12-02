@@ -197,12 +197,6 @@ private val settingsSearchListAnchors: Map<Screen, List<SettingsSearchListAnchor
         SettingsSearchListAnchor(titleRes = R.string.pref_audio_ambient_mode_title, itemIndex = 5),
         SettingsSearchListAnchor(titleRes = R.string.pref_audio_immersive_artwork_title, itemIndex = 5),
         SettingsSearchListAnchor(titleRes = R.string.pref_audio_wavy_seekbar_title, itemIndex = 5),
-        SettingsSearchListAnchor(titleRes = R.string.pref_audio_high_quality_artwork_title, itemIndex = 5),
-        SettingsSearchListAnchor(titleRes = R.string.pref_audio_animated_artwork_title, itemIndex = 5),
-        SettingsSearchListAnchor(titleRes = R.string.pref_audio_animated_artwork_apple_music_title, itemIndex = 5),
-        SettingsSearchListAnchor(titleRes = R.string.pref_audio_animated_artwork_tidal_title, itemIndex = 5),
-        SettingsSearchListAnchor(titleRes = R.string.pref_audio_animated_artwork_spotify_title, itemIndex = 5),
-        SettingsSearchListAnchor(titleRes = R.string.pref_spotify_sp_dc_cookie, itemIndex = 5),
         SettingsSearchListAnchor(titleRes = R.string.pref_preferred_languages, itemIndex = 7),
         SettingsSearchListAnchor(titleRes = R.string.pref_audio_pitch_correction_title, itemIndex = 7),
         SettingsSearchListAnchor(titleRes = R.string.pref_audio_volume_normalization_title, itemIndex = 7),
@@ -275,14 +269,6 @@ private val settingsSearchListAnchors: Map<Screen, List<SettingsSearchListAnchor
         SettingsSearchListAnchor(titleRes = R.string.pref_advanced_verbose_logging_title, itemIndex = 13),
         SettingsSearchListAnchor(titleRes = R.string.pref_debug_log_size_title, itemIndex = 13),
         SettingsSearchListAnchor(titleRes = R.string.pref_advanced_dump_logs_title, itemIndex = 13),
-      ),
-    MediaServersPreferencesScreen to
-      listOf(
-        SettingsSearchListAnchor(titleRes = R.string.pref_media_servers_title, itemIndex = 0),
-        SettingsSearchListAnchor(titleRes = R.string.pref_jellyfin_server_management, itemIndex = 1),
-        SettingsSearchListAnchor(titleRes = R.string.pref_seerr_server_management, itemIndex = 3),
-        SettingsSearchListAnchor(titleRes = R.string.pref_navidrome_title, itemIndex = 5),
-        SettingsSearchListAnchor(titleRes = R.string.pref_audiobookshelf_title, itemIndex = 7),
       ),
     NetworkConfigurationPreferencesScreen to
       listOf(

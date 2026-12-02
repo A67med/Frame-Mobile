@@ -30,7 +30,7 @@ data class DownloadItemEntity(
   val fileName: String,
   /** Request headers for the transfer, one `name: value` per line. */
   val stagingPath: String? = null,
-  /** Name of [app.gyrolet.mpvrx.domain.download.AppDownloadStatus]. */
+  /** Download status stored by earlier versions. */
   val status: String = "QUEUED",
   val progress: Int = 0,
   val totalBytes: Long = 0,

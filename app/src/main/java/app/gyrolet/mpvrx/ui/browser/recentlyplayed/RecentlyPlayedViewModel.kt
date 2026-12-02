@@ -347,9 +347,9 @@ class RecentlyPlayedViewModel(
         "m3u8" -> "application/x-mpegURL"
         "m3u" -> "application/x-mpegURL"
         "mpd" -> "application/dash+xml"
-        else -> "video/*"
+        else -> if (extension in FileTypeUtils.AUDIO_EXTENSIONS) "audio/*" else "video/*"
       }
-    val isAudio = HttpUtils.isMusicStreamingUrl(uri)
+    val isAudio = mimeType.startsWith("audio/")
 
     return Video(
       id = url.hashCode().toLong(),

@@ -38,14 +38,12 @@ object NetworkConfigurationPreferencesScreen : ScrollableSettingsScreen {
   @OptIn(ExperimentalMaterial3Api::class)
   @Composable
   override fun Content() {
-    if (!BuildConfig.ENABLE_YTDLP && !BuildConfig.ENABLE_TORRENT) {
+    if (!BuildConfig.ENABLE_YTDLP) {
       // Old saved navigation stacks may still contain this former settings destination.
       PreferencesScreen.Content()
       return
     }
     val backStack = LocalBackStack.current
-    val preferences = koinInject<AdvancedPreferences>()
-    val enableP2pStreaming by preferences.enableP2pStreaming.collectAsState()
 
     Scaffold(
       contentWindowInsets = settingsContentWindowInsets(),
@@ -69,40 +67,8 @@ object NetworkConfigurationPreferencesScreen : ScrollableSettingsScreen {
               .padding(padding)
               .then(settingsHighlight),
         ) {
-          if (BuildConfig.ENABLE_YTDLP) {
-            item(key = "ytdlp") { YtdlpManagerSections() }
-          }
+          item(key = "ytdlp") { YtdlpManagerSections() }
 
-          if (BuildConfig.ENABLE_TORRENT) {
-            item(key = "p2p_header") {
-              PreferenceSectionHeader(
-                position =
-                  if (BuildConfig.ENABLE_YTDLP) {
-                    PreferenceSectionPosition.Middle
-                  } else {
-                    PreferenceSectionPosition.First
-                  },
-                title = stringResource(R.string.pref_section_p2p_streaming),
-                modifier = Modifier.settingsSearchTarget(R.string.pref_section_p2p_streaming),
-              )
-            }
-            item(key = "p2p_settings") {
-              PreferenceCard {
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.pref_enable_p2p_streaming_title),
-                  value = enableP2pStreaming,
-                  onValueChange = preferences.enableP2pStreaming::set,
-                  title = { Text(stringResource(R.string.pref_enable_p2p_streaming_title)) },
-                  summary = {
-                    Text(
-                      stringResource(R.string.pref_enable_p2p_streaming_summary),
-                      color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                  },
-                )
-              }
-            }
-          }
         }
       }
     }

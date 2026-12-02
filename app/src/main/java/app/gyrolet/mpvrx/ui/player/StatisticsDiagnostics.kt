@@ -9,10 +9,6 @@ import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
 import app.gyrolet.mpvrx.R
-import app.gyrolet.mpvrx.domain.torrent.TorrentStreamingEngine
-import app.gyrolet.mpvrx.domain.torrent.TorrentStreamingState
-import app.gyrolet.mpvrx.domain.torrent.formatTorrentBytes
-import app.gyrolet.mpvrx.domain.torrent.formatTorrentSpeed
 import app.gyrolet.mpvrx.preferences.DecoderPreferences
 import app.gyrolet.mpvrx.preferences.PlayerPreferences
 import app.gyrolet.mpvrx.ui.player.controls.BatterySnapshot
@@ -65,10 +61,6 @@ internal class StatisticsDiagnostics(
   private var memoryLocale: Locale? = null
   private var initialTemperature: Float? = null
   private var peakTemperature: Float? = null
-  private val torrentEngine by lazy {
-    KoinJavaComponent.get<TorrentStreamingEngine>(TorrentStreamingEngine::class.java)
-  }
-
   fun sample(
     state: PlaybackSessionState,
     context: Context,
@@ -93,10 +85,10 @@ internal class StatisticsDiagnostics(
       memoryText =
         context.getString(
           R.string.diagnostics_process_memory_value,
-          formatTorrentBytes(memory.totalPss.toLong() * 1024L),
-          formatTorrentBytes(runtime.totalMemory() - runtime.freeMemory()),
-          formatTorrentBytes(runtime.maxMemory()),
-          formatTorrentBytes(Debug.getNativeHeapAllocatedSize()),
+          formatBytes(memory.totalPss.toLong() * 1024L),
+          formatBytes(runtime.totalMemory() - runtime.freeMemory()),
+          formatBytes(runtime.maxMemory()),
+          formatBytes(Debug.getNativeHeapAllocatedSize()),
         )
       lastMemoryTimeMs = now
       memoryLocale = locale
@@ -147,9 +139,6 @@ internal class StatisticsDiagnostics(
             )
           }
         }
-    val torrent =
-      if (state.currentItem?.torrentFileIndex != null) torrentEngine.state.value else TorrentStreamingState.Idle
-
     return buildJsonObject {
       put("clock", formatClock(context, playerPreferences.clockFormat.get()))
       put(
@@ -166,31 +155,6 @@ internal class StatisticsDiagnostics(
       put(
         "sections",
         buildJsonArray {
-          when (torrent) {
-            is TorrentStreamingState.Connecting ->
-              add(torrentSection(context, torrent.peers, torrent.seeds, torrent.downloadSpeed, torrent.uploadSpeed))
-            is TorrentStreamingState.Streaming -> {
-              val progress = torrent.bufferProgress.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
-              add(
-                torrentSection(
-                  context,
-                  torrent.peers,
-                  torrent.seeds,
-                  torrent.downloadSpeed,
-                  torrent.uploadSpeed,
-                  context.getString(
-                    R.string.diagnostics_torrent_loaded_value,
-                    formatTorrentBytes(torrent.downloadedBytes.coerceIn(0L, torrent.fileSize.coerceAtLeast(0L))),
-                    formatTorrentBytes(torrent.fileSize.coerceAtLeast(0L)),
-                    ((progress ?: 0f) * 100).roundToInt(),
-                  ),
-                ),
-              )
-            }
-            is TorrentStreamingState.Error,
-            TorrentStreamingState.Idle,
-            -> Unit
-          }
           add(
             section(
               context.getString(R.string.diagnostics_power_thermals_header),
@@ -277,33 +241,6 @@ internal class StatisticsDiagnostics(
     }
   }
 
-  private fun torrentSection(
-    context: Context,
-    peers: Int,
-    seeds: Int,
-    down: Long,
-    up: Long,
-    loaded: String? = null,
-  ): JsonObject =
-    section(
-      context.getString(R.string.diagnostics_torrent_header),
-      buildList {
-        add(
-          context.getString(R.string.diagnostics_torrent_peer_status) to
-            context.getString(R.string.diagnostics_torrent_peers_value, peers, seeds),
-        )
-        loaded?.let { add(context.getString(R.string.diagnostics_torrent_loaded) to it) }
-        add(
-          context.getString(R.string.diagnostics_torrent_transfer) to
-            context.getString(
-              R.string.diagnostics_torrent_transfer_value,
-              formatTorrentSpeed(down),
-              formatTorrentSpeed(up),
-            ),
-        )
-      },
-    )
-
   private fun section(
     title: String,
     rows: List<Pair<String, String>>,
@@ -325,5 +262,13 @@ internal class StatisticsDiagnostics(
       )
     }
 
-  private fun formatCacheBytes(value: Long?): String = value?.takeIf { it >= 0L }?.let(::formatTorrentBytes) ?: "--"
+  private fun formatBytes(bytes: Long): String =
+    when {
+    bytes >= 1_073_741_824 -> String.format("%.2f GB", bytes / 1_073_741_824.0)
+    bytes >= 1_048_576 -> String.format("%.1f MB", bytes / 1_048_576.0)
+    bytes >= 1_024 -> String.format("%.0f KB", bytes / 1_024.0)
+    else -> "$bytes B"
+  }
+
+  private fun formatCacheBytes(value: Long?): String = value?.takeIf { it >= 0L }?.let(::formatBytes) ?: "--"
 }

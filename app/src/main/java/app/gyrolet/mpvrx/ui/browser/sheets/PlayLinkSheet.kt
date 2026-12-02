@@ -25,7 +25,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,8 +38,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.database.repository.NetworkStreamEntryRepository
-import app.gyrolet.mpvrx.domain.torrent.isTorrentSource
-import app.gyrolet.mpvrx.domain.torrent.normalizeTorrentSource
 import app.gyrolet.mpvrx.preferences.YtdlPreferences
 import app.gyrolet.mpvrx.presentation.components.ResponsiveBottomSheet
 import app.gyrolet.mpvrx.ui.icons.Icon
@@ -84,7 +81,7 @@ fun PlayLinkSheet(
   val handleConfirm = {
     val url = normalizedInput
     if (url.isNotBlank() && MediaUtils.isURLValid(url)) {
-      val playableSource = normalizeTorrentSource(url) ?: url
+      val playableSource = url
       isSubmitting = true
       coroutineScope.launch {
         try {
@@ -100,62 +97,54 @@ fun PlayLinkSheet(
           val selectedUri = runCatching { android.net.Uri.parse(selectedSource) }.getOrNull()
           val artworkUrl =
             firstEntry?.thumbnailUrl
-              ?: if (
-                app.gyrolet.mpvrx.utils.media.HttpUtils
-                  .isMusicStreamingUrl(selectedUri) ||
-                app.gyrolet.mpvrx.utils.media.HttpUtils
-                  .isYouTubeUrl(selectedUri)
-              ) {
-                app.gyrolet.mpvrx.utils.media.HttpUtils
-                  .fetchMusicStreamingArtwork(selectedSource)
+              ?: if (app.gyrolet.mpvrx.utils.media.HttpUtils.isYouTubeUrl(selectedUri)) {
+                app.gyrolet.mpvrx.utils.media.HttpUtils.fetchYouTubeMetadata(selectedSource)?.thumbnailUrl
               } else {
                 null
               }
-          if (!isTorrentSource(selectedSource)) {
-            try {
-              RecentlyPlayedOps.addRecentlyPlayed(
-                filePath = selectedSource,
-                fileName = selectedName,
-                launchSource = "play_link",
-                artworkUrl = artworkUrl,
-              )
-              streamEntryRepository.saveNormalEntry(
-                canonicalSourceUri = selectedSource,
-                fileName = selectedName,
-                posterUrl = firstEntry?.thumbnailUrl,
-                backdropUrl = firstEntry?.thumbnailUrl,
-              )
+          try {
+            RecentlyPlayedOps.addRecentlyPlayed(
+              filePath = selectedSource,
+              fileName = selectedName,
+              launchSource = "play_link",
+              artworkUrl = artworkUrl,
+            )
+            streamEntryRepository.saveNormalEntry(
+              canonicalSourceUri = selectedSource,
+              fileName = selectedName,
+              posterUrl = firstEntry?.thumbnailUrl,
+              backdropUrl = firstEntry?.thumbnailUrl,
+            )
 
-              val uri = selectedUri
-              if (firstEntry == null &&
+            val uri = selectedUri
+            if (firstEntry == null &&
+              app.gyrolet.mpvrx.utils.media.HttpUtils
+                .isYouTubeUrl(uri)
+            ) {
+              val ytMeta =
                 app.gyrolet.mpvrx.utils.media.HttpUtils
-                  .isYouTubeUrl(uri)
-              ) {
-                val ytMeta =
-                  app.gyrolet.mpvrx.utils.media.HttpUtils
-                    .fetchYouTubeMetadata(playableSource)
-                if (ytMeta != null && ytMeta.title.isNotBlank()) {
-                  RecentlyPlayedOps.updateVideoMetadata(
-                    filePath = selectedSource,
-                    videoTitle = ytMeta.title,
-                    duration = 0L,
-                    fileSize = 0L,
-                    width = 0,
-                    height = 0,
-                  )
-                  streamEntryRepository.saveNormalEntry(
-                    canonicalSourceUri = selectedSource,
-                    fileName = ytMeta.title,
-                    posterUrl = ytMeta.thumbnailUrl,
-                    backdropUrl = ytMeta.thumbnailUrl,
-                  )
-                }
+                  .fetchYouTubeMetadata(playableSource)
+              if (ytMeta != null && ytMeta.title.isNotBlank()) {
+                RecentlyPlayedOps.updateVideoMetadata(
+                  filePath = selectedSource,
+                  videoTitle = ytMeta.title,
+                  duration = 0L,
+                  fileSize = 0L,
+                  width = 0,
+                  height = 0,
+                )
+                streamEntryRepository.saveNormalEntry(
+                  canonicalSourceUri = selectedSource,
+                  fileName = ytMeta.title,
+                  posterUrl = ytMeta.thumbnailUrl,
+                  backdropUrl = ytMeta.thumbnailUrl,
+                )
               }
-            } catch (cancellation: CancellationException) {
-              throw cancellation
-            } catch (_: Exception) {
-              // Playback must still open even if optional history persistence fails.
             }
+          } catch (cancellation: CancellationException) {
+            throw cancellation
+          } catch (_: Exception) {
+            // Playback must still open even if optional history persistence fails.
           }
           if (extractedPlaylist != null) {
             YtdlpManager.playPlaylist(context, extractedPlaylist, "play_link")
@@ -237,51 +226,6 @@ fun PlayLinkSheet(
             text =
               androidx.compose.ui.res
                 .stringResource(app.gyrolet.mpvrx.R.string.generic_cancel),
-            fontWeight = FontWeight.Medium,
-          )
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        val linkDownloadCoordinator = koinInject<app.gyrolet.mpvrx.domain.download.LinkDownloadCoordinator>()
-        OutlinedButton(
-          onClick = {
-            val url = normalizedInput
-            if (url.isNotBlank() && MediaUtils.isURLValid(url)) {
-              val playableSource = normalizeTorrentSource(url) ?: url
-              if (isTorrentSource(playableSource)) {
-                // Torrents download through the torrent flow.
-                onPlayLink(playableSource)
-              } else {
-                when (
-                  linkDownloadCoordinator.enqueue(
-                    playableSource,
-                    MediaInfoParser.parseStreamTitle(playableSource),
-                  )
-                ) {
-                  app.gyrolet.mpvrx.domain.download.LinkDownloadCoordinator.Route.UNSUPPORTED ->
-                    app.gyrolet.mpvrx.ui.components.AppToast
-                      .makeText(
-                        context,
-                        app.gyrolet.mpvrx.R.string.downloads_location_invalid,
-                        app.gyrolet.mpvrx.ui.components.AppToast.LENGTH_SHORT,
-                      ).show()
-                  else ->
-                    app.gyrolet.mpvrx.ui.components.AppToast
-                      .makeText(
-                        context,
-                        app.gyrolet.mpvrx.R.string.downloads_started,
-                        app.gyrolet.mpvrx.ui.components.AppToast.LENGTH_SHORT,
-                      ).show()
-                }
-              }
-              onDismiss()
-            }
-          },
-          enabled = linkInputUrl.isNotBlank() && isLinkInputUrlValid && !isSubmitting,
-        ) {
-          Text(
-            text =
-              androidx.compose.ui.res
-                .stringResource(app.gyrolet.mpvrx.R.string.downloads_download),
             fontWeight = FontWeight.Medium,
           )
         }

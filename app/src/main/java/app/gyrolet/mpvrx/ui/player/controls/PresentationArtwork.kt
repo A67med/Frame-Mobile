@@ -98,33 +98,13 @@ private fun AudioArtworkVideoBackground(
       ?: item?.artworkUri?.takeIf { it.isNotBlank() }
   val metadata = rememberAudioPresentationMetadata(source, artworkUri)
   val artwork = metadata?.artwork
-  val mediaTitle by PlaybackSession.propString["media-title"].collectAsStateWithLifecycle()
-  val rawArtist by PlaybackSession.propString["metadata/by-key/Artist"].collectAsStateWithLifecycle()
-  val rawArtistAlt by PlaybackSession.propString["metadata/artist"].collectAsStateWithLifecycle()
-  val rawAlbumArtist by PlaybackSession.propString["metadata/by-key/album_artist"].collectAsStateWithLifecycle()
-  val rawPerformer by PlaybackSession.propString["metadata/by-key/PERFORMER"].collectAsStateWithLifecycle()
-  val artist =
-    sequenceOf(item?.artist, rawArtist, rawArtistAlt, rawAlbumArtist, rawPerformer, metadata?.artist)
-      .filterNotNull()
-      .firstOrNull { it.isNotBlank() }
-  val highQualityEnabled by koinInject<AudioPreferences>().highQualityArtwork.collectAsState()
-  val query =
-    rememberArtworkQuery(
-      enabled = highQualityEnabled && item?.audiobook == null,
-      phase = session.phase,
-      generation = session.generation,
-      itemTitle = item?.title,
-      mediaTitle = mediaTitle,
-      artistFallback = artist,
-    )
-  val highQualityCover = rememberHighQualityArtwork(query)
   val hasMpvAlbumArt by viewModel.hasAlbumArt.collectAsStateWithLifecycle()
   val mpvArtwork =
     rememberMpvAlbumArt(
-      enabled = highQualityCover == null && artwork == null && hasMpvAlbumArt && session.phase == PlaybackPhase.READY,
+      enabled = artwork == null && hasMpvAlbumArt && session.phase == PlaybackPhase.READY,
       key = session.generation,
     )
-  val bitmap = highQualityCover ?: artwork ?: mpvArtwork
+  val bitmap = artwork ?: mpvArtwork
   val statisticsPage by PlaybackSession.visibleStatisticsPage.collectAsStateWithLifecycle()
   val osdLayer by PlaybackSession.osdOverlayAttached.collectAsStateWithLifecycle()
   // Without FongMi's OSD layer, mpv draws statistics only into the video Surface underneath.

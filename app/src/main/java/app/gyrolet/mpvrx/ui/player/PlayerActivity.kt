@@ -83,12 +83,6 @@ import app.gyrolet.mpvrx.domain.playbackstate.repository.PlaybackStateRepository
 import app.gyrolet.mpvrx.domain.thumbnail.ThumbnailRepository
 import app.gyrolet.mpvrx.domain.thumbnail.getArtwork
 import app.gyrolet.mpvrx.domain.thumbnail.isLocalArtworkSource
-import app.gyrolet.mpvrx.domain.torrent.TorrentStreamException
-import app.gyrolet.mpvrx.domain.torrent.TorrentStreamRequest
-import app.gyrolet.mpvrx.domain.torrent.TorrentStreamResult
-import app.gyrolet.mpvrx.domain.torrent.TorrentStreamingEngine
-import app.gyrolet.mpvrx.domain.torrent.canonicalInfoHash
-import app.gyrolet.mpvrx.domain.torrent.isTorrentSource
 import app.gyrolet.mpvrx.network.AndroidCookieJar
 import app.gyrolet.mpvrx.network.NetworkUserAgent
 import app.gyrolet.mpvrx.preferences.AdvancedPreferences
@@ -116,10 +110,8 @@ import app.gyrolet.mpvrx.ui.player.controls.components.panels.toColorHexString
 import app.gyrolet.mpvrx.ui.player.controls.tvScrubStepSeconds
 import app.gyrolet.mpvrx.ui.player.ytdlp.YouTubeAuthenticationRecovery
 import app.gyrolet.mpvrx.ui.player.ytdlp.YtdlpManager
-import app.gyrolet.mpvrx.ui.remote.RemotePairingPrompt
 import app.gyrolet.mpvrx.ui.theme.AppMotion
 import app.gyrolet.mpvrx.ui.theme.MpvrxTheme
-import app.gyrolet.mpvrx.ui.torrent.torrentSelectionActivityClass
 import app.gyrolet.mpvrx.ui.tv.startForResultOrToast
 import app.gyrolet.mpvrx.utils.device.DeviceFormFactor
 import app.gyrolet.mpvrx.utils.device.VulkanCapabilities
@@ -238,7 +230,6 @@ class PlayerActivity :
   private val framePlaybackSync: com.a67med.frame.library.FramePlaybackSync by inject()
   private val frameLibrary: com.a67med.frame.library.SmartLibraryManager by inject()
 
-  private val torrentStreamingEngine: TorrentStreamingEngine by inject()
 
   private val networkStreamEntryRepository: NetworkStreamEntryRepository by inject()
 
@@ -469,7 +460,6 @@ class PlayerActivity :
   private var screenStateReceiverRegistered = false
   private var mpvInitialized = false // Track MPV initialization state
   private var viewModelHostAttached = false
-  private var torrentPickerHandoff = false
   private var savePlaybackStateJob: Job? = null // Track ongoing save job
   private var lastImmediatePlaybackStateSnapshot: PlaybackStateSnapshot? = null
   private var wasPlayingBeforePause = false // Track if video was playing before pause
@@ -716,7 +706,6 @@ class PlayerActivity :
         applyInitialVideoOrientation(playbackIntent)
       }
     }
-    if (redirectUnselectedTorrentToPicker(intent, finishCurrent = true)) return
     if (!acceptPreparedPlaybackLaunch(intent)) {
       finish()
       return
@@ -937,7 +926,6 @@ class PlayerActivity :
       }
     }
     observePlaybackSessionQueue()
-    observeTorrentStreamingState()
     setupCastPlayback()
 
     // Video mode waits for mpv geometry; every other preference is decidable now. Audio launches
@@ -1397,7 +1385,6 @@ class PlayerActivity :
               contentReady = playerControlsReady,
               onMinimize = ::minimizeFromHandOff,
             )
-            RemotePairingPrompt()
             YouTubeAuthenticationRecovery(onRetry = ::retryAfterYouTubeCookieImport)
           }
         }
@@ -2103,9 +2090,6 @@ class PlayerActivity :
         MediaPlaybackService.takeAudioOwnershipForDetachedPlayback()
       }
       cleanupReceivers()
-      if (ownsPlaybackSession && !keepBackgroundPlaybackAlive && !torrentPickerHandoff) {
-        torrentStreamingEngine.stopStream()
-      }
     }.onFailure { e ->
       Log.e(TAG, "Error during onDestroy", e)
     }
@@ -2255,22 +2239,6 @@ class PlayerActivity :
         playlistItems = emptyList()
         playlistEntity = null
         playlistId = null
-      }
-    }
-  }
-
-  /**
-   * The torrent engine can only emit state for torrent-backed items, so an offline launch has
-   * nothing to observe and skips the subscription entirely. A source that is not local may still be
-   * a magnet/hash/http torrent, and a later queue item can be one, so anything else keeps observing.
-   */
-  private fun observeTorrentStreamingState() {
-    if (isOfflineLocalLaunch(intent)) return
-    lifecycleScope.launch {
-      repeatOnLifecycle(Lifecycle.State.STARTED) {
-        torrentStreamingEngine.state.collect { state ->
-          viewModel.updateTorrentState(state)
-        }
       }
     }
   }
@@ -4893,11 +4861,6 @@ class PlayerActivity :
    * @return A playable URI string, or null if unable to resolve
    */
   private fun getPlayableUri(intent: Intent): String? {
-    extractUriFromIntent(intent)
-      ?.toString()
-      ?.takeIf { source -> isTorrentSource(source, intent.type) }
-      ?.let { return it }
-
     val uri = parsePathFromIntent(intent)
     if (uri == null) {
       Log.e(TAG, "Unable to resolve playable media URI: ${extractUriFromIntent(intent)}")
@@ -6282,8 +6245,8 @@ class PlayerActivity :
       }
 
       val artworkUrl =
-        if (HttpUtils.isMusicStreamingUrl(filePath) || HttpUtils.isYouTubeUrl(filePath)) {
-          HttpUtils.fetchMusicStreamingArtwork(filePath)
+        if (HttpUtils.isYouTubeUrl(filePath)) {
+          HttpUtils.fetchYouTubeMetadata(filePath)?.thumbnailUrl
         } else {
           null
         }
@@ -6440,7 +6403,6 @@ class PlayerActivity :
 
     if (!acceptPreparedPlaybackLaunch(intent)) return
 
-    if (redirectUnselectedTorrentToPicker(intent, finishCurrent = false)) return
 
     // A browser may replace the process queue before this singleTask Activity receives its Intent.
     // Snapshot what this Activity actually has loaded before installing any incoming metadata.
@@ -6448,7 +6410,6 @@ class PlayerActivity :
     val previouslyLoadedUri =
       playlist.getOrNull(playlistIndex)?.toString()
         ?: extractUriFromIntent(this.intent)?.toString()
-    val previouslyLoadedTorrentFileIndex = this.intent.getIntExtra("torrent_file_index", -1)
     val previousItemWasReady = isReady
 
     viewModel.resetPlayerPresentation()
@@ -6570,19 +6531,10 @@ class PlayerActivity :
       // If the requested song is the same URI that's already loaded (e.g. user tapped the
       // currently-playing song from the Songs tab), don't restart from position 0.
       val incomingOriginalUri = extractUriFromIntent(intent)?.toString()
-      val incomingTorrentFileIndex = intent.getIntExtra("torrent_file_index", -1)
-      val incomingIsTorrent = isTorrentSource(incomingOriginalUri ?: uri, intent.type)
-      val alreadyPlayingThisItem =
-        previousItemWasReady &&
-          if (incomingIsTorrent) {
-            incomingOriginalUri != null &&
-              incomingOriginalUri == previouslyLoadedUri &&
-              incomingTorrentFileIndex == previouslyLoadedTorrentFileIndex
-          } else {
-            previouslyLoadedIdentifier.isNotBlank() &&
-              previouslyLoadedIdentifier == mediaIdentifier ||
-              (incomingOriginalUri != null && incomingOriginalUri == previouslyLoadedUri)
-          }
+      val alreadyPlayingThisItem = previousItemWasReady && (
+        (previouslyLoadedIdentifier.isNotBlank() && previouslyLoadedIdentifier == mediaIdentifier) ||
+          (incomingOriginalUri != null && incomingOriginalUri == previouslyLoadedUri)
+      )
 
       if (alreadyPlayingThisItem) {
         Log.d(TAG, "onNewIntent: same item already playing, skipping reload")
@@ -6643,9 +6595,6 @@ class PlayerActivity :
         PlaybackHttpHeaders.fromFlatPairs(sourceIntent.extras?.getStringArray("headers")),
         requestedQueueItem?.headers.orEmpty(),
       )
-    val requestedTorrentFileIndex = sourceIntent.getIntExtra("torrent_file_index", -1).takeIf { it >= 0 }
-    val isTorrentRequest =
-      isTorrentSource(requestedSource, sourceIntent.type) || isTorrentSource(playableUri, sourceIntent.type)
     mediaLoadJob =
       lifecycleScope.launch(mediaLoadDispatcher) {
         try {
@@ -6677,18 +6626,6 @@ class PlayerActivity :
             issuePlaybackLoad(bookItem, attempt = 0, requestGeneration = requestGeneration)
             return@launch
           }
-          if (!isTorrentRequest) torrentStreamingEngine.stopStream()
-          if (isTorrentRequest && !advancedPreferences.enableP2pStreaming.get()) {
-            torrentStreamingEngine.stopStream()
-            playWhenFileLoaded = false
-            withContext(Dispatchers.Main) {
-              ensureCurrentMediaRequest(requestGeneration)
-              viewModel.onVideoLoadCompleted()
-              viewModel.showToast(getString(R.string.toast_torrent_streaming_disabled))
-            }
-            return@launch
-          }
-
           if (expandM3u &&
             loadDynamicM3uPlaylist(
               uriString = originalUri ?: playableUri,
@@ -6705,70 +6642,11 @@ class PlayerActivity :
             return@launch
           }
 
-          var resolvedPlayableUri = playableUri
-          var resolvedOriginalUri = requestedSource
-          var resolvedFileName = requestedFileName
-          var resolvedMediaIdentifier = requestedMediaIdentifier
-          var resolvedMimeType = sourceIntent.type ?: "audio/*".takeIf { isKnownAudioLaunch(sourceIntent) }
-          var torrentResult: TorrentStreamResult? = null
-
-          if (isTorrentRequest) {
-            val result =
-              torrentStreamingEngine.startStream(
-                TorrentStreamRequest(
-                  source = requestedSource,
-                  fileIndex = requestedTorrentFileIndex,
-                  preparationId = sourceIntent.getStringExtra("torrent_preparation_id"),
-                ),
-              )
-            coroutineContext.ensureActive()
-            if (!isCurrentMediaRequest(requestGeneration)) {
-              throw CancellationException("Torrent request was replaced")
-            }
-            torrentResult = result
-            resolvedPlayableUri = result.localUrl
-            resolvedOriginalUri = result.source
-            resolvedFileName = result.selectedFile.name
-            resolvedMimeType = result.selectedFile.mimeType
-            resolvedMediaIdentifier = PlaybackIdentity.forTorrent(result.infoHash, result.selectedFile.index)
-
-            try {
-              networkStreamEntryRepository.replaceTorrentFiles(
-                canonicalSourceUri = result.source,
-                infoHash = result.infoHash,
-                files =
-                  result.playableFiles.map { file ->
-                    NetworkStreamEntryRepository.TorrentFile(
-                      index = file.index,
-                      path = file.path,
-                      name = file.name,
-                      size = file.size,
-                    )
-                  },
-              )
-            } catch (cancellation: CancellationException) {
-              throw cancellation
-            } catch (error: Exception) {
-              Log.e(TAG, "Failed to persist torrent file catalog", error)
-            }
-            coroutineContext.ensureActive()
-            if (!isCurrentMediaRequest(requestGeneration)) {
-              throw CancellationException("Torrent request was replaced")
-            }
-
-            withContext(Dispatchers.Main) {
-              ensureCurrentMediaRequest(requestGeneration)
-              fileName = resolvedFileName
-              legacyMediaIdentifier = null
-              mediaIdentifier = resolvedMediaIdentifier
-              currentPlayableUri = resolvedPlayableUri
-              intent.setDataAndType(Uri.parse(result.source), result.selectedFile.mimeType)
-              intent.putExtra("title", result.selectedFile.name)
-              intent.putExtra("torrent_file_index", result.selectedFile.index)
-              intent.putExtra("is_audio", result.selectedFile.mimeType.startsWith("audio/"))
-            }
-          }
-
+          val resolvedPlayableUri = playableUri
+          val resolvedOriginalUri = requestedSource
+          val resolvedFileName = requestedFileName
+          val resolvedMediaIdentifier = requestedMediaIdentifier
+          val resolvedMimeType = sourceIntent.type ?: "audio/*".takeIf { isKnownAudioLaunch(sourceIntent) }
           val networkPath = sourceIntent.getStringExtra("network_file_path")
           val networkConnectionId = sourceIntent.getLongExtra("network_connection_id", -1L)
           val networkSource =
@@ -6778,11 +6656,7 @@ class PlayerActivity :
               null
             }
           val item =
-            if (!isTorrentRequest) {
-              requestedQueueItem?.copy(playableUri = resolvedPlayableUri, headers = requestedHeaders)
-            } else {
-              null
-            }
+            requestedQueueItem?.copy(playableUri = resolvedPlayableUri, headers = requestedHeaders)
               ?: PlaybackItem(
                 stableId = resolvedMediaIdentifier.ifBlank { PlaybackIdentity.forUri(resolvedOriginalUri) },
                 originalUri = resolvedOriginalUri,
@@ -6796,7 +6670,6 @@ class PlayerActivity :
                     .takeIf { it.getBooleanExtra("internal_launch", false) }
                     ?.getIntExtra("duration", 0)
                     ?.takeIf { it > 0 },
-                torrentFileIndex = torrentResult?.selectedFile?.index,
               )
 
           // Prepare YouTube artwork and the cookie jar in load order, before invoking mpv.
@@ -6812,9 +6685,6 @@ class PlayerActivity :
               } else {
                 item
               }
-            } else if (item.artworkUri.isNullOrBlank() && HttpUtils.isMusicStreamingUrl(resolvedOriginalUri)) {
-              val artwork = HttpUtils.fetchMusicStreamingArtwork(resolvedOriginalUri)
-              if (!artwork.isNullOrBlank()) item.copy(artworkUri = artwork) else item
             } else {
               item
             }
@@ -6827,59 +6697,14 @@ class PlayerActivity :
               .onFailure { error -> Log.w(TAG, "Failed to prepare playback cookies", error) }
           }
           ensureCurrentMediaRequest(requestGeneration)
-          if (requestedQueueItem == null || isTorrentRequest) {
-            val torrentSeries = torrentResult?.takeIf { it.playableFiles.size > 1 }
-            if (torrentSeries != null) {
-              // A multi-file torrent is a series: expose every episode as its own queue entry so
-              // the playlist sheet and next/previous can navigate between them.
-              val orderedFiles =
-                torrentSeries.playableFiles.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
-              val seriesItems =
-                orderedFiles.map { file ->
-                  if (file.index == torrentSeries.selectedFile.index) {
-                    item
-                  } else {
-                    PlaybackItem(
-                      stableId = PlaybackIdentity.forTorrent(torrentSeries.infoHash, file.index),
-                      originalUri = torrentSeries.source,
-                      playableUri = torrentSeries.source,
-                      title = file.name,
-                      mimeType = file.mimeType,
-                      headers = requestedHeaders,
-                      torrentFileIndex = file.index,
-                    )
-                  }
-                }
-              val selectedPosition =
-                orderedFiles.indexOfFirst { it.index == torrentSeries.selectedFile.index }.coerceAtLeast(0)
-              commitMediaRequest(requestGeneration) {
-                PlaybackSession.replaceQueue(seriesItems, selectedPosition, isExplicitQueue = true)
-              }
-              withContext(Dispatchers.Main) {
-                ensureCurrentMediaRequest(requestGeneration)
-                playlistId = null
-                playlistItems = emptyList()
-                playlistEntity = null
-                isM3uPlaylist = false
-                playlist = seriesItems.map { queued -> Uri.parse(queued.originalUri) }
-                playlistIndex = selectedPosition
-                playlistWindowOffset = 0
-                playlistTotalCount = seriesItems.size
-                networkPlaylistPaths = seriesItems.map { "" }
-                networkPlaylistTitles = seriesItems.map { queued -> queued.title.orEmpty() }
-                networkPlaylistHeaders = seriesItems.map(PlaybackItem::headers)
-                networkPlaylistConnectionId = -1L
-                viewModel.refreshPlaylistItems()
-              }
-            } else {
-              commitMediaRequest(requestGeneration) { PlaybackSession.replaceQueue(listOf(itemWithArtwork), 0) }
-            }
+          if (requestedQueueItem == null) {
+            commitMediaRequest(requestGeneration) { PlaybackSession.replaceQueue(listOf(itemWithArtwork), 0) }
           }
           issuePlaybackLoad(
             item = itemWithArtwork,
             attempt = 0,
             requestGeneration = requestGeneration,
-            legacyMediaIdentifier = requestedLegacyMediaIdentifier.takeUnless { isTorrentRequest },
+            legacyMediaIdentifier = requestedLegacyMediaIdentifier,
           )
         } catch (error: CancellationException) {
           throw error
@@ -6891,12 +6716,7 @@ class PlayerActivity :
           withContext(Dispatchers.Main) {
             if (!isCurrentMediaRequest(requestGeneration)) return@withContext
             viewModel.onVideoLoadCompleted()
-            val message =
-              if (isTorrentRequest && error is TorrentStreamException) {
-                error.message?.takeIf { it.isNotBlank() } ?: getString(R.string.toast_playback_load_failed)
-              } else {
-                getString(R.string.toast_playback_load_failed)
-              }
+            val message = getString(R.string.toast_playback_load_failed)
             viewModel.showToast(message)
           }
         }
@@ -7245,56 +7065,8 @@ class PlayerActivity :
         .toSet()
     val isRemote =
       item.networkSource != null ||
-        sourceSchemes.any { scheme -> scheme in setOf("http", "https", "rtsp", "rtmp", "magnet", "torrent") }
+        sourceSchemes.any { scheme -> scheme in setOf("http", "https", "rtsp", "rtmp") }
     return if (isRemote) NETWORK_PLAYBACK_LOAD_TIMEOUT_MS else LOCAL_PLAYBACK_LOAD_TIMEOUT_MS
-  }
-
-  /**
-   * Whether this launch is plain offline media: a `file://` or `content://` URI that is not itself
-   * a `.torrent` payload.
-   *
-   * The torrent hand-off and the torrent engine observer only exist for magnet/hash/http sources,
-   * plus the `content://`/`.torrent` case that the picker has to resolve. Recognising the ordinary
-   * local file up front means an offline open never reaches [isTorrentSource]'s hash and magnet
-   * parsing, and it still cannot swallow the one local form that genuinely is a torrent. Network
-   * launches deliberately keep the existing checks, since a later queue item can be a torrent.
-   */
-  private fun isOfflineLocalLaunch(sourceIntent: Intent): Boolean {
-    val data = sourceIntent.data ?: return false
-    val scheme = data.scheme?.lowercase() ?: return false
-    if (scheme != "file" && scheme != "content") return false
-    return !data
-      .toString()
-      .substringBefore('?')
-      .substringBefore('#')
-      .endsWith(".torrent", ignoreCase = true)
-  }
-
-  private fun redirectUnselectedTorrentToPicker(
-    sourceIntent: Intent,
-    finishCurrent: Boolean,
-  ): Boolean {
-    if (
-      sourceIntent.getIntExtra(MediaUtils.EXTRA_TORRENT_FILE_INDEX, -1) >= 0 ||
-      !sourceIntent.getStringExtra(MediaUtils.EXTRA_TORRENT_PREPARATION_ID).isNullOrBlank()
-    ) {
-      return false
-    }
-    if (isOfflineLocalLaunch(sourceIntent)) return false
-    val source = extractUriFromIntent(sourceIntent)?.toString()?.trim().orEmpty()
-    if (!isTorrentSource(source, sourceIntent.type)) return false
-    val pickerClass = torrentSelectionActivityClass() ?: return false
-
-    val pickerIntent =
-      Intent(sourceIntent).apply {
-        setClass(this@PlayerActivity, pickerClass)
-        putExtra(MediaUtils.EXTRA_TORRENT_SOURCE, source)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-      }
-    torrentPickerHandoff = finishCurrent
-    startActivity(pickerIntent)
-    if (finishCurrent) finish()
-    return true
   }
 
   // ==================== Picture-in-Picture Management ====================
@@ -7667,7 +7439,6 @@ class PlayerActivity :
   private fun isKnownAudioLaunch(sourceIntent: Intent): Boolean =
     sourceIntent.getBooleanExtra("is_audio", false) ||
       sourceIntent.type?.startsWith("audio/") == true ||
-      HttpUtils.isMusicStreamingUrl(sourceIntent.dataString) ||
       sequenceOf(sourceIntent.dataString, sourceIntent.getStringExtra("local_media_path"))
         .filterNotNull()
         .any { source -> source.fileExtension() in FileTypeUtils.AUDIO_EXTENSIONS }
@@ -8341,17 +8112,6 @@ class PlayerActivity :
     // Update playlist index
     playlistIndex = index
     PlaybackSession.selectQueueItem(index)
-    // Torrent series entries carry their file index; the torrent branch of startMediaLoad reads
-    // it from the intent to restart the stream on the right episode.
-    val queueTorrentFileIndex =
-      PlaybackSession.queue.value.items
-        .getOrNull(index)
-        ?.torrentFileIndex
-    if (queueTorrentFileIndex != null) {
-      intent.putExtra("torrent_file_index", queueTorrentFileIndex)
-    } else {
-      intent.removeExtra("torrent_file_index")
-    }
     viewModel.calculateVideoHash(uri)
 
     // Extract and set the new file name
@@ -8711,12 +8471,6 @@ class PlayerActivity :
     intent.getStringExtra("media_identifier")?.takeIf { it.isNotBlank() }?.let { return it }
 
     val source = extractUriFromIntent(intent)?.toString() ?: parsePathFromIntent(intent) ?: fileName
-    if (isTorrentSource(source, intent.type)) {
-      val fileIndex = intent.getIntExtra("torrent_file_index", -1)
-      return canonicalInfoHash(source)
-        ?.let { infoHash -> PlaybackIdentity.forTorrent(infoHash, fileIndex) }
-        ?: PlaybackIdentity.forUri("$source\u0000torrent-file:$fileIndex")
-    }
     return NetworkPlaybackUri
       .parse(source)
       ?.let { reference -> PlaybackIdentity.forNetwork(reference.connectionId, reference.path.value) }

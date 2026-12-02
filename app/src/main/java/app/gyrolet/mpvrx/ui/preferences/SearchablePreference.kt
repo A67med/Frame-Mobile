@@ -2010,62 +2010,7 @@ object SearchablePreferences {
           R.string.pref_audio_wavy_seekbar_title,
           listOf("audio", "wavy", "seekbar", "visualizer", "animation", "wave"),
         ),
-        SearchEntrySpec(
-          R.string.pref_audio_high_quality_artwork_title,
-          listOf(
-            "audio",
-            "music",
-            "artwork",
-            "album",
-            "cover",
-            "high quality",
-            "hd",
-            "resolution",
-            "apple",
-            "tidal",
-            "download",
-          ),
-        ),
-        SearchEntrySpec(
-          R.string.pref_audio_animated_artwork_title,
-          listOf(
-            "audio",
-            "music",
-            "animated",
-            "artwork",
-            "album",
-            "cover",
-            "apple",
-            "tidal",
-            "spotify",
-            "canvas",
-            "motion",
-          ),
-        ),
-        SearchEntrySpec(
-          R.string.pref_audio_animated_artwork_apple_music_title,
-          listOf("audio", "music", "animated", "artwork", "apple", "motion", "cover"),
-        ),
-        SearchEntrySpec(
-          R.string.pref_audio_animated_artwork_tidal_title,
-          listOf("audio", "music", "animated", "artwork", "tidal", "video", "cover"),
-        ),
       )
-      if (!app.gyrolet.mpvrx.BuildConfig.IS_PLAY_STORE_BUILD) {
-        addSearchEntries(
-          category = "Audio",
-          screen = AudioPreferencesScreen,
-          anchorItemIndex = 3,
-          SearchEntrySpec(
-            R.string.pref_audio_animated_artwork_spotify_title,
-            listOf("audio", "music", "animated", "artwork", "spotify", "canvas", "video"),
-          ),
-          SearchEntrySpec(
-            R.string.pref_spotify_sp_dc_cookie,
-            listOf("spotify", "cookie", "sp_dc", "session", "canvas", "artwork"),
-          ),
-        )
-      }
       addSearchEntries(
         category = "Audio",
         screen = AudioPreferencesScreen,
@@ -2165,7 +2110,6 @@ object SearchablePreferences {
           category = "Network",
           screen = NetworkConfigurationPreferencesScreen,
           anchorItemIndex = 1,
-          SearchEntrySpec(R.string.pref_enable_p2p_streaming_title, listOf("p2p", "torrent", "streaming", "enable")),
         )
       }
       addSearchEntries(
@@ -2221,52 +2165,6 @@ object SearchablePreferences {
         ),
       )
 
-      addSearchEntries(
-        category = "Media Servers",
-        screen = MediaServersPreferencesScreen,
-        anchorItemIndex = 1,
-        SearchEntrySpec(
-          R.string.pref_jellyfin_server_management,
-          listOf("jellyfin", "server", "remote", "streaming", "account"),
-        ),
-      )
-      addSearchEntries(
-        category = "Media Servers",
-        screen = MediaServersPreferencesScreen,
-        anchorItemIndex = 2,
-        SearchEntrySpec(
-          R.string.pref_seerr_server_management,
-          listOf("seerr", "jellyseerr", "overseerr", "requests", "server", "api"),
-        ),
-      )
-      addSearchEntries(
-        category = "Media Servers",
-        screen = MediaServersPreferencesScreen,
-        anchorItemIndex = 3,
-        SearchEntrySpec(
-          R.string.pref_navidrome_title,
-          listOf("navidrome", "subsonic", "opensubsonic", "music", "server", "stream", "audio"),
-        ),
-        SearchEntrySpec(
-          R.string.pref_navidrome_add_server,
-          listOf("navidrome", "subsonic", "connect", "server", "music"),
-          R.string.pref_navidrome_title,
-        ),
-      )
-      addSearchEntries(
-        category = "Media Servers",
-        screen = MediaServersPreferencesScreen,
-        anchorItemIndex = 4,
-        SearchEntrySpec(
-          R.string.pref_audiobookshelf_title,
-          listOf("audiobookshelf", "abs", "audiobook", "audiobooks", "server", "stream", "listening", "book"),
-        ),
-        SearchEntrySpec(
-          R.string.pref_audiobookshelf_add_server,
-          listOf("audiobookshelf", "abs", "connect", "server", "token", "login"),
-          R.string.pref_audiobookshelf_title,
-        ),
-      )
 
       addSearchEntries(
         category = "Appearance",
@@ -2613,46 +2511,6 @@ object SearchablePreferences {
         ),
       )
       addSearchEntries(
-        category = "Media Servers",
-        screen = MediaServersPreferencesScreen,
-        anchorItemIndex = 1,
-        SearchEntrySpec(
-          R.string.pref_jellyfin_title,
-          listOf("jellyfin", "server", "login"),
-          R.string.pref_jellyfin_server_management,
-        ),
-        SearchEntrySpec(
-          R.string.pref_jellyfin_add_server,
-          listOf("jellyfin", "add", "server"),
-          R.string.pref_jellyfin_server_management,
-        ),
-        SearchEntrySpec(
-          R.string.pref_jellyfin_add_another_server,
-          listOf("jellyfin", "another", "server"),
-          R.string.pref_jellyfin_server_management,
-        ),
-        SearchEntrySpec(
-          R.string.pref_seerr_title,
-          listOf("seerr", "jellyseerr", "overseerr", "server"),
-          R.string.pref_seerr_server_management,
-        ),
-        SearchEntrySpec(
-          R.string.pref_seerr_add_server,
-          listOf("seerr", "add", "server"),
-          R.string.pref_seerr_server_management,
-        ),
-        SearchEntrySpec(
-          R.string.pref_navidrome_add_another_server,
-          listOf("navidrome", "add", "server"),
-          R.string.pref_navidrome_title,
-        ),
-        SearchEntrySpec(
-          R.string.pref_audiobookshelf_add_another_server,
-          listOf("audiobookshelf", "add", "server"),
-          R.string.pref_audiobookshelf_title,
-        ),
-      )
-      addSearchEntries(
         category = "Folders",
         screen = SecureFolderSettingsScreen,
         anchorItemIndex = 0,
@@ -2832,13 +2690,6 @@ object SearchablePreferences {
         screen = AiIntegrationScreen,
       ),
       SearchablePreference(
-        titleRes = R.string.pref_media_servers_title,
-        summaryRes = R.string.pref_media_servers_summary,
-        keywords = listOf("jellyfin seerr jellyseerr overseerr media server streaming remote music player"),
-        category = "Media Servers",
-        screen = MediaServersPreferencesScreen,
-      ),
-      SearchablePreference(
         titleRes = R.string.pref_advanced,
         keywords =
           listOf(
@@ -2877,7 +2728,6 @@ object SearchablePreferences {
 
   private val playStoreHiddenTitles =
     setOf(
-      R.string.pref_enable_p2p_streaming_title,
       R.string.pref_player_web_stream_links_title,
       R.string.ui_yt_dlp_manager,
       R.string.ytdlp_subtitles_language,
@@ -2887,7 +2737,7 @@ object SearchablePreferences {
       R.string.pref_lyrics_display_mode,
     )
 
-  // Play builds omit AI, P2P and lyrics translation, so their settings must not surface.
+  // Play builds omit AI and lyrics translation, so their settings must not surface.
   private fun SearchablePreference.isAvailable(): Boolean =
     !app.gyrolet.mpvrx.BuildConfig.IS_PLAY_STORE_BUILD ||
       (screen != AiIntegrationScreen && titleRes?.let(playStoreHiddenTitles::contains) != true)

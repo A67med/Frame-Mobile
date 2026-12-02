@@ -28,11 +28,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import app.gyrolet.mpvrx.R
-import app.gyrolet.mpvrx.domain.download.AppDownloadManager
-import app.gyrolet.mpvrx.domain.download.DownloadLocations
-import app.gyrolet.mpvrx.domain.download.DownloadMetadata
-import app.gyrolet.mpvrx.domain.download.DownloadSources
-import app.gyrolet.mpvrx.domain.download.YtdlpDownloadEngine
 import app.gyrolet.mpvrx.preferences.AdvancedPreferences
 import app.gyrolet.mpvrx.preferences.MpvConfigControlledFeatures
 import app.gyrolet.mpvrx.preferences.MpvConfigOverride
@@ -122,7 +117,6 @@ fun PlayerSheets(
 ) {
   val context = LocalContext.current
   val isTelevision = DeviceFormFactor.isTelevision(context)
-  val qualityDownloadAction = rememberQualityDownloadAction(viewModel)
   val advancedPreferences = koinInject<AdvancedPreferences>()
   val storedConfigOverrides by advancedPreferences.mpvConfOverrides.collectAsState()
   val configOwnedOptions =
@@ -472,7 +466,6 @@ fun PlayerSheets(
       VideoQualitySheet(
         tracks = videoQualityTracks,
         onSelect = { track -> viewModel.selectVideoQuality(track, selectionGeneration) },
-        onDownload = qualityDownloadAction,
         onDismissRequest = onDismissRequest,
       )
     }
@@ -851,71 +844,6 @@ private fun rememberTrackFilePicker(
         // Keep the real path for mpv formats with sidecar files (e.g. .idx + .sub).
         onPicked(localFile?.let(Uri::fromFile) ?: uri)
       }
-    }
-  }
-}
-
-@Composable
-private fun rememberQualityDownloadAction(viewModel: PlayerViewModel): ((TrackNode) -> Unit)? {
-  val context = LocalContext.current
-  val downloadManager = koinInject<AppDownloadManager>()
-  val ytdlpEngine = koinInject<YtdlpDownloadEngine>()
-  var pendingRequest by remember { mutableStateOf<PlayerViewModel.QualityDownloadRequest?>(null) }
-
-  val enqueueRequest: (PlayerViewModel.QualityDownloadRequest) -> Unit = enqueue@{ request ->
-    if (request.jellyfinItemId != null) {
-      downloadManager.enqueueVideo(
-        url = request.sourceUrl,
-        directory = downloadManager.locations.linksDir(),
-        fileName = "${DownloadLocations.sanitizeName(request.title)}.${request.fileExtension}",
-        meta =
-          DownloadMetadata(
-            source = DownloadSources.JELLYFIN,
-            title = request.title,
-            sourceUrl = request.sourceUrl,
-            jellyfinItemId = request.jellyfinItemId,
-          ),
-        headers = request.headers,
-      )
-    } else {
-      val formatSelector = request.formatSelector ?: return@enqueue
-      ytdlpEngine.enqueue(
-        url = request.sourceUrl,
-        title = request.title,
-        directory = downloadManager.locations.linksDir(),
-        formatSelector = formatSelector,
-        mergeSeparateStreams = request.mergeSeparateStreams,
-      )
-    }
-    Toast.makeText(context, R.string.downloads_queued, Toast.LENGTH_SHORT).show()
-  }
-  val locationPicker =
-    rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-      val request = pendingRequest
-      pendingRequest = null
-      if (uri == null || request == null) return@rememberLauncherForActivityResult
-
-      runCatching {
-        context.contentResolver.takePersistableUriPermission(
-          uri,
-          Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-        )
-      }
-      if (downloadManager.locations.setLocationFromTree(uri) == null) {
-        Toast.makeText(context, R.string.downloads_location_invalid, Toast.LENGTH_LONG).show()
-      } else {
-        enqueueRequest(request)
-      }
-    }
-
-  if (!viewModel.canDownloadCurrentVideoQuality()) return null
-  return download@{ track ->
-    val request = viewModel.qualityDownloadRequest(track) ?: return@download
-    if (downloadManager.locations.isUsingCustomLocation()) {
-      enqueueRequest(request)
-    } else {
-      pendingRequest = request
-      locationPicker.launch(null)
     }
   }
 }

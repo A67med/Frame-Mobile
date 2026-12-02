@@ -13,7 +13,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
-import android.content.res.Configuration
 import android.media.AudioManager
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -40,7 +39,6 @@ import app.gyrolet.mpvrx.domain.network.NetworkPlaybackUri
 import app.gyrolet.mpvrx.domain.network.XtreamPlaybackUri
 import app.gyrolet.mpvrx.domain.syncplay.SyncplayFile
 import app.gyrolet.mpvrx.domain.syncplay.SyncplayPlaybackState
-import app.gyrolet.mpvrx.domain.torrent.TorrentStreamingState
 import app.gyrolet.mpvrx.preferences.AdvancedPreferences
 import app.gyrolet.mpvrx.preferences.AudioChannels
 import app.gyrolet.mpvrx.preferences.AudioPassthrough
@@ -90,7 +88,6 @@ import app.gyrolet.mpvrx.ui.preferences.CustomButton
 import app.gyrolet.mpvrx.ui.preferences.CustomButtonScriptLanguage
 import app.gyrolet.mpvrx.utils.logging.Log
 import app.gyrolet.mpvrx.utils.media.ChecksumUtils
-import app.gyrolet.mpvrx.utils.media.HttpUtils
 import app.gyrolet.mpvrx.utils.media.MediaInfoParser
 import app.gyrolet.mpvrx.utils.media.ParsedMediaInfo
 import app.gyrolet.mpvrx.utils.media.SubtitleHashUtils
@@ -340,8 +337,6 @@ class PlayerViewModel(
   private val _realtimeSubsStatus = MutableStateFlow("")
   val realtimeSubsStatus: StateFlow<String> = _realtimeSubsStatus.asStateFlow()
 
-  private val _torrentState = MutableStateFlow<TorrentStreamingState>(TorrentStreamingState.Idle)
-  val torrentState: StateFlow<TorrentStreamingState> = _torrentState.asStateFlow()
 
   private var realtimeSrtFile: java.io.File? = null
   private var realtimeSubtitleTrackId: Int? = null
@@ -783,107 +778,6 @@ class PlayerViewModel(
       .map { tracks -> tracks.isNotEmpty() }
       .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
-  data class QualityDownloadRequest(
-    val sourceUrl: String,
-    val title: String,
-    val formatSelector: String? = null,
-    val mergeSeparateStreams: Boolean = false,
-    val headers: Map<String, String> = emptyMap(),
-    val jellyfinItemId: String? = null,
-    val fileExtension: String = "mkv",
-  )
-
-  fun canDownloadCurrentVideoQuality(): Boolean = currentYouTubeSource() != null || currentJellyfinVideoSource() != null
-
-  fun qualityDownloadRequest(track: TrackNode): QualityDownloadRequest? {
-    val itemTitle =
-      PlaybackSession.state.value.currentItem
-        ?.title
-        ?.trim()
-        ?.takeIf(String::isNotBlank)
-    val jellyfinSource = currentJellyfinVideoSource()
-    if (jellyfinSource != null) {
-      val qualityLabel = videoQualityLabel(track)
-      val baseTitle = itemTitle ?: "Jellyfin"
-      return QualityDownloadRequest(
-        sourceUrl = jellyfinSource.sourceUrl,
-        title = if (qualityLabel.isBlank()) baseTitle else "$qualityLabel - $baseTitle",
-        headers = jellyfinSource.headers,
-        jellyfinItemId = jellyfinSource.itemId,
-        fileExtension = currentVideoContainerExtension(),
-      )
-    }
-
-    val sourceUrl = currentYouTubeSource() ?: return null
-    val selectedAudio =
-      pairedYtdlTrack(track, TrackNode::isAudio)
-        ?: allTracks.value.firstOrNull { candidate -> candidate.isAudio && candidate.isSelected }
-    val downloadSelection = buildYtdlDownloadSelection(videoTrack = track, audioTrack = selectedAudio) ?: return null
-    val fallbackTitle =
-      runCatching { HttpUtils.extractYouTubeVideoId(Uri.parse(sourceUrl)) }
-        .getOrNull()
-        ?.takeIf(String::isNotBlank)
-        ?: "YouTube"
-    val qualityLabel = videoQualityLabel(track)
-    val baseTitle = itemTitle ?: fallbackTitle
-    return QualityDownloadRequest(
-      sourceUrl = sourceUrl,
-      title = if (qualityLabel.isBlank()) baseTitle else "$qualityLabel - $baseTitle",
-      formatSelector = downloadSelection.formatSelector,
-      mergeSeparateStreams = downloadSelection.mergeSeparateStreams,
-    )
-  }
-
-  private fun videoQualityLabel(track: TrackNode): String =
-    buildList {
-      videoQualityDimension(track).takeIf { it > 0L }?.let { dimension -> add("${dimension}p") }
-      track.demuxFps
-        ?.takeIf { it > 0.0 }
-        ?.toInt()
-        ?.let { fps -> add("${fps}fps") }
-      track.codec
-        ?.trim()
-        ?.takeIf(String::isNotBlank)
-        ?.uppercase(Locale.ROOT)
-        ?.let(::add)
-    }.joinToString(" ")
-
-  private data class JellyfinVideoSource(
-    val sourceUrl: String,
-    val headers: Map<String, String>,
-    val itemId: String,
-  )
-
-  private fun currentJellyfinVideoSource(): JellyfinVideoSource? {
-    val item = PlaybackSession.state.value.currentItem ?: return null
-    val sourceUrl = item.playableUri.trim().takeIf(String::isNotBlank) ?: return null
-    val uri = runCatching { Uri.parse(sourceUrl) }.getOrNull() ?: return null
-    val videoSegmentIndex = uri.pathSegments.indexOfFirst { it.equals("Videos", ignoreCase = true) }
-    val itemId = uri.pathSegments.getOrNull(videoSegmentIndex + 1)?.takeIf(String::isNotBlank) ?: return null
-    val isStaticStream =
-      runCatching { uri.getQueryParameter("static")?.equals("true", ignoreCase = true) }.getOrNull() == true
-    val hasAuthentication =
-      item.headers.any { (name, value) -> name.equals("X-Emby-Token", ignoreCase = true) && value.isNotBlank() } ||
-        runCatching { !uri.getQueryParameter("api_key").isNullOrBlank() }.getOrDefault(false)
-    return if (videoSegmentIndex >= 0 && isStaticStream && hasAuthentication) {
-      JellyfinVideoSource(sourceUrl = sourceUrl, headers = item.headers, itemId = itemId)
-    } else {
-      null
-    }
-  }
-
-  private fun currentVideoContainerExtension(): String {
-    val format = PlaybackSession.getPropertyString("file-format")?.lowercase(Locale.ROOT).orEmpty()
-    return when {
-      "matroska" in format -> "mkv"
-      "webm" in format -> "webm"
-      "mp4" in format || "mov" in format -> "mp4"
-      "mpegts" in format -> "ts"
-      "avi" in format -> "avi"
-      else -> "mkv"
-    }
-  }
-
   fun selectVideoQuality(
     track: TrackNode,
     expectedGeneration: Long,
@@ -998,17 +892,6 @@ class PlayerViewModel(
     }
   }
 
-  private fun currentYouTubeSource(): String? {
-    if (!app.gyrolet.mpvrx.BuildConfig.ENABLE_YTDLP) return null
-    val item = PlaybackSession.state.value.currentItem ?: return null
-    return sequenceOf(item.originalUri, item.playableUri)
-      .map(String::trim)
-      .filter(String::isNotBlank)
-      .firstOrNull { source ->
-        runCatching { HttpUtils.isYouTubeUrl(Uri.parse(source)) }.getOrDefault(false)
-      }
-  }
-
   private fun pairedYtdlTrack(
     track: TrackNode,
     matchesType: (TrackNode) -> Boolean,
@@ -1046,29 +929,6 @@ class PlayerViewModel(
     }
   }
 
-  private fun buildYtdlDownloadSelection(
-    videoTrack: TrackNode,
-    audioTrack: TrackNode?,
-  ): YtdlDownloadSelection? {
-    val videoFormatId = ytdlFormatId(videoTrack)
-    val audioFormatId = audioTrack?.let(::ytdlFormatId)
-    val videoSelector =
-      videoFormatId
-        ?: videoQualityDimension(videoTrack)
-          .takeIf { it > 0L }
-          ?.let { dimension -> "bestvideo[height<=?$dimension]" }
-        ?: return null
-    val isMuxedFormat = videoFormatId != null && videoFormatId == audioFormatId
-    return if (isMuxedFormat) {
-      YtdlDownloadSelection(formatSelector = "$videoSelector/best", mergeSeparateStreams = false)
-    } else {
-      YtdlDownloadSelection(
-        formatSelector = "$videoSelector,${audioFormatId ?: "bestaudio"}",
-        mergeSeparateStreams = true,
-      )
-    }
-  }
-
   private fun ytdlFormatId(track: TrackNode): String? = track.ytdlFormatId
 
   private fun videoQualityDimension(track: TrackNode): Long {
@@ -1089,11 +949,6 @@ class PlayerViewModel(
 
   private fun videoPixelCount(track: TrackNode): Long =
     (track.demuxW ?: 0L).coerceAtLeast(0L) * (track.demuxH ?: 0L).coerceAtLeast(0L)
-
-  private data class YtdlDownloadSelection(
-    val formatSelector: String,
-    val mergeSeparateStreams: Boolean,
-  )
 
   private val _playerPresentation = MutableStateFlow<Boolean?>(null)
   val playerPresentation: StateFlow<Boolean?> = _playerPresentation.asStateFlow()
@@ -3679,10 +3534,6 @@ class PlayerViewModel(
     syncplayManager.updateFileInfo(currentSyncplayFileInfo())
     applyEqualizerMpvFilters()
     if (isAudioOnly.value) loadLyricsForCurrentTrack()
-  }
-
-  fun updateTorrentState(state: TorrentStreamingState) {
-    _torrentState.value = state
   }
 
   private fun currentSyncplayPlaybackState(): SyncplayPlaybackState =

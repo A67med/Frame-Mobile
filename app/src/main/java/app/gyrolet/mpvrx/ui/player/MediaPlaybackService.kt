@@ -51,7 +51,6 @@ import app.gyrolet.mpvrx.database.repository.PlaylistRepository
 import app.gyrolet.mpvrx.domain.playbackstate.repository.PlaybackStateRepository
 import app.gyrolet.mpvrx.domain.thumbnail.ThumbnailRepository
 import app.gyrolet.mpvrx.domain.thumbnail.getArtwork
-import app.gyrolet.mpvrx.domain.torrent.TorrentStreamingEngine
 import app.gyrolet.mpvrx.preferences.AudioPreferences
 import app.gyrolet.mpvrx.preferences.BrowserPreferences
 import app.gyrolet.mpvrx.preferences.GesturePreferences
@@ -318,7 +317,6 @@ class MediaPlaybackService :
   private val playbackStateRepository: PlaybackStateRepository by inject()
   private val framePlaybackSync: com.a67med.frame.library.FramePlaybackSync by inject()
   private val frameLibrary: com.a67med.frame.library.SmartLibraryManager by inject()
-  private val torrentStreamingEngine: TorrentStreamingEngine by inject()
   private val subtitlesPreferences: SubtitlesPreferences by inject()
   private val lyricsRepository: LyricsRepository by inject()
   private val lyricsTranslationService: LyricsTranslationService by inject()
@@ -731,8 +729,6 @@ class MediaPlaybackService :
       thumbnailRepository.cacheRevision.drop(1).collect {
         replaceOwnedThumbnail(null)
         updateMediaSessionMetadata()
-        MediaPlayerWidget.clearArtworkCache()
-        MediaPlayerWidget.requestUpdate(this@MediaPlaybackService)
         PlaybackSession.queue.value.currentItem
           ?.let(::loadSessionArtwork)
       }
@@ -1281,7 +1277,6 @@ class MediaPlaybackService :
 
   private fun refreshTransportControls() {
     updateMediaSessionPlaybackState()
-    MediaPlayerWidget.requestUpdate(this)
   }
 
   private fun togglePlaybackFromNotification() {
@@ -1300,7 +1295,6 @@ class MediaPlaybackService :
     if (!force && !canHandleTransportAction()) return
     handingBackToActivity = false
     schedulePlaybackStateSave(force = true)
-    torrentStreamingEngine.stopStream()
     PlaybackSession.stop(clearQueue = true)
     paused = true
     mediaSession.setPlaybackState(
@@ -1333,7 +1327,6 @@ class MediaPlaybackService :
     PlaybackSession.stopIfDetached(
       expectedGeneration = expectedGeneration ?: PlaybackSession.state.value.generation,
       ownerIsActive = { activeInstance === this && !activityForeground && !handingBackToActivity },
-      beforeStop = { torrentStreamingEngine.stopStream() },
     )
   }
 
@@ -2235,7 +2228,6 @@ class MediaPlaybackService :
     if (::mediaSession.isInitialized && !mpvAccessReleased) {
       stopPlaybackAndService(force = true)
     } else {
-      torrentStreamingEngine.stopStream()
       PlaybackSession.stop(clearQueue = true)
       backgroundRequested = false
       leaveForeground("the task was removed from Recents")

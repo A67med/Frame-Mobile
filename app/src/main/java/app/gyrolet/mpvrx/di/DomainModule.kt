@@ -13,7 +13,6 @@ import app.gyrolet.mpvrx.domain.anime4k.Anime4KManager
 import app.gyrolet.mpvrx.domain.fonts.GoogleFontsRepository
 import app.gyrolet.mpvrx.domain.hdr.HdrToysManager
 import app.gyrolet.mpvrx.domain.hdr.MpvShaderRuntime
-import app.gyrolet.mpvrx.domain.torrent.TorrentStreamingEngine
 import app.gyrolet.mpvrx.network.AndroidCookieJar
 import app.gyrolet.mpvrx.network.SharedHttpClient
 import app.gyrolet.mpvrx.preferences.AiPreferences
@@ -119,40 +118,11 @@ val domainModule =
         .LrcLibApiService(get())
     }
     single {
-      app.gyrolet.mpvrx.data.artwork
-        .AppleMusicArtworkRepository(get())
-    }
-    single {
-      app.gyrolet.mpvrx.data.artwork
-        .TidalArtworkRepository(get())
-    }
-    single {
-      app.gyrolet.mpvrx.data.artwork
-        .SpotifyToken(androidContext(), get(), get())
-    }
-    single {
-      app.gyrolet.mpvrx.data.artwork
-        .SpotifyArtworkRepository(get(), get())
-    }
-    single {
-      app.gyrolet.mpvrx.data.artwork
-        .MotionArtworkResolver(get(), get(), get())
-    }
-    single {
-      app.gyrolet.mpvrx.data.artwork
-        .HighQualityArtworkRepository(androidContext(), get(), get())
-    }
-    single {
       app.gyrolet.mpvrx.data.lyrics
         .LyricsTranslationService(get())
     }
     single {
       app.gyrolet.mpvrx.repository.lyrics
         .LyricsRepository(androidContext(), get(), get())
-    }
-    single { TorrentStreamingEngine(androidContext()) }
-    single {
-      app.gyrolet.mpvrx.repository
-        .SeerrRepository(get(), get(), get())
     }
   }

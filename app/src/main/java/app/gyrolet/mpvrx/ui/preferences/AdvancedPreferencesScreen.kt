@@ -48,7 +48,6 @@ import androidx.core.net.toUri
 import androidx.core.os.LocaleListCompat
 import androidx.documentfile.provider.DocumentFile
 import app.gyrolet.mpvrx.R
-import app.gyrolet.mpvrx.domain.download.DownloadLocations
 import app.gyrolet.mpvrx.domain.playbackstate.repository.PlaybackStateRepository
 import app.gyrolet.mpvrx.domain.thumbnail.ThumbnailRepository
 import app.gyrolet.mpvrx.preferences.AdvancedPreferences
@@ -133,7 +132,6 @@ object AdvancedPreferencesScreen : ScrollableSettingsScreen {
     val preferences = koinInject<AdvancedPreferences>()
     val mpvConfigCache = koinInject<MpvConfigCache>()
     val settingsManager = koinInject<SettingsManager>()
-    val downloadLocations = koinInject<DownloadLocations>()
     val foldersPreferences = koinInject<FoldersPreferences>()
     val subtitlesPreferences = koinInject<SubtitlesPreferences>()
     val scope = rememberCoroutineScope()
@@ -248,16 +246,8 @@ object AdvancedPreferencesScreen : ScrollableSettingsScreen {
         preferences.mpvConfStorageUri.set(uriString)
         subtitlesPreferences.subtitleSaveFolder.set(uriString)
         val root = DocumentFile.fromTreeUri(context, uri) ?: return@rememberLauncherForActivityResult
-        listOf("Backup", "Downloads", "fonts", "Subtitles", "scripts", "script-opts", "shaders").forEach { name ->
+        listOf("Backup", "fonts", "Subtitles", "scripts", "script-opts", "shaders").forEach { name ->
           if (root.findChildIgnoreCase(name) == null) root.createDirectory(name)
-        }
-        if (downloadLocations.setLocationUnderTree(uri, "Downloads") == null) {
-          Toast
-            .makeText(
-              context,
-              context.getString(R.string.onboarding_configuration_restore_failed, unknownError),
-              Toast.LENGTH_LONG,
-            ).show()
         }
         if (autoBackupEnabled) {
           scope.launch {

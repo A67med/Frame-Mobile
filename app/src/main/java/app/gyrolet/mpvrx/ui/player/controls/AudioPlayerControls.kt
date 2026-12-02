@@ -149,7 +149,6 @@ import androidx.core.graphics.ColorUtils
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.palette.graphics.Palette
 import app.gyrolet.mpvrx.R
-import app.gyrolet.mpvrx.data.artwork.MotionArtworkQuery
 import app.gyrolet.mpvrx.database.repository.PlaylistRepository
 import app.gyrolet.mpvrx.domain.media.model.Video
 import app.gyrolet.mpvrx.domain.thumbnail.EmbeddedArtworkResolver
@@ -253,7 +252,6 @@ internal data class AudioPresentationMetadata(
   val artwork: Bitmap?,
   val artist: String?,
   val motionArtwork: ByteArray? = null,
-  val folderMotionArtworkUri: String? = null,
 )
 
 /**
@@ -331,15 +329,11 @@ private object AudioPresentationMetadataCache {
       }
 
       // An old native retriever may still be unwinding; Android artwork must not wait for it.
-      val localFolderMotion =
-        app.gyrolet.mpvrx.domain.thumbnail.EmbeddedArtworkCandidates
-          .audioFolderMotionPath(pathOrUri)
       if (
         isLocalArtworkSource(pathOrUri) &&
         generator != app.gyrolet.mpvrx.preferences.ThumbnailGenerator.Native &&
         generator != app.gyrolet.mpvrx.preferences.ThumbnailGenerator.MediaStore &&
-        !pathOrUri.startsWith("content://", ignoreCase = true) &&
-        localFolderMotion == null
+        !pathOrUri.startsWith("content://", ignoreCase = true)
       ) {
         return@withContext AudioPresentationMetadata(
           artwork = repository.getArtwork(pathOrUri),
@@ -403,14 +397,6 @@ private object AudioPresentationMetadataCache {
               } else {
                 null
               }
-            // Keep a still image underneath while a selected motion cover buffers.
-            val folderMotion =
-              if (embeddedArtwork == null && sidecarArtwork == null) {
-                app.gyrolet.mpvrx.domain.thumbnail.EmbeddedArtworkCandidates
-                  .audioFolderMotionPath(cleanPath ?: pathOrUri)
-              } else {
-                null
-              }
             AudioPresentationMetadata(
               artwork = embeddedArtwork ?: sidecarArtwork ?: explicitArtwork,
               artist =
@@ -421,7 +407,6 @@ private object AudioPresentationMetadataCache {
                     ?: it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_COMPOSER)
                 },
               motionArtwork = EmbeddedMotionArtwork.animatedBytes(pictureBytes),
-              folderMotionArtworkUri = folderMotion,
             )
           } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
@@ -442,15 +427,6 @@ private object AudioPresentationMetadataCache {
             AudioPresentationMetadata(
               artwork = fallbackArtwork,
               artist = null,
-              folderMotionArtworkUri =
-                if (fallbackArtwork == null) {
-                  localFolderMotion
-                    ?: app.gyrolet.mpvrx.domain.thumbnail.EmbeddedArtworkCandidates.audioFolderMotionPath(
-                      cleanPath ?: pathOrUri,
-                    )
-                } else {
-                  null
-                },
             )
           } finally {
             runCatching { retriever?.release() }
@@ -781,9 +757,7 @@ private fun CoverArtCardImage(
   artworkUrl: String? = null,
   contentScale: ContentScale = ContentScale.Crop,
   motionArtwork: ByteArray? = null,
-  localMotionArtworkUri: String? = null,
   isPlaying: Boolean = false,
-  remoteMotionQuery: MotionArtworkQuery? = null,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -827,7 +801,7 @@ private fun CoverArtCardImage(
         contentScale = contentScale,
         modifier = Modifier.fillMaxSize(),
       )
-    } else if (animatedDrawable == null && localMotionArtworkUri == null) {
+    } else if (animatedDrawable == null) {
       Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
@@ -847,19 +821,6 @@ private fun CoverArtCardImage(
         drawable = animatedDrawable,
         isPlaying = isPlaying,
         fit = contentScale == ContentScale.Fit,
-        modifier = Modifier.fillMaxSize(),
-      )
-    } else if (localMotionArtworkUri != null) {
-      LocalFolderMotionArtworkVideo(
-        uri = localMotionArtworkUri,
-        isPlaying = isPlaying,
-        modifier = Modifier.fillMaxSize(),
-      )
-    }
-    if (remoteMotionQuery != null && animatedDrawable == null) {
-      RemoteMotionArtwork(
-        query = remoteMotionQuery,
-        isPlaying = isPlaying,
         modifier = Modifier.fillMaxSize(),
       )
     }
@@ -891,8 +852,6 @@ private fun ImmersiveArtworkBackground(
   bitmap: Bitmap?,
   artworkUrl: String?,
   motionArtwork: ByteArray?,
-  localMotionArtworkUri: String?,
-  remoteMotionQuery: MotionArtworkQuery?,
   isPlaying: Boolean,
   landscape: Boolean,
   swipeOffset: androidx.compose.runtime.State<Float>,
@@ -977,10 +936,6 @@ private fun ImmersiveArtworkBackground(
           bitmap = bitmap,
           artworkUrl = artworkUrl,
           motionArtwork = motionArtwork.takeUnless { reducedMotion },
-          localMotionArtworkUri = localMotionArtworkUri.takeUnless { reducedMotion },
-          // The square cut, centre-cropped to fill the background. Providers' tall cuts often
-          // inset the square cover on a plain backdrop, which left a small clip in a blank area.
-          remoteMotionQuery = remoteMotionQuery.takeUnless { reducedMotion },
           isPlaying = isPlaying && !reducedMotion,
         )
       }
@@ -1201,22 +1156,7 @@ fun AudioPlayerControls(
 
   val audioPreferences = koinInject<AudioPreferences>()
   val immersiveArtworkEnabled by audioPreferences.immersiveArtwork.collectAsState()
-  val animatedAlbumArtwork by audioPreferences.animatedAlbumArtwork.collectAsState()
-  val highQualityArtwork by audioPreferences.highQualityArtwork.collectAsState()
-  val artworkQuery =
-    rememberArtworkQuery(
-      enabled = (animatedAlbumArtwork || highQualityArtwork) && !isAudiobook,
-      phase = playbackState.phase,
-      generation = playbackState.generation,
-      itemTitle = currentItem?.title,
-      mediaTitle = mediaTitle,
-      artistFallback = displayArtist,
-    )
-  val motionQuery = artworkQuery?.takeIf { animatedAlbumArtwork }
-  // The catalogue's own cover replaces the embedded one whatever its resolution; until it is
-  // cached the embedded art shows, and it stays when no catalogue knows the song.
-  val highQualityCover = rememberHighQualityArtwork(artworkQuery?.takeIf { highQualityArtwork })
-  val albumArtBitmap = highQualityCover ?: embeddedAlbumArt
+  val albumArtBitmap = embeddedAlbumArt
   val appearancePreferences = koinInject<AppearancePreferences>()
   val audioVisualizerStyle by audioPreferences.audioVisualizerStyle.collectAsState()
   val audioWavySeekbar by audioPreferences.audioWavySeekbar.collectAsState()
@@ -1599,9 +1539,7 @@ fun AudioPlayerControls(
       (
         albumArtBitmap != null ||
           !currentArtworkUri.isNullOrBlank() ||
-          currentAudioPresentation?.motionArtwork != null ||
-          currentAudioPresentation?.folderMotionArtworkUri != null ||
-          motionQuery != null
+          currentAudioPresentation?.motionArtwork != null
       )
   // PlayerActivity uses light status-bar icons; the in-app player follows the app's bar style.
   val useLightImmersiveHeaderContent =
@@ -1705,11 +1643,6 @@ fun AudioPlayerControls(
         bitmap = activeCoverOverride ?: albumArtBitmap,
         artworkUrl = currentArtworkUri?.takeUnless { isLocalArtworkSource(currentMediaSource) },
         motionArtwork = currentAudioPresentation?.motionArtwork?.takeIf { activeCoverOverride == null },
-        localMotionArtworkUri =
-          currentAudioPresentation?.folderMotionArtworkUri?.takeIf {
-            activeCoverOverride == null
-          },
-        remoteMotionQuery = motionQuery?.takeIf { activeCoverOverride == null },
         isPlaying = isPlaying,
         landscape = !isPortrait,
         swipeOffset = animatableOffsetX.asState(),
@@ -2164,16 +2097,8 @@ fun AudioPlayerControls(
                             currentAudioPresentation?.motionArtwork?.takeIf {
                               activeCoverOverride == null
                             },
-                          localMotionArtworkUri =
-                            currentAudioPresentation?.folderMotionArtworkUri?.takeIf {
-                              activeCoverOverride ==
-                                null
-                            },
                           isPlaying = isPlaying,
-                          remoteMotionQuery =
-                            motionQuery?.takeIf {
-                              activeCoverOverride == null && !showVisualizer && !showInPlaceLyrics
-                            },
+
                           modifier = Modifier.artworkHeaderVignette(immersiveSurface, 120.dp),
                         )
                       }

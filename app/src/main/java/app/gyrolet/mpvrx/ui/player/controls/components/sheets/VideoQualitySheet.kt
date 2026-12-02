@@ -39,8 +39,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.presentation.components.PlayerSheet
-import app.gyrolet.mpvrx.presentation.components.PlayerSheetAction
-import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.player.TrackNode
 import app.gyrolet.mpvrx.ui.theme.AppConnectedShapeTokens
 import app.gyrolet.mpvrx.ui.theme.AppMotion
@@ -52,7 +50,6 @@ import app.gyrolet.mpvrx.ui.utils.rememberAppHaptics
 fun VideoQualitySheet(
   tracks: List<TrackNode>,
   onSelect: (TrackNode) -> Unit,
-  onDownload: ((TrackNode) -> Unit)? = null,
   onDismissRequest: () -> Unit,
 ) {
   PlayerSheet(onDismissRequest, title = stringResource(R.string.player_video_quality)) {
@@ -91,7 +88,7 @@ fun VideoQualitySheet(
                     onSelect(track)
                     if (!track.isSelected) haptics.selection(true)
                     onDismissRequest()
-                  }.padding(start = 16.dp, end = if (onDownload == null) 16.dp else 4.dp, top = 10.dp, bottom = 10.dp),
+                  }.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
             ) {
               RadioButton(
                 selected = track.isSelected,
@@ -111,13 +108,6 @@ fun VideoQualitySheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 }
-              }
-              if (onDownload != null) {
-                PlayerSheetAction(
-                  Icons.RoundedFilled.Download,
-                  stringResource(R.string.downloads_download),
-                  { onDownload(track) },
-                )
               }
             }
           }

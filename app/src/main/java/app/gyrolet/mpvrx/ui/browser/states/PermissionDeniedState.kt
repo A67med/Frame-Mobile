@@ -92,7 +92,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import app.gyrolet.mpvrx.BuildConfig
 import app.gyrolet.mpvrx.R
-import app.gyrolet.mpvrx.domain.download.DownloadLocations
 import app.gyrolet.mpvrx.preferences.AdvancedPreferences
 import app.gyrolet.mpvrx.preferences.BrowserPreferences
 import app.gyrolet.mpvrx.preferences.FoldersPreferences
@@ -216,7 +215,6 @@ fun PermissionDeniedState(
   val foldersPreferences = koinInject<FoldersPreferences>()
   val subtitlesPreferences = koinInject<SubtitlesPreferences>()
   val settingsManager = koinInject<SettingsManager>()
-  val downloadLocations = koinInject<DownloadLocations>()
   var configurationFolderUri by rememberSaveable { mutableStateOf(advancedPreferences.mpvConfStorageUri.get()) }
   var configurationMessage by rememberSaveable { mutableStateOf<String?>(null) }
   var restoredSettings by rememberSaveable { mutableStateOf(false) }
@@ -237,7 +235,7 @@ fun PermissionDeniedState(
         try {
           withContext(Dispatchers.IO) {
             val root = DocumentFile.fromTreeUri(context, uri) ?: error("Configuration folder is unavailable")
-            listOf("Backup", "Downloads", "fonts", "Subtitles", "scripts", "script-opts", "shaders").forEach { name ->
+            listOf("Backup", "fonts", "Subtitles", "scripts", "script-opts", "shaders").forEach { name ->
               val existing = root.findChildIgnoreCase(name)
               if (existing ==
                 null
@@ -246,9 +244,6 @@ fun PermissionDeniedState(
               } else {
                 require(existing.isDirectory) { "$name is not a folder" }
               }
-            }
-            check(downloadLocations.prepareLocationUnderTree(uri, "Downloads") != null) {
-              "Downloads folder is not accessible"
             }
           }
           val restored = settingsManager.restoreNewestFromConfiguration(uriString)
@@ -259,9 +254,6 @@ fun PermissionDeniedState(
           foldersPreferences.baseStorageFolder.set(uriString)
           advancedPreferences.mpvConfStorageUri.set(uriString)
           subtitlesPreferences.subtitleSaveFolder.set(uriString)
-          check(downloadLocations.setLocationUnderTree(uri, "Downloads") != null) {
-            "Downloads folder is not accessible"
-          }
           configurationFolderUri = uriString
           configurationMessage =
             restored.fold(

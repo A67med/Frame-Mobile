@@ -120,7 +120,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import app.gyrolet.mpvrx.R
-import app.gyrolet.mpvrx.domain.torrent.TorrentStreamingState
 import app.gyrolet.mpvrx.preferences.AdvancedPreferences
 import app.gyrolet.mpvrx.preferences.AiPreferences
 import app.gyrolet.mpvrx.preferences.AppearancePreferences
@@ -495,7 +494,6 @@ fun PlayerControls(
   val showBufferedRange by playerPreferences.showBufferedRange.collectAsState()
   val showChapterIndicators by playerPreferences.showChapterIndicators.collectAsState()
   // The buffering pill reads torrent details itself, so stats ticks do not re-run the controls tree.
-  val torrentStateHolder = viewModel.torrentState.collectAsState()
   val videoOpenAnimState by viewModel.videoOpenAnimationState.collectAsState()
   val showLoadingCircle by playerPreferences.showLoadingCircle.collectAsState()
 
@@ -2024,19 +2022,8 @@ fun PlayerControls(
                   )
                   val cachePercent = bufferingState.cachePercent
                   val cacheSeconds = bufferingState.cacheSeconds
-                  val currentTorrentState = torrentStateHolder.value
                   val bufferText =
                     when {
-                      currentTorrentState is TorrentStreamingState.Streaming &&
-                        currentQueueItem?.playableUri == currentTorrentState.localUrl -> {
-                        val streamState = currentTorrentState
-                        val speed =
-                          app.gyrolet.mpvrx.domain.torrent
-                            .formatTorrentSpeed(streamState.downloadSpeed)
-                        val peers = "${streamState.peers} peers"
-                        val progress = "${(streamState.bufferProgress * 100).toInt()}%"
-                        "$speed | $peers | $progress"
-                      }
                       // mpv only reports a fill target while it is actually holding playback for cache.
                       isMpvBuffering && cachePercent != null && cachePercent in 1..99 ->
                         stringResource(R.string.player_buffering_percent, cachePercent)

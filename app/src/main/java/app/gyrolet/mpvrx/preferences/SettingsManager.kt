@@ -529,9 +529,7 @@ class SettingsManager(
       { koin.get<AiPreferences>() },
       { koin.get<YtdlPreferences>() },
       { koin.get<SecureFolderPreferences>() },
-      { koin.get<SeerrPreferences>() },
       { koin.get<MediaServerPreferences>() },
-      { koin.get<DownloadPreferences>() },
     ).forEach { resolve -> runCatching { resolve() } }
   }
 
