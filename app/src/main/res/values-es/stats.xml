@@ -265,13 +265,6 @@
   <string name="diagnostics_battery_live">Batería actual</string>
   <string name="diagnostics_session_battery_percent_value">Aprox. %1$.0f puntos porcentuales</string>
   <string name="diagnostics_session_battery_unavailable">Contadores de batería no disponibles</string>
-  <string name="diagnostics_torrent_header">TORRENT</string>
-  <string name="diagnostics_torrent_peer_status">Estado de pares</string>
-  <string name="diagnostics_torrent_peers_value">%1$d pares | %2$d semillas</string>
-  <string name="diagnostics_torrent_loaded">Descargado</string>
-  <string name="diagnostics_torrent_loaded_value">%1$s / %2$s (%3$d%%)</string>
-  <string name="diagnostics_torrent_transfer">Transferencia</string>
-  <string name="diagnostics_torrent_transfer_value">Bajada %1$s | Subida %2$s</string>
   <string name="diagnostics_app_cpu">CPU de la app</string>
   <string name="diagnostics_memory_cache_header">MEMORIA Y CACHÉ</string>
   <string name="diagnostics_process_memory">Proceso</string>

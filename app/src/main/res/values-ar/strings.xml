@@ -974,7 +974,6 @@
     <item quantity="many">%1$d مساهمة</item>
     <item quantity="other">%1$d مساهمة</item>
   </plurals>
-  <string name="ytdlp_container">الحاوية</string>
   <string name="ytdlp_subtitles_language">الترجمة واللغة</string>
   <string name="ytdlp_playlist_behavior">سلوك قائمة التشغيل</string>
   <string name="ui_file_size">حجم الملف</string>
@@ -1203,7 +1202,6 @@
   <string name="ui_copy">نسخ</string>
   <string name="ui_separator">فاصل</string>
   <string name="ui_toggle_menu">تبديل القائمة</string>
-  <string name="ui_quick_play">التشغيل السريع</string>
   <string name="ui_open_file">فتح ملف</string>
   <string name="ui_open_link">فتح رابط</string>
   <string name="ui_search_folders_and_videos">البحث في المجلدات ومقاطع الفيديو...</string>
@@ -1527,7 +1525,6 @@
   <string name="oss_androidx_activity_description">يربط أنشطة Android وواجهات دورة الحياة مع Compose.</string>
   <string name="oss_jsch_description">عميل SSH وSFTP للوصول إلى الملفات البعيدة.</string>
   <string name="oss_libarchive_android_description">روابط libarchive لنظام Android تُستخدم لاستخراج أرشيفات الترجمة.</string>
-  <string name="oss_libtorrent4j_description">روابط Java ومكتبات أصلية لبث BitTorrent.</string>
   <string name="oss_markdown_renderer_description">يعرض Markdown كمحتوى Compose أصلي بتصميم Material 3.</string>
   <string name="oss_mpv_description">محرك تشغيل وسائط أصلي للصوت والفيديو والترجمات.</string>
   <string name="oss_mpvlib_android_description">غلاف Android لمكتبة libmpv تستخدمه إصدارات Standard وNo-Vulkan وFongMi.</string>
@@ -1570,19 +1567,6 @@
   <string name="filter_preset_name_taken">يوجد إعداد مسبق بهذا الاسم بالفعل</string>
   <string name="filter_preset_menu_description">خيارات الإعداد المسبق</string>
   <string name="filter_preset_save">حفظ</string>
-  <string name="syncplay_title">Syncplay</string>
-  <string name="syncplay_description">شاهدوا معًا عبر خادم Syncplay.</string>
-  <string name="syncplay_connected_as">متصل باسم %1$s في الغرفة %2$s</string>
-  <string name="syncplay_users_in_room">المستخدمون في الغرفة:</string>
-  <string name="syncplay_disconnect">قطع الاتصال</string>
-  <string name="syncplay_server_host">عنوان الخادم</string>
-  <string name="syncplay_port">المنفذ</string>
-  <string name="syncplay_username">اسم المستخدم</string>
-  <string name="syncplay_room_name">اسم الغرفة</string>
-  <string name="syncplay_password_optional">كلمة المرور (اختيارية)</string>
-  <string name="syncplay_error">خطأ: %1$s</string>
-  <string name="syncplay_connect">اتصال</string>
-  <string name="syncplay_connecting">جارٍ الاتصال…</string>
   <string name="syncplay_player_status">Syncplay: %1$s (%2$d مستخدمين)</string>
   <!-- Additional synchronized strings -->
 
@@ -1725,24 +1709,14 @@
 
   <!-- Missing strings aligned with default values/strings.xml -->
   <string name="pref_enable_p2p_streaming_title">تفعيل بث التورنت P2P</string>
-  <string name="pref_enable_p2p_streaming_summary">بث الوسائط القابلة للتشغيل من روابط المغناطيس وملفات التورنت</string>
   <string name="pref_audio_drc_title">ضغط المدى الديناميكي (DRC)</string>
   <string name="pref_audio_drc_summary">ضغط النطاق الديناميكي للصوت لتعزيز الحوار الهادئ وتخفيف الأصوات العالية</string>
   <string name="pref_audio_effects">معالجة الصوت</string>
   <string name="pref_audio_visualizer_style_particle">جسيمات</string>
   <string name="pref_section_p2p_streaming">بث P2P</string>
   <string name="pref_network_summary">بث P2P ومدير yt-dlp</string>
-  <string name="toast_torrent_streaming_disabled">فعّل بث التورنت P2P في الإعدادات المتقدمة أولاً</string>
   <string name="ui_new_password_keep_existing">كلمة مرور جديدة (اتركها فارغة للإبقاء على كلمة المرور المحفوظة)</string>
   <string name="ui_clear_saved_password">مسح كلمة المرور المحفوظة</string>
-  <plurals name="torrent_picker_playable_count">
-    <item quantity="zero">لا توجد ملفات قابلة للتشغيل (%1$d)</item>
-    <item quantity="one">%1$d ملف قابل للتشغيل</item>
-    <item quantity="two">ملفان قابلان للتشغيل (%1$d)</item>
-    <item quantity="few">%1$d ملفات قابلة للتشغيل</item>
-    <item quantity="many">%1$d ملفًا قابلًا للتشغيل</item>
-    <item quantity="other">%1$d ملف قابل للتشغيل</item>
-  </plurals>
     <string name="pref_nav_jellyfin_title">إظهار علامة تبويب Jellyfin</string>
     <string name="pref_nav_jellyfin_summary">إظهار أو إخفاء Jellyfin في شريط التنقل السفلي</string>
     <string name="pref_autoplay_next_audio_title">تشغيل الصوت التالي تلقائياً</string>
@@ -1752,15 +1726,10 @@
     <string name="ui_play_now">تشغيل</string>
     <string name="ui_no_saved_media_title">لا توجد روابط محفوظة</string>
     <string name="ui_no_saved_media_description">أضف رابط بث أو رابط مغناطيسي أو رابطًا حديثًا.</string>
-    <string name="ui_search_episodes">بحث في الحلقات…</string>
-    <string name="ui_sort_ascending">ترتيب تصاعدي</string>
-    <string name="ui_sort_descending">ترتيب تنازلي</string>
-    <string name="ui_no_matching_episodes">لا توجد حلقات مطابقة</string>
     <string name="ui_buffering">جارٍ التخزين المؤقت…</string>
     <string name="player_opening_stream">جارٍ فتح البث…</string>
     <string name="player_buffering_percent">جارٍ التخزين المؤقت %1$d%%</string>
     <string name="player_buffering_seconds">جارٍ التخزين المؤقت · %1$s ث جاهزة</string>
-    <string name="ui_jellyfin">Jellyfin</string>
     <string name="ui_media">الوسائط</string>
     <string name="ui_saved_media">الروابط المحفوظة</string>
   <string name="pref_mpv_conf_overrides_title">ملكية خيارات mpv.conf</string>
@@ -1896,17 +1865,10 @@
   <string name="scopes_video_unavailable">تعذر التقاط إطار فيديو للنطاقات.</string>
 
   <!-- Downloads -->
-  <string name="downloads_notification_channel">التنزيلات</string>
-  <string name="downloads_notification_channel_description">يعرض تقدم تنزيل الملفات</string>
-  <string name="downloads_preparing">جارٍ تحضير التنزيل…</string>
   <string name="downloads_location_invalid">لا يمكن استخدام هذا المجلد للتنزيلات</string>
   <string name="downloads_queued">في قائمة الانتظار</string>
-  <string name="downloads_failed">فشل</string>
   <string name="downloads_paused">متوقف مؤقتًا</string>
-  <string name="downloads_download">تنزيل</string>
   <string name="downloads_started">بدأ التنزيل</string>
-  <string name="downloads_already_downloaded">تم تنزيله بالفعل أو موجود في قائمة الانتظار</string>
-  <string name="downloads_episodes_queued">تمت إضافة %1$d حلقة إلى قائمة التنزيل</string>
   <string name="pref_player_resume_playback_title">استئناف التشغيل</string>
   <string name="pref_player_resume_mode_always">الاستئناف دائمًا</string>
   <string name="pref_player_resume_mode_always_summary">استئناف التشغيل تلقائيًا من آخر موضع محفوظ</string>
@@ -1928,9 +1890,6 @@
   <string name="music_source_local">الجهاز المحلي</string>
   <string name="music_source_jellyfin">موسيقى Jellyfin</string>
   <string name="pref_jellyfin_no_server">لا يوجد خادم Jellyfin متصل</string>
-  <string name="pref_server_active">نشط</string>
-  <string name="pref_server_set_active">تعيين كنشط</string>
-  <string name="pref_server_more_options">مزيد من الخيارات</string>
   <string name="jellyfin_no_music_library">لم يتم العثور على مكتبة موسيقى في خادم Jellyfin هذا</string>
   <string name="pref_appearance_custom_theme_title">سمة مخصصة</string><string name="pref_appearance_custom_theme_name">اسم السمة</string><string name="pref_appearance_custom_theme_light_primary">اللون الأساسي الفاتح</string><string name="pref_appearance_custom_theme_dark_primary">اللون الأساسي الداكن</string><string name="pref_appearance_custom_theme_light_background">لون الخلفية الفاتحة</string><string name="pref_appearance_custom_theme_dark_background">لون الخلفية الداكنة</string><string name="pref_appearance_custom_theme_edit">إنشاء أو تعديل</string><string name="pref_appearance_custom_theme_clear">مسح</string><string name="pref_appearance_custom_theme_save">حفظ</string><string name="pref_appearance_custom_wallpaper_title">الخلفية</string><string name="pref_appearance_custom_wallpaper_summary">إظهار صورة بملء الشاشة خلف محتوى المتصفح والشريط العلوي</string>  <string name="pref_appearance_custom_wallpaper_home_preview">معاينة الشاشة الرئيسية</string>
   <string name="pref_appearance_custom_wallpaper_home_preview_close">اضغط في أي مكان للإغلاق</string>
@@ -1965,8 +1924,6 @@
   <string name="clip_end_short">النهاية</string>
   <string name="clip_start_short">البداية</string>
   <string name="enter_subtitle_title_preferences">كلمات الترجمة أو رموز اللغات مفصولة بفواصل؛ تُطابق حسب ترتيب الإدخال.</string>
-  <string name="generic_configure">تهيئة</string>
-  <string name="generic_install">تثبيت</string>
   <string name="music_source_navidrome">موسيقى Navidrome</string>
   <string name="notification_close">إغلاق</string>
   <string name="pp_desc_anime">تقليل التشويش وزيادة الحدة لمحتوى الأنمي.</string>
@@ -2021,8 +1978,6 @@
   <string name="ui_audio_tab">الصوت</string>
   <string name="ui_post_processing">تأثيرات المعالجة اللاحقة</string>
   <string name="ytdlp_install_failed">تعذر تثبيت yt-dlp. تحقق من الاتصال وحاول مجددًا.</string>
-  <string name="ytdlp_install_prompt_subtitle">يتطلب تشغيل هذا الرابط yt-dlp. ثبّته الآن أو اضبطه لاحقًا من الإعدادات.</string>
-  <string name="ytdlp_installing">جارٍ تثبيت yt-dlp…</string>
   <string name="video_swipe_play_next">تشغيل تاليًا</string>
   <string name="video_swipe_add_queue">إضافة إلى قائمة الانتظار</string>
   <string name="pref_video_swipe_title">إجراءات سحب الفيديوهات والصوتيات والمجلدات</string>
@@ -2131,7 +2086,6 @@
   <string name="ui_profile">الملف الشخصي</string>
   <string name="pref_nav_profile_title">إظهار علامة تبويب الملف الشخصي</string>
   <string name="pref_nav_profile_summary">دمج الأخيرة وقوائم التشغيل واللقطات في علامة تبويب واحدة</string>
-  <string name="profile_view_all">عرض الكل</string>
   <string name="profile_edit">تعديل الملف الشخصي</string>
   <string name="profile_layout_title">تخطيط الملف الشخصي</string>
   <string name="profile_layout_sections">أقسام الملف الشخصي</string>
@@ -2348,10 +2302,6 @@
   <string name="hall_of_fame_tester_badge">مختبِر</string>
   <string name="hall_of_fame_show_section">إظهار</string>
   <string name="hall_of_fame_hide_section">إخفاء</string>
-  <string name="media_widget_name">تشغيل Frame</string>
-  <string name="media_widget_description">تحكم في تشغيل الصوت والفيديو</string>
-  <string name="media_widget_pill_name">شريط موسيقى Frame</string>
-  <string name="media_widget_pill_description">عناصر تحكم مصغرة لتشغيل الموسيقى</string>
   <string name="playlist_search_hint">ابحث عن قوائم تشغيل</string>
   <string name="playlist_search_empty">لا توجد قوائم تشغيل مطابقة</string>
   <string name="playlist_search_empty_hint">جرّب اسمًا آخر أو أنشئ قائمة تشغيل جديدة</string>
@@ -2396,14 +2346,6 @@
   <string name="ui_folder_no_videos_or_folders">لا يحتوي هذا المجلد على فيديوهات أو مجلدات</string>
   <string name="ui_folder_only_images_hidden">يحتوي هذا المجلد على صور فقط. فعّل الصور في خيارات الترتيب والعرض لإظهارها.</string>
   <string name="playlist_open_action">فتح قائمة التشغيل</string>
-  <string name="syncplay_failure_dns">تعذر العثور على عنوان الخادم. تحقق من اسم المضيف وإعدادات DNS لشبكتك.</string>
-  <string name="syncplay_failure_refused">رفض الخادم الاتصال. تحقق من المنفذ ومن أن خادم Syncplay يعمل.</string>
-  <string name="syncplay_failure_timeout">لم يستجب الخادم في الوقت المحدد. تحقق من اتصالك ومن عدم حظر هذا المنفذ.</string>
-  <string name="syncplay_failure_unreachable">لا يمكن الوصول إلى الخادم عبر هذه الشبكة. جرّب شبكة Wi-Fi أخرى أو اتصال بيانات الهاتف.</string>
-  <string name="syncplay_failure_handshake">تم فتح الاتصال، لكن الخادم لم يكمل تسجيل الدخول إلى Syncplay. تحقق من أن الخادم والمنفذ مخصصان لـ Syncplay.</string>
-  <string name="syncplay_failure_closed">أغلق الخادم الاتصال. تحقق من إعدادات الخادم وحاول الاتصال مجددًا.</string>
-  <string name="syncplay_failure_protocol">أرسل الخادم استجابة Syncplay غير صالحة. تحقق من عنوان الخادم والمنفذ.</string>
-  <string name="syncplay_failure_network">تعذر الاتصال بخادم Syncplay. تحقق من شبكتك وعنوان الخادم والمنفذ.</string>
   <string name="secure_folder_biometric_enable_confirm">أدخل رمز PIN للمجلد الآمن لتفعيل الفتح بالقياسات الحيوية</string>
   <string name="secure_folder_error_pin_incomplete">أدخل رمز PIN كاملًا</string>
   <string name="secure_folder_pin_length">طول رمز PIN</string>
@@ -2447,7 +2389,6 @@
   <string name="pref_playstore_hidden_limitations">يقيّد Android الوصول إلى بعض المجلدات. اسحب للتحديث وإظهار الملفات الجديدة.</string>
   <string name="app_icon_section_logo">الشعار</string>
   <string name="app_icon_apply">تطبيق</string>
-  <string name="app_icon_preview">معاينة أيقونة التطبيق</string>
   <string name="app_icon_logo_hint">بعض الشعارات غير متاحة مع هذه الخلفية</string>
   <string name="app_icon_current">الأيقونة الحالية</string>
   <string name="app_icon_pending">معاينة · لم تُطبّق</string>
@@ -2870,55 +2811,8 @@
   <string name="wallpaper_link_invalid">أدخل رابط صورة يبدأ بـ http أو https.</string>
   <string name="wallpaper_link_failed">تعذّر تنزيل صورة من هذا الرابط.</string>
 
-  <string name="remote_settings_title_tv">التحكم بالهاتف</string>
   <string name="remote_settings_summary_tv">تحكّم في Frame وأدخل الروابط من هاتف على الشبكة نفسها</string>
-  <string name="remote_settings_title_phone">التحكم بالتلفاز</string>
   <string name="remote_settings_summary_phone">تحكّم في Frame على تلفازك وأدخل الروابط من هذا الهاتف</string>
-  <string name="remote_tv_enable">السماح بالتحكم عبر الهاتف</string>
-  <string name="remote_tv_enable_summary">أقرن هواتف على الشبكة نفسها. يحتاج كل طلب إلى موافقة على هذا التلفاز.</string>
-  <string name="remote_tv_address">هذا التلفاز: %1$s</string>
-  <string name="remote_tv_address_unavailable">صِل هذا التلفاز بشبكة لعرض عنوانه.</string>
-  <string name="remote_tv_how_to">افتح Frame على هاتفك، وانتقل إلى الإعدادات &gt; التحكم بالتلفاز، واختر هذا التلفاز. إن لم يظهر في القائمة، فأدخل العنوان أعلاه.</string>
-  <string name="remote_tv_paired_phones">الهواتف المقترنة</string>
-  <string name="remote_tv_no_paired_phones">لا توجد هواتف مقترنة بعد.</string>
-  <string name="remote_tv_remove">إزالة</string>
-  <string name="remote_pair_title">إقران هاتف للتحكم عن بُعد؟</string>
-  <string name="remote_pair_message">يريد %1$s التحكم في Frame. اسمح بذلك فقط إن كان الهاتف يعرض هذا الرمز.</string>
-  <string name="remote_pair_allow">سماح</string>
-  <string name="remote_pair_deny">رفض</string>
-  <string name="remote_phone_searching">جارٍ البحث عن أجهزة تلفاز على هذه الشبكة…</string>
-  <string name="remote_phone_no_tvs">لم يُعثر على أجهزة تلفاز بعد. افتح Frame على التلفاز، أو أدخل العنوان الظاهر في إعدادات التحكم بالهاتف عليه.</string>
-  <string name="remote_phone_address_label">عنوان التلفاز</string>
-  <string name="remote_phone_connect">اتصال</string>
-  <string name="remote_phone_forget">نسيان</string>
-  <string name="remote_phone_connecting">جارٍ الاتصال بـ %1$s…</string>
-  <string name="remote_phone_confirm_code">اختر سماح على %1$s إن كان يعرض هذا الرمز:</string>
-  <string name="remote_phone_connected">متصل بـ %1$s</string>
-  <string name="remote_phone_disconnect">قطع الاتصال</string>
-  <string name="remote_phone_text_label">النص أو الرابط المراد إدخاله على التلفاز</string>
-  <string name="remote_phone_send">إرسال إلى التلفاز</string>
-  <string name="remote_phone_backspace">حذف</string>
-  <string name="remote_phone_clear_field">مسح الحقل</string>
-  <string name="remote_phone_enter">إدخال</string>
-  <string name="remote_phone_ok">موافق</string>
-  <string name="remote_phone_up">أعلى</string>
-  <string name="remote_phone_down">أسفل</string>
-  <string name="remote_phone_left">يسار</string>
-  <string name="remote_phone_right">يمين</string>
-  <string name="remote_phone_back">رجوع</string>
-  <string name="remote_phone_menu">القائمة</string>
-  <string name="remote_phone_play_pause">تشغيل أو إيقاف مؤقت</string>
-  <string name="remote_phone_rewind">ترجيع</string>
-  <string name="remote_phone_fast_forward">تقديم سريع</string>
-  <string name="remote_phone_volume_down">خفض الصوت</string>
-  <string name="remote_phone_volume_up">رفع الصوت</string>
-  <string name="remote_error_unreachable">تعذّر الوصول إلى التلفاز. تأكد من اتصال الجهازين بالشبكة نفسها ومن فتح Frame على التلفاز.</string>
-  <string name="remote_error_denied">رفض التلفاز الاقتران.</string>
-  <string name="remote_error_busy">يعرض التلفاز طلب اقتران آخر بالفعل.</string>
-  <string name="remote_error_verification">تعذّر التحقق من التلفاز. حاول مجددًا، أو اختر نسيان وأعد إقرانه.</string>
-  <string name="remote_error_disconnected">انقطع الاتصال بالتلفاز.</string>
-  <string name="remote_error_background">افتح Frame على التلفاز للتحكم به.</string>
-  <string name="remote_error_invalid_address">أدخل العنوان الظاهر على التلفاز، مثل 192.168.1.20:47821.</string>
   <string name="btn_label_motion_interpolation">استيفاء الحركة</string>
   <string name="network_dlna_description_path">مسار وصف الجهاز</string>
   <string name="network_dlna_description_hint">ابحث عن خادم DLNA قريب، أو أدخل عنوان URL ومسار وصف الجهاز.</string>

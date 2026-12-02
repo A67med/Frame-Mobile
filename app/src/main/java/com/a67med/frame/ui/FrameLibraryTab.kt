@@ -116,24 +116,24 @@ fun FrameLibraryTab(
   val sync = koinInject<FramePlaybackSync>()
   val resumable by remember(libraryManager) { libraryManager.observeContinueWatching() }.collectAsState(initial = emptyList())
   val snack = remember { SnackbarHostState() }
-  var selected by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+  var selected by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
   var confirmClear by rememberSaveable { mutableStateOf(false) }
   var sortMenu by remember { mutableStateOf(false) }
   var searching by rememberSaveable { mutableStateOf(false) }
   val selecting = selectedSection == 2 && selected.isNotEmpty()
   val showResume = !selecting && resumable.isNotEmpty() && WindowInsets.ime.getBottom(LocalDensity.current) == 0
   val listBottom = bottomContentPadding + if (showResume) 84.dp else 16.dp
-  BackHandler(selecting) { selected = arrayListOf() }
+  BackHandler(selecting) { selected = emptyList() }
 
   fun toggle(key: String) {
-    selected = ArrayList(if (key in selected) selected - key else selected + key)
+    selected = if (key in selected) selected - key else selected + key
   }
 
   fun remove(keys: Set<String>?) {
     scope.launch {
       try {
         val undo = sync.remove(keys)
-        selected = arrayListOf()
+        selected = emptyList()
         if (undo != null && snack.showSnackbar("Removed from history", "Undo", withDismissAction = true,
             duration = androidx.compose.material3.SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
           if (!sync.undo(undo)) snack.showSnackbar("Playback history changed since removal")
@@ -239,7 +239,7 @@ fun FrameLibraryTab(
             2 to "History",
           ),
         selected = selectedSection,
-        onSelected = { selected = arrayListOf(); onSectionSelected(it) },
+        onSelected = { selected = emptyList(); onSectionSelected(it) },
       )
 
       if (selectedSection == 0 || selectedSection == 1) {
@@ -340,9 +340,9 @@ fun FrameLibraryTab(
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
               if (selecting) {
                 Text("${selected.size} selected", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                TextButton(onClick = { selected = ArrayList(history.map { it.mediaKey }) }) { Text("Select all") }
+                TextButton(onClick = { selected = history.map { it.mediaKey } }) { Text("Select all") }
                 IconButton(onClick = { remove(selected.toSet()) }) { Icon(Icons.RoundedFilled.Delete, "Delete selected") }
-                IconButton(onClick = { selected = arrayListOf() }) { Icon(Icons.RoundedFilled.Close, "Cancel selection") }
+                IconButton(onClick = { selected = emptyList() }) { Icon(Icons.RoundedFilled.Close, "Cancel selection") }
               } else {
                 Text("${history.size} entries", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
                 TextButton(onClick = { confirmClear = true }) { Text("Clear history") }

@@ -49,6 +49,8 @@ androidxBiometric = "1.4.0-rc01"
 kmpVibrate = "1.1.0"
 libarchiveAndroid = "1.1.7"
 junit = "4.13.2"
+androidTestRunner = "1.6.2"
+androidTestExtJunit = "1.2.1"
 coroutinesTest = "1.10.2"
 ktlint = "14.2.0"
 telephoto = "1.0.0-alpha02"
@@ -59,6 +61,8 @@ androidsvg = "1.4"
 timber = "5.0.1"
 
 [libraries]
+android-test-runner = { module = "androidx.test:runner", version.ref = "androidTestRunner" }
+android-test-ext-junit = { module = "androidx.test.ext:junit", version.ref = "androidTestExtJunit" }
 androidsvg = { module = "com.caverock:androidsvg-aar", version.ref = "androidsvg" }
 timber = { module = "com.jakewharton.timber:timber", version.ref = "timber" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }

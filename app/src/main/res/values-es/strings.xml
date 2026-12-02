@@ -942,7 +942,6 @@ Reinicia la aplicación para que se apliquen todos los cambios.</string>
     <item quantity="one">%1$d contribución</item>
     <item quantity="other">%1$d contribuciones</item>
   </plurals>
-  <string name="ytdlp_container">Contenedor</string>
   <string name="ytdlp_subtitles_language">Subtítulos e idioma</string>
   <string name="ytdlp_playlist_behavior">Comportamiento de la lista de reproducción</string>
   <string name="ui_file_size">Tamaño del archivo</string>
@@ -1171,7 +1170,6 @@ Reinicia la aplicación para que se apliquen todos los cambios.</string>
   <string name="ui_copy">Copiar</string>
   <string name="ui_separator">Separador</string>
   <string name="ui_toggle_menu">Alternar menú</string>
-  <string name="ui_quick_play">Reproducción rápida</string>
   <string name="ui_open_file">Abrir archivo</string>
   <string name="ui_open_link">Abrir enlace</string>
   <string name="ui_search_folders_and_videos">Buscar carpetas y videos...</string>
@@ -1483,7 +1481,6 @@ Reinicia la aplicación para que se apliquen todos los cambios.</string>
   <string name="oss_androidx_activity_description">Conecta actividades de Android y API con ciclo de vida con Compose.</string>
   <string name="oss_jsch_description">Cliente SSH y SFTP para acceder a archivos remotos.</string>
   <string name="oss_libarchive_android_description">Enlaces de libarchive para Android usados para extraer archivos de subtítulos.</string>
-  <string name="oss_libtorrent4j_description">Enlaces de Java y bibliotecas nativas para streaming por BitTorrent.</string>
   <string name="oss_markdown_renderer_description">Renderiza Markdown como contenido nativo de Compose con Material 3.</string>
   <string name="oss_mpv_description">Motor nativo de reproducción para audio, vídeo y subtítulos.</string>
   <string name="oss_mpvlib_android_description">Envoltorio de libmpv para Android usado por las compilaciones Standard, No-Vulkan y FongMi.</string>
@@ -1526,19 +1523,6 @@ Reinicia la aplicación para que se apliquen todos los cambios.</string>
   <string name="filter_preset_name_taken">Ya existe un preajuste con este nombre</string>
   <string name="filter_preset_menu_description">Opciones del preajuste</string>
   <string name="filter_preset_save">Guardar</string>
-  <string name="syncplay_title">Syncplay</string>
-  <string name="syncplay_description">Ve vídeos en grupo mediante un servidor Syncplay.</string>
-  <string name="syncplay_connected_as">Conectado como %1$s en la sala %2$s</string>
-  <string name="syncplay_users_in_room">Usuarios en la sala:</string>
-  <string name="syncplay_disconnect">Desconectar</string>
-  <string name="syncplay_server_host">Servidor</string>
-  <string name="syncplay_port">Puerto</string>
-  <string name="syncplay_username">Nombre de usuario</string>
-  <string name="syncplay_room_name">Nombre de la sala</string>
-  <string name="syncplay_password_optional">Contraseña (opcional)</string>
-  <string name="syncplay_error">Error: %1$s</string>
-  <string name="syncplay_connect">Conectar</string>
-  <string name="syncplay_connecting">Conectando…</string>
   <string name="syncplay_player_status">Syncplay: %1$s (%2$d usuarios)</string>
   <!-- Additional synchronized strings -->
 
@@ -1679,20 +1663,14 @@ Reinicia la aplicación para que se apliquen todos los cambios.</string>
   <string name="lyrics_source_online">En línea</string>
   <string name="lyrics_source_local">Local (.lrc)</string>
   <string name="pref_enable_p2p_streaming_title">Habilitar la transmisión de torrents P2P</string>
-  <string name="pref_enable_p2p_streaming_summary">Transmitir medios reproducibles desde enlaces magnet y archivos torrent</string>
   <string name="pref_audio_drc_title">Compresión de rango dinámico (DRC)</string>
   <string name="pref_audio_drc_summary">Comprimir el rango dinámico del audio para realzar los diálogos bajos y suavizar los sonidos fuertes</string>
   <string name="pref_audio_effects">Procesamiento de audio</string>
   <string name="pref_audio_visualizer_style_particle">Partículas</string>
   <string name="pref_section_p2p_streaming">Transmisión P2P</string>
   <string name="pref_network_summary">Transmisión P2P y gestor de yt-dlp</string>
-  <string name="toast_torrent_streaming_disabled">Active primero la transmisión de torrents P2P en los ajustes avanzados</string>
   <string name="ui_new_password_keep_existing">Nueva contraseña (vacío conserva la contraseña guardada)</string>
   <string name="ui_clear_saved_password">Borrar contraseña guardada</string>
-  <plurals name="torrent_picker_playable_count">
-    <item quantity="one">%1$d archivo reproducible</item>
-    <item quantity="other">%1$d archivos reproducibles</item>
-  </plurals>
     <string name="pref_nav_jellyfin_title">Mostrar pestaña de Jellyfin</string>
     <string name="pref_nav_jellyfin_summary">Mostrar u ocultar Jellyfin en la barra de navegación inferior</string>
     <string name="pref_autoplay_next_audio_title">Reproducir siguiente audio automáticamente</string>
@@ -1702,15 +1680,10 @@ Reinicia la aplicación para que se apliquen todos los cambios.</string>
     <string name="ui_play_now">Reproducir</string>
     <string name="ui_no_saved_media_title">No hay enlaces guardados</string>
     <string name="ui_no_saved_media_description">Añade una URL de emisión, enlace magnet o enlace reciente.</string>
-    <string name="ui_search_episodes">Buscar episodios…</string>
-    <string name="ui_sort_ascending">Orden ascendente</string>
-    <string name="ui_sort_descending">Orden descendente</string>
-    <string name="ui_no_matching_episodes">No hay episodios coincidentes</string>
     <string name="ui_buffering">Almacenando en búfer…</string>
     <string name="player_opening_stream">Abriendo transmisión…</string>
     <string name="player_buffering_percent">Almacenando en búfer %1$d %%</string>
     <string name="player_buffering_seconds">Almacenando en búfer · %1$s s listos</string>
-    <string name="ui_jellyfin">Jellyfin</string>
     <string name="ui_media">Medios</string>
     <string name="ui_saved_media">Enlaces guardados</string>
   <string name="pref_mpv_conf_overrides_title">Control de opciones de mpv.conf</string>
@@ -1846,17 +1819,10 @@ Reinicia la aplicación para que se apliquen todos los cambios.</string>
   <string name="scopes_video_unavailable">No se pudo capturar un fotograma para los monitores.</string>
 
   <!-- Downloads -->
-  <string name="downloads_notification_channel">Descargas</string>
-  <string name="downloads_notification_channel_description">Muestra el progreso de descarga de archivos</string>
-  <string name="downloads_preparing">Preparando la descarga…</string>
   <string name="downloads_location_invalid">Esta carpeta no se puede usar para descargas</string>
   <string name="downloads_queued">En cola</string>
-  <string name="downloads_failed">Error</string>
   <string name="downloads_paused">En pausa</string>
-  <string name="downloads_download">Descargar</string>
   <string name="downloads_started">Descarga iniciada</string>
-  <string name="downloads_already_downloaded">Ya descargado o en la cola</string>
-  <string name="downloads_episodes_queued">%1$d episodios añadidos a la cola de descarga</string>
   <string name="pref_player_resume_playback_title">Reanudar reproducción</string>
   <string name="pref_player_resume_mode_always">Reanudar siempre</string>
   <string name="pref_player_resume_mode_always_summary">Reanudar automáticamente desde la última posición guardada</string>
@@ -1878,9 +1844,6 @@ Reinicia la aplicación para que se apliquen todos los cambios.</string>
   <string name="music_source_local">Dispositivo local</string>
   <string name="music_source_jellyfin">Música de Jellyfin</string>
   <string name="pref_jellyfin_no_server">Ningún servidor Jellyfin conectado</string>
-  <string name="pref_server_active">Activo</string>
-  <string name="pref_server_set_active">Establecer como activo</string>
-  <string name="pref_server_more_options">Más opciones</string>
   <string name="jellyfin_no_music_library">No se encontró ninguna biblioteca de música en este servidor Jellyfin</string>
   <string name="pref_appearance_custom_theme_title">Tema personalizado</string><string name="pref_appearance_custom_theme_name">Nombre del tema</string><string name="pref_appearance_custom_theme_light_primary">Color primario claro</string><string name="pref_appearance_custom_theme_dark_primary">Color primario oscuro</string><string name="pref_appearance_custom_theme_light_background">Color de fondo claro</string><string name="pref_appearance_custom_theme_dark_background">Color de fondo oscuro</string><string name="pref_appearance_custom_theme_edit">Crear o editar</string><string name="pref_appearance_custom_theme_clear">Borrar</string><string name="pref_appearance_custom_theme_save">Guardar</string><string name="pref_appearance_custom_wallpaper_title">Fondo de pantalla</string><string name="pref_appearance_custom_wallpaper_summary">Mostrar una imagen a pantalla completa detrás del contenido y la barra superior</string>  <string name="pref_appearance_custom_wallpaper_home_preview">Vista previa de inicio</string>
   <string name="pref_appearance_custom_wallpaper_home_preview_close">Toca en cualquier lugar para cerrar</string>
@@ -1915,8 +1878,6 @@ Reinicia la aplicación para que se apliquen todos los cambios.</string>
   <string name="clip_end_short">Fin</string>
   <string name="clip_start_short">Inicio</string>
   <string name="enter_subtitle_title_preferences">Palabras clave o códigos de idioma separados por comas, por orden de izquierda a derecha.</string>
-  <string name="generic_configure">Configurar</string>
-  <string name="generic_install">Instalar</string>
   <string name="music_source_navidrome">Música de Navidrome</string>
   <string name="notification_close">Cerrar</string>
   <string name="pp_desc_anime">Reducción de ruido y mejora de nitidez para contenido de anime.</string>
@@ -1971,8 +1932,6 @@ Reinicia la aplicación para que se apliquen todos los cambios.</string>
   <string name="ui_audio_tab">Audio</string>
   <string name="ui_post_processing">Efectos de posprocesamiento</string>
   <string name="ytdlp_install_failed">No se pudo instalar yt-dlp. Comprueba tu conexión e inténtalo de nuevo.</string>
-  <string name="ytdlp_install_prompt_subtitle">Este enlace necesita yt-dlp para reproducirse. Instálalo ahora o configúralo más tarde desde los ajustes.</string>
-  <string name="ytdlp_installing">Instalando yt-dlp…</string>
   <string name="video_swipe_play_next">Reproducir a continuación</string>
   <string name="video_swipe_add_queue">Añadir a la cola</string>
   <string name="pref_video_swipe_title">Deslizamientos en vídeos, audio y carpetas</string>
@@ -2073,7 +2032,6 @@ Reinicia la aplicación para que se apliquen todos los cambios.</string>
   <string name="ui_profile">Perfil</string>
   <string name="pref_nav_profile_title">Mostrar pestaña Perfil</string>
   <string name="pref_nav_profile_summary">Combinar Recientes, Listas y Capturas en una sola pestaña</string>
-  <string name="profile_view_all">Ver todo</string>
   <string name="profile_edit">Editar perfil</string>
   <string name="profile_layout_title">Diseño del perfil</string>
   <string name="profile_layout_sections">Secciones del perfil</string>
@@ -2278,10 +2236,6 @@ Reinicia la aplicación para que se apliquen todos los cambios.</string>
   <string name="hall_of_fame_tester_badge">Evaluador</string>
   <string name="hall_of_fame_show_section">Mostrar</string>
   <string name="hall_of_fame_hide_section">Ocultar</string>
-  <string name="media_widget_name">Reproducción de Frame</string>
-  <string name="media_widget_description">Controlar la reproducción de audio y vídeo</string>
-  <string name="media_widget_pill_name">Barra de música de Frame</string>
-  <string name="media_widget_pill_description">Controles compactos de reproducción musical</string>
   <string name="playlist_search_hint">Buscar listas de reproducción</string>
   <string name="playlist_search_empty">No hay listas de reproducción coincidentes</string>
   <string name="playlist_search_empty_hint">Prueba otro nombre o crea una lista de reproducción</string>
@@ -2314,14 +2268,6 @@ Reinicia la aplicación para que se apliquen todos los cambios.</string>
   <string name="ui_folder_no_videos_or_folders">Esta carpeta no contiene vídeos ni subcarpetas</string>
   <string name="ui_folder_only_images_hidden">Esta carpeta solo contiene imágenes. Activa Imágenes en las opciones de orden y vista para mostrarlas.</string>
   <string name="playlist_open_action">Abrir lista de reproducción</string>
-  <string name="syncplay_failure_dns">No se encontró la dirección del servidor. Comprueba el nombre del host y la configuración DNS de tu red.</string>
-  <string name="syncplay_failure_refused">El servidor rechazó la conexión. Comprueba el puerto y que el servidor Syncplay esté en ejecución.</string>
-  <string name="syncplay_failure_timeout">El servidor no respondió a tiempo. Comprueba tu conexión y si este puerto está bloqueado.</string>
-  <string name="syncplay_failure_unreachable">No se puede acceder al servidor desde esta red. Prueba otra red Wi-Fi o una conexión móvil.</string>
-  <string name="syncplay_failure_handshake">Se abrió la conexión, pero el servidor no completó el inicio de sesión de Syncplay. Comprueba que el servidor y el puerto sean de Syncplay.</string>
-  <string name="syncplay_failure_closed">El servidor cerró la conexión. Comprueba su configuración e intenta conectarte de nuevo.</string>
-  <string name="syncplay_failure_protocol">El servidor envió una respuesta Syncplay no válida. Comprueba la dirección y el puerto del servidor.</string>
-  <string name="syncplay_failure_network">No se pudo conectar al servidor Syncplay. Comprueba tu red, la dirección del servidor y el puerto.</string>
   <string name="secure_folder_biometric_enable_confirm">Introduce el PIN de la Carpeta segura para activar el desbloqueo biométrico</string>
   <string name="secure_folder_error_pin_incomplete">Introduce el PIN completo</string>
   <string name="secure_folder_pin_length">Longitud del PIN</string>
@@ -2365,7 +2311,6 @@ Reinicia la aplicación para que se apliquen todos los cambios.</string>
   <string name="pref_playstore_hidden_limitations">Android restringe algunas carpetas. Desliza hacia abajo para actualizar y ver archivos nuevos.</string>
   <string name="app_icon_section_logo">Logotipo</string>
   <string name="app_icon_apply">Aplicar</string>
-  <string name="app_icon_preview">Vista previa del lanzador</string>
   <string name="app_icon_logo_hint">Algunos logotipos no están disponibles con este fondo</string>
   <string name="app_icon_current">Icono actual</string>
   <string name="app_icon_pending">Vista previa · sin aplicar</string>
@@ -2773,55 +2718,8 @@ Reinicia la aplicación para que se apliquen todos los cambios.</string>
   <string name="wallpaper_link_invalid">Introduce un enlace http o https a una imagen.</string>
   <string name="wallpaper_link_failed">No se pudo descargar una imagen desde este enlace.</string>
 
-  <string name="remote_settings_title_tv">Mando desde el teléfono</string>
   <string name="remote_settings_summary_tv">Controla Frame e introduce enlaces desde un teléfono en la misma red</string>
-  <string name="remote_settings_title_phone">Mando de TV</string>
   <string name="remote_settings_summary_phone">Controla Frame en el televisor e introduce enlaces desde este teléfono</string>
-  <string name="remote_tv_enable">Permitir el mando desde el teléfono</string>
-  <string name="remote_tv_enable_summary">Vincula móviles de la misma red. Cada solicitud necesita aprobación en este televisor.</string>
-  <string name="remote_tv_address">Este televisor: %1$s</string>
-  <string name="remote_tv_address_unavailable">Conecta este televisor a una red para ver su dirección.</string>
-  <string name="remote_tv_how_to">En el teléfono, abre Frame, ve a Ajustes &gt; Mando de TV y elige este televisor. Si no aparece, introduce la dirección de arriba.</string>
-  <string name="remote_tv_paired_phones">Teléfonos vinculados</string>
-  <string name="remote_tv_no_paired_phones">Todavía no hay teléfonos vinculados.</string>
-  <string name="remote_tv_remove">Quitar</string>
-  <string name="remote_pair_title">¿Vincular el teléfono como mando?</string>
-  <string name="remote_pair_message">%1$s quiere controlar Frame. Permítelo solo si el teléfono muestra este código.</string>
-  <string name="remote_pair_allow">Permitir</string>
-  <string name="remote_pair_deny">Denegar</string>
-  <string name="remote_phone_searching">Buscando televisores en esta red…</string>
-  <string name="remote_phone_no_tvs">Todavía no se ha encontrado ningún televisor. Abre Frame en el televisor o introduce la dirección que aparece en sus ajustes de Mando desde el teléfono.</string>
-  <string name="remote_phone_address_label">Dirección del televisor</string>
-  <string name="remote_phone_connect">Conectar</string>
-  <string name="remote_phone_forget">Olvidar</string>
-  <string name="remote_phone_connecting">Conectando a %1$s…</string>
-  <string name="remote_phone_confirm_code">Elige Permitir en %1$s si muestra este código:</string>
-  <string name="remote_phone_connected">Conectado a %1$s</string>
-  <string name="remote_phone_disconnect">Desconectar</string>
-  <string name="remote_phone_text_label">Texto o enlace para introducir en el televisor</string>
-  <string name="remote_phone_send">Enviar al televisor</string>
-  <string name="remote_phone_backspace">Borrar</string>
-  <string name="remote_phone_clear_field">Vaciar campo</string>
-  <string name="remote_phone_enter">Intro</string>
-  <string name="remote_phone_ok">Aceptar</string>
-  <string name="remote_phone_up">Arriba</string>
-  <string name="remote_phone_down">Abajo</string>
-  <string name="remote_phone_left">Izquierda</string>
-  <string name="remote_phone_right">Derecha</string>
-  <string name="remote_phone_back">Atrás</string>
-  <string name="remote_phone_menu">Menú</string>
-  <string name="remote_phone_play_pause">Reproducir o pausar</string>
-  <string name="remote_phone_rewind">Rebobinar</string>
-  <string name="remote_phone_fast_forward">Avance rápido</string>
-  <string name="remote_phone_volume_down">Bajar volumen</string>
-  <string name="remote_phone_volume_up">Subir volumen</string>
-  <string name="remote_error_unreachable">No se pudo contactar con el televisor. Comprueba que ambos dispositivos estén en la misma red y que Frame esté abierto en el televisor.</string>
-  <string name="remote_error_denied">El televisor rechazó la vinculación.</string>
-  <string name="remote_error_busy">El televisor ya está mostrando otra solicitud de vinculación.</string>
-  <string name="remote_error_verification">No se pudo verificar el televisor. Inténtalo de nuevo o elige Olvidar y vuelve a vincularlo.</string>
-  <string name="remote_error_disconnected">Se ha desconectado del televisor.</string>
-  <string name="remote_error_background">Abre Frame en el televisor para controlarlo.</string>
-  <string name="remote_error_invalid_address">Introduce la dirección que aparece en el televisor, como 192.168.1.20:47821.</string>
 
   <string name="network_dlna_description_path">Ruta de descripción del dispositivo</string>
   <string name="network_dlna_description_hint">Busca un servidor DLNA cercano o introduce la URL y la ruta de su descripción de dispositivo.</string>

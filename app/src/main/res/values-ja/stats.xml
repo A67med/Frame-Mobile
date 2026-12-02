@@ -265,13 +265,6 @@
   <string name="diagnostics_battery_live">現在のバッテリー</string>
   <string name="diagnostics_session_battery_percent_value">約 %1$.0f パーセントポイント</string>
   <string name="diagnostics_session_battery_unavailable">バッテリーカウンターを利用できません</string>
-  <string name="diagnostics_torrent_header">トレント</string>
-  <string name="diagnostics_torrent_peer_status">ピア状態</string>
-  <string name="diagnostics_torrent_peers_value">%1$d ピア | %2$d シード</string>
-  <string name="diagnostics_torrent_loaded">ダウンロード済み</string>
-  <string name="diagnostics_torrent_loaded_value">%1$s / %2$s (%3$d%%)</string>
-  <string name="diagnostics_torrent_transfer">転送</string>
-  <string name="diagnostics_torrent_transfer_value">受信 %1$s | 送信 %2$s</string>
   <string name="diagnostics_app_cpu">アプリ CPU</string>
   <string name="diagnostics_memory_cache_header">メモリとキャッシュ</string>
   <string name="diagnostics_process_memory">プロセス</string>

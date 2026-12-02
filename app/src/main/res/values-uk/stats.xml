@@ -265,13 +265,6 @@
   <string name="diagnostics_battery_live">Батарея зараз</string>
   <string name="diagnostics_session_battery_percent_value">Приблизно %1$.0f відсоткових пунктів</string>
   <string name="diagnostics_session_battery_unavailable">Лічильники батареї недоступні</string>
-  <string name="diagnostics_torrent_header">ТОРРЕНТ</string>
-  <string name="diagnostics_torrent_peer_status">Стан пірів</string>
-  <string name="diagnostics_torrent_peers_value">Пірів: %1$d | Сідів: %2$d</string>
-  <string name="diagnostics_torrent_loaded">Завантажено</string>
-  <string name="diagnostics_torrent_loaded_value">%1$s / %2$s (%3$d%%)</string>
-  <string name="diagnostics_torrent_transfer">Швидкість</string>
-  <string name="diagnostics_torrent_transfer_value">Завантаження: %1$s | Віддача: %2$s</string>
   <string name="diagnostics_app_cpu">CPU додатку</string>
   <string name="diagnostics_memory_cache_header">ПАМ\'ЯТЬ ТА КЕШ</string>
   <string name="diagnostics_process_memory">Процес</string>

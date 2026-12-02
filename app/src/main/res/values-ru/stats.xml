@@ -265,13 +265,6 @@
   <string name="diagnostics_battery_live">Батарея сейчас</string>
   <string name="diagnostics_session_battery_percent_value">Примерно %1$.0f процентных пунктов</string>
   <string name="diagnostics_session_battery_unavailable">Счётчики батареи недоступны</string>
-  <string name="diagnostics_torrent_header">ТОРРЕНТ</string>
-  <string name="diagnostics_torrent_peer_status">Состояние пиров</string>
-  <string name="diagnostics_torrent_peers_value">%1$d пиров | %2$d сидов</string>
-  <string name="diagnostics_torrent_loaded">Загружено</string>
-  <string name="diagnostics_torrent_loaded_value">%1$s / %2$s (%3$d%%)</string>
-  <string name="diagnostics_torrent_transfer">Передача</string>
-  <string name="diagnostics_torrent_transfer_value">Загрузка %1$s | Отдача %2$s</string>
   <string name="diagnostics_app_cpu">ЦП приложения</string>
   <string name="diagnostics_memory_cache_header">ПАМЯТЬ И КЭШ</string>
   <string name="diagnostics_process_memory">Процесс</string>

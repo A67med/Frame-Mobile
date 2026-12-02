@@ -938,7 +938,6 @@
   <plurals name="contributors_contribution_count">
     <item quantity="other">%1$d 次贡献</item>
   </plurals>
-  <string name="ytdlp_container">封装格式</string>
   <string name="ytdlp_subtitles_language">字幕与语言</string>
   <string name="ytdlp_playlist_behavior">播放列表行为</string>
   <string name="ui_file_size">文件大小</string>
@@ -1167,7 +1166,6 @@
   <string name="ui_copy">复制</string>
   <string name="ui_separator">分隔符</string>
   <string name="ui_toggle_menu">切换菜单</string>
-  <string name="ui_quick_play">快速播放</string>
   <string name="ui_open_file">打开文件</string>
   <string name="ui_open_link">打开链接</string>
   <string name="ui_search_folders_and_videos">搜索文件夹和视频...</string>
@@ -1499,7 +1497,6 @@
   <string name="oss_androidx_activity_description">将 Android Activity 和生命周期感知 API 与 Compose 集成。</string>
   <string name="oss_jsch_description">用于远程文件访问的 SSH 和 SFTP 客户端。</string>
   <string name="oss_libarchive_android_description">用于解压字幕归档的 Android libarchive 绑定。</string>
-  <string name="oss_libtorrent4j_description">用于 BitTorrent 流式传输的 Java 绑定和原生库。</string>
   <string name="oss_markdown_renderer_description">将 Markdown 渲染为原生 Material 3 Compose 内容。</string>
   <string name="oss_mpv_description">用于音频、视频和字幕的原生媒体播放引擎。</string>
   <string name="oss_mpvlib_android_description">Standard、No-Vulkan 和 FongMi 构建使用的 Android libmpv 封装库。</string>
@@ -1542,19 +1539,6 @@
   <string name="filter_preset_name_taken">已存在同名预设</string>
   <string name="filter_preset_menu_description">预设选项</string>
   <string name="filter_preset_save">保存</string>
-  <string name="syncplay_title">Syncplay</string>
-  <string name="syncplay_description">通过 Syncplay 服务器同步观看。</string>
-  <string name="syncplay_connected_as">已以 %1$s 身份连接到房间 %2$s</string>
-  <string name="syncplay_users_in_room">房间中的用户：</string>
-  <string name="syncplay_disconnect">断开连接</string>
-  <string name="syncplay_server_host">服务器地址</string>
-  <string name="syncplay_port">端口</string>
-  <string name="syncplay_username">用户名</string>
-  <string name="syncplay_room_name">房间名称</string>
-  <string name="syncplay_password_optional">密码（可选）</string>
-  <string name="syncplay_error">错误：%1$s</string>
-  <string name="syncplay_connect">连接</string>
-  <string name="syncplay_connecting">正在连接…</string>
   <string name="syncplay_player_status">Syncplay：%1$s（%2$d 位用户）</string>
   <!-- Additional synchronized strings -->
 
@@ -1695,19 +1679,14 @@
   <string name="lyrics_source_online">在线</string>
   <string name="lyrics_source_local">本地 (.lrc)</string>
   <string name="pref_enable_p2p_streaming_title">启用 P2P 种子流媒体播放</string>
-  <string name="pref_enable_p2p_streaming_summary">通过磁力链接和种子文件流媒体播放可播放的媒体</string>
   <string name="pref_audio_drc_title">动态范围压缩 (DRC)</string>
   <string name="pref_audio_drc_summary">压缩音频动态范围，以增强安静的对白并减弱响亮的声音</string>
   <string name="pref_audio_effects">音频处理</string>
   <string name="pref_audio_visualizer_style_particle">粒子</string>
   <string name="pref_section_p2p_streaming">P2P 流媒体播放</string>
   <string name="pref_network_summary">P2P 流媒体播放、yt-dlp 管理器</string>
-  <string name="toast_torrent_streaming_disabled">请先在高级设置中启用 P2P 种子流媒体播放</string>
   <string name="ui_new_password_keep_existing">新密码（留空则保留已保存的密码）</string>
   <string name="ui_clear_saved_password">清除已保存的密码</string>
-  <plurals name="torrent_picker_playable_count">
-    <item quantity="other">%1$d 个可播放文件</item>
-  </plurals>
     <string name="pref_nav_jellyfin_title">显示 Jellyfin 标签页</string>
     <string name="pref_nav_jellyfin_summary">在底部导航栏中显示或隐藏 Jellyfin</string>
     <string name="pref_autoplay_next_audio_title">自动播放下一首音频</string>
@@ -1717,15 +1696,10 @@
     <string name="ui_play_now">播放</string>
     <string name="ui_no_saved_media_title">未保存任何链接</string>
     <string name="ui_no_saved_media_description">添加流地址、磁力链接或最近链接。</string>
-    <string name="ui_search_episodes">搜索剧集…</string>
-    <string name="ui_sort_ascending">升序排列</string>
-    <string name="ui_sort_descending">降序排列</string>
-    <string name="ui_no_matching_episodes">没有匹配的剧集</string>
     <string name="ui_buffering">正在缓冲…</string>
     <string name="player_opening_stream">正在打开串流…</string>
     <string name="player_buffering_percent">正在缓冲 %1$d%%</string>
     <string name="player_buffering_seconds">正在缓冲 · 已就绪 %1$s 秒</string>
-    <string name="ui_jellyfin">Jellyfin</string>
     <string name="ui_media">媒体</string>
     <string name="ui_saved_media">已保存链接</string>
   <string name="pref_mpv_conf_overrides_title">mpv.conf 选项控制权</string>
@@ -1861,17 +1835,10 @@
   <string name="scopes_video_unavailable">无法为示波器捕获视频帧。</string>
 
   <!-- Downloads -->
-  <string name="downloads_notification_channel">下载</string>
-  <string name="downloads_notification_channel_description">显示文件下载进度</string>
-  <string name="downloads_preparing">正在准备下载…</string>
   <string name="downloads_location_invalid">此文件夹无法用于下载</string>
   <string name="downloads_queued">排队中</string>
-  <string name="downloads_failed">失败</string>
   <string name="downloads_paused">已暂停</string>
-  <string name="downloads_download">下载</string>
   <string name="downloads_started">下载已开始</string>
-  <string name="downloads_already_downloaded">已下载或已在队列中</string>
-  <string name="downloads_episodes_queued">已将 %1$d 集加入下载队列</string>
   <string name="pref_player_resume_playback_title">继续播放</string>
   <string name="pref_player_resume_mode_always">始终继续播放</string>
   <string name="pref_player_resume_mode_always_summary">自动从上次保存的位置继续播放</string>
@@ -1893,9 +1860,6 @@
   <string name="music_source_local">本地设备</string>
   <string name="music_source_jellyfin">Jellyfin 音乐</string>
   <string name="pref_jellyfin_no_server">未连接 Jellyfin 服务器</string>
-  <string name="pref_server_active">当前活动</string>
-  <string name="pref_server_set_active">设为活动服务器</string>
-  <string name="pref_server_more_options">更多选项</string>
   <string name="jellyfin_no_music_library">在此 Jellyfin 服务器上未找到音乐库</string>
   <string name="pref_appearance_custom_theme_title">自定义主题</string><string name="pref_appearance_custom_theme_name">主题名称</string><string name="pref_appearance_custom_theme_light_primary">浅色主色</string><string name="pref_appearance_custom_theme_dark_primary">深色主色</string><string name="pref_appearance_custom_theme_light_background">浅色背景色</string><string name="pref_appearance_custom_theme_dark_background">深色背景色</string><string name="pref_appearance_custom_theme_edit">创建或编辑</string><string name="pref_appearance_custom_theme_clear">清除</string><string name="pref_appearance_custom_theme_save">保存</string><string name="pref_appearance_custom_wallpaper_title">壁纸</string><string name="pref_appearance_custom_wallpaper_summary">在浏览器内容和顶部栏后显示全屏图片</string>  <string name="pref_appearance_custom_wallpaper_home_preview">主屏幕预览</string>
   <string name="pref_appearance_custom_wallpaper_home_preview_close">点击任意位置关闭</string>
@@ -1929,8 +1893,6 @@
   <string name="btn_label_post_processing">后处理</string>
   <string name="clip_end_short">结束</string>
   <string name="clip_start_short">开始</string>
-  <string name="generic_configure">配置</string>
-  <string name="generic_install">安装</string>
   <string name="music_source_navidrome">Navidrome 音乐</string>
   <string name="notification_close">关闭</string>
   <string name="pp_desc_anime">为动漫内容降噪并增强锐度。</string>
@@ -1984,8 +1946,6 @@
   <string name="ui_audio_tab">音频</string>
   <string name="ui_post_processing">后处理效果</string>
   <string name="ytdlp_install_failed">无法安装 yt-dlp。请检查网络连接后重试。</string>
-  <string name="ytdlp_install_prompt_subtitle">播放此链接需要 yt-dlp。你可以立即安装，也可以稍后在设置中配置。</string>
-  <string name="ytdlp_installing">正在安装 yt-dlp…</string>
   <string name="video_swipe_play_next">接下来播放</string>
   <string name="video_swipe_add_queue">添加到队列</string>
   <string name="pref_video_swipe_title">视频、音频和文件夹滑动操作</string>
@@ -2069,7 +2029,6 @@
   <string name="ui_profile">个人资料</string>
   <string name="pref_nav_profile_title">显示“个人资料”标签页</string>
   <string name="pref_nav_profile_summary">将最近、播放列表和快照合并到一个标签页</string>
-  <string name="profile_view_all">查看全部</string>
   <string name="profile_edit">编辑个人资料</string>
   <string name="profile_layout_title">个人页面布局</string>
   <string name="profile_layout_sections">个人页面分区</string>
@@ -2271,10 +2230,6 @@
   <string name="hall_of_fame_tester_badge">测试者</string>
   <string name="hall_of_fame_show_section">显示</string>
   <string name="hall_of_fame_hide_section">隐藏</string>
-  <string name="media_widget_name">Frame 播放</string>
-  <string name="media_widget_description">控制音频和视频播放</string>
-  <string name="media_widget_pill_name">Frame 音乐胶囊</string>
-  <string name="media_widget_pill_description">小巧的音乐播放控件</string>
   <string name="playlist_search_hint">搜索播放列表</string>
   <string name="playlist_search_empty">没有匹配的播放列表</string>
   <string name="playlist_search_empty_hint">尝试其他名称，或创建新的播放列表</string>
@@ -2296,14 +2251,6 @@
   <string name="ui_sort_by">排序依据</string>
   <string name="ui_media_types">媒体类型</string>
   <string name="playlist_open_action">打开播放列表</string>
-  <string name="syncplay_failure_dns">找不到服务器地址。请检查主机名和网络的 DNS 设置。</string>
-  <string name="syncplay_failure_refused">服务器拒绝了连接。请检查端口，并确认 Syncplay 服务器正在运行。</string>
-  <string name="syncplay_failure_timeout">服务器未及时响应。请检查连接，以及此端口是否被阻止。</string>
-  <string name="syncplay_failure_unreachable">无法通过此网络访问服务器。请尝试其他 Wi-Fi 或移动网络。</string>
-  <string name="syncplay_failure_handshake">连接已建立，但服务器未完成 Syncplay 登录。请确认这是 Syncplay 服务器及其端口。</string>
-  <string name="syncplay_failure_closed">服务器关闭了连接。请检查服务器设置，然后重新连接。</string>
-  <string name="syncplay_failure_protocol">服务器返回了无效的 Syncplay 响应。请检查服务器地址和端口。</string>
-  <string name="syncplay_failure_network">无法连接到 Syncplay 服务器。请检查网络、服务器地址和端口。</string>
   <string name="secure_folder_biometric_enable_confirm">请输入安全文件夹的 PIN 码以启用生物识别解锁</string>
   <string name="secure_folder_error_pin_incomplete">请输入完整的 PIN 码</string>
   <string name="secure_folder_pin_length">PIN 码长度</string>
@@ -2347,7 +2294,6 @@
   <string name="pref_playstore_hidden_limitations">Android 会限制部分文件夹的访问。请下拉刷新以显示新文件。</string>
   <string name="app_icon_section_logo">标志</string>
   <string name="app_icon_apply">应用</string>
-  <string name="app_icon_preview">桌面图标预览</string>
   <string name="app_icon_logo_hint">部分标志无法搭配此背景使用</string>
   <string name="app_icon_current">当前图标</string>
   <string name="app_icon_pending">预览 · 尚未应用</string>
@@ -2746,55 +2692,8 @@
   <string name="wallpaper_link_invalid">请输入 http 或 https 图片链接。</string>
   <string name="wallpaper_link_failed">无法从此链接下载图片。</string>
 
-  <string name="remote_settings_title_tv">手机遥控</string>
   <string name="remote_settings_summary_tv">使用同一网络上的手机控制 Frame 并输入链接</string>
-  <string name="remote_settings_title_phone">电视遥控</string>
   <string name="remote_settings_summary_phone">用本手机控制电视上的 Frame 并输入链接</string>
-  <string name="remote_tv_enable">允许手机遥控</string>
-  <string name="remote_tv_enable_summary">与同一网络的手机配对。每次请求都需在此电视上批准。</string>
-  <string name="remote_tv_address">此电视：%1$s</string>
-  <string name="remote_tv_address_unavailable">请将此电视连接到网络以查看其地址。</string>
-  <string name="remote_tv_how_to">在手机上打开 Frame，进入设置 &gt; 电视遥控，然后选择此电视。如果列表中未显示，请输入上方地址。</string>
-  <string name="remote_tv_paired_phones">已配对的手机</string>
-  <string name="remote_tv_no_paired_phones">尚未配对任何手机。</string>
-  <string name="remote_tv_remove">移除</string>
-  <string name="remote_pair_title">配对手机遥控？</string>
-  <string name="remote_pair_message">%1$s 请求控制 Frame。仅在手机显示相同配对码时允许。</string>
-  <string name="remote_pair_allow">允许</string>
-  <string name="remote_pair_deny">拒绝</string>
-  <string name="remote_phone_searching">正在查找此网络上的电视…</string>
-  <string name="remote_phone_no_tvs">尚未发现电视。请在电视上打开 Frame，或输入电视“手机遥控”设置中显示的地址。</string>
-  <string name="remote_phone_address_label">电视地址</string>
-  <string name="remote_phone_connect">连接</string>
-  <string name="remote_phone_forget">忘记</string>
-  <string name="remote_phone_connecting">正在连接 %1$s…</string>
-  <string name="remote_phone_confirm_code">如果 %1$s 显示此配对码，请在其上选择“允许”：</string>
-  <string name="remote_phone_connected">已连接到 %1$s</string>
-  <string name="remote_phone_disconnect">断开连接</string>
-  <string name="remote_phone_text_label">要在电视上输入的文本或链接</string>
-  <string name="remote_phone_send">发送到电视</string>
-  <string name="remote_phone_backspace">删除</string>
-  <string name="remote_phone_clear_field">清空输入框</string>
-  <string name="remote_phone_enter">回车</string>
-  <string name="remote_phone_ok">确认</string>
-  <string name="remote_phone_up">上</string>
-  <string name="remote_phone_down">下</string>
-  <string name="remote_phone_left">左</string>
-  <string name="remote_phone_right">右</string>
-  <string name="remote_phone_back">返回</string>
-  <string name="remote_phone_menu">菜单</string>
-  <string name="remote_phone_play_pause">播放或暂停</string>
-  <string name="remote_phone_rewind">快退</string>
-  <string name="remote_phone_fast_forward">快进</string>
-  <string name="remote_phone_volume_down">降低音量</string>
-  <string name="remote_phone_volume_up">提高音量</string>
-  <string name="remote_error_unreachable">无法连接电视。请确认两台设备位于同一网络，且电视上已打开 Frame。</string>
-  <string name="remote_error_denied">电视拒绝了配对。</string>
-  <string name="remote_error_busy">电视正在显示另一个配对请求。</string>
-  <string name="remote_error_verification">无法验证电视。请重试，或选择“忘记”后重新配对。</string>
-  <string name="remote_error_disconnected">已与电视断开连接。</string>
-  <string name="remote_error_background">请在电视上打开 Frame 以进行遥控。</string>
-  <string name="remote_error_invalid_address">请输入电视上显示的地址，例如 192.168.1.20:47821。</string>
   <string name="btn_label_motion_interpolation">运动插帧</string>
   <string name="network_dlna_description_path">设备描述路径</string>
   <string name="network_dlna_description_hint">查找附近的 DLNA 服务器，或输入其设备描述的 URL 和路径。</string>

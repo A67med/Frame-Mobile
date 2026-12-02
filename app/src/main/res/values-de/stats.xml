@@ -265,13 +265,6 @@
   <string name="diagnostics_battery_live">Akku aktuell</string>
   <string name="diagnostics_session_battery_percent_value">Ca. %1$.0f Prozentpunkte</string>
   <string name="diagnostics_session_battery_unavailable">Akkuzähler nicht verfügbar</string>
-  <string name="diagnostics_torrent_header">TORRENT</string>
-  <string name="diagnostics_torrent_peer_status">Peer-Status</string>
-  <string name="diagnostics_torrent_peers_value">%1$d Peers | %2$d Seeder</string>
-  <string name="diagnostics_torrent_loaded">Geladen</string>
-  <string name="diagnostics_torrent_loaded_value">%1$s / %2$s (%3$d%%)</string>
-  <string name="diagnostics_torrent_transfer">Übertragung</string>
-  <string name="diagnostics_torrent_transfer_value">Download %1$s | Upload %2$s</string>
   <string name="diagnostics_app_cpu">App-CPU</string>
   <string name="diagnostics_memory_cache_header">SPEICHER &amp; CACHE</string>
   <string name="diagnostics_process_memory">Prozess</string>

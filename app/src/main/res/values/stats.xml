@@ -515,13 +515,6 @@
   <string name="diagnostics_session_battery_energy_value" translatable="false">%1$.1f mWh</string>
   <string name="diagnostics_session_battery_percent_value">Approx. %1$.0f percentage points</string>
   <string name="diagnostics_session_battery_unavailable">Battery counters unavailable</string>
-  <string name="diagnostics_torrent_header">TORRENT</string>
-  <string name="diagnostics_torrent_peer_status">Peer status</string>
-  <string name="diagnostics_torrent_peers_value">%1$d peers | %2$d seeds</string>
-  <string name="diagnostics_torrent_loaded">Loaded</string>
-  <string name="diagnostics_torrent_loaded_value">%1$s / %2$s (%3$d%%)</string>
-  <string name="diagnostics_torrent_transfer">Transfer</string>
-  <string name="diagnostics_torrent_transfer_value">Down %1$s | Up %2$s</string>
   <string name="diagnostics_app_cpu">App CPU</string>
   <string name="diagnostics_memory_cache_header">MEMORY &amp; CACHE</string>
   <string name="diagnostics_process_memory">Process</string>

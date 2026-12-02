@@ -958,7 +958,6 @@
     <item quantity="many">%1$d вкладов</item>
     <item quantity="other">%1$d вклада</item>
   </plurals>
-  <string name="ytdlp_container">Контейнер</string>
   <string name="ytdlp_subtitles_language">Субтитры и язык</string>
   <string name="ytdlp_playlist_behavior">Поведение плейлиста</string>
   <string name="ui_file_size">Размер файла</string>
@@ -1187,7 +1186,6 @@
   <string name="ui_copy">Копировать</string>
   <string name="ui_separator">Разделитель</string>
   <string name="ui_toggle_menu">Переключить меню</string>
-  <string name="ui_quick_play">Быстрое воспроизведение</string>
   <string name="ui_open_file">Открыть файл</string>
   <string name="ui_open_link">Открыть ссылку</string>
   <string name="ui_search_folders_and_videos">Поиск папок и видео...</string>
@@ -1505,7 +1503,6 @@
   <string name="oss_androidx_activity_description">Связывает Activity Android и API с учётом жизненного цикла с Compose.</string>
   <string name="oss_jsch_description">Клиент SSH и SFTP для доступа к удалённым файлам.</string>
   <string name="oss_libarchive_android_description">Android-привязки libarchive для распаковки архивов субтитров.</string>
-  <string name="oss_libtorrent4j_description">Java-привязки и нативные библиотеки для потоковой передачи BitTorrent.</string>
   <string name="oss_markdown_renderer_description">Отображает Markdown как нативное содержимое Compose с Material 3.</string>
   <string name="oss_mpv_description">Нативный движок воспроизведения аудио, видео и субтитров.</string>
   <string name="oss_mpvlib_android_description">Android-обёртка libmpv для сборок Standard, No-Vulkan и FongMi.</string>
@@ -1548,19 +1545,6 @@
   <string name="filter_preset_name_taken">Пресет с таким названием уже существует</string>
   <string name="filter_preset_menu_description">Параметры пресета</string>
   <string name="filter_preset_save">Сохранить</string>
-  <string name="syncplay_title">Syncplay</string>
-  <string name="syncplay_description">Смотрите вместе через сервер Syncplay.</string>
-  <string name="syncplay_connected_as">Подключено как %1$s к комнате %2$s</string>
-  <string name="syncplay_users_in_room">Пользователи в комнате:</string>
-  <string name="syncplay_disconnect">Отключиться</string>
-  <string name="syncplay_server_host">Сервер</string>
-  <string name="syncplay_port">Порт</string>
-  <string name="syncplay_username">Имя пользователя</string>
-  <string name="syncplay_room_name">Название комнаты</string>
-  <string name="syncplay_password_optional">Пароль (необязательно)</string>
-  <string name="syncplay_error">Ошибка: %1$s</string>
-  <string name="syncplay_connect">Подключиться</string>
-  <string name="syncplay_connecting">Подключение…</string>
   <string name="syncplay_player_status">Syncplay: %1$s (%2$d пользователей)</string>
   <!-- Additional synchronized strings -->
 
@@ -1701,22 +1685,14 @@
   <string name="lyrics_source_online">Онлайн</string>
   <string name="lyrics_source_local">Локальный (.lrc)</string>
   <string name="pref_enable_p2p_streaming_title">Включить P2P-стриминг торрентов</string>
-  <string name="pref_enable_p2p_streaming_summary">Стримить воспроизводимые медиа из magnet-ссылок и торрент-файлов</string>
   <string name="pref_audio_drc_title">Сжатие динамического диапазона (DRC)</string>
   <string name="pref_audio_drc_summary">Сжимать динамический диапазон звука, чтобы усилить тихие диалоги и приглушить громкие звуки</string>
   <string name="pref_audio_effects">Обработка звука</string>
   <string name="pref_audio_visualizer_style_particle">Частицы</string>
   <string name="pref_section_p2p_streaming">P2P-стриминг</string>
   <string name="pref_network_summary">P2P-стриминг и менеджер yt-dlp</string>
-  <string name="toast_torrent_streaming_disabled">Сначала включите P2P-стриминг торрентов в расширенных настройках</string>
   <string name="ui_new_password_keep_existing">Новый пароль (пусто — сохранить текущий пароль)</string>
   <string name="ui_clear_saved_password">Очистить сохранённый пароль</string>
-  <plurals name="torrent_picker_playable_count">
-    <item quantity="one">%1$d воспроизводимый файл</item>
-    <item quantity="few">%1$d воспроизводимых файла</item>
-    <item quantity="many">%1$d воспроизводимых файлов</item>
-    <item quantity="other">%1$d воспроизводимого файла</item>
-  </plurals>
     <string name="pref_nav_jellyfin_title">Показывать вкладку Jellyfin</string>
     <string name="pref_nav_jellyfin_summary">Показывать или скрывать Jellyfin на нижней панели навигации</string>
     <string name="pref_autoplay_next_audio_title">Автовоспроизведение следующего аудио</string>
@@ -1726,15 +1702,10 @@
     <string name="ui_play_now">Воспроизвести</string>
     <string name="ui_no_saved_media_title">Нет сохранённых ссылок</string>
     <string name="ui_no_saved_media_description">Добавьте URL потока, magnet-ссылку или недавнюю ссылку.</string>
-    <string name="ui_search_episodes">Поиск эпизодов…</string>
-    <string name="ui_sort_ascending">По возрастанию</string>
-    <string name="ui_sort_descending">По убыванию</string>
-    <string name="ui_no_matching_episodes">Нет подходящих эпизодов</string>
     <string name="ui_buffering">Буферизация…</string>
     <string name="player_opening_stream">Открытие потока…</string>
     <string name="player_buffering_percent">Буферизация %1$d %%</string>
     <string name="player_buffering_seconds">Буферизация · готово %1$s с</string>
-    <string name="ui_jellyfin">Jellyfin</string>
     <string name="ui_media">Медиа</string>
     <string name="ui_saved_media">Сохранённые ссылки</string>
   <string name="pref_mpv_conf_overrides_title">Управление параметрами mpv.conf</string>
@@ -1870,17 +1841,10 @@
   <string name="scopes_video_unavailable">Не удалось захватить кадр видео для скопов.</string>
 
   <!-- Downloads -->
-  <string name="downloads_notification_channel">Загрузки</string>
-  <string name="downloads_notification_channel_description">Показывает ход загрузки файлов</string>
-  <string name="downloads_preparing">Подготовка загрузки…</string>
   <string name="downloads_location_invalid">Эту папку нельзя использовать для загрузок</string>
   <string name="downloads_queued">В очереди</string>
-  <string name="downloads_failed">Ошибка</string>
   <string name="downloads_paused">На паузе</string>
-  <string name="downloads_download">Скачать</string>
   <string name="downloads_started">Загрузка начата</string>
-  <string name="downloads_already_downloaded">Уже скачано или в очереди</string>
-  <string name="downloads_episodes_queued">В очередь добавлено серий: %1$d</string>
   <string name="pref_player_resume_playback_title">Возобновление воспроизведения</string>
   <string name="pref_player_resume_mode_always">Всегда продолжать</string>
   <string name="pref_player_resume_mode_always_summary">Автоматически продолжать с последней сохранённой позиции</string>
@@ -1902,9 +1866,6 @@
   <string name="music_source_local">Локальное устройство</string>
   <string name="music_source_jellyfin">Музыка Jellyfin</string>
   <string name="pref_jellyfin_no_server">Нет подключённых серверов Jellyfin</string>
-  <string name="pref_server_active">Активен</string>
-  <string name="pref_server_set_active">Сделать активным</string>
-  <string name="pref_server_more_options">Другие параметры</string>
   <string name="jellyfin_no_music_library">Музыкальная библиотека на этом сервере Jellyfin не найдена</string>
   <string name="pref_appearance_custom_theme_title">Пользовательская тема</string><string name="pref_appearance_custom_theme_name">Название темы</string><string name="pref_appearance_custom_theme_light_primary">Светлый основной цвет</string><string name="pref_appearance_custom_theme_dark_primary">Тёмный основной цвет</string><string name="pref_appearance_custom_theme_light_background">Светлый цвет фона</string><string name="pref_appearance_custom_theme_dark_background">Тёмный цвет фона</string><string name="pref_appearance_custom_theme_edit">Создать или изменить</string><string name="pref_appearance_custom_theme_clear">Очистить</string><string name="pref_appearance_custom_theme_save">Сохранить</string><string name="pref_appearance_custom_wallpaper_title">Обои</string><string name="pref_appearance_custom_wallpaper_summary">Показывать полноэкранное изображение за содержимым браузера и верхней панелью</string>  <string name="pref_appearance_custom_wallpaper_home_preview">Предпросмотр главного экрана</string>
   <string name="pref_appearance_custom_wallpaper_home_preview_close">Нажмите в любом месте, чтобы закрыть</string>
@@ -1939,8 +1900,6 @@
   <string name="clip_end_short">Конец</string>
   <string name="clip_start_short">Начало</string>
   <string name="enter_subtitle_title_preferences">Ключевые слова или коды языков через запятую, приоритет слева направо.</string>
-  <string name="generic_configure">Настроить</string>
-  <string name="generic_install">Установить</string>
   <string name="music_source_navidrome">Музыка Navidrome</string>
   <string name="notification_close">Закрыть</string>
   <string name="pp_desc_anime">Подавление шума и повышение резкости для аниме.</string>
@@ -1995,8 +1954,6 @@
   <string name="ui_audio_tab">Аудио</string>
   <string name="ui_post_processing">Эффекты постобработки</string>
   <string name="ytdlp_install_failed">Не удалось установить yt-dlp. Проверьте соединение и повторите попытку.</string>
-  <string name="ytdlp_install_prompt_subtitle">Для воспроизведения этой ссылки нужен yt-dlp. Установите его сейчас или настройте позже в настройках.</string>
-  <string name="ytdlp_installing">Установка yt-dlp…</string>
   <string name="video_swipe_play_next">Воспроизвести следующим</string>
   <string name="video_swipe_add_queue">Добавить в очередь</string>
   <string name="pref_video_swipe_title">Смахивания видео, аудио и папок</string>
@@ -2101,7 +2058,6 @@
   <string name="ui_profile">Профиль</string>
   <string name="pref_nav_profile_title">Показывать вкладку «Профиль»</string>
   <string name="pref_nav_profile_summary">Объединить «Недавние», «Плейлисты» и «Кадры» в одну вкладку</string>
-  <string name="profile_view_all">Показать все</string>
   <string name="profile_edit">Изменить профиль</string>
   <string name="profile_layout_title">Макет профиля</string>
   <string name="profile_layout_sections">Разделы профиля</string>
@@ -2312,10 +2268,6 @@
   <string name="hall_of_fame_tester_badge">Тестировщик</string>
   <string name="hall_of_fame_show_section">Показать</string>
   <string name="hall_of_fame_hide_section">Скрыть</string>
-  <string name="media_widget_name">Воспроизведение Frame</string>
-  <string name="media_widget_description">Управление воспроизведением аудио и видео</string>
-  <string name="media_widget_pill_name">Музыкальная панель Frame</string>
-  <string name="media_widget_pill_description">Компактное управление воспроизведением музыки</string>
   <string name="playlist_search_hint">Поиск плейлистов</string>
   <string name="playlist_search_empty">Нет подходящих плейлистов</string>
   <string name="playlist_search_empty_hint">Попробуйте другое название или создайте новый плейлист</string>
@@ -2354,14 +2306,6 @@
   <string name="ui_folder_no_videos_or_folders">В этой папке нет видео или каталогов</string>
   <string name="ui_folder_only_images_hidden">В этой папке только изображения. Включите «Изображения» в параметрах сортировки и отображения, чтобы увидеть их.</string>
   <string name="playlist_open_action">Открыть плейлист</string>
-  <string name="syncplay_failure_dns">Не удалось найти адрес сервера. Проверьте имя хоста и настройки DNS вашей сети.</string>
-  <string name="syncplay_failure_refused">Сервер отклонил соединение. Проверьте порт и убедитесь, что сервер Syncplay запущен.</string>
-  <string name="syncplay_failure_timeout">Сервер не ответил вовремя. Проверьте соединение и не заблокирован ли этот порт.</string>
-  <string name="syncplay_failure_unreachable">Сервер недоступен в этой сети. Попробуйте другую сеть Wi-Fi или мобильное соединение.</string>
-  <string name="syncplay_failure_handshake">Соединение установлено, но сервер не завершил вход в Syncplay. Убедитесь, что указаны сервер и порт Syncplay.</string>
-  <string name="syncplay_failure_closed">Сервер закрыл соединение. Проверьте настройки сервера и попробуйте подключиться снова.</string>
-  <string name="syncplay_failure_protocol">Сервер отправил некорректный ответ Syncplay. Проверьте адрес сервера и порт.</string>
-  <string name="syncplay_failure_network">Не удалось подключиться к серверу Syncplay. Проверьте сеть, адрес сервера и порт.</string>
   <string name="secure_folder_biometric_enable_confirm">Введите PIN защищённой папки, чтобы включить биометрическую разблокировку</string>
   <string name="secure_folder_error_pin_incomplete">Введите PIN полностью</string>
   <string name="secure_folder_pin_length">Длина PIN</string>
@@ -2405,7 +2349,6 @@
   <string name="pref_playstore_hidden_limitations">Android ограничивает доступ к некоторым папкам. Потяните для обновления, чтобы увидеть новые файлы.</string>
   <string name="app_icon_section_logo">Логотип</string>
   <string name="app_icon_apply">Применить</string>
-  <string name="app_icon_preview">Предпросмотр в лаунчере</string>
   <string name="app_icon_logo_hint">Некоторые логотипы недоступны на этом фоне</string>
   <string name="app_icon_current">Текущий значок</string>
   <string name="app_icon_pending">Предпросмотр · не применён</string>
@@ -2813,55 +2756,8 @@
   <string name="wallpaper_link_download">Скачать</string>
   <string name="wallpaper_link_invalid">Введите ссылку на изображение с http или https.</string>
   <string name="wallpaper_link_failed">Не удалось скачать изображение по этой ссылке.</string>
-  <string name="remote_settings_title_tv">Пульт с телефона</string>
   <string name="remote_settings_summary_tv">Управляйте Frame и вводите ссылки с телефона в той же сети</string>
-  <string name="remote_settings_title_phone">Пульт для ТВ</string>
   <string name="remote_settings_summary_phone">Управляйте Frame на телевизоре и вводите ссылки с этого телефона</string>
-  <string name="remote_tv_enable">Разрешить пульт с телефона</string>
-  <string name="remote_tv_enable_summary">Подключать телефоны в одной сети. Каждый запрос подтверждается на этом ТВ.</string>
-  <string name="remote_tv_address">Этот телевизор: %1$s</string>
-  <string name="remote_tv_address_unavailable">Подключите телевизор к сети, чтобы увидеть его адрес.</string>
-  <string name="remote_tv_how_to">На телефоне откройте Frame, перейдите в Настройки &gt; Пульт для ТВ и выберите этот телевизор. Если его нет в списке, введите указанный выше адрес.</string>
-  <string name="remote_tv_paired_phones">Сопряжённые телефоны</string>
-  <string name="remote_tv_no_paired_phones">Пока нет сопряжённых телефонов.</string>
-  <string name="remote_tv_remove">Удалить</string>
-  <string name="remote_pair_title">Подключить телефон как пульт?</string>
-  <string name="remote_pair_message">%1$s хочет управлять Frame. Разрешайте доступ, только если на телефоне отображается этот код.</string>
-  <string name="remote_pair_allow">Разрешить</string>
-  <string name="remote_pair_deny">Отклонить</string>
-  <string name="remote_phone_searching">Поиск телевизоров в этой сети…</string>
-  <string name="remote_phone_no_tvs">Телевизоры пока не найдены. Откройте Frame на телевизоре или введите адрес из раздела «Пульт с телефона» в его настройках.</string>
-  <string name="remote_phone_address_label">Адрес телевизора</string>
-  <string name="remote_phone_connect">Подключить</string>
-  <string name="remote_phone_forget">Забыть</string>
-  <string name="remote_phone_connecting">Подключение к %1$s…</string>
-  <string name="remote_phone_confirm_code">Выберите «Разрешить» на %1$s, если там отображается этот код:</string>
-  <string name="remote_phone_connected">Подключено к %1$s</string>
-  <string name="remote_phone_disconnect">Отключить</string>
-  <string name="remote_phone_text_label">Текст или ссылка для ввода на телевизоре</string>
-  <string name="remote_phone_send">Отправить на ТВ</string>
-  <string name="remote_phone_backspace">Удалить</string>
-  <string name="remote_phone_clear_field">Очистить поле</string>
-  <string name="remote_phone_enter">Ввод</string>
-  <string name="remote_phone_ok">ОК</string>
-  <string name="remote_phone_up">Вверх</string>
-  <string name="remote_phone_down">Вниз</string>
-  <string name="remote_phone_left">Влево</string>
-  <string name="remote_phone_right">Вправо</string>
-  <string name="remote_phone_back">Назад</string>
-  <string name="remote_phone_menu">Меню</string>
-  <string name="remote_phone_play_pause">Воспроизведение или пауза</string>
-  <string name="remote_phone_rewind">Перемотка назад</string>
-  <string name="remote_phone_fast_forward">Перемотка вперёд</string>
-  <string name="remote_phone_volume_down">Уменьшить громкость</string>
-  <string name="remote_phone_volume_up">Увеличить громкость</string>
-  <string name="remote_error_unreachable">Не удалось связаться с телевизором. Убедитесь, что оба устройства находятся в одной сети и на телевизоре открыт Frame.</string>
-  <string name="remote_error_denied">Телевизор отклонил сопряжение.</string>
-  <string name="remote_error_busy">На телевизоре уже отображается другой запрос на сопряжение.</string>
-  <string name="remote_error_verification">Не удалось проверить телевизор. Повторите попытку или выберите «Забыть» и выполните сопряжение заново.</string>
-  <string name="remote_error_disconnected">Соединение с телевизором разорвано.</string>
-  <string name="remote_error_background">Откройте Frame на телевизоре, чтобы управлять им.</string>
-  <string name="remote_error_invalid_address">Введите адрес, показанный на телевизоре, например 192.168.1.20:47821.</string>
   <string name="btn_label_motion_interpolation">Интерполяция движения</string>
   <string name="network_dlna_description_path">Путь к описанию устройства</string>
   <string name="network_dlna_description_hint">Найдите DLNA-сервер поблизости или укажите URL и путь к описанию устройства.</string>

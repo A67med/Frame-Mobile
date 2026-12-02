@@ -2,10 +2,6 @@
   <string name="player_switch_to_audio">Switch to audio player</string>
   <string name="player_switch_to_video">Switch to video player</string>
   <string name="app_icon_create_custom_shortcut">Add exact custom icon to home screen</string>
-  <string name="home_critics_choice">Critics\' Choice</string>
-  <string name="home_critics_choice_subtitle">Top-rated by community reviews</string>
-  <string name="home_popular_studios">Popular Studios</string>
-  <string name="home_popular_studios_subtitle">Explore films by production house</string>
   <string name="pref_experimental_badge">Experimental</string>
   <string name="pref_liquid_glass_experimental_note">Liquid glass effects are experimental and may vary by device.</string>
   <string name="pref_liquid_glass_material">Glass material</string>
@@ -27,8 +23,6 @@
   <string name="generic_share">Share</string>
   <string name="generic_confirm">Confirm</string>
   <string name="generic_cancel">Cancel</string>
-  <string name="generic_install">Install</string>
-  <string name="generic_configure">Configure</string>
   <string name="generic_ok">OK</string>
   <string name="generic_disabled">Disabled</string>
   <string name="pref_preferences">Preferences</string>
@@ -229,7 +223,6 @@
   <string name="pref_enable_lua_scripts_title">Enable scripts</string>
   <string name="pref_enable_lua_scripts_summary">Load scripts from your MPV configuration directory</string>
   <string name="pref_enable_p2p_streaming_title">Enable P2P torrent streaming</string>
-  <string name="pref_enable_p2p_streaming_summary">Stream playable media from magnet links and torrent files</string>
   <string name="pref_manage_lua_scripts_title">Manage scripts</string>
   <string name="pref_manage_lua_scripts_summary">Manage enabled scripts</string>
   <string name="pref_clear_config_cache_title">Clear config cache</string>
@@ -635,7 +628,6 @@
   <string name="player_sheets_speed_make_default">Make default speed</string>
   <string name="player_speed_decrease">Decrease playback speed</string>
   <string name="player_speed_increase">Increase playback speed</string>
-  <string name="music_play_all">Play all</string>
   <string name="player_sheets_decoder_formatted" formatted="false">%s (%s)</string>
   <string name="numeric_chooser_value_too_big">Value too big</string>
   <string name="numeric_chooser_value_too_small">Value too small</string>
@@ -1017,20 +1009,10 @@
   <string name="pref_section_scripts">Scripts (Lua / JS)</string>
   <string name="pref_section_p2p_streaming">P2P streaming</string>
   <string name="pref_network_summary">P2P streaming, yt-dlp Manager</string>
-  <string name="toast_torrent_streaming_disabled">Enable P2P torrent streaming in Advanced settings first</string>
-  <string name="ui_search_episodes">Search episodes…</string>
-  <string name="ui_sort_ascending">Sort Ascending</string>
-  <string name="ui_sort_descending">Sort Descending</string>
-  <string name="ui_no_matching_episodes">No matching episodes</string>
   <string name="ui_buffering">Buffering…</string>
   <string name="player_opening_stream">Opening stream…</string>
   <string name="player_buffering_percent">Buffering %1$d%%</string>
   <string name="player_buffering_seconds">Buffering · %1$s s ready</string>
-  <string name="torrent_picker_download_unavailable">This torrent file cannot be downloaded.</string>
-  <plurals name="torrent_picker_playable_count">
-    <item quantity="one">%1$d playable file</item>
-    <item quantity="other">%1$d playable files</item>
-  </plurals>
   <string name="pref_manage_scripts_summary_disabled">Set storage location and enable scripts first</string>
   <string name="pref_manage_scripts_summary_none">No scripts enabled</string>
   <string name="pref_manage_scripts_summary_singular">1 script enabled</string>
@@ -1306,7 +1288,6 @@
     <item quantity="one">%1$d contribution</item>
     <item quantity="other">%1$d contributions</item>
   </plurals>
-  <string name="ytdlp_container">Container</string>
   <string name="ytdlp_subtitles_language">Subtitles &amp; Language</string>
   <string name="ytdlp_playlist_behavior">Playlist Behavior</string>
   <string name="ui_file_size">File Size</string>
@@ -1514,10 +1495,6 @@
   <string name="pref_player_web_stream_links_title">Open streaming site links</string>
   <string name="pref_player_web_stream_links_summary">Open supported website links in Frame. Direct media links remain available when off.</string>
   <string name="player_unknown_video">Unknown Video</string>
-  <string name="media_widget_name">Frame playback</string>
-  <string name="media_widget_description">Control audio and video playback</string>
-  <string name="media_widget_pill_name">Frame playback pill</string>
-  <string name="media_widget_pill_description">Compact music playback controls</string>
   <string name="ui_home">Home</string>
   <string name="ui_music">Music</string>
   <string name="ui_recents">Recents</string>
@@ -1646,7 +1623,6 @@
   <string name="ui_copy">Copy</string>
   <string name="ui_separator">Separator</string>
   <string name="ui_toggle_menu">Toggle menu</string>
-  <string name="ui_quick_play">Quick Play</string>
   <string name="ui_open_file">Open File</string>
   <string name="ui_open_link">Open Link</string>
   <string name="ui_search_folders_and_videos">Search folders and videos...</string>
@@ -1667,7 +1643,6 @@
   <string name="ui_audio_tab">Audio</string>
   <string name="ui_add_connection">Add Connection</string>
   <string name="ui_local_network">Local Network</string>
-  <string name="ui_jellyfin">Jellyfin</string>
   <string name="ui_no_network_connections">No network connections</string>
   <string name="network_bookmark_add">Bookmark folder</string>
   <string name="network_bookmark_remove">Remove folder bookmark</string>
@@ -1971,8 +1946,6 @@
   <string name="ui_yt_dlp_installed_build">Installed Build</string>
   <string name="ui_reading_installed_version">Reading installed version…</string>
   <string name="ui_install_stable_to_play_web_links">Install the stable release to play supported web links.</string>
-  <string name="ytdlp_install_prompt_subtitle">This link needs yt-dlp to play. Install it now, or configure it later from settings.</string>
-  <string name="ytdlp_installing">Installing yt-dlp…</string>
   <string name="ytdlp_install_failed">Couldn\'t install yt-dlp. Check your connection and try again.</string>
   <string name="ui_yt_dlp_build_and_commit">Build %1$s • Commit %2$s</string>
   <string name="ui_yt_dlp_version">Version %1$s</string>
@@ -2023,7 +1996,6 @@
   <string name="oss_androidx_activity_description">Connects Android activities and lifecycle-aware APIs with Compose.</string>
   <string name="oss_jsch_description">SSH and SFTP client used for remote file access.</string>
   <string name="oss_libarchive_android_description">Android libarchive bindings used to extract subtitle archives.</string>
-  <string name="oss_libtorrent4j_description">Java bindings and native libraries used for BitTorrent streaming.</string>
   <string name="oss_markdown_renderer_description">Renders Markdown as native Material 3 Compose content.</string>
   <string name="oss_mpv_description">Native media playback engine for audio, video, and subtitles.</string>
   <string name="oss_mpvlib_android_description">Android libmpv wrapper used by the Standard, No-Vulkan, and FongMi builds.</string>
@@ -2066,27 +2038,6 @@
   <string name="filter_preset_name_taken">A preset with this name already exists</string>
   <string name="filter_preset_menu_description">Preset options</string>
   <string name="filter_preset_save">Save</string>
-  <string name="syncplay_title">Syncplay</string>
-  <string name="syncplay_description">Watch together through a Syncplay server.</string>
-  <string name="syncplay_connected_as">Connected as %1$s in room %2$s</string>
-  <string name="syncplay_users_in_room">Users in room:</string>
-  <string name="syncplay_disconnect">Disconnect</string>
-  <string name="syncplay_server_host">Server host</string>
-  <string name="syncplay_port">Port</string>
-  <string name="syncplay_username">Username</string>
-  <string name="syncplay_room_name">Room name</string>
-  <string name="syncplay_password_optional">Password (optional)</string>
-  <string name="syncplay_error">Error: %1$s</string>
-  <string name="syncplay_failure_dns">Could not find the server address. Check the host name and your network’s DNS settings.</string>
-  <string name="syncplay_failure_refused">The server refused the connection. Check the port and that the Syncplay server is running.</string>
-  <string name="syncplay_failure_timeout">The server did not respond in time. Check your connection and whether this port is blocked.</string>
-  <string name="syncplay_failure_unreachable">The server is unreachable on this network. Try another Wi-Fi or mobile connection.</string>
-  <string name="syncplay_failure_handshake">The connection opened, but the server did not complete Syncplay login. Check that this is a Syncplay server and port.</string>
-  <string name="syncplay_failure_closed">The server closed the connection. Check the server settings and try connecting again.</string>
-  <string name="syncplay_failure_protocol">The server sent an invalid Syncplay response. Check the server address and port.</string>
-  <string name="syncplay_failure_network">Could not connect to the Syncplay server. Check your network, server address and port.</string>
-  <string name="syncplay_connect">Connect</string>
-  <string name="syncplay_connecting">Connecting…</string>
   <string name="syncplay_player_status">Syncplay: %1$s (%2$d users)</string>
 
   <!-- Secure Folder -->
@@ -2332,17 +2283,10 @@
   <!-- Seerr (Overseerr / Jellyseerr) Requests & Discover -->
 
   <!-- Downloads -->
-  <string name="downloads_notification_channel">Downloads</string>
-  <string name="downloads_notification_channel_description">Shows file download progress</string>
-  <string name="downloads_preparing">Preparing download…</string>
   <string name="downloads_location_invalid">This folder can\'t be used for downloads</string>
   <string name="downloads_queued">Queued</string>
-  <string name="downloads_failed">Failed</string>
   <string name="downloads_paused">Paused</string>
-  <string name="downloads_download">Download</string>
   <string name="downloads_started">Download started</string>
-  <string name="downloads_already_downloaded">Already downloaded or in the queue</string>
-  <string name="downloads_episodes_queued">%1$d episodes queued for download</string>
 
   <!-- Media Servers Settings -->
   <string name="pref_media_servers_title">Media Servers</string>
@@ -2350,9 +2294,6 @@
   <string name="music_source_local">Local Device</string>
   <string name="music_source_jellyfin">Jellyfin Music</string>
   <string name="pref_jellyfin_no_server">No Jellyfin server connected</string>
-  <string name="pref_server_active">Active</string>
-  <string name="pref_server_set_active">Set as active</string>
-  <string name="pref_server_more_options">More options</string>
   <string name="jellyfin_no_music_library">No music library found on this Jellyfin server</string>
   <string name="music_source_navidrome">Navidrome Music</string>
   <string name="pref_appearance_custom_theme_title">Custom theme</string>
@@ -2395,55 +2336,8 @@
   <string name="wallpaper_link_download">Download</string>
   <string name="wallpaper_link_invalid">Enter an http or https image link.</string>
   <string name="wallpaper_link_failed">Couldn\'t download an image from this link.</string>
-  <string name="remote_settings_title_tv">Phone remote</string>
   <string name="remote_settings_summary_tv">Control MPVRX and type links from a phone on the same network</string>
-  <string name="remote_settings_title_phone">TV remote</string>
   <string name="remote_settings_summary_phone">Control MPVRX on your TV and type links from this phone</string>
-  <string name="remote_tv_enable">Allow phone remote</string>
-  <string name="remote_tv_enable_summary">Pair phones on the same network. Each request needs approval on this TV.</string>
-  <string name="remote_tv_address">This TV: %1$s</string>
-  <string name="remote_tv_address_unavailable">Connect this TV to a network to see its address.</string>
-  <string name="remote_tv_how_to">On your phone, open MPVRX, go to Settings &gt; TV remote, and choose this TV. If it isn\'t listed, enter the address above.</string>
-  <string name="remote_tv_paired_phones">Paired phones</string>
-  <string name="remote_tv_no_paired_phones">No phones paired yet.</string>
-  <string name="remote_tv_remove">Remove</string>
-  <string name="remote_pair_title">Pair phone remote?</string>
-  <string name="remote_pair_message">%1$s wants to control MPVRX. Allow only if the phone shows this code.</string>
-  <string name="remote_pair_allow">Allow</string>
-  <string name="remote_pair_deny">Deny</string>
-  <string name="remote_phone_searching">Looking for TVs on this network…</string>
-  <string name="remote_phone_no_tvs">No TVs found yet. Open MPVRX on the TV, or enter the address shown in its Phone remote settings.</string>
-  <string name="remote_phone_address_label">TV address</string>
-  <string name="remote_phone_connect">Connect</string>
-  <string name="remote_phone_forget">Forget</string>
-  <string name="remote_phone_connecting">Connecting to %1$s…</string>
-  <string name="remote_phone_confirm_code">Choose Allow on %1$s if it shows this code:</string>
-  <string name="remote_phone_connected">Connected to %1$s</string>
-  <string name="remote_phone_disconnect">Disconnect</string>
-  <string name="remote_phone_text_label">Text or link to type on the TV</string>
-  <string name="remote_phone_send">Send to TV</string>
-  <string name="remote_phone_backspace">Delete</string>
-  <string name="remote_phone_clear_field">Clear field</string>
-  <string name="remote_phone_enter">Enter</string>
-  <string name="remote_phone_ok">OK</string>
-  <string name="remote_phone_up">Up</string>
-  <string name="remote_phone_down">Down</string>
-  <string name="remote_phone_left">Left</string>
-  <string name="remote_phone_right">Right</string>
-  <string name="remote_phone_back">Back</string>
-  <string name="remote_phone_menu">Menu</string>
-  <string name="remote_phone_play_pause">Play or pause</string>
-  <string name="remote_phone_rewind">Rewind</string>
-  <string name="remote_phone_fast_forward">Fast forward</string>
-  <string name="remote_phone_volume_down">Volume down</string>
-  <string name="remote_phone_volume_up">Volume up</string>
-  <string name="remote_error_unreachable">Couldn\'t reach the TV. Check that both devices are on the same network and MPVRX is open on the TV.</string>
-  <string name="remote_error_denied">The TV declined pairing.</string>
-  <string name="remote_error_busy">The TV is already showing another pairing request.</string>
-  <string name="remote_error_verification">Couldn\'t verify the TV. Try again, or choose Forget and pair it again.</string>
-  <string name="remote_error_disconnected">Disconnected from the TV.</string>
-  <string name="remote_error_background">Open MPVRX on the TV to control it.</string>
-  <string name="remote_error_invalid_address">Enter the address shown on the TV, such as 192.168.1.20:47821.</string>
   <string name="wallpaper_preset_aurora">Aurora</string>
   <string name="wallpaper_preset_sunset">Sunset</string>
   <string name="wallpaper_preset_ocean">Ocean</string>
@@ -2591,7 +2485,6 @@
   <string name="ui_profile">Profile</string>
   <string name="pref_nav_profile_title">Show Profile tab</string>
   <string name="pref_nav_profile_summary">Combine Recents, Playlists and Snapshots into a single tab</string>
-  <string name="profile_view_all">View all</string>
   <string name="profile_edit">Edit profile</string>
   <string name="profile_layout_title">Profile layout</string>
   <string name="profile_layout_sections">Profile sections</string>
@@ -2790,7 +2683,6 @@
 
   <string name="app_icon_section_logo">Logo</string>
   <string name="app_icon_apply">Apply</string>
-  <string name="app_icon_preview">Launcher preview</string>
   <string name="app_icon_logo_hint">Some logos are unavailable on this background</string>
   <string name="app_icon_current">Current icon</string>
   <string name="app_icon_pending">Preview · not applied</string>
