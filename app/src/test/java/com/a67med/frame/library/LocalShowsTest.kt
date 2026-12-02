@@ -14,15 +14,25 @@ class LocalShowsTest {
     val local = episode(1, 1)
     val direct = "content://external/movie"
     val missing = (1..30).map { WatchProgressEntity("missing:$it", "content://missing/$it", title = "Missing") }
-    val indexed = WatchProgressEntity("legacy", local.documentUri, title = "Indexed")
-    val external = WatchProgressEntity("direct:external", direct, title = "External")
+    val indexed = WatchProgressEntity("legacy", local.documentUri, title = "Indexed", positionMs = 24_000, lastWatchedAt = 2)
+    val external = WatchProgressEntity("direct:external", direct, title = "External", positionMs = 10_000, lastWatchedAt = 1)
     val checked = mutableListOf<String>()
     val result = playableHistory(missing + indexed + external, listOf(local)) { uri ->
       checked.add(uri)
-      uri == direct
+      uri == direct || uri == local.documentUri
     }
     assertEquals(listOf(indexed, external), result)
-    assertEquals(listOf(direct), checked)
+    assertEquals(listOf(local.documentUri, direct), checked)
+  }
+
+  @Test
+  fun resumeChecksIndexedAccessAndSkipsFinishedOrShortPlayback() {
+    val ep = episode(1, 1)
+    val latest = WatchProgressEntity("uri:${ep.documentUri}", ep.documentUri, title = "Unavailable", positionMs = 50_000, lastWatchedAt = 5)
+    val valid = latest.copy(mediaKey = "direct:valid", documentUri = "content://valid", lastWatchedAt = 2)
+    val records = listOf(valid.copy(watched = true), valid.copy(positionMs = 9999), valid.copy(durationMs = 50_000), valid, latest)
+    assertEquals(listOf(valid), playableHistory(records, listOf(ep)) { it == valid.documentUri })
+    assertEquals(listOf(latest, valid), playableHistory(records, listOf(ep)) { true })
   }
 
   @Test

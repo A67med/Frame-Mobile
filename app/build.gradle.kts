@@ -114,8 +114,11 @@ android {
       }
   }
 
+  sourceSets.getByName("androidTest").assets.srcDir("schemas")
+
   defaultConfig {
     applicationId = "com.a67med.frame"
+    testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     minSdk = 26
     targetSdk = 36
     versionCode = stableVersionCode
@@ -401,6 +404,8 @@ dependencies {
   implementation(libs.kyant.backdrop)
   implementation(libs.kyant.shapes)
 
+  androidTestImplementation("androidx.test:runner:1.6.2")
+  androidTestImplementation("androidx.test.ext:junit:1.2.1")
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
 }
