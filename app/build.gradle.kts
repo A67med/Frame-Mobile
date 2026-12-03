@@ -85,7 +85,7 @@ val sideloadDistributions = setOf("standard", "noVulkan", "fongmi")
 // AGP cannot build an app bundle while ABI splits produce multiple APKs (issuetracker 402800800).
 val isBundleBuild =
   gradle.startParameter.taskNames.any { it.substringAfterLast(':').startsWith("bundle") }
-val stableVersionCode = 2
+val stableVersionCode = 3
 
 plugins {
   alias(libs.plugins.android.application)
@@ -122,7 +122,7 @@ android {
     minSdk = 26
     targetSdk = 36
     versionCode = stableVersionCode
-    versionName = "0.2.0"
+    versionName = "0.2.1"
 
     vectorDrawables {
       useSupportLibrary = true
