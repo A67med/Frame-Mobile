@@ -171,13 +171,13 @@ import app.gyrolet.mpvrx.ui.player.controls.components.LocalForceDarkPlayerButto
 import app.gyrolet.mpvrx.ui.player.controls.components.LocalPlayerButtonsOpacity
 import app.gyrolet.mpvrx.ui.player.controls.components.MediaScopesOverlay
 import app.gyrolet.mpvrx.ui.player.controls.components.MultipleSpeedPlayerUpdate
-import app.gyrolet.mpvrx.ui.player.controls.components.PlaybackFormatBadgeRow
 import app.gyrolet.mpvrx.ui.player.controls.components.ResumeAvailablePlayerUpdate
 import app.gyrolet.mpvrx.ui.player.controls.components.ResumedFromPlayerUpdate
 import app.gyrolet.mpvrx.ui.player.controls.components.SeekbarWithTimers
 import app.gyrolet.mpvrx.ui.player.controls.components.TextPlayerUpdate
 import app.gyrolet.mpvrx.ui.player.controls.components.VolumeSlider
 import app.gyrolet.mpvrx.ui.player.controls.components.asPlayerButtonBackground
+import app.gyrolet.mpvrx.ui.player.controls.components.playerButtonColorScheme
 import app.gyrolet.mpvrx.ui.player.controls.components.playerButtonContentColor
 import app.gyrolet.mpvrx.ui.player.controls.components.rememberBufferingState
 import app.gyrolet.mpvrx.ui.player.controls.components.rememberTvInitialFocusRequester
@@ -814,9 +814,9 @@ fun PlayerControls(
       if (reduceMotion) {
         snap()
       } else if (controlsShown && !areControlsLocked && !areSlidersShown) {
-        playerControlsEnterAnimationSpec((100 * animSpeed).toInt().coerceAtLeast(30))
+        playerControlsEnterAnimationSpec((155 * animSpeed).toInt().coerceAtLeast(30))
       } else {
-        playerControlsExitAnimationSpec((300 * animSpeed).toInt().coerceAtLeast(50))
+        playerControlsExitAnimationSpec((145 * animSpeed).toInt().coerceAtLeast(50))
       },
     label = "controls_transparent_overlay",
   )
@@ -833,9 +833,9 @@ fun PlayerControls(
       if (reduceMotion) {
         snap()
       } else if (controlsShown && !areControlsLocked && !areSlidersShown) {
-        playerControlsEnterAnimationSpec((100 * animSpeed).toInt().coerceAtLeast(30))
+        playerControlsEnterAnimationSpec((155 * animSpeed).toInt().coerceAtLeast(30))
       } else {
-        playerControlsExitAnimationSpec((300 * animSpeed).toInt().coerceAtLeast(50))
+        playerControlsExitAnimationSpec((145 * animSpeed).toInt().coerceAtLeast(50))
       },
     label = "controls_edge_vignette",
   )
@@ -1027,13 +1027,13 @@ fun PlayerControls(
               buildControlsEnterH(
                 tvControlsAnimStyle,
                 reduceMotion,
-                (100 * animSpeed).toInt().coerceAtLeast(30),
+                (155 * animSpeed).toInt().coerceAtLeast(30),
               ) { if (tvSwapVolumeAndBrightness) it else -it },
             exit =
               buildControlsExitH(
                 tvControlsAnimStyle,
                 reduceMotion,
-                (300 * animSpeed).toInt().coerceAtLeast(50),
+                (145 * animSpeed).toInt().coerceAtLeast(50),
               ) { if (tvSwapVolumeAndBrightness) it else -it },
             modifier =
               Modifier
@@ -1316,8 +1316,8 @@ fun PlayerControls(
               val swapVolumeAndBrightness by playerPreferences.swapVolumeAndBrightness.collectAsState()
               // Overlay visibility — Group 1
               val controlsAnimStyle by playerPreferences.controlsAnimStyle.collectAsState()
-              val enterMs = (100 * animSpeed).toInt().coerceAtLeast(30)
-              val exitMs = (300 * animSpeed).toInt().coerceAtLeast(50)
+              val enterMs = (155 * animSpeed).toInt().coerceAtLeast(30)
+              val exitMs = (145 * animSpeed).toInt().coerceAtLeast(50)
 
               // Slider display duration: 1000ms shown + 300ms exit animation = 1300ms total
               val sliderDisplayDuration = 1000L
@@ -2088,6 +2088,9 @@ fun PlayerControls(
               }
 
               val playbackControls: @Composable () -> Unit = {
+                val buttonPalette = playerButtonColorScheme()
+                val playSurface = buttonPalette.primaryContainer.copy(alpha = 0.78f)
+                val playIcon = if (LocalPlayerButtonsOpacity.current > 0f) buttonPalette.onPrimaryContainer else playerButtonContentColor()
                 if (sharedLandscapeRow && showBufferingIndicator) {
                   Box(Modifier.width(landscapePlaybackWidth).height(playPauseSize))
                 } else if (hasPlaylistControls) {
@@ -2142,7 +2145,8 @@ fun PlayerControls(
                           .size(playPauseSize)
                           .tvInitialFocus(tvPlayFocusRequester)
                           .tvFocusHighlight(CircleShape),
-                      color = playerButtonContentColor(),
+                      color = playIcon,
+                      surfaceColor = playSurface,
                       buttonSize = playPauseSize,
                       horizontalPadding = 0.dp,
                     ) {
@@ -2202,7 +2206,8 @@ fun PlayerControls(
                         .size(playPauseSize)
                         .tvInitialFocus(tvPlayFocusRequester)
                         .tvFocusHighlight(CircleShape),
-                    color = playerButtonContentColor(),
+                    color = playIcon,
+                    surfaceColor = playSurface,
                     buttonSize = playPauseSize,
                     horizontalPadding = 0.dp,
                   ) {
@@ -2452,13 +2457,6 @@ fun PlayerControls(
                         }
                       },
                     )
-                  }
-                  AnimatedVisibility(
-                    visible = controlsShown && !areControlsLocked && !areSlidersShown,
-                    enter = buildControlsEnterH(controlsAnimStyle, reduceMotion, enterMs) { -it },
-                    exit = buildControlsExitH(controlsAnimStyle, reduceMotion, exitMs) { -it },
-                  ) {
-                    PlaybackFormatBadgeRow(Modifier.padding(top = 5.dp))
                   }
                 }
               }

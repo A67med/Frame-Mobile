@@ -157,3 +157,6 @@ lint/tmp/
 # Profiling
 # =========================
 *.hprof
+
+# Local screenshot sources for README showcases
+/mockups/

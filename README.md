@@ -1,46 +1,54 @@
-<p align="center"><img src="docs/assets/frame-logo.png" width="76" alt="Frame"></p>
-
 # Frame for Android
 
-Frame organizes the movies and shows stored on your device and plays them with libmpv. Add a folder to build a library, or open a single video straight from your file manager. Local playback, episode grouping and playback history work offline.
+Frame scans folders you choose, groups local episodes into shows and saves where you stopped. Play a file directly, open a stream or connect TMDB to explore releases. Local browsing, playback and watch history work offline.
 
-## Inside Frame
+![Home with a featured film and Continue watching, beside the local movie library](docs/assets/readme/home-library.webp)
 
-| Home | Library | Radar | Settings |
-| --- | --- | --- | --- |
-| ![Home with recently added local videos](docs/screenshots/home.webp) | ![Library showing two local movies](docs/screenshots/library.webp) | ![Radar with its three categories and TMDB connection prompt](docs/screenshots/radar.webp) | ![Settings with appearance, storage and playback controls](docs/screenshots/settings.webp) |
+## Build your library
 
-These screens were captured on an Android emulator with a small demonstration library. The titles use Frame’s offline poster fallback. Connecting TMDB enables artwork, title matching and Radar.
+1. Open **Library**, tap the folder icon and choose **Add folder**. In Android’s picker, select a directory and grant Frame access. Add exclusions for any subfolders you want to skip.
+2. Use a movie title and year for films and season and episode numbers for shows. Frame recognizes names such as `Film (2024).mkv` and `Series.S01E02.mp4`. Unmatched files remain playable.
+3. Browse **Movies** or **TV Shows**. Sort by date added, title, release year or rating. Long-press a poster to correct a metadata match. Use the refresh icon after changing files.
 
-### Set up your library
+On Home, the Frame mark and circular search button float over the featured film. Tap search to find a local title or explore TMDB. The Home feature draws from the local library. With no network artwork, Frame can display a still from the file. **Radar** features results from **Trending**, **Digital** or **Upcoming**. A title discovered in Radar can have a details page before you own a playable copy.
 
-1. Open **Settings → Library & storage → Source and excluded folders**. Choose one or more video folders in Android’s folder picker and grant access.
-2. Open **Library** to browse movies, shows or history. Frame recognizes names such as `Northbound (2024).mp4` and `Signal Coast.S01E02.mkv`. Tap a show to see its local episodes in season order.
-3. Add an exclusion to skip a folder and its descendants. Frame checks for changes when you return to the app if automatic refresh is enabled. Use the refresh button in Library for an immediate scan.
+## Play and resume
 
-Removing a file takes it out of the active library while preserving its history. If an entire source becomes inaccessible, reconnect the storage or restore folder access to bring its titles back.
+Frame uses libmpv for local files and direct URLs, with hardware and software decoding, HDR and shaders, track selection, equalization, picture-in-picture and gesture controls. It can advance through consecutive local episodes and stops at a gap. The player supports embedded and external subtitles, timing adjustments and subtitle styling.
 
-### Watch and resume
+![The video player with its playback controls and timeline over a scene from Tears of Steel](docs/assets/readme/player.webp)
 
-Use **Open file** or **Stream URL** on Home, or select a title from your library. Long-press a local poster for actions such as resuming, correcting a match or marking a title watched. Unfinished titles appear in **Continue Watching**. For shows, the player can advance to the next consecutive local episode and stops at a gap. Adjust this under **Settings → Playback → Player behavior**.
+The timeline expands as you scrub. Tap the info button beside the title to see resolution, codecs, audio tracks and format details. The player uses the active app palette, including Material You on Android 12 and later.
 
-![Frame playing Northbound with Arabic subtitles and playback controls](docs/screenshots/player.webp)
+*Film still from Tears of Steel, © Blender Foundation, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).*
 
-The player supports hardware and software decoding, audio track selection, external subtitles, subtitle timing and styling, and gestures for seeking, volume and brightness. Configure OpenSubtitles under **Settings → Subtitles**.
+- **Continue watching** shows unfinished movies and episodes with their saved progress. When duration is available, it also shows the remaining time.
+- **Quick Resume** is the circular play button above Library’s navigation bar. It opens the most recently played accessible unfinished item at its saved position. An episode starts with its local queue.
+- **History** supports tap-to-play, watched status, individual removal with undo, long-press selection and bulk removal. **Clear history** asks for confirmation. These actions reset the affected progress and watched status while keeping files, source permissions and library entries.
 
-### Discovery and appearance
+## Make Frame yours
 
-Connect your own TMDB key under **Settings → Metadata services**. Radar offers **Trending**, **Digital** and **Upcoming**, with search and a compact media-type filter. Digital uses digital release records supplied by TMDB. Availability varies by title and market.
+Open **Settings → Theme Studio** for the Frame palette, cinematic presets, Material You, light and dark modes, AMOLED black and custom colors. The Frame mark follows the active accent and foreground.
 
-**Theme Studio** applies appearance changes as you make them. Choose a built-in theme, Material You or AMOLED, then adjust the accent, surfaces, typography and spacing. On supported Android launchers, the system’s themed-icons option also recolors the Frame icon. **Application & cache** shows how much space artwork and Radar data use and lets you clear them while preserving your library and progress.
+The **Navigation island** preview uses the same component as the four main tabs. Choose a capsule, rounded rectangle or edge-to-edge bar. Adjust the active indicator, label visibility and geometry. Glass surfaces expose intensity, opacity, blur and edge highlights. Frame uses supported backdrop effects on capable devices and a simpler material on older or low-memory devices. Undo, redo and reset include navigation changes.
 
-## Install
+![Radar discovery and the Settings screen with the Theme Studio entry](docs/assets/readme/radar-settings.webp)
 
-Download the signed APK from the [published releases](https://github.com/A67med/Frame-Mobile/releases), or open a signed test APK supplied directly to you. Choose `arm64-v8a` for a Samsung Galaxy A57. Open the APK on the phone and, if Android asks, allow installation from the app you used to open it. Install over an existing copy signed by the same developer to retain its data.
+## Metadata, subtitles and privacy
 
-## Build
+- In **Settings → Metadata services → TMDB**, enter your own TMDB API key or read token to enable metadata matching, artwork and Radar. Digital dates come from reported digital release records. They can differ by market.
+- In **Settings → Subtitles → OpenSubtitles**, configure your API key, preferred languages and optional account. Subtitle searches contact the selected provider.
+- Source permissions, playback history and service configuration are stored on the device. Local scanning and playback do not require a Frame account. Online matching sends title queries to metadata services. Opening a stream connects to its host. **Offline mode** uses cached metadata and artwork. **Cache management** clears artwork and Radar data independently of your library.
 
-Use JDK 21 and the Android SDK with `platforms;android-37.2` and `build-tools;36.0.0`. Run these commands from the repository root. On Windows, use `gradlew.bat` in place of `./gradlew`.
+## Installation
+
+Install a signed APK from the [Frame releases page](https://github.com/A67med/Frame-Mobile/releases) or from the developer. Choose the APK for your Android architecture. Standard builds support **arm64-v8a**, **armeabi-v7a**, **x86** and **x86_64**. A universal APK contains the ABIs included in that build. The **noVulkan** and **fongmi** distributions use alternative native playback builds.
+
+Android may ask you to allow installation from the app opening the APK. To update in place and keep your library, install a build with the same application ID and signing certificate. Debug builds install under a separate ID.
+
+## Build from source
+
+Use JDK 21 and an Android SDK with platform `android-37.2` and build tools `36.0.0`. Point `ANDROID_HOME` or `sdk.dir` in `local.properties` at the SDK. Run the Gradle wrapper from the project root. On Windows, use `gradlew.bat`.
 
 ```sh
 ./gradlew :app:testStandardDebugUnitTest :app:lintStandardDebug
@@ -48,10 +56,12 @@ Use JDK 21 and the Android SDK with `platforms;android-37.2` and `build-tools;36
 ./gradlew :app:assembleStandardRelease -PtargetAbi=arm64-v8a
 ```
 
-APKs are written under `app/build/outputs/apk/standard/`. For release signing, supply a local `keystore.properties` with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`, or set `FRAME_KEYSTORE_PATH`, `FRAME_KEYSTORE_PASSWORD`, `FRAME_KEY_ALIAS` and `FRAME_KEY_PASSWORD` in your build environment.
+Run `:app:connectedStandardDebugAndroidTest` with a connected Android device or emulator. For an x86_64 emulator, pass `-PtargetAbi=x86_64`.
 
-## Credits and license
+APKs are written under `app/build/outputs/apk/standard/`. For signed release builds, configure `storeFile`, `storePassword`, `keyAlias` and `keyPassword` in a local `keystore.properties`, or set `FRAME_KEYSTORE_PATH`, `FRAME_KEYSTORE_PASSWORD`, `FRAME_KEY_ALIAS` and `FRAME_KEY_PASSWORD` in the build environment.
 
-Frame is a Kotlin Android app using Jetpack Compose, Room and libmpv. It is based on [mpvRx](https://github.com/Riteshp2001/mpvRx), which builds on mpvKt and mpv-android. Frame is distributed under the [GNU Affero General Public License v3.0](LICENSE). See [third-party notices](NOTICE.md) for playback libraries, shaders and other bundled components.
+## Credits and licensing
+
+Frame is built with Kotlin, Jetpack Compose, Room and libmpv. It derives from [mpvRx](https://github.com/Riteshp2001/mpvRx), building on mpvKt and mpv-android. Frame is distributed under the [GNU Affero General Public License v3.0 or later](LICENSE). Upstream copyright notices and third-party component licenses are collected in [NOTICE.md](NOTICE.md).
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.

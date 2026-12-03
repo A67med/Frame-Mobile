@@ -13,7 +13,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -142,7 +144,19 @@ private data class SkipSegmentOverlay(
 private const val READ_AHEAD_TRACK_ALPHA = 0.40f
 private const val EMPTY_TRACK_ALPHA = 0.24f
 
-private fun liquidSeekbarTrackHeight(paused: Boolean): Dp = if (paused) 8.dp else 6.dp
+@Composable
+private fun seekbarTrackHeight(style: SeekbarStyle, interacting: Boolean): Dp {
+  val height = when (style) {
+    SeekbarStyle.Slim -> if (interacting) 5.dp else 2.dp
+    SeekbarStyle.Thick -> if (interacting) 11.dp else 6.dp
+    else -> if (interacting) 7.dp else 3.dp
+  }
+  return animateDpAsState(
+    height,
+    animationSpec = if (AppMotion.playerReducedMotion()) snap() else tween(140),
+    label = "seekbar_height",
+  ).value
+}
 
 @Composable
 private fun rememberSeekbarTrackAlphas(): Pair<Float, Float> = READ_AHEAD_TRACK_ALPHA to EMPTY_TRACK_ALPHA
@@ -582,28 +596,7 @@ private fun SeekbarContent(
     remember(chapters, safeDuration) {
       normalizeSeekerSegments(chapters, safeDuration)
     }
-  val overlayTrackHeight by animateDpAsState(
-    targetValue =
-      when (seekbarStyle) {
-        SeekbarStyle.Normal -> if (isVisuallyInteracting) 6.dp else 4.dp
-        SeekbarStyle.Slim ->
-          when {
-            isVisuallyInteracting -> 15.dp
-            paused -> 6.dp
-            else -> 8.dp
-          }
-        SeekbarStyle.Thick -> if (paused || isVisuallyInteracting) 11.2.dp else 16.dp
-        SeekbarStyle.Standard -> if (paused || isVisuallyInteracting) 5.6.dp else 8.dp
-        SeekbarStyle.Wavy -> 8.dp
-        SeekbarStyle.Liquid -> liquidSeekbarTrackHeight(paused)
-      },
-    animationSpec =
-      spring(
-        dampingRatio = AppMotion.Spatial.Expressive.dampingRatio,
-        stiffness = AppMotion.Spatial.Expressive.stiffness,
-      ),
-    label = "seekbar_marker_height",
-  )
+  val overlayTrackHeight = seekbarTrackHeight(seekbarStyle, isVisuallyInteracting)
   var latestInteractionPosition by remember { mutableFloatStateOf(currentPos) }
 
   LaunchedEffect(currentPos, isUserInteracting) {
@@ -695,7 +688,6 @@ private fun SeekbarContent(
   ) {
     val waveSeekbarActive = showWavyVisualizer && waveFeatures != null && wavePalette != null
     if (waveSeekbarActive) {
-      val waveTrackHeight = if (seekbarStyle == SeekbarStyle.Wavy) 5.dp else overlayTrackHeight
       WaveVisualizerOverlay(
         palette = wavePalette,
         isSheetOpen = waveSheetOpen,
@@ -704,7 +696,7 @@ private fun SeekbarContent(
         progressProvider = {
           if (safeDuration > 0f) (positionProvider() / safeDuration).coerceIn(0f, 1f) else 0f
         },
-        trackHeight = waveTrackHeight,
+        trackHeight = overlayTrackHeight,
         trackColor = MaterialTheme.colorScheme.primary,
         modifier = Modifier.fillMaxWidth().matchParentSize(),
       )
@@ -1003,17 +995,9 @@ private fun NormalSeekbar(
 ) {
   val primaryColor = MaterialTheme.colorScheme.primary
   val (readAheadAlpha, emptyAlpha) = rememberSeekbarTrackAlphas()
-  val trackHeight by animateDpAsState(
-    targetValue = if (isScrubbing) 6.dp else 4.dp,
-    animationSpec =
-      spring(
-        dampingRatio = AppMotion.Spatial.Expressive.dampingRatio,
-        stiffness = AppMotion.Spatial.Expressive.stiffness,
-      ),
-    label = "normal_seekbar_height",
-  )
+  val trackHeight = seekbarTrackHeight(SeekbarStyle.Normal, isScrubbing)
   val thumbRadiusDp by animateDpAsState(
-    targetValue = if (isScrubbing) 9.dp else 6.5.dp,
+    targetValue = if (isScrubbing) 8.dp else 4.5.dp,
     animationSpec =
       spring(
         dampingRatio = AppMotion.Spatial.Expressive.dampingRatio,
@@ -1259,6 +1243,7 @@ private fun SquigglySeekbar(
     }
   }
 
+  val trackHeight = seekbarTrackHeight(SeekbarStyle.Wavy, isScrubbing)
   Canvas(
     modifier =
       modifier
@@ -1266,7 +1251,7 @@ private fun SquigglySeekbar(
         .height(48.dp),
   ) {
     val currentPosition = positionProvider()
-    val strokeWidth = 5.dp.toPx()
+    val strokeWidth = trackHeight.toPx()
     val progress =
       if (duration > 0f &&
         currentPosition.isFinite()
@@ -1524,28 +1509,7 @@ private fun SlimSeekbar(
   val primaryColor = MaterialTheme.colorScheme.primary
   val (readAheadAlpha, emptyAlpha) = rememberSeekbarTrackAlphas()
 
-  // Height breathes like other seekbars:
-  //   paused  → 7dp  (relaxed/thin)
-  //   playing → 10dp (normal)
-  //   pressed → 20dp (expanded)
-  val trackHeight by animateDpAsState(
-    targetValue =
-      when {
-        isScrubbing -> 15.dp
-        isPaused -> 6.dp
-        else -> 8.dp
-      },
-    animationSpec =
-      when {
-        isScrubbing -> spring(stiffness = 500f, dampingRatio = 0.75f)
-        else ->
-          spring(
-            dampingRatio = AppMotion.Spatial.Expressive.dampingRatio,
-            stiffness = AppMotion.Spatial.Expressive.stiffness,
-          )
-      },
-    label = "slim_seekbar_height",
-  )
+  val trackHeight = seekbarTrackHeight(SeekbarStyle.Slim, isScrubbing)
 
   // Chapter gap widens when pressed so segments look clearly distinct
   val chapterGapHalfDp by animateDpAsState(
@@ -1654,15 +1618,7 @@ private fun LiquidSeekbar(
   val isPressed by interactionSource.collectIsPressedAsState()
   val isDragged by interactionSource.collectIsDraggedAsState()
   val isThumbInteracting = isPressed || isDragged || isScrubbing
-  val trackHeight by animateDpAsState(
-    targetValue = liquidSeekbarTrackHeight(isPaused),
-    animationSpec =
-      spring(
-        dampingRatio = AppMotion.Spatial.Expressive.dampingRatio,
-        stiffness = AppMotion.Spatial.Expressive.stiffness,
-      ),
-    label = "liquid_seekbar_height",
-  )
+  val trackHeight = seekbarTrackHeight(SeekbarStyle.Liquid, isThumbInteracting)
   val chapterGapHalfDp by animateDpAsState(
     targetValue = if (isThumbInteracting) 2.dp else 1.5.dp,
     animationSpec =
@@ -2423,34 +2379,8 @@ fun StandardSeekbar(
   val isDragged by interactionSource.collectIsDraggedAsState()
   val isThumbInteracting = isPressed || isDragged || isScrubbing
 
-  // Animation state (same as SquigglySeekbar)
-  var heightFraction by remember { mutableFloatStateOf(1f) }
-
-  // Animate height fraction based on paused state and scrubbing state (same as SquigglySeekbar)
-  LaunchedEffect(isPaused, isScrubbing) {
-    val shouldFlatten = isPaused || isScrubbing
-    val targetHeight = if (shouldFlatten) 0.7f else 1f // Slightly less dramatic for standard seekbar
-    val startDelay = if (shouldFlatten) 0L else 60L
-
-    if (startDelay > 0L) {
-      kotlinx.coroutines.delay(startDelay)
-    }
-
-    val animator = Animatable(heightFraction)
-    animator.animateTo(
-      targetValue = targetHeight,
-      animationSpec =
-        spring(
-          dampingRatio = AppMotion.Spatial.Expressive.dampingRatio,
-          stiffness = AppMotion.Spatial.Expressive.stiffness,
-        ),
-    ) {
-      heightFraction = value
-    }
-  }
-
   val isThick = seekbarStyle == SeekbarStyle.Thick
-  val baseTrackHeight = if (isThick) 16.dp else 8.dp
+  val animatedHeight = seekbarTrackHeight(seekbarStyle, isThumbInteracting)
   val chapterStarts = remember(chapters) { chapters.map(Segment::start) }
   val thumbWidth by animateDpAsState(
     targetValue =
@@ -2484,7 +2414,7 @@ fun StandardSeekbar(
       }
     val playedPx = size.width * playedFraction
     val bufferPx = bufferedEndPx(bufferDuration, safeDuration, size.width, playedPx)
-    val trackHeight = baseTrackHeight.toPx() * heightFraction
+    val trackHeight = animatedHeight.toPx()
     val centerY = size.height / 2f
     val thumbWidthPx = thumbWidth.toPx()
     val thumbHeightPx = thumbHeight.toPx()

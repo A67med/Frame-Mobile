@@ -58,12 +58,12 @@ internal fun resolvePlaybackControlsGeometry(
   spacing: Spacing,
   landscape: Boolean = false,
 ): PlaybackControlsGeometry {
-  if (landscape) return PlaybackControlsGeometry(56.dp, 48.dp, 8.dp)
+  if (landscape) return PlaybackControlsGeometry(60.dp, 48.dp, 10.dp)
   val compact = width < 360.dp
   return PlaybackControlsGeometry(
-    playPauseSize = if (compact) 56.dp else 68.dp,
-    skipButtonSize = if (compact) 48.dp else 60.dp,
-    buttonGap = if (compact) spacing.smaller else spacing.small,
+    playPauseSize = if (compact) 60.dp else 72.dp,
+    skipButtonSize = if (compact) 48.dp else 52.dp,
+    buttonGap = if (compact) spacing.small else spacing.medium,
   )
 }
 

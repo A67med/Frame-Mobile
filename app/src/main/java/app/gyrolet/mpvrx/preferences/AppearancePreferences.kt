@@ -211,7 +211,8 @@ class AppearancePreferences(
       liquidGlassEnabled.set(false)
     }
 
-    if (selectedCustomThemeName.get().isBlank()) {
+    // An explicitly empty selection means the user has returned to a preset or Material You.
+    if (!selectedCustomThemeName.isSet() && !appTheme.get().isDynamic) {
       CustomThemeDefinition.parse(customTheme.get())?.let { legacyTheme ->
         selectedCustomThemeName.set(legacyTheme.name)
       }

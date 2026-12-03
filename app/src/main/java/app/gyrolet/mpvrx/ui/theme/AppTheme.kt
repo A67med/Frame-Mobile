@@ -740,7 +740,7 @@ enum class AppTheme(
 }
 
 /** Keep accents and text while lifting cards above an independently black canvas. */
-private fun ColorScheme.withAmoledSurfaces(): ColorScheme =
+internal fun ColorScheme.withAmoledSurfaces(): ColorScheme =
   copy(
     background = Color.Black,
     surface = Color.Black,

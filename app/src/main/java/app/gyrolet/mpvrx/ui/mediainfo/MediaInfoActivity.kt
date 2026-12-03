@@ -94,12 +94,14 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.preferences.AppearancePreferences
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.presentation.components.ConnectedInfoStatCard
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
+import app.gyrolet.mpvrx.ui.player.observePlaybackFormatBadges
 import app.gyrolet.mpvrx.ui.player.controls.components.MediaFormatBadges
 import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
 import app.gyrolet.mpvrx.ui.player.resolveLocalPath
@@ -591,6 +593,7 @@ internal object MediaInfoDetails {
               filePath,
               fileHistory,
               playbackSnapshot,
+              inPlayer,
             )
           InfoTab.VIDEO -> StreamTabContent(videoSections, "Video Stream")
           InfoTab.AUDIO -> StreamTabContent(audioSections, "Audio Stream")
@@ -776,6 +779,7 @@ internal object MediaInfoDetails {
     filePath: String?,
     fileHistory: List<Pair<String, String>>,
     playbackSnapshot: Boolean,
+    inPlayer: Boolean,
   ) {
     // Quick Stat values
     val primaryVideo = mediaInfo.videoStreams.firstOrNull()
@@ -824,8 +828,18 @@ internal object MediaInfoDetails {
     val durationLabel = mediaInfo.general.duration.ifBlank { "Unknown" }
     val formatLabel = mediaInfo.general.format.ifBlank { "Unknown" }
 
-    val colorizeBadges by koinInject<AppearancePreferences>().colorizeMediaFormatBadges.collectAsState()
-    val formatBadges = remember(mediaInfo, fileName) { mediaInfo.overviewBadges(fileName) }
+    val appearance = koinInject<AppearancePreferences>()
+    val colorizeBadges by appearance.colorizeMediaFormatBadges.collectAsState()
+    val showBadges by appearance.showMediaFormatBadges.collectAsState()
+    val fileBadges = remember(mediaInfo, fileName) { mediaInfo.overviewBadges(fileName) }
+    val formatBadges = when {
+      !inPlayer -> fileBadges
+      !showBadges -> emptyList()
+      else -> {
+        val playing by remember { observePlaybackFormatBadges() }.collectAsStateWithLifecycle(initialValue = emptyList())
+        playing.ifEmpty { fileBadges }
+      }
+    }
     val heroChips =
       remember(mediaInfo, sections) {
         buildList {

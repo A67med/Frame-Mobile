@@ -15,8 +15,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -36,64 +34,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.gyrolet.mpvrx.R
-import app.gyrolet.mpvrx.preferences.AppearancePreferences
-import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.presentation.components.GrayscaleLogoFilter
 import app.gyrolet.mpvrx.presentation.components.MediaBadgeLogoHeight
 import app.gyrolet.mpvrx.presentation.components.rememberAssetLogoPainter
-import app.gyrolet.mpvrx.ui.liquidglass.liquidGlassActive
 import app.gyrolet.mpvrx.ui.player.BadgeArtwork
 import app.gyrolet.mpvrx.ui.player.PlaybackFormatBadge
-import app.gyrolet.mpvrx.ui.player.observePlaybackFormatBadges
-import org.koin.compose.koinInject
 
-private val BadgeRailShape = RoundedCornerShape(12.dp)
 private val BrandBackingShape = RoundedCornerShape(5.dp)
 private const val UNIFORM_TEXT_SCALE = 0.72f
-
-@Composable
-internal fun PlaybackFormatBadgeRow(
-  modifier: Modifier = Modifier,
-  tvButtonBackground: Color? = null,
-) {
-  val preferences = koinInject<AppearancePreferences>()
-  val showBadges by preferences.showMediaFormatBadges.collectAsState()
-  if (!showBadges) return
-  val colorizeBadges by preferences.colorizeMediaFormatBadges.collectAsState()
-
-  val formatFlow = remember { observePlaybackFormatBadges() }
-  val badges by formatFlow.collectAsStateWithLifecycle(initialValue = emptyList())
-  if (badges.isEmpty()) return
-
-  val backgroundLevel = LocalPlayerButtonsOpacity.current
-  val foreground = if (tvButtonBackground == null) playerButtonContentColor() else Color.White
-  val surfaceColor =
-    if (tvButtonBackground ==
-      null
-    ) {
-      playerButtonColorScheme().surfaceContainerHigh
-    } else {
-      Color(0xFF232323)
-    }
-  val inkEdge =
-    if (liquidGlassActive() || backgroundLevel < 0.45f) {
-      (if (foreground.luminance() < 0.45f) Color.White else Color.Black).copy(alpha = 0.7f)
-    } else {
-      Color.Unspecified
-    }
-  PlayerControlSurface(BadgeRailShape, modifier, baseColor = tvButtonBackground) {
-    MediaFormatBadges(
-      badges = badges,
-      modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-      foreground = foreground,
-      background = surfaceColor,
-      inkEdge = inkEdge,
-      colorize = colorizeBadges,
-    )
-  }
-}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

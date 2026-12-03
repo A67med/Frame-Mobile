@@ -90,7 +90,6 @@ import app.gyrolet.mpvrx.ui.player.PlaybackSession
 import app.gyrolet.mpvrx.ui.player.PlayerViewModel
 import app.gyrolet.mpvrx.ui.player.Sheets
 import app.gyrolet.mpvrx.ui.player.controls.components.AnimatedPlayPauseIcon
-import app.gyrolet.mpvrx.ui.player.controls.components.PlaybackFormatBadgeRow
 import kotlinx.coroutines.delay
 import org.koin.compose.koinInject
 import kotlin.math.abs
@@ -104,10 +103,9 @@ private object TvPlayerDefaults {
   val PlayButtonSize: Dp = 60.dp
   val ButtonIconSize: Dp = 26.dp
   val ButtonSpacing: Dp = 8.dp
-  val ButtonBackground = Color.White.copy(alpha = 0.12f)
   val SeekBarHitHeight: Dp = 20.dp
-  val SeekBarHeight: Dp = 6.dp
-  val SeekBarFocusedHeight: Dp = 10.dp
+  val SeekBarHeight: Dp = 3.dp
+  val SeekBarFocusedHeight: Dp = 7.dp
 
   const val MIN_AUTO_HIDE_MILLIS = 4_000L
   const val FADE_IN_MILLIS = 220
@@ -425,10 +423,6 @@ private fun TvPlayerTopBar(
         color = Color.White.copy(alpha = 0.92f),
       )
     }
-    PlaybackFormatBadgeRow(
-      modifier = Modifier.padding(top = 6.dp),
-      tvButtonBackground = TvPlayerDefaults.ButtonBackground,
-    )
   }
 }
 
@@ -589,13 +583,14 @@ private fun TvPlayerButton(
 ) {
   val interactionSource = remember { MutableInteractionSource() }
   val focused by interactionSource.collectIsFocusedAsState()
+  val colors = MaterialTheme.colorScheme
   val background by animateColorAsState(
-    if (focused) Color.White else TvPlayerDefaults.ButtonBackground,
+    if (focused) colors.primary else colors.surfaceContainerHigh.copy(alpha = 0.66f),
     tween(150),
     label = "tv_button_bg",
   )
-  val tint by animateColorAsState(if (focused) Color.Black else Color.White, tween(150), label = "tv_button_tint")
-  val scale by animateFloatAsState(if (focused) 1.1f else 1f, tween(150), label = "tv_button_scale")
+  val tint by animateColorAsState(if (focused) colors.onPrimary else colors.onSurface, tween(150), label = "tv_button_tint")
+  val scale by animateFloatAsState(if (focused) 1.06f else 1f, tween(150), label = "tv_button_scale")
 
   Box(
     modifier =

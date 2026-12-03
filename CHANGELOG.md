@@ -14,7 +14,7 @@ Initial stable release of **Frame** (`com.a67med.frame`), an independent local-f
 - **Profiles, Watchlist, Collections & Theme Studio:** Multi-profile Room persistence (`frame_cinema.db`), per-profile Continue Watching/history/watchlist/collections, 6 Frame cinematic presets (`Frame`, `Project Hail Mary`, `La La Land`, `Dune`, `Doomsday`, `Zodiac`), live preview, custom color/geometry editing, undo/redo, and Frame Desktop-compatible `.framestyle` import/export.
 
 ### Unverified Physical-Device Scope
-- Built, unit-tested (18/18 JVM tests), linted, signed, and verified via `apksigner` and `aapt2`, but **not yet tested on physical Android hardware** (e.g., Samsung Galaxy A57 / One UI). Hardware decoding, Vulkan/OpenGL rendering, HDR/Dolby Vision output, One UI icon masking, and sustained thermal behavior remain to be verified on-device.
+- This release passed 18 JVM tests and APK signing checks. Hardware decoding, HDR output and sustained thermal behavior still needed on-device validation at release time.
 
 ---
 

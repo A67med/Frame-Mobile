@@ -74,7 +74,7 @@ internal fun playerButtonContentColor(): Color =
 
 @Composable
 internal fun playerButtonBorderColor(): Color =
-  playerButtonColorScheme().outlineVariant.copy(alpha = PlayerButtonAlpha.BORDER).asPlayerButtonBackground()
+  playerButtonColorScheme().onSurface.copy(alpha = PlayerButtonAlpha.BORDER).asPlayerButtonBackground()
 
 @Composable
 internal fun PlayerControlSurface(

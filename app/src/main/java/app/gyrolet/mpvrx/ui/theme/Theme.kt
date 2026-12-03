@@ -32,8 +32,6 @@ import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.RippleConfiguration
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -345,31 +343,19 @@ fun MpvrxTheme(
       DarkMode.Light -> false
       DarkMode.System -> darkTheme
     }
-  val customThemeDefinition =
-    CustomThemeDefinition
-      .parseCollection(customTheme)
-      .firstOrNull { it.name == selectedCustomThemeName }
-      ?: CustomThemeDefinition.parse(customTheme).takeIf { selectedCustomThemeName.isBlank() }
-
-  val darkColorScheme =
-    resolveAppColorScheme(
-      context = context,
-      appTheme = appTheme,
-      customTheme = customThemeDefinition,
-      useDarkTheme = true,
-      amoledMode = amoledMode,
-    )
+  val customThemeDefinition = remember(customTheme, selectedCustomThemeName) {
+    CustomThemeDefinition.parseCollection(customTheme).firstOrNull { it.name == selectedCustomThemeName }
+  }
+  val darkColorScheme = remember(context, configuration, appTheme, customThemeDefinition, amoledMode) {
+    resolveAppColorScheme(context, appTheme, customThemeDefinition, useDarkTheme = true, amoledMode = amoledMode)
+  }
   val colorScheme =
     if (useDarkTheme) {
       darkColorScheme
     } else {
-      resolveAppColorScheme(
-        context = context,
-        appTheme = appTheme,
-        customTheme = customThemeDefinition,
-        useDarkTheme = false,
-        amoledMode = amoledMode,
-      )
+      remember(context, configuration, appTheme, customThemeDefinition) {
+        resolveAppColorScheme(context, appTheme, customThemeDefinition, useDarkTheme = false, amoledMode = false)
+      }
     }
 
   // Provide theme transition state first, OUTSIDE MaterialExpressiveTheme
@@ -410,56 +396,21 @@ internal fun resolveAppColorScheme(
   customTheme: CustomThemeDefinition?,
   useDarkTheme: Boolean,
   amoledMode: Boolean,
-): ColorScheme =
-  customTheme?.let { definition ->
-    if (useDarkTheme) definition.darkColorScheme(amoledMode) else definition.lightColorScheme()
-  } ?: when {
-    appTheme.isDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-      when {
-        useDarkTheme && amoledMode -> {
-          dynamicDarkColorScheme(context).copy(
-            background = backgroundPureBlack,
-            surface = surfacePureBlack,
-            surfaceDim = surfaceDimPureBlack,
-            surfaceBright = surfaceBrightPureBlack,
-            surfaceContainerLowest = surfaceContainerLowestPureBlack,
-            // AMOLED keeps the background fully black while preference tiles share
-            // one neutral raised tone. Previously "Low" was nearly black and
-            // "High" was tinted, so adjacent settings looked unrelated.
-            surfaceContainerLow = surfaceContainerHighPureBlack,
-            surfaceContainer = surfaceContainerHighPureBlack,
-            surfaceContainerHigh = surfaceContainerHighPureBlack,
-            surfaceContainerHighest = surfaceContainerHighestPureBlack,
-          )
-        }
-        useDarkTheme -> dynamicDarkColorScheme(context)
-        else -> dynamicLightColorScheme(context).withComfortableLightSurfaces()
-      }
-    }
-    useDarkTheme && amoledMode -> appTheme.getAmoledColorScheme()
-    useDarkTheme -> appTheme.getDarkColorScheme()
-    else -> appTheme.getLightColorScheme()
+): ColorScheme {
+  if (customTheme != null) {
+    return if (useDarkTheme) customTheme.darkColorScheme(amoledMode) else customTheme.lightColorScheme()
   }
-
-/** Keeps wallpaper-derived accents while replacing near-white full-screen surfaces. */
-private fun ColorScheme.withComfortableLightSurfaces(): ColorScheme {
-  val base = Color(0xFFF7F5F8)
-
-  fun tint(amount: Float) =
-    androidx.compose.ui.graphics
-      .lerp(base, primary, amount)
-
-  return copy(
-    background = tint(0.018f),
-    surface = tint(0.018f),
-    surfaceDim = tint(0.085f),
-    surfaceBright = Color(0xFFFBF9FC),
-    surfaceContainerLowest = Color(0xFFFBF9FC),
-    surfaceContainerLow = tint(0.030f),
-    surfaceContainer = tint(0.050f),
-    surfaceContainerHigh = tint(0.072f),
-    surfaceContainerHighest = tint(0.098f),
-  )
+  if (appTheme.isDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    systemColorScheme(context, useDarkTheme)?.let { scheme ->
+      return if (useDarkTheme && amoledMode) scheme.withAmoledSurfaces() else scheme
+    }
+  }
+  val preset = if (appTheme.isDynamic) AppTheme.Frame else appTheme
+  return when {
+    useDarkTheme && amoledMode -> preset.getAmoledColorScheme()
+    useDarkTheme -> preset.getDarkColorScheme()
+    else -> preset.getLightColorScheme()
+  }
 }
 
 enum class DarkMode(

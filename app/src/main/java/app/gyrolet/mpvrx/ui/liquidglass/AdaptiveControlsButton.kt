@@ -81,7 +81,7 @@ internal fun rememberPlayerControlShape(
 ): Shape {
   if (active == null) return defaultShape
   val corner by animateFloatAsState(
-    targetValue = if (active) 0.28f else 0.5f,
+    targetValue = if (active) 0.45f else 0.5f,
     animationSpec = if (AppMotion.playerReducedMotion()) snap() else AppMotion.Spatial.Expressive,
     label = "playerControlActiveShape",
   )
@@ -108,7 +108,7 @@ fun AdaptiveControlsButton(
   active: Boolean? = null,
 ) {
   val iconScale by animateFloatAsState(
-    targetValue = if (active == true) 1.08f else 1f,
+    targetValue = if (active == true) 1.035f else 1f,
     animationSpec = if (AppMotion.playerReducedMotion()) snap() else AppMotion.Spatial.Expressive,
     label = "playerControlActiveIcon",
   )
@@ -270,7 +270,7 @@ fun AdaptiveControlsContainer(
         if (borderless || !useGlass) {
           null
         } else {
-          BorderStroke(1.dp, playerButtonBorderColor())
+          BorderStroke(0.75.dp, playerButtonBorderColor())
         },
       modifier =
         controlModifier
