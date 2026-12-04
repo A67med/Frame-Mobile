@@ -41,8 +41,11 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
-      - name: Verify Standard debug and minified release
-        run: ./gradlew :app:testStandardDebugUnitTest :app:lintStandardRelease :app:assembleStandardDebug :app:assembleStandardRelease -PtargetAbi=arm64-v8a --stacktrace
+      - name: Build Standard debug, run unit tests and lint release
+        run: ./gradlew :app:testStandardDebugUnitTest :app:lintStandardRelease :app:assembleStandardDebug -PtargetAbi=arm64-v8a --no-daemon --stacktrace
+
+      - name: Build the minified Standard release
+        run: ./gradlew :app:assembleStandardRelease -PtargetAbi=arm64-v8a --no-daemon --max-workers=1 --stacktrace
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
