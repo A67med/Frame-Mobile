@@ -75,7 +75,6 @@ import app.gyrolet.mpvrx.database.entities.PlaylistEntity
 import app.gyrolet.mpvrx.database.entities.PlaylistItemEntity
 import app.gyrolet.mpvrx.database.repository.PlaylistRepository
 import app.gyrolet.mpvrx.domain.media.model.Video
-import app.gyrolet.mpvrx.domain.network.ConnectionStatus
 import app.gyrolet.mpvrx.preferences.AppearancePreferences
 import app.gyrolet.mpvrx.preferences.BrowserPreferences
 import app.gyrolet.mpvrx.preferences.GesturePreferences
@@ -86,7 +85,6 @@ import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.presentation.Screen
 import app.gyrolet.mpvrx.presentation.components.captureLiquidGlassBackdrop
 import app.gyrolet.mpvrx.presentation.components.pullrefresh.PullRefreshBox
-import app.gyrolet.mpvrx.repository.NetworkProbeResult
 import app.gyrolet.mpvrx.ui.browser.cards.M3UVideoCard
 import app.gyrolet.mpvrx.ui.browser.cards.MediaSelectionGridGap
 import app.gyrolet.mpvrx.ui.browser.cards.MediaSelectionListGap
@@ -111,8 +109,6 @@ import app.gyrolet.mpvrx.ui.player.ContainerGeometryProbe
 import app.gyrolet.mpvrx.ui.player.PlaybackItem
 import app.gyrolet.mpvrx.ui.player.PlayerActivity
 import app.gyrolet.mpvrx.ui.theme.AppMotion
-import app.gyrolet.mpvrx.ui.tv.TvReorderButtons
-import app.gyrolet.mpvrx.ui.tv.isTelevision
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.dragElevation
 import app.gyrolet.mpvrx.ui.utils.navigateTo
@@ -121,7 +117,6 @@ import app.gyrolet.mpvrx.ui.utils.rememberReorderFeedback
 import app.gyrolet.mpvrx.utils.clipboard.SafeClipboard
 import app.gyrolet.mpvrx.utils.media.MediaInfoOps
 import app.gyrolet.mpvrx.utils.media.MediaUtils
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import org.koin.compose.koinInject
@@ -186,7 +181,6 @@ data class PlaylistDetailScreen(
     }
     val videoItems by viewModel.videoItems.collectAsState()
     val categories by viewModel.categories.collectAsState()
-    val connectionStatuses by viewModel.connectionStatuses.collectAsState()
     val videos = videoItems.map { it.video }
     val isLoading by viewModel.isLoading.collectAsState()
     val isRefreshing = remember { mutableStateOf(false) }
@@ -303,10 +297,7 @@ data class PlaylistDetailScreen(
           urlDialogContent = item.video.path
           showUrlDialog = true
         } else {
-          val intent = Intent(context, app.gyrolet.mpvrx.ui.mediainfo.MediaInfoActivity::class.java)
-          intent.action = Intent.ACTION_VIEW
-          intent.data = item.video.uri
-          context.startActivity(intent)
+          showSelectionInfo()
         }
         selectionManager.clear()
       }
@@ -416,38 +407,6 @@ data class PlaylistDetailScreen(
         launchPlaylistPlayback(item, startIndex)
       } else {
         MediaUtils.playFile(item.video, context, "playlist_detail", title = item.playlistItem.fileName)
-      }
-    }
-
-    /**
-     * Network entries are probed before the player opens, so an offline share reports itself here
-     * instead of stalling the player on a stream the proxy cannot reach.
-     */
-    suspend fun playWithNetworkCheck(item: PlaylistVideoItem) {
-      if (!item.isNetwork) {
-        startPlayback(item)
-        return
-      }
-
-      // Only surface the hint if the probe is slow enough to be noticeable on its own. It is
-      // cancelled rather than left to expire so the outcome toast can take the screen immediately.
-      var hint: Toast? = null
-      val hintJob =
-        coroutineScope.launch {
-          delay(NETWORK_HINT_DELAY_MS)
-          hint =
-            Toast
-              .makeText(context, context.getString(R.string.playlist_connecting_network), Toast.LENGTH_SHORT)
-              .also { it.show() }
-        }
-      val result = viewModel.probeIfNetwork(item)
-      hintJob.cancel()
-      hint?.cancel()
-
-      when (result) {
-        NetworkProbeResult.AUTHENTICATION_FAILED -> reportUnavailable(item, R.string.playlist_unavailable_auth)
-        NetworkProbeResult.UNREACHABLE -> reportUnavailable(item, R.string.playlist_unavailable_offline)
-        else -> startPlayback(item)
       }
     }
 
@@ -734,7 +693,6 @@ data class PlaylistDetailScreen(
                   selectionManager = selectionManager,
                   isM3uPlaylist = playlist?.isM3uPlaylist == true,
                   isAudio = playlist?.isAudio == true || videoItems.any { it.video.isAudio },
-                  isSourceDisconnected = { item -> item.isSourceDisconnected(connectionStatuses) },
                   isReorderMode = isReorderMode,
                   onReorder = { fromIndex, toIndex ->
                     coroutineScope.launch {
@@ -746,9 +704,7 @@ data class PlaylistDetailScreen(
                       selectionManager.isInSelectionMode -> selectionManager.toggleFromUser(item)
                       !item.isAvailable ->
                         reportUnavailable(item, item.unavailableReasonRes ?: R.string.playlist_unavailable_file)
-                      item.isSourceDisconnected(connectionStatuses) ->
-                        showToast(context.getString(R.string.playlist_source_not_connected))
-                      else -> coroutineScope.launch { playWithNetworkCheck(item) }
+                      else -> startPlayback(item)
                     }
                   },
                   onVideoItemLongClick = { item ->
@@ -917,7 +873,6 @@ private fun PlaylistVideoListContent(
   onChanged: () -> Unit,
   onDeleted: suspend (List<Video>) -> Unit,
   /** True when the entry's backing network connection is not currently connected. */
-  isSourceDisconnected: (PlaylistVideoItem) -> Boolean = { false },
 ) {
   val swipeActions = rememberVideoSwipeActions(onDeleted = onDeleted, onChanged = onChanged)
   val swipePlaybackInfo = rememberSwipePlaybackInfo(videoItems.map { it.video })
@@ -1019,7 +974,6 @@ private fun PlaylistVideoListContent(
     val sourceLabel =
       when {
         isM3uPlaylist -> null
-        item.protocol != null -> item.protocol.displayName
         item.isNetwork -> stringResource(R.string.playlist_source_network)
         else -> stringResource(R.string.playlist_source_local)
       }
@@ -1047,9 +1001,8 @@ private fun PlaylistVideoListContent(
         listThumbnailWidth = if (displayVideo.isAudio) musicCoverArtSize.dp else 128.dp,
         showSubtitleIndicator = showSubtitleIndicator,
         progressPercentage = playbackInfo?.progressPercentage,
-        showSourceWarning = isSourceDisconnected(item),
         sourceLabel = sourceLabel,
-        sourceColor = sourceChipColor(item.protocol, item.isNetwork),
+        sourceColor = sourceChipColor(null, item.isNetwork),
         sourceSubtitle = location,
         isGridMode = grid,
         showLocation = showLocation,
@@ -1077,7 +1030,7 @@ private fun PlaylistVideoListContent(
         thumbnailWidthPx = if (isAudio && !grid) audioThumbnailSizePx else null,
         thumbnailHeightPx = if (isAudio && !grid) audioThumbnailSizePx else null,
         sourceLabel = sourceLabel,
-        sourceColor = sourceChipColor(item.protocol, item.isNetwork),
+        sourceColor = sourceChipColor(null, item.isNetwork),
         sourceSubtitle = location,
         modifier = itemModifier,
         uiConfig = videoCardUiConfig,
@@ -1172,7 +1125,7 @@ private fun PlaylistVideoListContent(
       // Reorderable state
       val reorderFeedback = rememberReorderFeedback()
       // TV: a remote cannot drag, so reorder mode shows Move up / Move down instead of a handle.
-      val isTelevision = isTelevision()
+
       val reorderableLazyListState =
         rememberReorderableLazyListState(listState) { from, to ->
           if (isReorderMode) {
@@ -1247,14 +1200,7 @@ private fun PlaylistVideoListContent(
                 ) {
                   itemContent(item, false, 1, neighbors, Modifier.weight(1f))
 
-                  if (isReorderMode && isTelevision) {
-                    TvReorderButtons(
-                      canMoveUp = index > 0,
-                      canMoveDown = index < videoItems.lastIndex,
-                      onMoveUp = { onReorder(index, index - 1) },
-                      onMoveDown = { onReorder(index, index + 1) },
-                    )
-                  } else if (isReorderMode) {
+                  if (isReorderMode) {
                     IconButton(
                       onClick = { },
                       modifier =
@@ -1506,20 +1452,4 @@ private fun RemoveFromPlaylistDialog(
 
 private const val M3U_FILTER_ALL = "__m3u_all__"
 
-/**
- * True when the entry belongs to a saved network connection that currently has no live session.
- * Reads the same status map the Network tab renders, so the two can never disagree.
- *
- * A connect already in flight counts as "not disconnected": the probe publishes
- * `isConnecting = true` with `isConnected` still false, and treating that as disconnected would
- * flash the warning dot across every card of that source for the duration of the probe.
- */
-private fun PlaylistVideoItem.isSourceDisconnected(statuses: Map<Long, ConnectionStatus>): Boolean {
-  val id = connectionId ?: return false
-  val status = statuses[id] ?: return true
-  return !status.isConnected && !status.isConnecting
-}
-
-/** Don't flash a "connecting" hint for probes that finish faster than this. */
-private const val NETWORK_HINT_DELAY_MS = 400L
 private const val M3U_FILTER_FAVORITES = "__m3u_favorites__"

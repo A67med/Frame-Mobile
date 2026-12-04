@@ -68,8 +68,6 @@ import app.gyrolet.mpvrx.preferences.PlayerPreferences
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.ui.player.PlayerViewModel
 import app.gyrolet.mpvrx.ui.player.controls.components.formatSpeed
-import app.gyrolet.mpvrx.ui.tv.isTelevision
-import app.gyrolet.mpvrx.ui.tv.tvOverscanPadding
 import kotlinx.coroutines.delay
 
 /**
@@ -98,19 +96,18 @@ internal fun PersistentStatusHud(
   val showProgressLine by preferences.persistentStatusProgressLine.collectAsState()
   val safeAreaWindow by preferences.safeAreaWindow.collectAsState()
   val clockFormat by preferences.clockFormat.collectAsState()
-  val television = isTelevision()
+
   val slots = listOf(left, center, right)
-  val needsProgress = showProgressLine || !television || PersistentStatusSlot.PlaybackProgress in slots
+  val needsProgress = true
   val playbackPosition = if (needsProgress) viewModel.precisePosition.collectAsState().value else 0f
-  val battery = if (television) 0 else rememberHudBatteryLevel()
-  val needsClock = !television || PersistentStatusSlot.CurrentTime in slots || (needsProgress && preferFinishTime)
+  val battery = rememberHudBatteryLevel()
+  val needsClock = true
   val now = if (needsClock) rememberHudClock() else 0L
 
   Box(modifier.fillMaxSize()) {
     val isTop = position == PersistentStatusPosition.Top
     val portraitTop =
       isTop &&
-        !television &&
         LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
     // Some OEMs expose the notch reservation only as a status-bar inset in immersive mode.
     // Union takes the larger inset, so a cutout and status bar never add padding twice.
@@ -137,7 +134,7 @@ internal fun PersistentStatusHud(
       modifier =
         Modifier
           .align(if (isTop) Alignment.TopCenter else Alignment.BottomCenter)
-          .tvOverscanPadding(top = isTop, bottom = !isTop)
+
           .then(
             if (safeAreaWindow || portraitTop) {
               Modifier.windowInsetsPadding(
@@ -317,7 +314,7 @@ private fun StatusSlotContent(
   modifier: Modifier = Modifier,
 ) {
   val displayedSlot =
-    if (slot == PersistentStatusSlot.BatteryStatus && isTelevision()) PersistentStatusSlot.None else slot
+    slot
   Box(modifier = modifier, contentAlignment = alignment) {
     when (displayedSlot) {
       PersistentStatusSlot.None -> Unit

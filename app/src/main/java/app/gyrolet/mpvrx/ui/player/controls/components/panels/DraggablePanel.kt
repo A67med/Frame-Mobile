@@ -62,7 +62,6 @@ import app.gyrolet.mpvrx.ui.liquidglass.LocalPlayerGlassSurfaceActive
 import app.gyrolet.mpvrx.ui.liquidglass.playerGlassSurface
 import app.gyrolet.mpvrx.ui.liquidglass.playerGlassSurfaceEnabled
 import app.gyrolet.mpvrx.ui.player.controls.panelCardsColors
-import app.gyrolet.mpvrx.ui.tv.isTelevision
 import kotlin.math.roundToInt
 
 /**
@@ -90,7 +89,6 @@ fun DraggablePanel(
   var offsetX by rememberSaveable { mutableFloatStateOf(0f) }
   var panelWidth by remember { mutableIntStateOf(0) }
   val liquidGlassEnabled = playerGlassSurfaceEnabled()
-  val television = isTelevision()
 
   val panelAlignment = alignment
   val layoutDirection = LocalLayoutDirection.current
@@ -110,7 +108,7 @@ fun DraggablePanel(
         ).x
     val minOffset = -initialLeft.toFloat()
     val maxOffset = (freeSpace - initialLeft).toFloat()
-    val canDrag = !television && freeSpace > 0
+    val canDrag = freeSpace > 0
     val panelHeight = if (isPortrait) maxHeight * portraitHeightFraction.coerceIn(0.4f, 1f) else maxHeight
     val dragModifier =
       if (canDrag) {

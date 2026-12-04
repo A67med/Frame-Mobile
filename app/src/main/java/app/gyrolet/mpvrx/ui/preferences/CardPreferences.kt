@@ -47,14 +47,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.ui.liquidglass.playerGlassContainerColor
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
 import app.gyrolet.mpvrx.ui.theme.AppConnectedShapeTokens
 import app.gyrolet.mpvrx.ui.theme.AppMotion
 import app.gyrolet.mpvrx.ui.theme.ConnectedLayout
 import app.gyrolet.mpvrx.ui.theme.animatedConnectedContainerColorState
 import app.gyrolet.mpvrx.ui.theme.rememberConnectedShape
 import app.gyrolet.mpvrx.ui.theme.rememberLowEndDevice
-import app.gyrolet.mpvrx.ui.tv.isTelevision
 
 /**
  * A connected Material 3 Expressive group for legacy Compose Preference rows.
@@ -126,7 +124,7 @@ fun PreferenceCard(
       modifier
         .fillMaxWidth()
         .padding(horizontal = if (playerPanel) 12.dp else 16.dp, vertical = if (playerPanel) 0.dp else 8.dp)
-        .then(if (lowEnd || reduceMotion) Modifier else Modifier.animateContentSize(AppMotion.IntSizeSpring)),
+        .then(Modifier.animateContentSize(AppMotion.IntSizeSpring)),
   ) {
     val columnScope = this
     Layout(
@@ -215,7 +213,7 @@ fun ExpressivePreferenceGroup(
     modifier =
       modifier
         .fillMaxWidth()
-        .then(if (lowEnd || reduceMotion) Modifier else Modifier.animateContentSize(AppMotion.IntSizeSpring))
+        .then(Modifier.animateContentSize(AppMotion.IntSizeSpring))
         .padding(horizontal = 16.dp, vertical = 8.dp),
     verticalArrangement = Arrangement.spacedBy(4.dp),
     content = content,
@@ -279,7 +277,7 @@ fun ExpressivePreferenceItem(
   val colors = MaterialTheme.colorScheme
   val insideGroup = LocalInsidePreferenceCard.current
   val shape = if (insideGroup && !standalone) MaterialTheme.shapes.small else MaterialTheme.shapes.large
-  val television = isTelevision()
+
   val color by animateColorAsState(
     // PreferenceCard paints both selected and unselected tiles at their measured connected
     // corners; a child surface must not override that geometry.
@@ -299,9 +297,9 @@ fun ExpressivePreferenceItem(
     modifier =
       modifier
         .fillMaxWidth()
-        .then(if (television) Modifier.tvFocusHighlight(shape, clipToShape = false) else Modifier)
+
         .then(if (insideGroup && selected) Modifier.layoutId(SELECTED_PREFERENCE_TILE) else Modifier)
-        .then(if (insideGroup) Modifier else Modifier.padding(horizontal = 16.dp, vertical = 2.dp)),
+        .then(Modifier.padding(horizontal = 16.dp, vertical = 2.dp)),
     shape = shape,
     color = color,
   ) {

@@ -16,21 +16,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.preferences.AppearancePreferences
-import app.gyrolet.mpvrx.preferences.AudiobookSortType
 import app.gyrolet.mpvrx.preferences.BrowserPageViewPreferences
 import app.gyrolet.mpvrx.preferences.BrowserPreferences
 import app.gyrolet.mpvrx.preferences.FolderSortType
 import app.gyrolet.mpvrx.preferences.FolderViewMode
 import app.gyrolet.mpvrx.preferences.MediaLayoutMode
-import app.gyrolet.mpvrx.preferences.NetworkSortType
 import app.gyrolet.mpvrx.preferences.PlaylistSortType
 import app.gyrolet.mpvrx.preferences.RecentSortType
 import app.gyrolet.mpvrx.preferences.SortOrder
 import app.gyrolet.mpvrx.preferences.VideoSortType
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
-import app.gyrolet.mpvrx.ui.browser.music.MusicSortField
-import app.gyrolet.mpvrx.ui.browser.music.MusicSortOrder
-import app.gyrolet.mpvrx.ui.browser.music.MusicViewMode
 import app.gyrolet.mpvrx.ui.icons.Icons
 import org.koin.compose.koinInject
 
@@ -266,13 +261,9 @@ fun RecentSortDialog(
   val landscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
   val columnsPreference = if (landscape) viewPreferences.gridColumnsLandscape else viewPreferences.gridColumnsPortrait
   val requestedColumns by columnsPreference.collectAsState()
-  val isTelevision =
-    app.gyrolet.mpvrx.utils.device.DeviceFormFactor
-      .isTelevision(androidx.compose.ui.platform.LocalContext.current)
   val maxColumns =
     app.gyrolet.mpvrx.ui.browser.recentlyplayed.recentGridColumns(
       availableWidthDp ?: configuration.screenWidthDp,
-      isTelevision = isTelevision,
     )
   val columns = if (requestedColumns > 0) requestedColumns.coerceIn(1, maxColumns) else maxColumns
   val labels =
@@ -473,11 +464,8 @@ fun FolderSortDialog(
   val usableFolderWidth = folderPaneWidth - (contentHorizontalPadding * 2) - itemSpacing
   val usableVideoWidth = videoPaneWidth - (contentHorizontalPadding * 2) - itemSpacing
 
-  val isTelevision =
-    app.gyrolet.mpvrx.utils.device.DeviceFormFactor
-      .isTelevision(androidx.compose.ui.platform.LocalContext.current)
-  val folderMinWidth = if (isTelevision) 160.dp else 90.dp
-  val videoMinWidth = if (isTelevision) 240.dp else 130.dp
+  val folderMinWidth = 90.dp
+  val videoMinWidth = 130.dp
   val dynamicFolderColumns = (usableFolderWidth / folderMinWidth).toInt().coerceAtLeast(1)
   val dynamicVideoColumns = (usableVideoWidth / videoMinWidth).toInt().coerceAtLeast(1)
 
@@ -855,11 +843,8 @@ fun VideoSortDialog(
   val usableFolderWidth = folderPaneWidth - (contentHorizontalPadding * 2) - itemSpacing
   val usableVideoWidth = videoPaneWidth - (contentHorizontalPadding * 2) - itemSpacing
 
-  val isTelevision =
-    app.gyrolet.mpvrx.utils.device.DeviceFormFactor
-      .isTelevision(androidx.compose.ui.platform.LocalContext.current)
-  val folderMinWidth = if (isTelevision) 160.dp else 90.dp
-  val videoMinWidth = if (isTelevision) 240.dp else 130.dp
+  val folderMinWidth = 90.dp
+  val videoMinWidth = 130.dp
   val dynamicFolderColumns = (usableFolderWidth / folderMinWidth).toInt().coerceAtLeast(1)
   val dynamicVideoColumns = (usableVideoWidth / videoMinWidth).toInt().coerceAtLeast(1)
 
@@ -1287,11 +1272,8 @@ fun FileSystemSortDialog(
   val itemSpacing = 2.dp
   val usableWidth = screenWidthDp - (contentHorizontalPadding * 2) - itemSpacing
 
-  val isTelevision =
-    app.gyrolet.mpvrx.utils.device.DeviceFormFactor
-      .isTelevision(androidx.compose.ui.platform.LocalContext.current)
-  val folderMinWidth = if (isTelevision) 160.dp else 90.dp
-  val videoMinWidth = if (isTelevision) 240.dp else 130.dp
+  val folderMinWidth = 90.dp
+  val videoMinWidth = 130.dp
   val dynamicFolderColumns = (usableWidth / folderMinWidth).toInt().coerceAtLeast(1)
   val dynamicVideoColumns = (usableWidth / videoMinWidth).toInt().coerceAtLeast(1)
 
@@ -1603,454 +1585,5 @@ fun FileSystemSortDialog(
           browserPreferences.manualGridColumnsEnabled.set(enabled)
         },
       ),
-  )
-}
-
-@Composable
-fun NetworkSortDialog(
-  isOpen: Boolean,
-  onDismiss: () -> Unit,
-  showSortOptions: Boolean = true,
-) {
-  val browserPreferences = koinInject<BrowserPreferences>()
-  val appearancePreferences = koinInject<AppearancePreferences>()
-  val networkSortType by browserPreferences.networkSortType.collectAsState()
-  val networkSortOrder by browserPreferences.networkSortOrder.collectAsState()
-  val networkLayoutMode by browserPreferences.networkLayoutMode.collectAsState()
-  val showVideoThumbnails by browserPreferences.showVideoThumbnails.collectAsState()
-  val showNetworkThumbnails by appearancePreferences.showNetworkThumbnails.collectAsState()
-  val showSizeChip by browserPreferences.showSizeChip.collectAsState()
-  val showDateChip by browserPreferences.showDateChip.collectAsState()
-  val showExtensionField by browserPreferences.showExtensionField.collectAsState()
-  val unlimitedNameLines by appearancePreferences.unlimitedNameLines.collectAsState()
-  val centerGridTitles by browserPreferences.centerGridTitles.collectAsState()
-  val includeImages by browserPreferences.includeImagesInBrowser.collectAsState()
-  val manualGridColumnsEnabled by browserPreferences.manualGridColumnsEnabled.collectAsState()
-  val videoGridColumnsPortrait by browserPreferences.videoGridColumnsPortrait.collectAsState()
-  val videoGridColumnsLandscape by browserPreferences.videoGridColumnsLandscape.collectAsState()
-
-  val configuration = androidx.compose.ui.platform.LocalConfiguration.current
-  val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-  val isTablet = configuration.smallestScreenWidthDp >= 600
-
-  val screenWidthDp = configuration.screenWidthDp.dp
-  val contentHorizontalPadding = 8.dp
-  val itemSpacing = 2.dp
-  val usableWidth = screenWidthDp - (contentHorizontalPadding * 2) - itemSpacing
-  val isTelevision =
-    app.gyrolet.mpvrx.utils.device.DeviceFormFactor
-      .isTelevision(androidx.compose.ui.platform.LocalContext.current)
-  val videoMinWidth = if (isTelevision) 240.dp else 130.dp
-  val dynamicVideoColumns = (usableWidth / videoMinWidth).toInt().coerceAtLeast(1)
-
-  val maxVideoColumns = maxOf(if (isTablet || isLandscape) 8 else 4, dynamicVideoColumns + 3).coerceIn(4, 16)
-
-  val videoPref = if (isLandscape) videoGridColumnsLandscape else videoGridColumnsPortrait
-  val videoGridColumns = if (videoPref > 0) videoPref else dynamicVideoColumns
-
-  val videoGridColumnSelector =
-    if (networkLayoutMode == MediaLayoutMode.GRID && manualGridColumnsEnabled) {
-      GridColumnSelector(
-        label = "Grid Columns (${if (isLandscape) "Landscape" else "Portrait"})",
-        currentValue = videoGridColumns.coerceIn(1, maxVideoColumns),
-        onValueChange = {
-          if (isLandscape) {
-            browserPreferences.videoGridColumnsLandscape.set(it)
-          } else {
-            browserPreferences.videoGridColumnsPortrait.set(it)
-          }
-        },
-        valueRange = 1f..maxVideoColumns.toFloat(),
-        steps = maxVideoColumns - 2,
-      )
-    } else {
-      null
-    }
-
-  SortDialog(
-    isOpen = isOpen,
-    onDismiss = onDismiss,
-    title = stringResource(R.string.sort_view_options),
-    sortType = networkSortType.displayName,
-    onSortTypeChange = { typeName ->
-      NetworkSortType.entries.find { it.displayName == typeName }?.let {
-        browserPreferences.networkSortType.set(it)
-      }
-    },
-    sortOrderAsc = networkSortOrder.isAscending,
-    onSortOrderChange = { isAsc ->
-      browserPreferences.networkSortOrder.set(
-        if (isAsc) SortOrder.Ascending else SortOrder.Descending,
-      )
-    },
-    types =
-      listOf(
-        NetworkSortType.Title.displayName,
-        NetworkSortType.Date.displayName,
-        NetworkSortType.Size.displayName,
-      ),
-    icons =
-      listOf(
-        Icons.RoundedFilled.Title,
-        Icons.RoundedFilled.CalendarToday,
-        Icons.RoundedFilled.SwapVert,
-      ),
-    getLabelForType = { type, _ ->
-      when (type) {
-        NetworkSortType.Title.displayName -> Pair("A-Z", "Z-A")
-        NetworkSortType.Date.displayName -> Pair("Oldest", "Newest")
-        NetworkSortType.Size.displayName -> Pair("Smallest", "Largest")
-        else -> Pair("Asc", "Desc")
-      }
-    },
-    showSortOptions = showSortOptions,
-    layoutModeSelector =
-      ViewModeSelector(
-        label = "Layout",
-        firstOptionLabel = "List",
-        secondOptionLabel = "Grid",
-        firstOptionIcon = Icons.RoundedFilled.ViewList,
-        secondOptionIcon = Icons.RoundedFilled.GridView,
-        isFirstOptionSelected = networkLayoutMode == MediaLayoutMode.LIST,
-        onViewModeChange = { isFirstOption ->
-          browserPreferences.networkLayoutMode.set(
-            if (isFirstOption) MediaLayoutMode.LIST else MediaLayoutMode.GRID,
-          )
-        },
-      ),
-    videoGridColumnSelector = videoGridColumnSelector,
-    enableLayoutModeOptions = true,
-    mediaTypeToggles =
-      listOf(
-        VisibilityToggle(
-          label = "Videos",
-          checked = true,
-          onCheckedChange = { },
-          enabled = false,
-        ),
-        VisibilityToggle(
-          label = "Images",
-          checked = includeImages,
-          onCheckedChange = { browserPreferences.includeImagesInBrowser.set(it) },
-        ),
-      ),
-    visibilityToggles =
-      buildList {
-        add(
-          VisibilityToggle(
-            label = "Thumbnails",
-            checked = showVideoThumbnails && showNetworkThumbnails,
-            onCheckedChange = {
-              browserPreferences.showVideoThumbnails.set(it)
-              appearancePreferences.showNetworkThumbnails.set(it)
-            },
-          ),
-        )
-        add(
-          VisibilityToggle(
-            label = "Full Name",
-            checked = unlimitedNameLines,
-            onCheckedChange = { appearancePreferences.unlimitedNameLines.set(it) },
-          ),
-        )
-        add(
-          VisibilityToggle(
-            label = "Extension",
-            checked = showExtensionField,
-            onCheckedChange = { browserPreferences.showExtensionField.set(it) },
-          ),
-        )
-        add(
-          VisibilityToggle(
-            label = "Size",
-            checked = showSizeChip,
-            onCheckedChange = { browserPreferences.showSizeChip.set(it) },
-          ),
-        )
-        add(
-          VisibilityToggle(
-            label = "Date",
-            checked = showDateChip,
-            onCheckedChange = { browserPreferences.showDateChip.set(it) },
-          ),
-        )
-        if (networkLayoutMode == MediaLayoutMode.GRID) {
-          add(
-            VisibilityToggle(
-              label = "Center Titles",
-              checked = centerGridTitles,
-              onCheckedChange = { browserPreferences.centerGridTitles.set(it) },
-            ),
-          )
-        }
-      },
-    manualGridToggle =
-      VisibilityToggle(
-        label = "Manual Grid",
-        checked = manualGridColumnsEnabled,
-        onCheckedChange = { enabled ->
-          if (enabled) {
-            if (isLandscape) {
-              browserPreferences.videoGridColumnsLandscape.set(dynamicVideoColumns)
-            } else {
-              browserPreferences.videoGridColumnsPortrait.set(dynamicVideoColumns)
-            }
-          } else {
-            browserPreferences.folderGridColumnsPortrait.set(0)
-            browserPreferences.folderGridColumnsLandscape.set(0)
-            browserPreferences.videoGridColumnsPortrait.set(0)
-            browserPreferences.videoGridColumnsLandscape.set(0)
-            browserPreferences.folderGridColumnsDualPanePortrait.set(0)
-            browserPreferences.folderGridColumnsDualPaneLandscape.set(0)
-            browserPreferences.videoGridColumnsDualPanePortrait.set(0)
-            browserPreferences.videoGridColumnsDualPaneLandscape.set(0)
-          }
-          browserPreferences.manualGridColumnsEnabled.set(enabled)
-        },
-      ),
-  )
-}
-
-@Composable
-fun MusicSortDialog(
-  isOpen: Boolean,
-  onDismiss: () -> Unit,
-  sortField: MusicSortField,
-  sortOrder: MusicSortOrder,
-  viewMode: MusicViewMode,
-  onSortFieldChange: (MusicSortField) -> Unit,
-  onSortOrderChange: (MusicSortOrder) -> Unit,
-  onViewModeChange: (MusicViewMode) -> Unit,
-  // Restricts which sort fields are offered. Callers backed by a store that can't persist
-  // every MusicSortField (e.g. VideoSortType, which has no Artist/Album) should pass only the
-  // subset they can actually honor, otherwise selecting an unsupported field silently falls
-  // back to Title with no visible feedback.
-  availableFields: List<MusicSortField> =
-    listOf(
-      MusicSortField.TITLE,
-      MusicSortField.ARTIST,
-      MusicSortField.ALBUM,
-      MusicSortField.DURATION,
-      MusicSortField.DATE_ADDED,
-    ),
-  trackCountLabel: String = MusicSortField.TRACK_COUNT.displayName,
-) {
-  val browserPreferences = koinInject<BrowserPreferences>()
-  val musicCoverArtSize by browserPreferences.musicCoverArtSize.collectAsState()
-  val musicGridCoverArtSize by browserPreferences.musicGridCoverArtSize.collectAsState()
-  val effectiveSortField = sortField.takeIf { it in availableFields } ?: availableFields.firstOrNull() ?: sortField
-  val fieldLabel = { field: MusicSortField ->
-    if (field == MusicSortField.TRACK_COUNT) trackCountLabel else field.displayName
-  }
-
-  val fieldIcon = { field: MusicSortField ->
-    when (field) {
-      MusicSortField.TITLE -> Icons.RoundedFilled.Title
-      MusicSortField.ARTIST -> Icons.RoundedFilled.Mic
-      MusicSortField.ALBUM -> Icons.RoundedFilled.Audiotrack
-      MusicSortField.DURATION -> Icons.RoundedFilled.AccessTime
-      MusicSortField.DATE_ADDED -> Icons.RoundedFilled.CalendarToday
-      MusicSortField.TRACK_COUNT -> Icons.RoundedFilled.QueueMusic
-      MusicSortField.YEAR -> Icons.RoundedFilled.CalendarToday
-    }
-  }
-
-  SortDialog(
-    isOpen = isOpen,
-    onDismiss = onDismiss,
-    title = stringResource(R.string.sort_view_options),
-    sortType = fieldLabel(effectiveSortField),
-    onSortTypeChange = { typeName ->
-      availableFields.find { fieldLabel(it) == typeName }?.let(onSortFieldChange)
-    },
-    sortOrderAsc = sortOrder == MusicSortOrder.ASCENDING,
-    onSortOrderChange = { isAsc ->
-      onSortOrderChange(if (isAsc) MusicSortOrder.ASCENDING else MusicSortOrder.DESCENDING)
-    },
-    types = availableFields.map(fieldLabel),
-    icons = availableFields.map(fieldIcon),
-    showSortOptions = availableFields.isNotEmpty(),
-    getLabelForType = { type, _ ->
-      when (type) {
-        MusicSortField.TITLE.displayName,
-        MusicSortField.ARTIST.displayName,
-        MusicSortField.ALBUM.displayName,
-        -> Pair("A-Z", "Z-A")
-        MusicSortField.DURATION.displayName -> Pair("Shortest", "Longest")
-        MusicSortField.DATE_ADDED.displayName -> Pair("Oldest", "Newest")
-        MusicSortField.YEAR.displayName -> Pair("Oldest", "Newest")
-        trackCountLabel -> Pair("Fewest", "Most")
-        else -> Pair("Asc", "Desc")
-      }
-    },
-    layoutModeSelector =
-      ViewModeSelector(
-        label = "Layout",
-        firstOptionLabel = "List",
-        secondOptionLabel = "Grid",
-        firstOptionIcon = Icons.RoundedFilled.ViewList,
-        secondOptionIcon = Icons.RoundedFilled.GridView,
-        isFirstOptionSelected = viewMode == MusicViewMode.LIST,
-        onViewModeChange = { isList ->
-          onViewModeChange(if (isList) MusicViewMode.LIST else MusicViewMode.GRID)
-        },
-      ),
-    videoGridColumnSelector =
-      if (viewMode == MusicViewMode.LIST) {
-        coverArtSizeSelector(musicCoverArtSize, browserPreferences.musicCoverArtSize::set)
-      } else {
-        GridColumnSelector(
-          label = "Cover Art Size",
-          currentValue = musicGridCoverArtSize,
-          onValueChange = { browserPreferences.musicGridCoverArtSize.set(it) },
-          valueRange = 100f..260f,
-          steps = 31,
-          unitSuffix = "dp",
-        )
-      },
-  )
-}
-
-@Composable
-fun JellyfinSortDialog(
-  isOpen: Boolean,
-  onDismiss: () -> Unit,
-  sortBy: app.gyrolet.mpvrx.domain.jellyfin.JellyfinSortBy,
-  onSortByChange: (app.gyrolet.mpvrx.domain.jellyfin.JellyfinSortBy) -> Unit,
-  sortOrder: app.gyrolet.mpvrx.domain.jellyfin.JellyfinSortOrder,
-  onSortOrderChange: (app.gyrolet.mpvrx.domain.jellyfin.JellyfinSortOrder) -> Unit,
-  isUnplayedOnly: Boolean,
-  onUnplayedOnlyChange: (Boolean) -> Unit,
-  layoutMode: MediaLayoutMode = MediaLayoutMode.GRID,
-  onLayoutModeChange: (MediaLayoutMode) -> Unit = {},
-) {
-  SortDialog(
-    isOpen = isOpen,
-    onDismiss = onDismiss,
-    title = stringResource(R.string.sort_view_options),
-    sortType = sortBy.displayName,
-    onSortTypeChange = { typeName ->
-      app.gyrolet.mpvrx.domain.jellyfin.JellyfinSortBy.entries
-        .find { it.displayName == typeName }
-        ?.let(onSortByChange)
-    },
-    sortOrderAsc = sortOrder == app.gyrolet.mpvrx.domain.jellyfin.JellyfinSortOrder.ASCENDING,
-    onSortOrderChange = { isAsc ->
-      onSortOrderChange(
-        if (isAsc) {
-          app.gyrolet.mpvrx.domain.jellyfin.JellyfinSortOrder.ASCENDING
-        } else {
-          app.gyrolet.mpvrx.domain.jellyfin.JellyfinSortOrder.DESCENDING
-        },
-      )
-    },
-    types =
-      listOf(
-        app.gyrolet.mpvrx.domain.jellyfin.JellyfinSortBy.NAME.displayName,
-        app.gyrolet.mpvrx.domain.jellyfin.JellyfinSortBy.DATE_ADDED.displayName,
-        app.gyrolet.mpvrx.domain.jellyfin.JellyfinSortBy.PREMIERE_DATE.displayName,
-        app.gyrolet.mpvrx.domain.jellyfin.JellyfinSortBy.RATING.displayName,
-        app.gyrolet.mpvrx.domain.jellyfin.JellyfinSortBy.RUNTIME.displayName,
-      ),
-    icons =
-      listOf(
-        Icons.RoundedFilled.Title,
-        Icons.RoundedFilled.CalendarToday,
-        Icons.RoundedFilled.Movie,
-        Icons.RoundedFilled.SwapVert,
-        Icons.RoundedFilled.AccessTime,
-      ),
-    getLabelForType = { type, _ ->
-      when (type) {
-        app.gyrolet.mpvrx.domain.jellyfin.JellyfinSortBy.NAME.displayName -> Pair("A-Z", "Z-A")
-        app.gyrolet.mpvrx.domain.jellyfin.JellyfinSortBy.DATE_ADDED.displayName -> Pair("Oldest", "Newest")
-        app.gyrolet.mpvrx.domain.jellyfin.JellyfinSortBy.PREMIERE_DATE.displayName -> Pair("Oldest", "Newest")
-        app.gyrolet.mpvrx.domain.jellyfin.JellyfinSortBy.RATING.displayName -> Pair("Lowest", "Highest")
-        app.gyrolet.mpvrx.domain.jellyfin.JellyfinSortBy.RUNTIME.displayName -> Pair("Shortest", "Longest")
-        else -> Pair("Asc", "Desc")
-      }
-    },
-    visibilityToggles =
-      listOf(
-        VisibilityToggle(
-          label = "Unplayed Only",
-          checked = isUnplayedOnly,
-          onCheckedChange = onUnplayedOnlyChange,
-        ),
-      ),
-    layoutModeSelector =
-      ViewModeSelector(
-        label = "Layout",
-        firstOptionLabel = "List",
-        secondOptionLabel = "Grid",
-        firstOptionIcon = Icons.RoundedFilled.ViewList,
-        secondOptionIcon = Icons.RoundedFilled.GridView,
-        isFirstOptionSelected = layoutMode == MediaLayoutMode.LIST,
-        onViewModeChange = { isList ->
-          onLayoutModeChange(if (isList) MediaLayoutMode.LIST else MediaLayoutMode.GRID)
-        },
-      ),
-    showSortOptions = true,
-  )
-}
-
-@Composable
-fun AudiobookSortDialog(
-  isOpen: Boolean,
-  onDismiss: () -> Unit,
-  sortType: AudiobookSortType,
-  sortOrder: SortOrder,
-  layoutMode: MediaLayoutMode,
-  onSortTypeChange: (AudiobookSortType) -> Unit,
-  onSortOrderChange: (SortOrder) -> Unit,
-  onLayoutModeChange: (MediaLayoutMode) -> Unit,
-) {
-  SortDialog(
-    isOpen = isOpen,
-    onDismiss = onDismiss,
-    title = stringResource(R.string.sort_view_options),
-    sortType = sortType.displayName,
-    onSortTypeChange = { typeName ->
-      AudiobookSortType.entries.find { it.displayName == typeName }?.let(onSortTypeChange)
-    },
-    sortOrderAsc = sortOrder == SortOrder.Ascending,
-    onSortOrderChange = { isAsc ->
-      onSortOrderChange(if (isAsc) SortOrder.Ascending else SortOrder.Descending)
-    },
-    types = AudiobookSortType.entries.map { it.displayName },
-    icons =
-      listOf(
-        Icons.RoundedFilled.Title,
-        Icons.RoundedFilled.Person,
-        Icons.RoundedFilled.AccessTime,
-        Icons.RoundedFilled.AvTimer,
-        Icons.RoundedFilled.History,
-        Icons.RoundedFilled.CalendarToday,
-      ),
-    getLabelForType = { type, _ ->
-      when (type) {
-        AudiobookSortType.Title.displayName,
-        AudiobookSortType.Author.displayName,
-        -> Pair("A-Z", "Z-A")
-        AudiobookSortType.Duration.displayName -> Pair("Shortest", "Longest")
-        AudiobookSortType.Progress.displayName -> Pair("Least", "Most")
-        AudiobookSortType.LastPlayed.displayName -> Pair("Oldest", "Newest")
-        AudiobookSortType.DateAdded.displayName -> Pair("Oldest", "Newest")
-        else -> Pair("Asc", "Desc")
-      }
-    },
-    layoutModeSelector =
-      ViewModeSelector(
-        label = "Layout",
-        firstOptionLabel = "List",
-        secondOptionLabel = "Grid",
-        firstOptionIcon = Icons.RoundedFilled.ViewList,
-        secondOptionIcon = Icons.RoundedFilled.GridView,
-        isFirstOptionSelected = layoutMode == MediaLayoutMode.LIST,
-        onViewModeChange = { isList ->
-          onLayoutModeChange(if (isList) MediaLayoutMode.LIST else MediaLayoutMode.GRID)
-        },
-      ),
-    showSortOptions = true,
   )
 }

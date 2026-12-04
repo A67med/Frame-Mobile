@@ -11,6 +11,7 @@
 
 package app.gyrolet.mpvrx.presentation.components
 
+import androidx.compose.ui.draw.clip
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.AnimationVector
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -106,14 +107,9 @@ import app.gyrolet.mpvrx.ui.liquidglass.LocalKyantPlayerBackdrop
 import app.gyrolet.mpvrx.ui.liquidglass.LocalPlayerGlassSurfaceActive
 import app.gyrolet.mpvrx.ui.liquidglass.playerGlassSurface
 import app.gyrolet.mpvrx.ui.liquidglass.playerGlassSurfaceEnabled
-import app.gyrolet.mpvrx.ui.player.controls.components.rememberTvInitialFocusRequester
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusGroup
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
-import app.gyrolet.mpvrx.ui.player.controls.components.tvInitialFocus
 import app.gyrolet.mpvrx.ui.theme.AppMotion
 import app.gyrolet.mpvrx.ui.theme.LocalMotionPolicy
 import app.gyrolet.mpvrx.ui.theme.MotionPolicy
-import app.gyrolet.mpvrx.ui.tv.TvSafeArea
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
@@ -142,14 +138,12 @@ fun PlayerSheet(
   content: @Composable () -> Unit,
 ) {
   val window = sheetWindow()
-  val television = window.television
   val liquidGlassEnabled = playerGlassSurfaceEnabled()
   val playerBackdrop = LocalKyantPlayerBackdrop.current
   val isFrosted = useFrostedGlass && liquidGlassEnabled
   // TV/remote: request focus INTO the sheet content when it opens, so the D-pad can navigate/select
   // its rows instead of being trapped behind the (hidden) first-layer player controls. Ported from
   // mpvEx-TV; rememberTvInitialFocusRequester retries across the entrance animation and is TV-gated.
-  val sheetInitialFocus = rememberTvInitialFocusRequester()
   val reducedMotion = AppMotion.playerReducedMotion()
   // Reduced motion shortens the sheet's travel. It does not remove the scrim,
   // which is what makes the sheet modal rather than a panel floating over a
@@ -253,7 +247,7 @@ fun PlayerSheet(
           .imePadding()
           .windowInsetsPadding(
             CenteredSheetInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
-          ).then(if (television) Modifier.padding(TvSafeArea.Padding) else Modifier)
+          )
           .onSizeChanged {
             if (it.height <= 0) return@onSizeChanged
             val anchors =
@@ -274,9 +268,9 @@ fun PlayerSheet(
           },
       contentAlignment = Alignment.BottomCenter,
     ) {
-      val sheetShape = bottomAttachedSheetShape(television)
+      val sheetShape = bottomAttachedSheetShape()
       val baseContainerColor = surfaceColor ?: MaterialTheme.colorScheme.surfaceContainerHigh
-      val canDrag = !television && dragToDismiss
+      val canDrag = dragToDismiss
       val dragEnabled = canDrag && opened && !closing
       Surface(
         modifier =
@@ -285,8 +279,8 @@ fun PlayerSheet(
             .sizeIn(maxWidth = window.maxWidth(customMaxWidth))
             .fillMaxWidth()
             .then(modifier)
-            .tvFocusGroup()
-            .tvInitialFocus(sheetInitialFocus)
+
+
             .offset {
               val baseOffset = anchoredDraggableState.offset.takeIf { it.isFinite() } ?: 0f
               IntOffset(0, baseOffset.roundToInt())
@@ -457,9 +451,9 @@ internal fun SheetHeaderIcon(icon: AppIcon?) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun bottomAttachedSheetShape(television: Boolean): Shape {
+internal fun bottomAttachedSheetShape(): Shape {
   val shape = MaterialTheme.shapes.extraLargeIncreased
-  return if (television) shape else shape.copy(bottomStart = ZeroCornerSize, bottomEnd = ZeroCornerSize)
+  return shape.copy(bottomStart = ZeroCornerSize, bottomEnd = ZeroCornerSize)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -575,7 +569,7 @@ fun PlayerSheetAction(
       onClick = onClick,
       enabled = enabled,
       shapes = IconButtonDefaults.shapes(),
-      modifier = Modifier.size(48.dp).tvFocusHighlight(MaterialTheme.shapes.medium),
+      modifier = Modifier.size(48.dp).clip(MaterialTheme.shapes.medium),
     ) {
       Icon(
         icon,

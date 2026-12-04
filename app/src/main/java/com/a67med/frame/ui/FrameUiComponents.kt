@@ -505,6 +505,10 @@ fun FrameDirectUrlDialog(
 ) {
   var url by remember { mutableStateOf("") }
   var title by remember { mutableStateOf("") }
+  val validUrl = remember(url) {
+    val parsed = android.net.Uri.parse(url.trim())
+    parsed.scheme?.lowercase() in setOf("http", "https", "rtsp", "rtsps") && !parsed.host.isNullOrBlank()
+  }
 
   AlertDialog(
     onDismissRequest = onDismiss,
@@ -512,7 +516,7 @@ fun FrameDirectUrlDialog(
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-          text = "Enter a direct video stream URL (HTTP/HTTPS, HLS .m3u8, DASH, RTSP, or local network link).",
+          text = "Enter an HTTP, HTTPS or RTSP video URL. HLS and DASH links are supported.",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -535,13 +539,10 @@ fun FrameDirectUrlDialog(
     confirmButton = {
       Button(
         onClick = {
-          val trimmed = url.trim()
-          if (trimmed.isNotEmpty()) {
-            onPlayUrl(trimmed, title.trim().ifEmpty { null })
-            onDismiss()
-          }
+          onPlayUrl(url.trim(), title.trim().ifEmpty { null })
+          onDismiss()
         },
-        enabled = url.trim().isNotEmpty(),
+        enabled = validUrl,
       ) {
         Text("Play")
       }

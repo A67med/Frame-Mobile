@@ -45,36 +45,30 @@ object UpdateInstaller {
   suspend fun install(
     context: Context,
     release: Release,
-    automatic: Boolean = false,
   ) = withContext(Dispatchers.IO) {
     if (!BuildConfig.ENABLE_UPDATE_FEATURE) return@withContext
     installMutex.withLock {
       val previous = UpdateWork.state(context).value
       if (previous.stage == UpdateStage.INSTALLING || previous.stage == UpdateStage.APPROVAL) return@withLock
-      if (automatic &&
-        (!previous.automatic || !UpdateWork.automaticEnabled(context) || !UpdateWork.safeToInstallAutomatically())
-      ) {
-        return@withLock
-      }
       val file = UpdateManager(context).getApkFile(release)
       if (file == null) {
         UpdateWork.update(context) { it.copy(stage = UpdateStage.FAILED, downloadError = true) }
         return@withLock
       }
       if (!hasPermission(context)) {
-        UpdateWork.update(context) { it.copy(stage = UpdateStage.PERMISSION, automatic = automatic) }
+        UpdateWork.update(context) { it.copy(stage = UpdateStage.PERMISSION, automatic = false) }
         UpdateNotifications.status(context, UpdateStage.PERMISSION)
         return@withLock
       }
       try {
-        validatePackage(context, file)
+        validatePackage(context, file, release.tagName.removePrefix("v"))
       } catch (error: Exception) {
         installFailed(context, error)
         return@withLock
       }
       // Unattended self-updates require Android 12. Older devices use the original APK intent.
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || previous.useSystemInstaller) {
-        manualInstall(context, release, launch = !automatic && App.isInForeground)
+        manualInstall(context, release, launch = App.isInForeground)
         return@withLock
       }
       var sessionId = -1
@@ -86,7 +80,7 @@ object UpdateInstaller {
             setAppPackageName(context.packageName)
             setSize(file.length())
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-              setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+              setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
             }
           }
         sessionId = installer.createSession(params)
@@ -94,7 +88,7 @@ object UpdateInstaller {
         UpdateWork.update(context) {
           it.copy(
             stage = UpdateStage.INSTALLING,
-            automatic = automatic,
+            automatic = false,
             downloadError = false,
             sessionId = sessionId,
             sessionToken = token,
@@ -116,11 +110,6 @@ object UpdateInstaller {
             session.fsync(output)
           }
           currentCoroutineContext().ensureActive()
-          // Recheck after the potentially long APK copy: never interrupt newly started playback.
-          if (automatic && (!UpdateWork.automaticEnabled(context) || !UpdateWork.safeToInstallAutomatically())) {
-            UpdateWork.update(context) { it.copy(stage = UpdateStage.READY, sessionId = -1, sessionToken = "") }
-            return@withLock
-          }
           val callback =
             Intent(context, UpdateInstallReceiver::class.java)
               .setAction(ACTION_RESULT)
@@ -144,7 +133,7 @@ object UpdateInstaller {
           error,
         )
         if (sessionId >= 0) runCatching { context.packageManager.packageInstaller.abandonSession(sessionId) }
-        manualInstall(context, release, launch = !automatic && App.isInForeground)
+        manualInstall(context, release, launch = App.isInForeground)
       } finally {
         if (!committed &&
           sessionId >= 0
@@ -224,7 +213,7 @@ object UpdateInstaller {
       return@withContext
     }
     try {
-      validatePackage(context, file)
+      validatePackage(context, file, release.tagName.removePrefix("v"))
     } catch (error: Exception) {
       installFailed(context, error)
       return@withContext
@@ -299,6 +288,7 @@ object UpdateInstaller {
   private fun validatePackage(
     context: Context,
     file: File,
+    expectedVersion: String,
   ) {
     val manager = context.packageManager
     val flags =
@@ -311,8 +301,14 @@ object UpdateInstaller {
       }
     val candidate = manager.getPackageArchiveInfo(file.absolutePath, flags) ?: error("Invalid update APK")
     val installed = manager.getPackageInfo(context.packageName, flags)
-    require(candidate.packageName == context.packageName) { "Update package does not match this app" }
-    require(PackageInfoCompat.getLongVersionCode(candidate) >= PackageInfoCompat.getLongVersionCode(installed)) {
+    validatePackageMetadata(candidate, installed, expectedVersion)
+  }
+
+  @Suppress("DEPRECATION")
+  internal fun validatePackageMetadata(candidate: PackageInfo, installed: PackageInfo, expectedVersion: String) {
+    require(candidate.packageName == installed.packageName) { "Update package does not match this app" }
+    require(candidate.versionName == expectedVersion) { "APK version differs from the release" }
+    require(PackageInfoCompat.getLongVersionCode(candidate) > PackageInfoCompat.getLongVersionCode(installed)) {
       "Update would downgrade this app"
     }
 
@@ -421,7 +417,6 @@ object UpdateInstaller {
       UpdateManager(context).clearCache()
       UpdateNotifications.cancelProgress(context)
       if (wasOurUpdate) UpdateNotifications.status(context, UpdateStage.COMPLETE)
-      UpdateWork.schedule(context)
     }
 }
 

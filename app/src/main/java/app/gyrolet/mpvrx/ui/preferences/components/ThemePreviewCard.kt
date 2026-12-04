@@ -55,10 +55,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
 import app.gyrolet.mpvrx.ui.theme.AppMotion
 import app.gyrolet.mpvrx.ui.theme.appPressFeedback
-import app.gyrolet.mpvrx.utils.device.DeviceFormFactor
 
 /**
  * A theme preview card that displays a mini preview of the app UI with the theme's colors.
@@ -75,7 +73,7 @@ fun ThemePreviewCard(
   enabled: Boolean = true,
 ) {
   var cardCenter by remember { mutableStateOf(Offset.Zero) }
-  val isTelevision = DeviceFormFactor.isTelevision(LocalContext.current)
+
   // Use the current MaterialTheme primary for selection to ensure visibility
   val selectionColor = MaterialTheme.colorScheme.primary
   val interactionSource = remember { MutableInteractionSource() }
@@ -102,13 +100,7 @@ fun ThemePreviewCard(
         }.then(
           if (!enabled) {
             Modifier
-          } else if (isTelevision) {
-            Modifier
-              .tvFocusHighlight(RoundedCornerShape(12.dp), focusedScale = 1.05f)
-              .clickable(interactionSource, LocalIndication.current) { onClick(cardCenter) }
-          } else {
-            Modifier.clickable(interactionSource, LocalIndication.current) { onClick(cardCenter) }
-          },
+          } else Modifier.clickable(interactionSource, LocalIndication.current) { onClick(cardCenter) },
         ),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {

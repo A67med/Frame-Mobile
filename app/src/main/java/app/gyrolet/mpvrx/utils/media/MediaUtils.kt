@@ -14,7 +14,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.MediaStore
-import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import app.gyrolet.mpvrx.domain.media.model.Video
 import app.gyrolet.mpvrx.ui.browser.NavigationBarState
@@ -640,19 +639,7 @@ object MediaUtils {
     }
 
     fun toSharableUri(v: Video): android.net.Uri? =
-      v.uri.takeIf { it.scheme.equals("content", true) } ?: run {
-        try {
-          FileProvider.getUriForFile(context, "${context.packageName}.provider", File(v.path))
-        } catch (e: IllegalArgumentException) {
-          app.gyrolet.mpvrx.utils.logging.Log
-            .e("MediaUtils", "FileProvider failed for ${v.path}: ${e.message}")
-          null
-        } catch (e: Exception) {
-          app.gyrolet.mpvrx.utils.logging.Log
-            .e("MediaUtils", "Failed to generate URI for ${v.path}", e)
-          null
-        }
-      }
+      v.uri.takeIf { it.scheme.equals("content", true) } ?: resolveMediaStoreUri(context, v.path, v.isAudio)
 
     val uris = videos.mapNotNull { toSharableUri(it) }
 

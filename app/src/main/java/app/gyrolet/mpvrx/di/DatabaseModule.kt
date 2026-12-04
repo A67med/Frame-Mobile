@@ -13,21 +13,14 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
-import app.gyrolet.mpvrx.data.network.XtreamClient
-import app.gyrolet.mpvrx.data.network.credentials.AndroidNetworkCredentialKey
-import app.gyrolet.mpvrx.data.network.credentials.NetworkCredentialCipher
 import app.gyrolet.mpvrx.database.MpvRxDatabase
 import app.gyrolet.mpvrx.database.repository.NetworkStreamEntryRepository
 import app.gyrolet.mpvrx.database.repository.PlaybackStateRepositoryImpl
 import app.gyrolet.mpvrx.database.repository.PlaylistRepository
 import app.gyrolet.mpvrx.database.repository.RecentlyPlayedRepositoryImpl
-import app.gyrolet.mpvrx.domain.framecapture.FrameCaptureRepository
-import app.gyrolet.mpvrx.domain.framecapture.FrameCaptureRepositoryImpl
-import app.gyrolet.mpvrx.domain.network.NetworkImageRepository
 import app.gyrolet.mpvrx.domain.playbackstate.repository.PlaybackStateRepository
 import app.gyrolet.mpvrx.domain.recentlyplayed.repository.RecentlyPlayedRepository
 import app.gyrolet.mpvrx.domain.thumbnail.ThumbnailRepository
-import app.gyrolet.mpvrx.repository.WatchStatsRepository
 import kotlinx.serialization.json.Json
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.singleOf
@@ -1084,6 +1077,20 @@ val MIGRATION_32_34 =
  * [manualAudioId] unchanged; unflagged rows keep the -1 default. A flagged row whose aid is
  * negative holds no usable pick and is unflagged for consistency.
  */
+val MIGRATION_34_35 =
+  object : Migration(34, 35) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+      db.execSQL("DELETE FROM network_connections")
+      db.execSQL("DELETE FROM navidrome_servers")
+      db.execSQL("DELETE FROM jellyfin_servers")
+      db.execSQL("DELETE FROM audiobookshelf_servers")
+      db.execSQL(
+        "UPDATE PlaylistEntity SET xtreamAccountKey = NULL, xtreamServerUrl = NULL, " +
+          "xtreamUsername = NULL, xtreamEncryptedPassword = NULL WHERE isXtreamPlaylist = 1",
+      )
+    }
+  }
+
 val MIGRATION_33_34 =
   object : Migration(33, 34) {
     override fun migrate(db: SupportSQLiteDatabase) {
@@ -1171,6 +1178,7 @@ val DatabaseModule =
           MIGRATION_31_34,
           MIGRATION_32_34,
           MIGRATION_33_34,
+          MIGRATION_34_35,
         ).build()
     }
 
@@ -1181,15 +1189,9 @@ val DatabaseModule =
     }
 
     single { ThumbnailRepository(androidContext()) }
-    single { NetworkImageRepository(context = androidContext(), networkRepository = get()) }
-    single { WatchStatsRepository(androidContext()) }
 
-    single { get<MpvRxDatabase>().audiobookDao() }
     single { get<MpvRxDatabase>().playbackBookmarkDao() }
-    single { get<MpvRxDatabase>().frameCaptureDao() }
-    single { get<MpvRxDatabase>().snapshotFolderDao() }
 
-    singleOf(::FrameCaptureRepositoryImpl).bind(FrameCaptureRepository::class)
 
     single {
       app.gyrolet.mpvrx.database.repository.VideoMetadataCacheRepository(
@@ -1201,10 +1203,6 @@ val DatabaseModule =
     // MediaFileRepository is a singleton object - no DI needed
 
     single {
-      get<MpvRxDatabase>().networkConnectionDao()
-    }
-
-    single {
       get<MpvRxDatabase>().networkStreamEntryDao()
     }
 
@@ -1213,31 +1211,11 @@ val DatabaseModule =
     }
 
     single {
-      NetworkCredentialCipher(AndroidNetworkCredentialKey::getOrCreate)
-    }
-
-    single {
-      XtreamClient(
-        httpClient = get(),
-        json = get(),
-      )
-    }
-
-    single {
-      app.gyrolet.mpvrx.repository.NetworkRepository(
-        dao = get(),
-        credentialCipher = get(),
-      )
-    }
-
-    single {
       PlaylistRepository(
         playlistDao = get<MpvRxDatabase>().playlistDao(),
         httpClient = get(),
         applicationContext = androidContext(),
         ytdlPreferences = get(),
-        credentialCipher = get(),
-        xtreamClient = get(),
       )
     }
 
@@ -1251,57 +1229,4 @@ val DatabaseModule =
       )
     }
 
-    single {
-      get<MpvRxDatabase>().jellyfinServerDao()
-    }
-
-    single {
-      app.gyrolet.mpvrx.data.jellyfin.JellyfinClient(
-        httpClient = get(),
-        json = get(),
-      )
-    }
-
-    single {
-      app.gyrolet.mpvrx.repository.JellyfinRepository(
-        dao = get(),
-        client = get(),
-      )
-    }
-
-    single {
-      get<MpvRxDatabase>().navidromeServerDao()
-    }
-
-    single {
-      app.gyrolet.mpvrx.data.navidrome.NavidromeClient(
-        httpClient = get(),
-        json = get(),
-      )
-    }
-
-    single {
-      app.gyrolet.mpvrx.repository.NavidromeRepository(
-        dao = get(),
-        client = get(),
-      )
-    }
-
-    single {
-      get<MpvRxDatabase>().audiobookshelfServerDao()
-    }
-
-    single {
-      app.gyrolet.mpvrx.data.audiobookshelf.AudiobookshelfClient(
-        httpClient = get(),
-        json = get(),
-      )
-    }
-
-    single {
-      app.gyrolet.mpvrx.repository.AudiobookshelfRepository(
-        dao = get(),
-        client = get(),
-      )
-    }
   }

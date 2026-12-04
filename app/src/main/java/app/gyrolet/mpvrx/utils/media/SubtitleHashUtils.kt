@@ -44,7 +44,7 @@ object SubtitleHashUtils {
       val finalHash = fileSize + computeChunkHash(headBuffer) + computeChunkHash(tailBuffer)
       String.format("%016x", finalHash)
     } catch (error: Exception) {
-      Log.e(TAG, "Error computing hash for $uri", error)
+      Log.e(TAG, "Could not compute subtitle hash (${error.javaClass.simpleName})")
       null
     }
 

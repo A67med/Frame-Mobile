@@ -389,87 +389,6 @@ object AboutScreen : ScrollableSettingsScreen {
             title = stringResource(R.string.pref_section_updates),
           )
           PreferenceCard {
-            if (!BuildConfig.ALLOW_PUBLIC_RELEASE_CHECKS) {
-              Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                  text = "Private Release Channel",
-                  style = MaterialTheme.typography.titleMedium,
-                  fontWeight = FontWeight.SemiBold,
-                  color = cs.onSurface,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                  text = "Automatic unauthenticated release checks are disabled while the Frame-Mobile repository is private. You can install newer signed Frame APKs manually at any time.",
-                  style = MaterialTheme.typography.bodyMedium,
-                  color = cs.onSurfaceVariant,
-                )
-              }
-            } else {
-            val isAutoUpdateEnabled by updateViewModel.isAutoUpdateEnabled.collectAsState()
-            val isAutoInstallEnabled by updateViewModel.isAutoInstallEnabled.collectAsState()
-            Row(
-              modifier =
-                Modifier
-                  .fillMaxWidth()
-                  .settingsSearchTarget(R.string.ui_auto_check_for_updates)
-                  .clickable { updateViewModel.toggleAutoUpdate(!isAutoUpdateEnabled) }
-                  .padding(16.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-              Column(
-                modifier = Modifier.weight(1f),
-              ) {
-                Text(
-                  text =
-                    androidx.compose.ui.res.stringResource(
-                      app.gyrolet.mpvrx.R.string.ui_auto_check_for_updates,
-                    ),
-                  style = MaterialTheme.typography.titleMedium,
-                  fontWeight = FontWeight.SemiBold,
-                  color = cs.onSurface,
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                  text =
-                    androidx.compose.ui.res.stringResource(
-                      app.gyrolet.mpvrx.R.string.ui_check_on_startup,
-                    ),
-                  style = MaterialTheme.typography.bodyMedium,
-                  color = cs.outline,
-                )
-              }
-              IconSwitch(
-                checked = isAutoUpdateEnabled,
-                onCheckedChange = { updateViewModel.toggleAutoUpdate(it) },
-              )
-            }
-
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-              Row(
-                modifier =
-                  Modifier
-                    .fillMaxWidth()
-                    .settingsSearchTarget(R.string.update_auto_install)
-                    .clickable { updateViewModel.toggleAutoInstall(!isAutoInstallEnabled) }
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-              ) {
-                Text(
-                  text = stringResource(R.string.update_auto_install),
-                  modifier = Modifier.weight(1f),
-                  style = MaterialTheme.typography.titleMedium,
-                  fontWeight = FontWeight.SemiBold,
-                  color = cs.onSurface,
-                )
-                IconSwitch(
-                  checked = isAutoInstallEnabled,
-                  onCheckedChange = { updateViewModel.toggleAutoInstall(it) },
-                )
-              }
-            }
-
             Column(modifier = Modifier.padding(16.dp)) {
               Button(
                 onClick = { updateViewModel.checkForUpdate(manual = true) },
@@ -491,7 +410,6 @@ object AboutScreen : ScrollableSettingsScreen {
                   fontWeight = FontWeight.SemiBold,
                 )
               }
-            }
             }
           }
 
@@ -706,34 +624,6 @@ internal val OPEN_SOURCE_LIBRARIES =
       url = "https://github.com/marlboro-advance/mediainfoAndroid",
     ),
     OpenSourceLibrary(
-      name = "SMBJ",
-      artifact = "com.hierynomus:smbj",
-      descriptionRes = R.string.oss_smbj_description,
-      license = "Apache-2.0",
-      url = "https://github.com/hierynomus/smbj",
-    ),
-    OpenSourceLibrary(
-      name = "Commons Net",
-      artifact = "commons-net:commons-net",
-      descriptionRes = R.string.oss_commons_net_description,
-      license = "Apache-2.0",
-      url = "https://commons.apache.org/proper/commons-net/",
-    ),
-    OpenSourceLibrary(
-      name = "Sardine Android",
-      artifact = "com.github.thegrizzlylabs:sardine-android",
-      descriptionRes = R.string.oss_sardine_android_description,
-      license = "Apache-2.0",
-      url = "https://github.com/thegrizzlylabs/sardine-android",
-    ),
-    OpenSourceLibrary(
-      name = "NanoHTTPD",
-      artifact = "org.nanohttpd:nanohttpd",
-      descriptionRes = R.string.oss_nanohttpd_description,
-      license = "BSD-3-Clause",
-      url = "https://github.com/NanoHttpd/nanohttpd",
-    ),
-    OpenSourceLibrary(
       name = "FSAF",
       artifact = "com.github.K1rakishou:Fuck-Storage-Access-Framework",
       descriptionRes = R.string.oss_fsaf_description,
@@ -839,13 +729,6 @@ internal val OPEN_SOURCE_LIBRARIES =
       url = "https://material.io/develop/android",
     ),
     OpenSourceLibrary(
-      name = "Google Cast",
-      artifact = "com.google.android.gms:play-services-cast-framework",
-      descriptionRes = R.string.oss_google_cast_description,
-      license = "Apache-2.0",
-      url = "https://developers.google.com/cast",
-    ),
-    OpenSourceLibrary(
       name = "Material Symbols",
       artifact = "com.composables:icons-material-symbols",
       descriptionRes = R.string.oss_material_symbols_description,
@@ -881,13 +764,6 @@ internal val OPEN_SOURCE_LIBRARIES =
       url = "https://developer.android.com/jetpack/androidx/releases/biometric",
     ),
     OpenSourceLibrary(
-      name = "JSch",
-      artifact = "com.github.mwiede:jsch",
-      descriptionRes = R.string.oss_jsch_description,
-      license = "BSD-3-Clause",
-      url = "https://github.com/mwiede/jsch",
-    ),
-    OpenSourceLibrary(
       name = "libarchive-android",
       artifact = "me.zhanghai.android.libarchive:library",
       descriptionRes = R.string.oss_libarchive_android_description,
@@ -910,17 +786,10 @@ internal val OPEN_SOURCE_LIBRARIES =
     ),
     OpenSourceLibrary(
       name = "mpvlib Android",
-      artifact = "app.gyrolet.mpvlib: mpvlib / mpvlib-no-vulkan / mpvlib-fongmi",
+      artifact = "app.gyrolet.mpvlib:mpvlib",
       descriptionRes = R.string.oss_mpvlib_android_description,
       license = "MIT",
       url = "https://github.com/Riteshp2001/mpvlibAndroid",
-    ),
-    OpenSourceLibrary(
-      name = "QuickJS-NG",
-      artifact = "app/src/main/cpp/third_party/quickjs",
-      descriptionRes = R.string.oss_quickjs_ng_description,
-      license = "MIT",
-      url = "https://github.com/quickjs-ng/quickjs",
     ),
     OpenSourceLibrary(
       name = "Haze",
@@ -937,32 +806,11 @@ internal val OPEN_SOURCE_LIBRARIES =
       url = "https://github.com/Kyant0/AndroidLiquidGlass",
     ),
     OpenSourceLibrary(
-      name = "Telephoto",
-      artifact = "me.saket.telephoto:zoomable",
-      descriptionRes = R.string.oss_telephoto_description,
-      license = "Apache-2.0",
-      url = "https://github.com/saket/telephoto",
-    ),
-    OpenSourceLibrary(
       name = "AndroidX Lifecycle",
       artifact = "androidx.lifecycle:lifecycle-runtime-compose",
       descriptionRes = R.string.oss_androidx_lifecycle_description,
       license = "Apache-2.0",
       url = "https://developer.android.com/jetpack/androidx/releases/lifecycle",
-    ),
-    OpenSourceLibrary(
-      name = "Python",
-      artifact = "libpython / python313.zip",
-      descriptionRes = R.string.oss_python_description,
-      license = "PSF-2.0",
-      url = "https://www.python.org/",
-    ),
-    OpenSourceLibrary(
-      name = "yt-dlp",
-      artifact = "yt-dlp",
-      descriptionRes = R.string.oss_ytdlp_description,
-      license = "Unlicense",
-      url = "https://github.com/yt-dlp/yt-dlp",
     ),
     OpenSourceLibrary(
       name = "Anime4K",
@@ -978,9 +826,4 @@ internal val OPEN_SOURCE_LIBRARIES =
       license = "MIT",
       url = "https://github.com/natural-harmonia-gropius/hdr-toys",
     ),
-  ).filter { library ->
-    when (library.name) {
-      "Python", "yt-dlp" -> BuildConfig.ENABLE_YTDLP
-      else -> true
-    }
-  }.sortedBy { library -> library.name.lowercase(Locale.ROOT) }
+  ).sortedBy { library -> library.name.lowercase(Locale.ROOT) }

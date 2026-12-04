@@ -46,7 +46,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
 import app.gyrolet.mpvrx.ui.theme.AppMotion
 import app.gyrolet.mpvrx.ui.theme.appPressFeedback
 
@@ -78,7 +77,7 @@ fun WallpaperPresetCard(
         .width(100.dp)
         .appPressFeedback(interactionSource, pressedScale = 0.96f)
         .semantics { selected = isSelected }
-        .tvFocusHighlight(shape, focusedScale = 1.05f)
+        .clip(shape)
         .clickable(interactionSource, LocalIndication.current, onClick = onClick),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {

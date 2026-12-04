@@ -79,6 +79,16 @@ internal enum class FrameDestination(val label: String, val icon: AppIcon) {
 
 @Composable
 fun FrameMainShell() {
+  val context = LocalContext.current
+  val setup = remember { context.getSharedPreferences("frame_setup", android.content.Context.MODE_PRIVATE) }
+  var needsSetup by remember { mutableStateOf(!setup.getBoolean("complete", true)) }
+  if (needsSetup) {
+    FrameSetup {
+      setup.edit().putBoolean("complete", true).apply()
+      needsSetup = false
+    }
+    return
+  }
   var destination by rememberSaveable { mutableStateOf(FrameDestination.HOME) }
   var librarySection by rememberSaveable { mutableIntStateOf(0) }
   val isImeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0

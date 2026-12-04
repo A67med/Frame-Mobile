@@ -107,7 +107,6 @@ import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.player.DeclaredPlaybackMediaKind
 import app.gyrolet.mpvrx.ui.player.EmbeddedMotionArtwork
-import app.gyrolet.mpvrx.ui.player.LocalInAppMusicSheet
 import app.gyrolet.mpvrx.ui.player.MediaPlaybackService
 import app.gyrolet.mpvrx.ui.player.MotionArtworkImage
 import app.gyrolet.mpvrx.ui.player.PlaybackPhase
@@ -118,16 +117,13 @@ import app.gyrolet.mpvrx.ui.player.PlayerSheetDestination
 import app.gyrolet.mpvrx.ui.player.PlayerSheetTransitions
 import app.gyrolet.mpvrx.ui.player.TrackNode
 import app.gyrolet.mpvrx.ui.player.controls.components.AbLoopIcon
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
 import app.gyrolet.mpvrx.ui.player.declaredMediaKind
-import app.gyrolet.mpvrx.ui.player.inAppMusicSheetDrag
 import app.gyrolet.mpvrx.ui.player.playerSheetAnchor
 import app.gyrolet.mpvrx.ui.player.rememberMotionArtworkDrawable
 import app.gyrolet.mpvrx.ui.player.swipeUpToFullPlayer
 import app.gyrolet.mpvrx.ui.player.toObject
 import app.gyrolet.mpvrx.ui.theme.AppMotion
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
-import app.gyrolet.mpvrx.utils.device.DeviceFormFactor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -307,33 +303,8 @@ private fun MiniPlayerContent(
   val isLoopBSet = loopB?.let { it.isFinite() && it >= 0.0 } == true
 
   val isPlaying = paused == false
-  val activeBook by app.gyrolet.mpvrx.ui.player.AudiobookPlayback.book
-    .collectAsStateWithLifecycle()
-  val audiobook = activeBook?.takeIf { it.book.id == currentItem?.audiobook?.bookId }
-  val isAudiobook = currentItem?.audiobook != null
-
-  val bookOffsetSec = currentItem?.audiobook?.let { audiobook?.positionInBook(it.trackId, 0) }?.div(1000f) ?: 0f
-  val totalDurSec =
-    if (audiobook != null &&
-      audiobook.durationMs > 0
-    ) {
-      audiobook.durationMs / 1000f
-    } else {
-      (duration?.toFloat() ?: 0f)
-    }
-
-  // Position ticks every second. Read it only where it is shown (the progress fill draws it, and
-  // audiobooks print it) so playback does not recompose the whole mini player each second.
-  fun totalPosSec(): Float {
-    val currentPosSec = positionState.value?.toFloat() ?: 0f
-    return if (audiobook !=
-      null
-    ) {
-      (bookOffsetSec + currentPosSec).coerceIn(0f, audiobook.durationMs / 1000f)
-    } else {
-      currentPosSec
-    }
-  }
+  val totalDurSec = duration?.toFloat() ?: 0f
+  fun totalPosSec(): Float = positionState.value?.toFloat() ?: 0f
 
   fun progressFraction(): Float = if (totalDurSec > 0f) (totalPosSec() / totalDurSec).coerceIn(0f, 1f) else 0f
 
@@ -341,8 +312,7 @@ private fun MiniPlayerContent(
     app.gyrolet.mpvrx.utils.media.HttpUtils
       .isYouTubeUrl(currentItem?.originalUri)
   val title =
-    audiobook?.book?.title
-      ?: queueState.currentItem?.title?.takeIf { queueState.isExplicitQueue && it.isNotBlank() }
+    queueState.currentItem?.title?.takeIf { queueState.isExplicitQueue && it.isNotBlank() }
       ?: rawMediaTitle?.takeIf {
         it.isNotBlank() &&
           (
@@ -359,7 +329,6 @@ private fun MiniPlayerContent(
       ?: currentItem?.playableUri?.takeIf { it.isNotBlank() }
   val effectiveArtworkUri =
     currentItem?.artworkUri
-      ?: audiobook?.book?.coverUri?.takeIf { it.isNotBlank() }
   val artwork =
     rememberMiniPlayerArtwork(
       pathOrUri = if (isAudioOnlyItem) coverArtPath else null,
@@ -392,15 +361,10 @@ private fun MiniPlayerContent(
   val towardCloseButton = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
   val reduceMotion = AppMotion.playerReducedMotion()
   val currentOnDismiss by rememberUpdatedState(onDismiss)
-  val musicSheet = LocalInAppMusicSheet.current
-  val useInAppSheet = isAudioOnlyItem && musicSheet?.isAvailable == true
-  val isTelevision = DeviceFormFactor.isTelevision(context)
 
   val launchPlayer =
-    remember(context, isAudioOnlyItem, reduceMotion, musicSheet) {
+    remember(context, isAudioOnlyItem, reduceMotion) {
       launch@{
-        // Music opens as a live sheet in this window; video and TV keep the player screen.
-        if (isAudioOnlyItem && musicSheet?.isAvailable == true) return@launch musicSheet.expand()
         val mediaId =
           PlaybackSession.state.value.currentItem
             ?.stableId
@@ -522,17 +486,6 @@ private fun MiniPlayerContent(
       }
   }
 
-  // TV: the title area is the "open player" button, a focus stop beside the playback buttons.
-  val tvOpenPlayer =
-    if (isTelevision) {
-      Modifier
-        .tvFocusHighlight(RoundedCornerShape(12.dp))
-        .clickable { if (!tossed) launchPlayer() }
-        .padding(horizontal = 8.dp, vertical = 4.dp)
-    } else {
-      Modifier
-    }
-
   LiquidGlassSurface(
     modifier =
       Modifier
@@ -566,27 +519,12 @@ private fun MiniPlayerContent(
             Modifier
           },
         ).clip(miniPlayerShape)
-        .then(
-          when {
-            // A remote cannot drag; the title and the buttons cover expanding and dismissing.
-            isTelevision -> Modifier
-            useInAppSheet ->
-              // The live sheet follows the finger from the first pixel; touching down starts warming it.
-              Modifier.inAppMusicSheetDrag(
-                state = musicSheet,
-                collapsing = false,
-                enabled = !tossed,
-                onDown = musicSheet::prewarm,
-              )
-            else ->
-              Modifier.swipeUpToFullPlayer(
-                mediaId = currentItem?.stableId,
-                animateSheet = isAudioOnlyItem,
-                onExpand = { !tossed && launchPlayer() },
-              )
-          },
-        ).pointerInput(dismissThresholdPx, dismissFlingVelocityPx, reduceMotion, isTelevision) {
-          if (isTelevision) return@pointerInput
+        .swipeUpToFullPlayer(
+          mediaId = currentItem?.stableId,
+          animateSheet = isAudioOnlyItem,
+          onExpand = { !tossed && launchPlayer() },
+        ).pointerInput(dismissThresholdPx, dismissFlingVelocityPx, reduceMotion) {
+
           val velocityTracker = VelocityTracker()
           var armed = false
           detectHorizontalDragGestures(
@@ -614,12 +552,7 @@ private fun MiniPlayerContent(
             },
           )
         }.then(
-          if (isTelevision) {
-            // A clickable card is a single focus stop that hides its own buttons from the D-pad.
-            Modifier.tvFocusHighlight(miniPlayerShape, clipToShape = false).focusGroup()
-          } else {
-            Modifier.clickable { if (!tossed) launchPlayer() }
-          },
+          Modifier.clickable { if (!tossed) launchPlayer() },
         ),
     shape = miniPlayerShape,
     style = LiquidGlassStyle.MiniPlayer,
@@ -700,30 +633,20 @@ private fun MiniPlayerContent(
 
       // Title & Track Status
       Column(
-        modifier = Modifier.weight(1f).then(tvOpenPlayer),
+        modifier = Modifier.weight(1f),
         verticalArrangement = Arrangement.Center,
       ) {
-        key(currentItem?.stableId ?: currentItem?.originalUri ?: audiobook?.book?.id) {
+        key(currentItem?.stableId ?: currentItem?.originalUri) {
           Text(
             text = title,
             style = MaterialTheme.typography.bodyMediumEmphasized,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = if (reduceMotion) Modifier else Modifier.basicMarquee(),
+            modifier = Modifier.basicMarquee(),
           )
         }
-        val statusText =
-          when {
-            audiobook != null -> {
-              val author = audiobook.book.author.takeIf { it.isNotBlank() }
-              val durText = DateUtils.formatElapsedTime(audiobook.durationMs / 1000)
-              val posText = DateUtils.formatElapsedTime(totalPosSec().toLong())
-              val timeInfo = "$posText / $durText"
-              if (author != null) "$author • $timeInfo" else timeInfo
-            }
-            else -> stringResource(if (isPlaying) R.string.notification_playing else R.string.downloads_paused)
-          }
+        val statusText = stringResource(if (isPlaying) R.string.notification_playing else R.string.downloads_paused)
         Row(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(4.dp),

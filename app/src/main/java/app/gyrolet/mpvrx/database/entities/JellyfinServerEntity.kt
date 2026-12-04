@@ -11,7 +11,6 @@ package app.gyrolet.mpvrx.database.entities
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
-import app.gyrolet.mpvrx.domain.jellyfin.JellyfinServer
 
 @Entity(tableName = "jellyfin_servers")
 data class JellyfinServerEntity(
@@ -23,28 +22,4 @@ data class JellyfinServerEntity(
   val username: String,
   val accessToken: String,
   val lastConnected: Long = 0,
-) {
-  fun toDomain(): JellyfinServer =
-    JellyfinServer(
-      id = id,
-      name = name,
-      serverUrl = serverUrl,
-      userId = userId,
-      username = username,
-      accessToken = accessToken,
-      lastConnected = lastConnected,
-    )
-
-  companion object {
-    fun fromDomain(server: JellyfinServer): JellyfinServerEntity =
-      JellyfinServerEntity(
-        id = server.id,
-        name = server.name,
-        serverUrl = server.serverUrl,
-        userId = server.userId,
-        username = server.username,
-        accessToken = server.accessToken,
-        lastConnected = server.lastConnected,
-      )
-  }
-}
+)

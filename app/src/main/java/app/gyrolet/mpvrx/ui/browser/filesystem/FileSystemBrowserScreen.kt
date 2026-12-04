@@ -107,7 +107,6 @@ import app.gyrolet.mpvrx.ui.browser.dialogs.FileSystemSortDialog
 import app.gyrolet.mpvrx.ui.browser.dialogs.FolderPickerDialog
 import app.gyrolet.mpvrx.ui.browser.dialogs.FolderTransfer
 import app.gyrolet.mpvrx.ui.browser.dialogs.RenameDialog
-import app.gyrolet.mpvrx.ui.browser.dialogs.VideoCompressorOverlay
 import app.gyrolet.mpvrx.ui.browser.dialogs.rememberBrowserSortDialogOpen
 import app.gyrolet.mpvrx.ui.browser.dialogs.rememberSelectionInfoAction
 import app.gyrolet.mpvrx.ui.browser.dialogs.toPlaylistCandidates
@@ -121,10 +120,8 @@ import app.gyrolet.mpvrx.ui.browser.states.PermissionDeniedState
 import app.gyrolet.mpvrx.ui.components.InlineSearchBar
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.securefolder.SecureFolderGateScreen
 import app.gyrolet.mpvrx.ui.theme.AppMotion
-import app.gyrolet.mpvrx.ui.tv.focusableWhen
-import app.gyrolet.mpvrx.ui.tv.isTelevision
+import app.gyrolet.mpvrx.ui.components.focusableWhen
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.calculateResponsiveGridSpans
 import app.gyrolet.mpvrx.ui.utils.navigateTo
@@ -255,7 +252,6 @@ fun FileSystemBrowserScreen(path: String? = null) {
   var deleteDialogOpen by rememberSaveable { mutableStateOf(false) }
   val renameDialogOpen = rememberSaveable { mutableStateOf(false) }
   val addToPlaylistDialogOpen = rememberSaveable { mutableStateOf(false) }
-  val compressorDialogOpen = rememberSaveable { mutableStateOf(false) }
 
   // FAB visibility for scroll-based hiding
   val isFabVisible = remember { mutableStateOf(true) }
@@ -645,8 +641,6 @@ fun FileSystemBrowserScreen(path: String? = null) {
             onSettingsClick = {
               backstack.navigateTo(app.gyrolet.mpvrx.ui.preferences.PreferencesScreen)
             },
-            onTitleDoubleTap = { backstack.navigateTo(SecureFolderGateScreen) },
-            onTitleLongPress = { backstack.navigateTo(SecureFolderGateScreen) },
             isSingleSelection = selectionManager.isSingleSelection,
             onInfoClick = showSelectionInfo,
             onShareClick = {
@@ -1007,7 +1001,6 @@ fun FileSystemBrowserScreen(path: String? = null) {
             treePickerLauncher.launch(null)
           }
         },
-        onDownscaleClick = { compressorDialogOpen.value = true },
         onRenameClick = { renameDialogOpen.value = true },
         onDeleteClick = { deleteDialogOpen = true },
         onAddToPlaylistClick = { addToPlaylistDialogOpen.value = true },
@@ -1023,8 +1016,6 @@ fun FileSystemBrowserScreen(path: String? = null) {
         unpinSelected = onlyVideosSelected && selectedVideos.all { it.path in pinnedVideoPaths },
         pinLabelRes = R.string.ui_pin_videos,
         unpinLabelRes = R.string.ui_unpin_videos,
-        showDownscale =
-          selectedVideos.isNotEmpty() && selectedVideos.none { it.isAudio } && selectedFolders.isEmpty(),
         showRename =
           selectionManager.isSingleSelection &&
             (!app.gyrolet.mpvrx.BuildConfig.SCOPED_STORAGE_ONLY || onlyVideosSelected),
@@ -1110,24 +1101,6 @@ fun FileSystemBrowserScreen(path: String? = null) {
       }
     }
 
-    // Video Compressor Overlay (for file system browser)
-    if (compressorDialogOpen.value) {
-      if (selectedVideos.isNotEmpty() && selectedVideos.none { it.isAudio }) {
-        VideoCompressorOverlay(
-          isOpen = true,
-          videos = selectedVideos,
-          onDismiss = {
-            compressorDialogOpen.value = false
-            selectionManager.clear()
-            viewModel.refresh()
-          },
-        )
-      } else {
-        LaunchedEffect(Unit) {
-          compressorDialogOpen.value = false
-        }
-      }
-    }
 
     // Folder Picker Dialog
     FolderPickerDialog(
@@ -2116,12 +2089,9 @@ private fun FileSystemSearchContent(
 
   // Keep high-frequency scroll reads out of composition in large search result sets.
   // On TV the FAB stays put: every D-pad step scrolls the list, and a hidden FAB still takes focus.
-  val isTelevision = isTelevision()
-  LaunchedEffect(isGridMode, listState, gridState, isTelevision) {
-    if (isTelevision) {
-      isFabVisible.value = true
-      return@LaunchedEffect
-    }
+
+  LaunchedEffect(isGridMode, listState, gridState, false) {
+
     var previousIndex = if (isGridMode) gridState.firstVisibleItemIndex else listState.firstVisibleItemIndex
     var previousOffset =
       if (isGridMode) gridState.firstVisibleItemScrollOffset else listState.firstVisibleItemScrollOffset

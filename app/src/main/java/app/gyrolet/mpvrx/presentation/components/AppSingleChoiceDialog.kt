@@ -27,9 +27,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.R
-import app.gyrolet.mpvrx.ui.player.controls.components.rememberTvInitialFocusRequester
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
-import app.gyrolet.mpvrx.ui.player.controls.components.tvInitialFocus
 import app.gyrolet.mpvrx.ui.theme.AppConnectedShapeTokens
 import app.gyrolet.mpvrx.ui.theme.ConnectedLayout
 import app.gyrolet.mpvrx.ui.theme.animatedConnectedContainerColor
@@ -48,7 +45,6 @@ fun <T> AppSingleChoiceDialog(
 ) {
   val selectedIndex = values.indexOf(value).coerceAtLeast(0)
   val listState = rememberLazyListState(initialFirstVisibleItemIndex = selectedIndex)
-  val initialFocus = rememberTvInitialFocusRequester(requestKey = selectedIndex)
   AppAlertDialog(
     onDismissRequest = onDismissRequest,
     title = title,
@@ -96,8 +92,8 @@ fun <T> AppSingleChoiceDialog(
                 Modifier
                   .fillMaxWidth()
                   .heightIn(min = 56.dp)
-                  .then(if (index == selectedIndex) Modifier.tvInitialFocus(initialFocus) else Modifier)
-                  .tvFocusHighlight(shape, clipToShape = false)
+
+
                   .selectable(
                     selected = selected,
                     role = Role.RadioButton,

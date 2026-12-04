@@ -15,7 +15,6 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -99,13 +98,9 @@ import app.gyrolet.mpvrx.preferences.SettingsManager
 import app.gyrolet.mpvrx.preferences.SubtitlesPreferences
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.player.controls.components.rememberTvInitialFocusRequester
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
-import app.gyrolet.mpvrx.ui.player.controls.components.tvInitialFocus
 import app.gyrolet.mpvrx.ui.theme.AppMotion
 import app.gyrolet.mpvrx.ui.theme.AppShapeScale
 import app.gyrolet.mpvrx.ui.theme.expressiveDisplayFontForText
-import app.gyrolet.mpvrx.utils.device.DeviceFormFactor
 import app.gyrolet.mpvrx.utils.media.findChildIgnoreCase
 import app.gyrolet.mpvrx.utils.permission.PermissionRecovery
 import kotlinx.coroutines.CancellationException
@@ -121,12 +116,11 @@ private fun checkFilePermission(context: Context): Boolean = PermissionRecovery.
 
 private fun checkNotificationPermission(context: Context): Boolean = PermissionRecovery.isNotificationGranted(context)
 
-private fun checkAudioPermission(context: Context): Boolean = PermissionRecovery.isAudioGranted(context)
 
 private fun openStoragePermissionSettings(context: Context): Boolean =
   PermissionRecovery.openAllFilesAccessSettings(context)
 
-private enum class OnboardingStep { STORAGE, CONFIGURATION, NOTIFICATIONS, AUDIO, FINISH }
+private enum class OnboardingStep { STORAGE, CONFIGURATION, NOTIFICATIONS, FINISH }
 
 @SuppressLint("UseKtx")
 @Composable
@@ -137,7 +131,7 @@ fun PermissionDeniedState(
 ) {
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
-  val isTelevision = DeviceFormFactor.isTelevision(context)
+
   val scope = androidx.compose.runtime.rememberCoroutineScope()
   var showExplanationDialog by remember { mutableStateOf(false) }
 
@@ -145,13 +139,11 @@ fun PermissionDeniedState(
 
   var isFileGranted by remember { mutableStateOf(checkFilePermission(context)) }
   var isNotificationGranted by remember { mutableStateOf(checkNotificationPermission(context)) }
-  var isAudioGranted by remember { mutableStateOf(checkAudioPermission(context)) }
 
   // Initial check on composition
   LaunchedEffect(Unit) {
     isFileGranted = checkFilePermission(context)
     isNotificationGranted = checkNotificationPermission(context)
-    isAudioGranted = checkAudioPermission(context)
   }
 
   // Re-check permissions whenever activity resumes from system settings or permission dialogs
@@ -161,7 +153,6 @@ fun PermissionDeniedState(
         if (event == Lifecycle.Event.ON_RESUME) {
           isFileGranted = checkFilePermission(context)
           isNotificationGranted = checkNotificationPermission(context)
-          isAudioGranted = checkAudioPermission(context)
         }
       }
     lifecycleOwner.lifecycle.addObserver(observer)
@@ -184,26 +175,6 @@ fun PermissionDeniedState(
           val intent =
             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
               putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-            }
-          runCatching { context.startActivity(intent) }
-        }
-      }
-    }
-
-  // Launcher for audio permission prompt
-  val audioLauncher =
-    rememberLauncherForActivityResult(
-      contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-      isAudioGranted = granted || checkAudioPermission(context)
-      if (!granted) {
-        val activity = context as? Activity
-        if (activity != null &&
-          !activity.shouldShowRequestPermissionRationale(android.Manifest.permission.RECORD_AUDIO)
-        ) {
-          val intent =
-            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-              data = Uri.parse("package:${context.packageName}")
             }
           runCatching { context.startActivity(intent) }
         }
@@ -301,7 +272,6 @@ fun PermissionDeniedState(
         add(OnboardingStep.STORAGE)
         add(OnboardingStep.CONFIGURATION)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(OnboardingStep.NOTIFICATIONS)
-        if (!BuildConfig.IS_PLAY_STORE_BUILD) add(OnboardingStep.AUDIO)
         add(OnboardingStep.FINISH)
       }
     }
@@ -312,17 +282,9 @@ fun PermissionDeniedState(
       OnboardingStep.STORAGE -> isFileGranted
       OnboardingStep.CONFIGURATION -> configurationFolderUri.isNotBlank() && !configuringFolder
       OnboardingStep.NOTIFICATIONS -> isNotificationGranted
-      OnboardingStep.AUDIO -> isAudioGranted
       OnboardingStep.FINISH -> true
     }
   val reduceMotion = AppMotion.shouldReduceMotion()
-  val stepFocusRequester =
-    rememberTvInitialFocusRequester(requestKey = currentStep to currentStepGranted)
-  val explanationFocusRequester =
-    rememberTvInitialFocusRequester(
-      enabled = showExplanationDialog,
-      requestKey = showExplanationDialog,
-    )
   val goNext: () -> Unit = { if (stepIndex < steps.lastIndex) stepIndex++ }
   val finishSetup: () -> Unit = {
     browserPreferences.onboardingCompleted.set(true)
@@ -334,7 +296,7 @@ fun PermissionDeniedState(
     }
   }
 
-  BackHandler(enabled = isTelevision && stepIndex > 0 && !showExplanationDialog) {
+  BackHandler(enabled = false) {
     stepIndex--
   }
 
@@ -343,8 +305,8 @@ fun PermissionDeniedState(
       modifier
         .fillMaxSize()
         .padding(
-          top = if (isTelevision) 32.dp else 16.dp,
-          bottom = if (isTelevision) 32.dp else 48.dp,
+          top = 16.dp,
+          bottom = 48.dp,
         ),
   ) {
     Surface(
@@ -358,11 +320,11 @@ fun PermissionDeniedState(
         Column(
           modifier =
             Modifier
-              .widthIn(max = if (isTelevision) 760.dp else 560.dp)
+              .widthIn(max = 560.dp)
               .fillMaxWidth()
               .fillMaxHeight()
               .padding(
-                horizontal = if (isTelevision) 48.dp else 24.dp,
+                horizontal = 24.dp,
                 vertical = 16.dp,
               ),
           horizontalAlignment = Alignment.CenterHorizontally,
@@ -441,7 +403,7 @@ fun PermissionDeniedState(
               label = "onboarding_step",
             ) { step ->
               Column(
-                horizontalAlignment = if (isTelevision) Alignment.CenterHorizontally else Alignment.Start,
+                horizontalAlignment = Alignment.Start,
                 modifier = Modifier.fillMaxWidth(),
               ) {
                 val stepIcon =
@@ -449,7 +411,6 @@ fun PermissionDeniedState(
                     OnboardingStep.STORAGE -> Icons.RoundedFilled.Folder
                     OnboardingStep.CONFIGURATION -> Icons.RoundedFilled.Settings
                     OnboardingStep.NOTIFICATIONS -> Icons.RoundedFilled.Notifications
-                    OnboardingStep.AUDIO -> Icons.RoundedFilled.Mic
                     OnboardingStep.FINISH -> Icons.RoundedFilled.CheckCircle
                   }
 
@@ -496,7 +457,7 @@ fun PermissionDeniedState(
                       fontFamily = expressiveDisplayFontForText(pageTitle),
                       fontWeight = FontWeight.Normal,
                     ),
-                  textAlign = if (isTelevision) TextAlign.Center else TextAlign.Start,
+                  textAlign = TextAlign.Start,
                   color = MaterialTheme.colorScheme.onSurface,
                 )
 
@@ -510,7 +471,7 @@ fun PermissionDeniedState(
                       else -> stringResource(R.string.ui_permissions_setup_subtitle)
                     },
                   style = MaterialTheme.typography.bodyLarge,
-                  textAlign = if (isTelevision) TextAlign.Center else TextAlign.Start,
+                  textAlign = TextAlign.Start,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
@@ -534,7 +495,7 @@ fun PermissionDeniedState(
                       icon = Icons.RoundedFilled.Folder,
                       modifier =
                         if (!isFileGranted) {
-                          Modifier.tvInitialFocus(stepFocusRequester)
+                          Modifier
                         } else {
                           Modifier
                         },
@@ -563,7 +524,7 @@ fun PermissionDeniedState(
                       icon = Icons.RoundedFilled.Folder,
                       modifier =
                         if (configurationFolderUri.isBlank() && !configuringFolder) {
-                          Modifier.tvInitialFocus(stepFocusRequester)
+                          Modifier
                         } else {
                           Modifier
                         },
@@ -578,7 +539,7 @@ fun PermissionDeniedState(
                       icon = Icons.RoundedFilled.Notifications,
                       modifier =
                         if (!isNotificationGranted) {
-                          Modifier.tvInitialFocus(stepFocusRequester)
+                          Modifier
                         } else {
                           Modifier
                         },
@@ -589,34 +550,12 @@ fun PermissionDeniedState(
                       },
                     )
 
-                  OnboardingStep.AUDIO ->
-                    PermissionSectionCard(
-                      title = stringResource(R.string.ui_audio_record_permission_title),
-                      description = stringResource(R.string.ui_audio_record_permission_desc),
-                      isGranted = isAudioGranted,
-                      icon = Icons.RoundedFilled.Mic,
-                      modifier =
-                        if (!isAudioGranted) {
-                          Modifier.tvInitialFocus(stepFocusRequester)
-                        } else {
-                          Modifier
-                        },
-                      onClick = {
-                        if (!isAudioGranted) {
-                          audioLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
-                        }
-                      },
-                    )
-
                   OnboardingStep.FINISH -> {
                     val missingPermissions =
                       buildList {
                         if (!isFileGranted) add(stringResource(R.string.ui_file_permission_title))
                         if (!isNotificationGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                           add(stringResource(R.string.ui_notification_permission_title))
-                        }
-                        if (!BuildConfig.IS_PLAY_STORE_BUILD && !isAudioGranted) {
-                          add(stringResource(R.string.ui_audio_record_permission_title))
                         }
                       }
                     if (missingPermissions.isNotEmpty()) {
@@ -690,7 +629,7 @@ fun PermissionDeniedState(
                   modifier =
                     Modifier
                       .weight(0.35f)
-                      .tvFocusHighlight(AppShapeScale.large, focusedScale = 1.04f)
+                      .clip(AppShapeScale.large)
                       .height(54.dp),
                   shape = AppShapeScale.large,
                 ) {
@@ -713,11 +652,11 @@ fun PermissionDeniedState(
                     .weight(1f)
                     .then(
                       if (nextEnabled) {
-                        Modifier.tvInitialFocus(stepFocusRequester)
+                        Modifier
                       } else {
                         Modifier
                       },
-                    ).tvFocusHighlight(AppShapeScale.large, enabled = nextEnabled, focusedScale = 1.04f)
+                    ).clip(AppShapeScale.large)
                     .height(54.dp)
                     .alpha(if (nextEnabled) 1f else 0.45f),
                 shape = AppShapeScale.large,
@@ -759,7 +698,7 @@ fun PermissionDeniedState(
               // "Why do I see this?" link
               TextButton(
                 onClick = { showExplanationDialog = true },
-                modifier = Modifier.tvFocusHighlight(AppShapeScale.medium, focusedScale = 1.04f),
+                modifier = Modifier.clip(AppShapeScale.medium),
               ) {
                 Icon(
                   imageVector = Icons.RoundedFilled.Info,
@@ -906,8 +845,8 @@ fun PermissionDeniedState(
           shape = AppShapeScale.medium,
           modifier =
             Modifier
-              .tvInitialFocus(explanationFocusRequester)
-              .tvFocusHighlight(AppShapeScale.medium, focusedScale = 1.04f),
+
+              .clip(AppShapeScale.medium),
         ) {
           Text(stringResource(R.string.got_it))
         }
@@ -927,7 +866,7 @@ private fun PermissionSectionCard(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val isTelevision = DeviceFormFactor.isTelevision(LocalContext.current)
+
   val cardBgColor by animateColorAsState(
     targetValue =
       if (isGranted) {
@@ -955,11 +894,7 @@ private fun PermissionSectionCard(
       modifier
         .fillMaxWidth()
         .then(borderModifier)
-        .tvFocusHighlight(
-          AppShapeScale.largeIncreased,
-          enabled = !isGranted,
-          focusedScale = 1.025f,
-        ).clip(AppShapeScale.largeIncreased)
+        .clip(AppShapeScale.largeIncreased).clip(AppShapeScale.largeIncreased)
         .clickable(enabled = !isGranted, onClick = onClick),
     colors = CardDefaults.cardColors(containerColor = cardBgColor),
     shape = AppShapeScale.largeIncreased,
@@ -1013,11 +948,7 @@ private fun PermissionSectionCard(
             text = title,
             modifier = Modifier.weight(1f, fill = false),
             style =
-              if (isTelevision) {
-                MaterialTheme.typography.titleLargeEmphasized
-              } else {
-                MaterialTheme.typography.titleMediumEmphasized
-              },
+              MaterialTheme.typography.titleMediumEmphasized,
             color = MaterialTheme.colorScheme.onSurface,
           )
 
@@ -1031,7 +962,7 @@ private fun PermissionSectionCard(
 
         Text(
           text = description,
-          style = if (isTelevision) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
+          style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
@@ -1097,12 +1028,7 @@ fun StoragePermissionPrompt(
   val isPlayStoreBuild = remember { BuildConfig.SCOPED_STORAGE_ONLY }
   var isFileGranted by remember { mutableStateOf(checkFilePermission(context)) }
   val lifecycleOwner = LocalLifecycleOwner.current
-  val isTelevision = DeviceFormFactor.isTelevision(context)
-  val grantFocusRequester =
-    rememberTvInitialFocusRequester(
-      enabled = !isFileGranted,
-      requestKey = isFileGranted,
-    )
+
 
   DisposableEffect(lifecycleOwner) {
     val observer =
@@ -1121,8 +1047,8 @@ fun StoragePermissionPrompt(
       horizontalAlignment = Alignment.CenterHorizontally,
       modifier =
         Modifier
-          .widthIn(max = if (isTelevision) 560.dp else 420.dp)
-          .padding(horizontal = if (isTelevision) 48.dp else 24.dp),
+          .widthIn(max = 420.dp)
+          .padding(horizontal = 24.dp),
     ) {
       Surface(
         modifier = Modifier.size(64.dp),
@@ -1166,8 +1092,8 @@ fun StoragePermissionPrompt(
         shape = AppShapeScale.large,
         modifier =
           Modifier
-            .tvInitialFocus(grantFocusRequester)
-            .tvFocusHighlight(AppShapeScale.large, enabled = !isFileGranted, focusedScale = 1.04f)
+
+            .clip(AppShapeScale.large)
             .height(48.dp),
       ) {
         Text(

@@ -11,7 +11,6 @@ package app.gyrolet.mpvrx.domain.update
 
 import android.content.Context
 import android.os.Build
-import androidx.core.content.pm.PackageInfoCompat
 import app.gyrolet.mpvrx.BuildConfig
 import app.gyrolet.mpvrx.network.awaitResponse
 import kotlinx.coroutines.Dispatchers
@@ -36,57 +35,24 @@ private object RetryWithoutRangeSignal : IOException("Stored partial is not resu
 
 class UpdateManager(
   private val context: Context,
+  private val client: OkHttpClient = OkHttpClient(),
 ) {
-  private val client = OkHttpClient.Builder().build()
   private val json =
     Json {
       ignoreUnknownKeys = true
       coerceInputValues = true
     }
 
-  suspend fun checkForUpdate(forceShow: Boolean = false): Release? {
-    // Return null immediately if update checks are disabled or the repository is currently private.
-    if (!BuildConfig.ENABLE_UPDATE_FEATURE || !BuildConfig.ALLOW_PUBLIC_RELEASE_CHECKS) {
-      return null
-    }
-
+  suspend fun checkForUpdate(): Release? {
     val release = getLatestRelease(STABLE_RELEASE_URL)
-    if (selectUpdateAsset(release) == null) {
-      return null
-    }
-    val prefs = context.getSharedPreferences("frame_prefs", Context.MODE_PRIVATE)
-    val ignoredVersion =
-      prefs.getString(IGNORED_VERSION_KEY, null) ?: prefs.getString(LEGACY_IGNORED_VERSION_KEY, null)
-
-    // If this version was ignored, don't show it unless forced (manual check)
-    val isIgnored = ignoredVersion == release.tagName || ignoredVersion == release.tagName.removePrefix("v")
-    if (!forceShow && isIgnored) {
-      return null
-    }
-
-    val currentVersion = BuildConfig.VERSION_NAME.substringBefore('-')
-    return if (isNewerVersion(release.tagName.removePrefix("v"), currentVersion)) {
-      release
-    } else {
-      null
-    }
+    if (release.draft || release.prerelease) return null
+    if (!isNewerStableVersion(release.tagName, BuildConfig.VERSION_NAME.substringBefore('-'))) return null
+    if (selectUpdateAsset(release) == null) throw NoCompatiblePackage()
+    return release
   }
 
   internal fun isInstalledRelease(release: Release): Boolean =
     release.tagName.removePrefix("v") == BuildConfig.VERSION_NAME.substringBefore('-')
-
-  fun ignoreVersion(version: String) {
-    // No-op if update feature is disabled
-    if (!BuildConfig.ENABLE_UPDATE_FEATURE) {
-      return
-    }
-
-    val prefs = context.getSharedPreferences("frame_prefs", Context.MODE_PRIVATE)
-    prefs
-      .edit()
-      .putString(IGNORED_VERSION_KEY, version)
-      .apply()
-  }
 
   private suspend fun getLatestRelease(url: String): Release =
     withContext(Dispatchers.IO) {
@@ -103,26 +69,10 @@ class UpdateManager(
       }
     }
 
-  private fun isNewerVersion(
-    remote: String,
-    current: String,
-  ): Boolean {
-    val rParts = remote.split(".").map { it.toIntOrNull() ?: 0 }
-    val cParts = current.split(".").map { it.toIntOrNull() ?: 0 }
-
-    for (i in 0 until maxOf(rParts.size, cParts.size)) {
-      val r = rParts.getOrElse(i) { 0 }
-      val c = cParts.getOrElse(i) { 0 }
-      if (r > c) return true
-      if (r < c) return false
-    }
-    return false
-  }
-
   /** The exact APK this install would download: same distribution, and the same ABI package when known. */
   fun selectUpdateAsset(release: Release): Asset? {
     if (!BuildConfig.ENABLE_UPDATE_FEATURE) return null
-    return selectBestApkAsset(release.assets)
+    return release.standardAsset(Build.SUPPORTED_ABIS.toList())
   }
 
   fun downloadUpdate(release: Release): Flow<Float> {
@@ -137,65 +87,6 @@ class UpdateManager(
 
     return downloadApk(asset, localApkFile(asset))
   }
-
-  private fun selectBestApkAsset(assets: List<Asset>): Asset? {
-    val compatibleAssets =
-      assets.filter { asset ->
-        asset.name.startsWith("Frame-", ignoreCase = true) &&
-          asset.name.endsWith(".apk", ignoreCase = true) &&
-          asset.name.matchesApkVariant(BuildConfig.UPDATE_APK_VARIANT)
-      }
-    if (compatibleAssets.isEmpty()) return null
-
-    val preferredAbis = listOfNotNull(primaryDeviceAbi(), APK_UNIVERSAL).distinct()
-    for (abi in preferredAbis) {
-      val match =
-        if (abi == APK_UNIVERSAL) {
-          universalApkAsset(compatibleAssets)
-        } else {
-          compatibleAssets.firstOrNull { it.name.hasApkAssetToken(abi) }
-        }
-      if (match != null) return match
-    }
-    return null
-  }
-
-  private fun universalApkAsset(assets: List<Asset>): Asset? =
-    assets.firstOrNull { it.name.hasApkAssetToken(APK_UNIVERSAL) }
-      // FongMi and No-Vulkan universal assets use the flavor marker instead of "universal".
-      ?: assets.firstOrNull { asset -> APK_ABIS.none { abi -> asset.name.hasApkAssetToken(abi) } }
-
-  private fun String.matchesApkVariant(variant: String): Boolean {
-    val isFongMi = hasApkAssetToken(APK_VARIANT_FONGMI)
-    val isNoVulkan = hasApkAssetToken(APK_VARIANT_NO_VULKAN)
-    val isPlayStore = hasApkAssetToken(APK_VARIANT_PLAYSTORE)
-    return when (variant) {
-      APK_VARIANT_FONGMI -> isFongMi
-      APK_VARIANT_NO_VULKAN -> isNoVulkan
-      "standard" -> !isFongMi && !isNoVulkan && !isPlayStore
-      else -> false
-    }
-  }
-
-  /** build.gradle.kts encodes the installed APK's ABI package in the last digit of its versionCode. */
-  private fun installedApkAbi(): String? {
-    val versionCode =
-      runCatching {
-        PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0))
-      }.getOrNull() ?: return null
-    val abi =
-      when ((versionCode % 10).toInt()) {
-        0 -> APK_UNIVERSAL
-        1 -> "armeabi-v7a"
-        2 -> "arm64-v8a"
-        3 -> "x86"
-        4 -> "x86_64"
-        else -> null
-      }
-    return abi?.takeIf { it == APK_UNIVERSAL || it in Build.SUPPORTED_ABIS }
-  }
-
-  private fun primaryDeviceAbi(): String? = Build.SUPPORTED_ABIS.firstOrNull()?.takeIf { it in APK_ABIS }
 
   /**
    * A re-uploaded asset can keep its name, so the published content hash keeps its downloads
@@ -289,6 +180,9 @@ class UpdateManager(
 
           while (inputStream.read(buffer).also { bytesRead = it } != -1) {
             currentCoroutineContext().ensureActive()
+            if (totalBytesRead > asset.size - bytesRead) {
+              throw IOException("Update exceeds the published APK size")
+            }
             outputStream.write(buffer, 0, bytesRead)
             totalBytesRead += bytesRead
             emit(progressOf(totalBytesRead, totalBytes))
@@ -391,8 +285,6 @@ class UpdateManager(
 
   private companion object {
     const val STABLE_RELEASE_URL = "https://api.github.com/repos/A67med/Frame-Mobile/releases/latest"
-    const val IGNORED_VERSION_KEY = "ignored_version_stable"
-    const val LEGACY_IGNORED_VERSION_KEY = "ignored_version"
     const val PART_SUFFIX = ".part"
     const val LOCAL_HASH_LENGTH = 12
     const val HTTP_PARTIAL_CONTENT = 206

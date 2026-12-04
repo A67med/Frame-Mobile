@@ -9,6 +9,7 @@
 
 package app.gyrolet.mpvrx.preferences
 
+import androidx.compose.ui.draw.clip
 import android.content.Context
 import android.os.Build
 import androidx.annotation.StringRes
@@ -40,16 +41,11 @@ import app.gyrolet.mpvrx.preferences.preference.PreferenceStore
 import app.gyrolet.mpvrx.preferences.preference.getEnum
 import app.gyrolet.mpvrx.ui.background.BackgroundType
 import app.gyrolet.mpvrx.ui.background.RandomInterval
-import app.gyrolet.mpvrx.ui.player.controls.components.rememberTvInitialFocusRequester
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusGroup
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
-import app.gyrolet.mpvrx.ui.player.controls.components.tvInitialFocus
 import app.gyrolet.mpvrx.ui.theme.AppTheme
 import app.gyrolet.mpvrx.ui.theme.CustomThemeDefinition
 import app.gyrolet.mpvrx.ui.theme.DarkMode
 import app.gyrolet.mpvrx.ui.theme.WallpaperScaleMode
 import app.gyrolet.mpvrx.ui.theme.spacing
-import app.gyrolet.mpvrx.utils.device.DeviceFormFactor
 import app.gyrolet.mpvrx.utils.device.DevicePerformance
 import kotlinx.collections.immutable.ImmutableList
 
@@ -63,7 +59,6 @@ class AppearancePreferences(
     const val CUSTOM_WALLPAPER_URI_KEY = "custom_wallpaper_uri"
   }
 
-  private val television = DeviceFormFactor.isTelevision(context)
 
   val darkMode = preferenceStore.getEnum("dark_mode", DarkMode.Dark)
   val appTheme = preferenceStore.getEnum("app_theme", AppTheme.Frame)
@@ -132,7 +127,6 @@ class AppearancePreferences(
   // Absolute background level: 0.55 keeps each button's designed tint, 1 is opaque, 0 is clear.
   // A new key, because "player_buttons_opacity" stored a multiplier whose 100% kept buttons translucent.
   val playerButtonsBackgroundOpacity = preferenceStore.getFloat("player_buttons_background_opacity", 0.55f)
-  val showJellyfinTab = preferenceStore.getBoolean("show_jellyfin_tab", false)
 
   val showQuickPlayFab = preferenceStore.getBoolean("show_quick_play_fab", true)
   val quickPlayFabDirect = preferenceStore.getBoolean("quick_play_fab_direct", false)
@@ -143,7 +137,7 @@ class AppearancePreferences(
   val backgroundOverWallpaper = preferenceStore.getBoolean("background_over_wallpaper", true)
 
   // Seasonal backdrops animate behind every screen; TV boxes start without them.
-  val seasonalThemes = preferenceStore.getBoolean("seasonal_themes", !television)
+  val seasonalThemes = preferenceStore.getBoolean("seasonal_themes", true)
   val randomBackgroundInterval = preferenceStore.getEnum("random_background_interval", RandomInterval.EACH_LAUNCH)
   val lastRandomBackground = preferenceStore.getString("last_random_background", "")
   val lastRandomBackgroundDay = preferenceStore.getLong("last_random_background_day", 0L)
@@ -182,7 +176,7 @@ class AppearancePreferences(
   val bottomRightControls =
     preferenceStore.getString(
       "bottom_right_controls",
-      "PLAYLIST,ASPECT_RATIO,SWITCH_PLAYER_LAYOUT",
+      "PLAYLIST,ASPECT_RATIO",
     )
 
   val bottomLeftControls =
@@ -194,15 +188,9 @@ class AppearancePreferences(
   val portraitBottomControls =
     preferenceStore.getString(
       "portrait_bottom_controls",
-      "SCREEN_ROTATION,SWITCH_PLAYER_LAYOUT,AUDIO_TRACK,SUBTITLES,PLAYBACK_SPEED,BACKGROUND_PLAYBACK,LOCK_CONTROLS,MORE_OPTIONS",
+      "SCREEN_ROTATION,AUDIO_TRACK,SUBTITLES,PLAYBACK_SPEED,BACKGROUND_PLAYBACK,LOCK_CONTROLS,MORE_OPTIONS",
     )
 
-  private val castButtonMigrationComplete =
-    preferenceStore.getBoolean("cast_button_migration_complete", false)
-  private val clipButtonMigrationComplete =
-    preferenceStore.getBoolean("clip_button_migration_complete", false)
-  private val switchPlayerLayoutButtonMigrationComplete =
-    preferenceStore.getBoolean("switch_player_layout_button_migration_complete", false)
 
   init {
     // The advanced Liquid Glass optics rely on modern Android rendering primitives. A restored
@@ -218,67 +206,6 @@ class AppearancePreferences(
       }
     }
 
-    // Only stored layouts predate the Cast and Clip buttons; the minimal defaults omit them on purpose.
-    val landscapeLayoutStored =
-      listOf(topLeftControls, topRightControls, bottomRightControls, bottomLeftControls).any { it.isSet() }
-    val portraitLayoutStored = portraitBottomControls.isSet()
-
-    if (!castButtonMigrationComplete.get()) {
-      val landscapeButtons =
-        listOf(
-          topLeftControls.get(),
-          topRightControls.get(),
-          bottomRightControls.get(),
-          bottomLeftControls.get(),
-        ).flatMap { it.split(',') }
-          .map { it.trim().uppercase() }
-      if (landscapeLayoutStored && "CAST" !in landscapeButtons) {
-        topRightControls.set("CAST,${topRightControls.get()}")
-      }
-      val portraitButtons = portraitBottomControls.get().split(',').map { it.trim().uppercase() }
-      if (portraitLayoutStored && "CAST" !in portraitButtons) {
-        portraitBottomControls.set("CAST,${portraitBottomControls.get()}")
-      }
-      castButtonMigrationComplete.set(true)
-    }
-
-    if (!clipButtonMigrationComplete.get()) {
-      val landscapeButtons =
-        listOf(
-          topLeftControls.get(),
-          topRightControls.get(),
-          bottomRightControls.get(),
-          bottomLeftControls.get(),
-        ).flatMap { it.split(',') }
-          .map { it.trim().uppercase() }
-      if (landscapeLayoutStored && "CLIP" !in landscapeButtons) {
-        bottomRightControls.set("${bottomRightControls.get()},CLIP")
-      }
-      val portraitButtons = portraitBottomControls.get().split(',').map { it.trim().uppercase() }
-      if (portraitLayoutStored && "CLIP" !in portraitButtons) {
-        portraitBottomControls.set("${portraitBottomControls.get()},CLIP")
-      }
-      clipButtonMigrationComplete.set(true)
-    }
-
-    if (!switchPlayerLayoutButtonMigrationComplete.get()) {
-      val switchButton = PlayerButton.SWITCH_PLAYER_LAYOUT
-      val usedButtons = mutableSetOf<PlayerButton>()
-      listOf(topRightControls, bottomRightControls, bottomLeftControls).forEach {
-        parseButtons(it.get(), usedButtons)
-      }
-      if (landscapeLayoutStored && switchButton !in usedButtons) {
-        bottomRightControls.set(
-          listOf(bottomRightControls.get(), switchButton.name).filter(String::isNotBlank).joinToString(","),
-        )
-      }
-      if (portraitLayoutStored && switchButton !in parseButtons(portraitBottomControls.get(), mutableSetOf())) {
-        portraitBottomControls.set(
-          listOf(portraitBottomControls.get(), switchButton.name).filter(String::isNotBlank).joinToString(","),
-        )
-      }
-      switchPlayerLayoutButtonMigrationComplete.set(true)
-    }
   }
 
   fun parseButtons(
@@ -321,16 +248,11 @@ fun MultiChoiceSegmentedButton(
   onClick: (Int, Offset) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val initialFocusRequester =
-    rememberTvInitialFocusRequester(
-      enabled = choices.isNotEmpty(),
-      requestKey = selectedIndices,
-    )
   Row(
     modifier =
       modifier
         .fillMaxWidth()
-        .tvFocusGroup()
+
         .padding(MaterialTheme.spacing.medium),
     horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
   ) {
@@ -344,11 +266,11 @@ fun MultiChoiceSegmentedButton(
             .weight(1f)
             .then(
               if (index == selectedIndices.firstOrNull()) {
-                Modifier.tvInitialFocus(initialFocusRequester)
+                Modifier
               } else {
                 Modifier
               },
-            ).tvFocusHighlight(MaterialTheme.shapes.medium, focusedScale = 1.03f)
+            ).clip(MaterialTheme.shapes.medium)
             .defaultMinSize(minHeight = MaterialTheme.spacing.extraLarge)
             .onGloballyPositioned { buttonCenter = it.boundsInWindow().center }
             .semantics { role = Role.RadioButton },

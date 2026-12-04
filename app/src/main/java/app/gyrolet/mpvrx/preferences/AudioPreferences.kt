@@ -54,43 +54,8 @@ class AudioPreferences(
   val equalizerToneY = preferenceStore.getInt("audio_equalizer_tone_y", 0)
   val equalizerFocused = preferenceStore.getBoolean("audio_equalizer_focused", false)
   val equalizerVolumeBoost = preferenceStore.getInt("audio_equalizer_volume_boost", 0)
-  val showAudioVisualizer = preferenceStore.getBoolean("show_audio_visualizer", true)
-  val audioVisualizerStyle = preferenceStore.getEnum("audio_visualizer_style", AudioVisualizerStyle.Blob)
   val audioOrientation = preferenceStore.getEnum("audio_player_orientation", AudioPlayerOrientation.Auto)
   val dualPaneForTablet = preferenceStore.getBoolean("audio_dual_pane_for_tablet", true)
-  val audioAmbientMode = preferenceStore.getBoolean("audio_ambient_mode", true)
-  val immersiveArtwork = preferenceStore.getBoolean("audio_immersive_artwork", false)
-  val audioWavySeekbar = preferenceStore.getBoolean("audio_wavy_seekbar", true)
-  val enabledMusicTabs =
-    preferenceStore.getStringSet(
-      "enabled_music_tabs",
-      setOf("SONGS", "ALBUMS", "ARTISTS", "PLAYLISTS", "FOLDERS"),
-    )
-  val musicTabOrder =
-    preferenceStore.getObject(
-      key = "music_tab_order",
-      defaultValue = listOf("SONGS", "ALBUMS", "ARTISTS", "PLAYLISTS", "FOLDERS"),
-      serializer = { list -> list.joinToString(",") },
-      deserializer = { str ->
-        val parsed = str.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-        val missing = listOf("SONGS", "ALBUMS", "ARTISTS", "PLAYLISTS", "FOLDERS") - parsed.toSet()
-        parsed + missing
-      },
-    )
-
-  /** Fetch from external lyric providers automatically only when local lyrics are absent. */
-  val lyricsAutoFetchOnline = preferenceStore.getBoolean("lyrics_auto_fetch_online", true)
-  val lyricsAutoTranslate = preferenceStore.getBoolean("lyrics_auto_translate", false)
-  val lyricsTargetLanguage = preferenceStore.getString("lyrics_target_language", "en")
-  val lyricsTranslationDisplayMode =
-    preferenceStore.getEnum(
-      "lyrics_translation_display_mode",
-      LyricsTranslationDisplayMode.DualLine,
-    )
-  val floatingLyricsEnabled = preferenceStore.getBoolean("floating_lyrics_enabled", false)
-  val floatingLyricsDockEnd = preferenceStore.getBoolean("floating_lyrics_dock_end", true)
-  val floatingLyricsY = preferenceStore.getInt("floating_lyrics_y", 350)
-
   /** mpv's ao list: AudioTrack while this app's passthrough setting is in effect. */
   fun mpvAudioOutput(): String {
     val passthrough =
@@ -110,13 +75,6 @@ class AudioPreferences(
   }
 }
 
-enum class LyricsTranslationDisplayMode(
-  @StringRes val title: Int,
-) {
-  DualLine(R.string.pref_lyrics_display_dual_line),
-  Replace(R.string.pref_lyrics_display_replace),
-}
-
 enum class AudioPlayerOrientation(
   @StringRes val titleRes: Int,
 ) {
@@ -124,15 +82,6 @@ enum class AudioPlayerOrientation(
   Portrait(R.string.pref_player_orientation_portrait),
   Landscape(R.string.pref_player_orientation_landscape),
   Free(R.string.pref_player_orientation_free),
-}
-
-enum class AudioVisualizerStyle(
-  @StringRes val title: Int,
-) {
-  Blob(R.string.pref_audio_visualizer_style_blob),
-  Galaxy(R.string.pref_audio_visualizer_style_galaxy),
-  Cuboid(R.string.pref_audio_visualizer_style_cuboid),
-  Particle(R.string.pref_audio_visualizer_style_particle),
 }
 
 enum class AudioOutput(

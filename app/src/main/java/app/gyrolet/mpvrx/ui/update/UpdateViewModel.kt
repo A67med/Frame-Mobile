@@ -38,7 +38,7 @@ data class UpdateUiState(
   val release: Release? = null,
   val asset: Asset? = null,
   val checking: Boolean = false,
-  val checkError: Boolean = false,
+  val checkError: String? = null,
   val noUpdate: Boolean = false,
   val selecting: Boolean = false,
   val isDownloading: Boolean = false,
@@ -56,15 +56,6 @@ class UpdateViewModel(
   application: Application,
 ) : AndroidViewModel(application) {
   private val updateManager = UpdateManager(application)
-  private val prefs = application.getSharedPreferences("mpvrx_prefs", Context.MODE_PRIVATE)
-  private val _isAutoUpdateEnabled =
-    MutableStateFlow(
-      BuildConfig.ENABLE_UPDATE_FEATURE && prefs.getBoolean("auto_update", false),
-    )
-  val isAutoUpdateEnabled = _isAutoUpdateEnabled.asStateFlow()
-  private val _isAutoInstallEnabled = MutableStateFlow(UpdateWork.automaticEnabled(application))
-  val isAutoInstallEnabled = _isAutoInstallEnabled.asStateFlow()
-
   private val _uiState = MutableStateFlow(UpdateUiState())
   val uiState = _uiState.asStateFlow()
   private var checkJob: Job? = null
@@ -76,25 +67,12 @@ class UpdateViewModel(
         UpdateWork.state(application).collect { task -> applyTask(task) }
       }
     }
-    if (BuildConfig.ENABLE_UPDATE_FEATURE && _isAutoUpdateEnabled.value) {
+    if (BuildConfig.ENABLE_UPDATE_FEATURE && launchCheck.compareAndSet(false, true)) {
       viewModelScope.launch {
         delay(UPDATE_CHECK_STARTUP_DELAY_MS)
-        if (_isAutoUpdateEnabled.value) checkForUpdate()
+        checkForUpdate()
       }
     }
-  }
-
-  fun toggleAutoInstall(enabled: Boolean) {
-    if (!BuildConfig.ENABLE_UPDATE_FEATURE) return
-    _isAutoInstallEnabled.value = enabled
-    viewModelScope.launch { UpdateWork.setAutomatic(getApplication(), enabled) }
-  }
-
-  fun toggleAutoUpdate(enabled: Boolean) {
-    if (!BuildConfig.ENABLE_UPDATE_FEATURE) return
-    prefs.edit().putBoolean("auto_update", enabled).apply()
-    _isAutoUpdateEnabled.value = enabled
-    if (enabled) checkForUpdate() else checkJob?.cancel()
   }
 
   fun retryCheck() = checkForUpdate(manual = true)
@@ -116,11 +94,11 @@ class UpdateViewModel(
     }
     if (!manual && _uiState.value.visible) return
     checkJob?.cancel()
-    if (manual) _uiState.update { it.copy(visible = true, checking = true, checkError = false, noUpdate = false) }
+    if (manual) _uiState.value = UpdateUiState(visible = true, checking = true)
     checkJob =
       viewModelScope.launch {
         try {
-          val release = updateManager.checkForUpdate(forceShow = manual)
+          val release = updateManager.checkForUpdate()
           ensureActive()
           if (busy()) return@launch
           val asset = release?.let(updateManager::selectUpdateAsset)
@@ -134,9 +112,15 @@ class UpdateViewModel(
           }
         } catch (cancellation: CancellationException) {
           throw cancellation
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
           if (manual) {
-            _uiState.update { it.copy(checking = false, selecting = false, checkError = true) }
+            val network = getApplication<Application>().getSystemService(android.net.ConnectivityManager::class.java)
+            val message = when {
+              failure is app.gyrolet.mpvrx.domain.update.NoCompatiblePackage -> "No compatible Standard APK is available for this device."
+              network?.activeNetwork == null -> "No network connection."
+              else -> "Could not read the latest release from GitHub."
+            }
+            _uiState.value = UpdateUiState(visible = true, checkError = message)
           } else {
             _uiState.update { it.copy(selecting = false) }
           }
@@ -211,12 +195,6 @@ class UpdateViewModel(
     _uiState.update { it.copy(visible = false, checking = false, selecting = false) }
   }
 
-  fun ignoreVersion() {
-    if (busy() || _uiState.value.awaitingApproval) return
-    _uiState.value.release?.let { updateManager.ignoreVersion(it.tagName) }
-    dismiss()
-  }
-
   private fun stopChecking() {
     checkJob?.cancel()
     selectionJob?.cancel()
@@ -236,7 +214,7 @@ class UpdateViewModel(
         release = release,
         asset = updateManager.selectUpdateAsset(release),
         checking = false,
-        checkError = false,
+        checkError = null,
         noUpdate = false,
         isDownloading = task.stage == UpdateStage.DOWNLOADING || task.stage == UpdateStage.QUEUED,
         isInstalling = task.stage == UpdateStage.INSTALLING,
@@ -254,6 +232,7 @@ class UpdateViewModel(
   }
 
   private companion object {
+    val launchCheck = java.util.concurrent.atomic.AtomicBoolean(false)
     const val UPDATE_CHECK_STARTUP_DELAY_MS = 1500L
   }
 }

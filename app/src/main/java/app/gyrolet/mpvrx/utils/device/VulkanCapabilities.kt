@@ -19,17 +19,15 @@ object VulkanCapabilities {
   private const val TAG = "VulkanCapabilities"
   private const val MIN_OPEN_GL_ES_VERSION = 0x00030001
 
-  // FongMi's libplacebo runs on Vulkan 1.2; the standard build keeps its Vulkan 1.3 requirement.
   // A device that passes but fails at runtime still falls back to OpenGL.
-  private val relaxed = BuildConfig.MPV_SUPPORTS_FONGMI_EXTENSIONS
-  private val minSdk = if (relaxed) Build.VERSION_CODES.Q else Build.VERSION_CODES.TIRAMISU
-  private val minVulkanVersion = if (relaxed) 0x00402000 else 0x00403000
+  private val minSdk = Build.VERSION_CODES.TIRAMISU
+  private val minVulkanVersion = 0x00403000
 
   /** The Android release this build's Vulkan renderer needs, for user-facing text. */
-  val requiredAndroidRelease: Int = if (relaxed) 10 else 13
+  val requiredAndroidRelease: Int = 13
 
   /** The Vulkan version this build's renderer needs, for user-facing text. */
-  val requiredVulkanVersion: String = if (relaxed) "1.2" else "1.3"
+  val requiredVulkanVersion: String = "1.3"
 
   val isBackendIncluded: Boolean
     get() = BuildConfig.MPV_SUPPORTS_VULKAN

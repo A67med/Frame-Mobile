@@ -11,6 +11,7 @@
 
 package app.gyrolet.mpvrx.ui.preferences
 
+import androidx.compose.ui.draw.clip
 import android.app.Application
 import android.content.Context
 import android.content.Intent
@@ -112,8 +113,6 @@ import app.gyrolet.mpvrx.ui.browser.states.EmptyState
 import app.gyrolet.mpvrx.ui.components.IconSwitch
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.player.controls.components.tvContextMenu
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
 import app.gyrolet.mpvrx.ui.preferences.components.SwitchPreference
 import app.gyrolet.mpvrx.ui.theme.AppConnectedShapeTokens
 import app.gyrolet.mpvrx.ui.theme.AppMotion
@@ -920,7 +919,7 @@ private fun FolderListAddBar(
         modifier
           .fillMaxWidth()
           .heightIn(min = 56.dp)
-          .tvFocusHighlight(CircleShape, focusedScale = 1.02f, clipToShape = false),
+          ,
       colors =
         ButtonDefaults.buttonColors(
           containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -973,7 +972,7 @@ private fun WhitelistedFolderItem(
       }
       IconButton(
         onClick = onRemove,
-        modifier = Modifier.tvFocusHighlight(CircleShape, focusedScale = 1.06f),
+        modifier = Modifier.clip(CircleShape),
       ) {
         Icon(
           imageVector = Icons.RoundedFilled.RemoveCircle,
@@ -1620,7 +1619,7 @@ private fun BlacklistedFolderItem(
       modifier =
         Modifier
           .fillMaxWidth()
-          .tvContextMenu(onLongClick)
+
           .combinedClickable(onClick = onClick, onLongClick = onLongClick)
           .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
       verticalAlignment = Alignment.CenterVertically,
@@ -1663,7 +1662,7 @@ private fun BlacklistedFolderItem(
       if (!isInSelectionMode) {
         IconButton(
           onClick = onRemove,
-          modifier = Modifier.tvFocusHighlight(CircleShape, focusedScale = 1.06f),
+          modifier = Modifier.clip(CircleShape),
         ) {
           Icon(
             imageVector = Icons.RoundedFilled.RemoveCircle,

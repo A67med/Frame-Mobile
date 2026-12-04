@@ -109,20 +109,4 @@ val domainModule =
         get<Json>(),
       )
     }
-    single {
-      app.gyrolet.mpvrx.domain.syncplay
-        .SyncplayManager(androidContext())
-    }
-    single {
-      app.gyrolet.mpvrx.data.lyrics
-        .LrcLibApiService(get())
-    }
-    single {
-      app.gyrolet.mpvrx.data.lyrics
-        .LyricsTranslationService(get())
-    }
-    single {
-      app.gyrolet.mpvrx.repository.lyrics
-        .LyricsRepository(androidContext(), get(), get())
-    }
   }

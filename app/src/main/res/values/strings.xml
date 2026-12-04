@@ -15,7 +15,6 @@
   <string name="generic_home">Home</string>
   <string name="generic_expand">Expand</string>
   <string name="generic_collapse">Collapse</string>
-  <string name="cast_playback_speed">Playback speed</string>
   <string name="generic_search">Search</string>
   <string name="generic_clear">Clear</string>
   <string name="generic_no_matching_options">No matching options</string>
@@ -110,12 +109,8 @@
   <string name="pref_appearance_thumbnail_position_summary">Capture the frame at %1$d%% of the video</string>
   <string name="pref_appearance_show_network_thumbnails_title">Show network thumbnails (Experimental)</string>
   <string name="pref_appearance_show_network_thumbnails_summary">Generate thumbnails for network streams (May increase data usage on mobile networks)</string>
-  <string name="pref_nav_music_title">Show Music tab</string>
-  <string name="pref_nav_music_summary">Show or hide Music in the bottom navigation bar</string>
   <string name="pref_nav_network_title">Show Network tab</string>
   <string name="pref_nav_network_summary">Show or hide Network in the bottom navigation bar</string>
-  <string name="pref_nav_jellyfin_title">Show Jellyfin tab</string>
-  <string name="pref_nav_jellyfin_summary">Show or hide Jellyfin in the bottom navigation bar</string>
   <string name="pref_quick_play_fab_title">Quick Play FAB</string>
   <string name="pref_quick_play_fab_summary">Show the quick play floating action button in browser screens</string>
   <string name="pref_quick_play_fab_direct_title">Direct Quick Play</string>
@@ -392,10 +387,7 @@
   <string name="pref_subtitles_clear_downloads_confirmation">Are you sure you want to delete all downloaded subtitles? This action cannot be undone.</string>
   <string name="toast_subtitles_cleared">Subtitle downloads cleared</string>
   <string name="pref_audio">Audio</string>
-  <string name="pref_audio_summary">Ambient mode, visualizer style, audio channels, pitch correction</string>
-  <string name="pref_audio_orientation_title">Audio player orientation</string>
-  <string name="pref_audio_dual_pane_for_tablet_title">Dual-pane music player on tablets</string>
-  <string name="pref_audio_dual_pane_for_tablet_summary">Show the queue and lyrics in a side panel beside the music player.</string>
+  <string name="pref_audio_summary">Audio channels, output, equalizer and pitch correction</string>
   <string name="pref_audio_pitch_correction_title">Enable audio pitch correction</string>
   <string name="pref_audio_pitch_correction_summary">Keep the original pitch when playback speed changes.</string>
   <string name="pref_audio_volume_normalization_title">Volume normalization</string>
@@ -405,20 +397,8 @@
   <string name="pref_audio_drc_title">Dynamic range compression (DRC)</string>
   <string name="pref_audio_drc_summary">Compress audio dynamic range to boost quiet dialogue and tame loud sounds</string>
   <string name="pref_audio_effects">Audio processing</string>
-  <string name="pref_music_tabs_title">Music Library Tabs</string>
-  <string name="pref_audio_visualizer_style_title">Visualizer style</string>
   <string name="audio_footer_show_artwork">Show album artwork</string>
-  <string name="audio_footer_show_visualizer">Show visualizer</string>
-  <string name="pref_audio_visualizer_style_blob">Blob</string>
-  <string name="pref_audio_visualizer_style_galaxy">Galaxy</string>
-  <string name="pref_audio_visualizer_style_cuboid">Cuboid</string>
-  <string name="pref_audio_visualizer_style_particle">Particles</string>
 
-  <string name="pref_audio_visualizer_galaxy_credit">Inspired by Zain Raza on CodePen</string>
-  <string name="pref_audio_ambient_mode_title">Ambient Mode</string>
-  <string name="pref_audio_ambient_mode_summary">Cover-based background colors. Hidden while the visualizer is active.</string>
-  <string name="pref_audio_wavy_seekbar_title">Wavy seekbar</string>
-  <string name="pref_audio_wavy_seekbar_summary">Display multi-layer fluid wavy visualizer animation above the seekbar</string>
   <string name="pref_audio_channels">Audio channels</string>
   <string name="pref_audio_channels_auto">Auto</string>
   <string name="pref_audio_channels_auto_safe">Auto Safe</string>
@@ -809,21 +789,6 @@
   <string name="playlist_favorite_songs">Favourite Audio</string>
   <string name="playlist_favorite_videos">Favourite Videos</string>
   <string name="playlist_online_badge">Online</string>
-  <string name="playlist_xtream_badge">Xtream</string>
-  <string name="playlist_xtream_add_action">Add Xtream Codes</string>
-  <string name="playlist_xtream_add_action_description">Import a playlist using your provider account</string>
-  <string name="playlist_xtream_add_title">Add Xtream Codes Playlist</string>
-  <string name="playlist_xtream_add_description">Enter the server address and account details supplied by your IPTV provider.</string>
-  <string name="playlist_xtream_server_url">Server URL</string>
-  <string name="playlist_xtream_server_placeholder">https://provider.example:443</string>
-  <string name="playlist_xtream_username">Username</string>
-  <string name="playlist_xtream_password">Password</string>
-  <string name="playlist_xtream_show_password">Show password</string>
-  <string name="playlist_xtream_hide_password">Hide password</string>
-  <string name="playlist_xtream_url_error">Enter a server address (host:port), HTTP(S) URL, or Xtream get.php / player_api.php link.</string>
-  <string name="playlist_xtream_connect">Connect and Import</string>
-  <string name="playlist_xtream_import_success">Xtream playlist saved in Playlists</string>
-  <string name="playlist_xtream_import_error">Couldn’t add Xtream playlist: %1$s</string>
   <string name="playlist_empty_description">Create a playlist, import an M3U URL, or add an Xtream account</string>
   <string name="playlist_add_remote_title">Add Playlist</string>
   <string name="playlist_remote_url_hint">Supports M3U/M3U8 and web playlists such as YouTube</string>
@@ -1375,7 +1340,6 @@
   <string name="btn_label_frame_nav">Frame Navigation</string>
   <string name="btn_label_zoom">Video Zoom</string>
   <string name="btn_label_pip">Picture-in-Picture</string>
-  <string name="btn_label_cast">Cast</string>
   <string name="btn_label_aspect">Aspect Ratio</string>
   <string name="btn_label_lock">Lock Controls</string>
   <string name="btn_label_audio">Audio Track</string>
@@ -1651,7 +1615,6 @@
   <string name="network_bookmarks_empty_title">No bookmarked folders</string>
   <string name="network_bookmarks_empty_description">Bookmark a remote folder to open it directly from the Network page.</string>
   <string name="network_bookmark_source_format">%1$s • %2$s</string>
-  <string name="ui_add_smb_ftp_or_webdav_connections_to_browse_network_files">Add SMB, FTP, or WebDAV connections to browse network files</string>
   <string name="ui_enter_stream_url">Enter stream URL…</string>
   <string name="ui_paste_stream_url">Paste stream URL</string>
   <string name="ui_clear_stream_url">Clear stream URL</string>
@@ -1753,13 +1716,10 @@
   <string name="ui_file_permission_desc_all_files">Required to discover media and subtitle files on your device.</string>
   <string name="ui_notification_permission_title">Notifications</string>
   <string name="ui_notification_permission_desc">Optional. Used for download progress and update alerts. Playback controls work without it.</string>
-  <string name="ui_audio_record_permission_title">Record Audio</string>
-  <string name="ui_audio_record_permission_desc">Optional. Lets audio visualizers read live sound levels.</string>
   <string name="ui_permission_granted">Granted</string>
   <string name="ui_next">Next</string>
   <string name="ui_grant_permission_hint">Tap to grant permission</string>
   <string name="ui_moved_to_private_space">Moved to Private Space</string>
-  <string name="ui_cast">Cast</string>
   <string name="ui_mpv_documentation">mpv Documentation</string>
   <string name="ui_search_commands_options_properties">Search commands, options, properties...</string>
   <string name="ui_no_results_found">No results found</string>
@@ -1778,7 +1738,6 @@
   <string name="ui_copy_all">Copy all</string>
   <string name="ui_playback_speed">Playback Speed</string>
   <string name="ui_previous_frame">Previous Frame</string>
-  <string name="ui_take_screenshot">Take Screenshot</string>
   <string name="ui_next_frame">Next Frame</string>
   <string name="ui_vertical_flip">Vertical Flip</string>
   <string name="ui_clear_loop">Clear Loop</string>
@@ -1922,7 +1881,6 @@
   <string name="ui_webp_lossless">WebP lossless</string>
   <string name="ui_uses_mpv_native_lossless_output_android_fallback_uses_lossless_o">Uses mpv native lossless output; Android fallback uses lossless on Android 11+.</string>
   <string name="ui_template">Template</string>
-  <string name="ui_use_placeholders_to_customize_the_screenshot_filename_n">Use placeholders to customize the screenshot filename:\n</string>
   <string name="ui_search_history">Search history</string>
   <string name="ui_search_suggestions">Search suggestions</string>
   <string name="ui_clear_history">Clear history</string>
@@ -1968,7 +1926,6 @@
   <string name="oss_kotlinx_serialization_description">JSON serialization for API payloads and internal models.</string>
   <string name="oss_accompanist_permissions_description">Compose helpers for Android runtime permission flows.</string>
   <string name="oss_mediainfo_android_description">Media inspection for codecs, subtitles, and technical metadata.</string>
-  <string name="oss_smbj_description">SMB/CIFS client support for network shares.</string>
   <string name="oss_commons_net_description">FTP and related network protocol support.</string>
   <string name="oss_sardine_android_description">WebDAV client support for remote file access.</string>
   <string name="oss_nanohttpd_description">Embedded HTTP server components used by local streaming features.</string>
@@ -1987,7 +1944,6 @@
   <string name="oss_androidx_media_description">Android media session and playback APIs.</string>
   <string name="oss_androidx_palette_description">Extracts dominant and vibrant color palettes from images.</string>
   <string name="oss_google_material_description">Material Design components and theming library.</string>
-  <string name="oss_google_cast_description">Chromecast framework for media casting.</string>
   <string name="oss_material_symbols_description">Material Symbols icon set for Compose.</string>
   <string name="oss_kotlinx_immutable_collections_description">Immutable collection interfaces for Kotlin.</string>
   <string name="oss_curl_android_description">libcurl static library for Android NDK.</string>
@@ -2038,122 +1994,21 @@
   <string name="filter_preset_name_taken">A preset with this name already exists</string>
   <string name="filter_preset_menu_description">Preset options</string>
   <string name="filter_preset_save">Save</string>
-  <string name="syncplay_player_status">Syncplay: %1$s (%2$d users)</string>
 
   <!-- Secure Folder -->
-  <string name="secure_folder_title">Secure Folder</string>
-  <string name="secure_folder_dont_ask_again">Don\'t ask again</string>
 
   <!-- Secure Folder Gate / Setup -->
-  <string name="secure_folder_enter_pin">Enter PIN</string>
-  <string name="secure_folder_forgot_pin">Forgot PIN?</string>
-  <string name="secure_folder_setup_title">Set up Secure Folder</string>
-  <string name="secure_folder_setup_subtitle">Choose a PIN and a recovery question.</string>
-  <string name="secure_folder_choose_new_pin">Choose a new PIN</string>
-  <string name="secure_folder_old_pin_invalid">Your old PIN no longer works.</string>
-  <string name="secure_folder_confirm_current_pin">Confirm current PIN</string>
-  <string name="secure_folder_pin">PIN</string>
-  <string name="secure_folder_current_pin">Current PIN</string>
-  <string name="secure_folder_new_pin">New PIN</string>
-  <string name="secure_folder_confirm_new_pin">Confirm new PIN</string>
-  <string name="secure_folder_confirm_pin">Confirm PIN</string>
   <string name="secure_folder_security_question">Security question</string>
-  <string name="secure_folder_new_security_question">New security question</string>
-  <string name="secure_folder_answer">Answer</string>
-  <string name="secure_folder_answer_security_question">Answer your security question</string>
-  <string name="secure_folder_no_question_set">No security question is set.</string>
-  <string name="secure_folder_finish_setup">Finish setup</string>
-  <string name="secure_folder_show_pin">Show PIN</string>
-  <string name="secure_folder_hide_pin">Hide PIN</string>
-  <string name="secure_folder_verify">Verify</string>
-  <string name="secure_folder_next">Next</string>
-  <string name="secure_folder_save">Save</string>
-  <string name="secure_folder_pin_changed">PIN changed successfully</string>
-  <string name="secure_folder_security_question_changed">Security question updated</string>
-  <string name="secure_folder_use_fingerprint">Use Fingerprint</string>
-  <string name="secure_folder_use_face_unlock">Use Face Unlock</string>
 
   <!-- Security Questions Presets -->
-  <string name="secure_folder_sq_pet">What was your first pet\'s name?</string>
-  <string name="secure_folder_sq_mother">What is your mother\'s maiden name?</string>
-  <string name="secure_folder_sq_school">What was the name of your first school?</string>
-  <string name="secure_folder_sq_city">What city were you born in?</string>
-  <string name="secure_folder_sq_nickname">What was your childhood nickname?</string>
-  <string name="secure_folder_sq_movie">What is your favorite movie?</string>
 
   <!-- Secure Folder Screen -->
-  <string name="secure_folder_add_files">Add files</string>
-  <string name="secure_folder_add_files_title">Select Files to Add</string>
-  <string name="secure_folder_add_files_button">Add %1$d to Secure Folder</string>
-  <string name="secure_folder_add_files_empty_title">No videos found</string>
-  <string name="secure_folder_add_files_empty_message">There are no videos available to add right now.</string>
-  <string name="secure_folder_empty_title">Nothing hidden yet</string>
-  <string name="secure_folder_empty_message">Files you move here won\'t show up anywhere else in the app.</string>
-  <string name="secure_folder_restore_confirm_title">Restore %1$d item(s)?</string>
-  <string name="secure_folder_restore_confirm_subtitle">They\'ll go back to where they were originally, or Movies/Restored if that folder is gone.</string>
-  <string name="secure_folder_delete_confirm_title">Delete %1$d item(s) forever?</string>
-  <string name="secure_folder_delete_confirm_subtitle">This can\'t be undone — the files will be permanently removed from your Secure Folder.</string>
-  <string name="secure_folder_hide_entry_title">Hide Secure Folder Settings?</string>
-  <string name="secure_folder_hide_entry_subtitle">Hides this page from Settings. To return: double-tap the Home title, enter your PIN, then tap Settings.</string>
-  <string name="secure_folder_settings_title">Secure Folder Settings</string>
-  <string name="secure_folder_settings_summary">Biometric unlock, PIN, privacy and reset options.</string>
-  <string name="secure_folder_settings_security">Security</string>
-  <string name="secure_folder_settings_danger_zone">Danger Zone</string>
-  <string name="secure_folder_settings_help">Help</string>
-  <string name="secure_folder_settings_help_text">Open Secure Folder by double-tapping or holding the Home title.</string>
-  <string name="secure_folder_settings_setup_first">Open the Secure Folder and set a PIN first.</string>
-  <string name="secure_folder_biometric_title">Enable Biometric Unlock</string>
-  <string name="secure_folder_biometric_summary">Use your fingerprint or face to unlock</string>
-  <string name="secure_folder_reset_pin">Reset PIN</string>
-  <string name="secure_folder_reset_pin_summary">Create a 4-digit PIN</string>
-  <string name="secure_folder_reset_security_question">Reset Security Question</string>
-  <string name="secure_folder_reset_security_question_summary">Security Answer</string>
-  <string name="secure_folder_forgot_pin_title">Forgot PIN</string>
-  <string name="secure_folder_forgot_pin_summary">Reset PIN using your security question</string>
-  <string name="secure_folder_hide_settings">Hide Secure Folder Settings</string>
-  <string name="secure_folder_hide_settings_summary">Remove this entry from Settings</string>
-  <string name="secure_folder_unhide_settings">Unhide Secure Folder Settings</string>
-  <string name="secure_folder_unhide_settings_summary">Show this entry in Settings again</string>
-  <string name="secure_folder_biometric_enable_confirm">Enter your Secure Folder PIN to enable biometric unlock</string>
-  <string name="secure_folder_error_pin_incomplete">Enter the full PIN</string>
-  <string name="secure_folder_pin_length">PIN length</string>
-  <string name="secure_folder_pin_length_option">%1$d digits</string>
-  <string name="secure_folder_proceed">Proceed</string>
-  <string name="secure_folder_destroy_title">Destroy Secure Folder</string>
-  <string name="secure_folder_destroy_summary">Permanently delete all secured videos and reset PIN</string>
-  <string name="secure_folder_destroyed">Secure Folder destroyed</string>
-  <string name="secure_folder_destroy_failed">Couldn\'t delete everything. Nothing was reset, try again.</string>
-  <string name="secure_folder_destroy_no_screen_lock">Set a phone screen lock (PIN, pattern or password) to use this.</string>
-  <string name="secure_folder_working_on_it">Working on it…</string>
-  <string name="secure_folder_restore">Restore</string>
 
   <!-- Move to Secure Folder & Actions -->
-  <string name="secure_folder_move_to">Move to Secure Folder</string>
-  <string name="secure_folder_moving_progress">Moving to Secure Folder…</string>
-  <string name="secure_folder_move_folders_title">Move %1$d folder(s) to Secure Folder?</string>
-  <string name="secure_folder_move_folders_subtitle">Hide all videos in these folders until restored.</string>
-  <string name="secure_folder_move_items_title">Move %1$d item(s) to Secure Folder?</string>
-  <string name="secure_folder_move_items_subtitle">They\'ll disappear from this list and everywhere else in the app until restored.</string>
-  <string name="secure_folder_moved_success">Moved %1$d file(s) to Secure Folder</string>
-  <string name="secure_folder_moved_partial">Moved %1$d, failed %2$d</string>
-  <string name="secure_folder_move_failed_details">Failed to move files to Secure Folder:\n%1$s</string>
-  <string name="secure_folder_source_unreadable">Could not open %1$s. Check media access and try again.</string>
   <string name="storage_source_delete_not_approved">Deletion was not approved. The original file was kept.</string>
   <string name="storage_source_delete_failed">The original file could not be removed.</string>
 
   <!-- Errors & Operation Results -->
-  <string name="secure_folder_error_incorrect_pin">Incorrect PIN</string>
-  <string name="secure_folder_error_pins_dont_match">PINs don\'t match</string>
-  <string name="secure_folder_error_answer_question">Please answer the security question</string>
-  <string name="secure_folder_error_fill_both_fields">Please fill in both fields</string>
-  <string name="secure_folder_error_recovery_no_match">That doesn\'t match our records</string>
-  <string name="secure_folder_restored_success">Restored %1$d file(s)</string>
-  <string name="secure_folder_restored_partial">Restored %1$d, failed %2$d</string>
-  <string name="secure_folder_restore_failed">Restore failed: %1$s</string>
-  <string name="secure_folder_deleted_success">Deleted %1$d file(s)</string>
-  <string name="secure_folder_deleted_partial">Deleted %1$d, failed %2$d</string>
-  <string name="secure_folder_delete_failed">Delete failed: %1$s</string>
-  <string name="secure_folder_progress_format">%1$d of %2$d · %3$d%%</string>
   <string name="pref_codecs_decoders_summary">%1$d Hardware • %2$d Software Decoders</string>
   <string name="pref_codecs_banner_title">Hardware vs. Software Decoding</string>
   <string name="pref_codecs_banner_desc">Hardware decoding uses less power. Software decoding can increase heat and battery use.</string>
@@ -2186,79 +2041,10 @@
   <string name="pref_codecs_min_resolution">Min Resolution: %s</string>
   <string name="pref_codecs_alignment">Pixel Alignment: %1$dx%2$d</string>
   <string name="player_up_next_title">Playlist</string>
-  <string name="player_lyrics_title">Lyrics</string>
   <string name="instrumental">Instrumental</string>
-  <string name="lyrics_source_embedded">Embedded</string>
-  <string name="lyrics_source_online">Online</string>
-  <string name="lyrics_source_local">Local (.lrc)</string>
-  <string name="lyrics_source_edited">Saved edits</string>
-  <string name="lyrics_editor_title">Edit lyrics</string>
-  <string name="lyrics_sync_timing">Sync timing</string>
-  <string name="lyrics_editor_instructions">Edit lines, select a line, and tap Set time as the song plays. Set time advances to the next line.</string>
-  <string name="lyrics_editor_storage">Saved only in Frame. Your audio file is not modified.</string>
-  <string name="lyrics_editor_line">Line %1$d</string>
-  <string name="lyrics_editor_line_options">Options for lyric line %1$d</string>
-  <string name="lyrics_editor_untimed">--:--.---</string>
-  <string name="lyrics_editor_options">Lyric editing options</string>
-  <string name="lyrics_editor_set_time">Set time</string>
-  <string name="lyrics_editor_earlier">-0.1 s</string>
-  <string name="lyrics_editor_later">+0.1 s</string>
-  <string name="lyrics_editor_insert_line">Insert line below</string>
-  <string name="lyrics_editor_delete_line">Delete line</string>
-  <string name="lyrics_editor_edit_time">Edit timestamp</string>
-  <string name="lyrics_editor_remove_time">Remove timestamp</string>
-  <string name="lyrics_editor_clear_times">Clear all timestamps</string>
-  <string name="lyrics_editor_clear_times_message">Make every line untimed. Save to keep plain lyrics, or cancel the editor to keep the original timing.</string>
-  <string name="lyrics_editor_paste">Paste lyrics</string>
-  <string name="lyrics_editor_paste_hint">Plain text or LRC lyrics, such as [00:12.345] Words</string>
-  <string name="lyrics_editor_paste_empty">Enter lyric text or valid LRC lyrics.</string>
-  <string name="lyrics_editor_time_hint">mm:ss.SSS</string>
-  <string name="lyrics_editor_time_invalid">Use minutes:seconds (00-59) with up to three decimal places.</string>
-  <string name="lyrics_editor_empty">Enter some lyric text before saving.</string>
-  <string name="lyrics_editor_incomplete_timing">Time every lyric line, or clear all timestamps to save plain lyrics.</string>
-  <string name="lyrics_editor_out_of_order">Timestamps must follow line order. Correct the earlier timestamp before saving.</string>
-  <string name="lyrics_editor_invalid_draft">Correct the lyric text and timestamps before saving.</string>
-  <string name="lyrics_editor_unavailable">Wait for the current music track and its lyrics to finish loading before editing.</string>
-  <string name="lyrics_editor_track_changed">Playback changed to another track. This draft still belongs to the track shown above; live timing and seeking are disabled.</string>
-  <string name="lyrics_editor_discard_title">Discard lyric changes?</string>
-  <string name="lyrics_editor_discard_message">The changes in this draft have not been saved.</string>
   <string name="lyrics_editor_discard">Discard</string>
-  <string name="lyrics_editor_restore_title">Restore original lyrics?</string>
-  <string name="lyrics_editor_restore_message">Remove saved edits for this track and reload its embedded, local or online lyrics. This also discards the current draft. Your audio file is not modified.</string>
-  <string name="lyrics_editor_save_failed">Could not save lyric edits. Your draft is still available; please try again.</string>
-  <string name="lyrics_editor_restore_failed">Could not remove saved lyric edits. Please try again.</string>
-  <string name="lyrics_editor_load_failed">Could not load lyrics. Saved edits have not been deleted; you can replace them or restore the original lyrics in the editor.</string>
-  <string name="lyrics_editor_saved">Lyric edits saved</string>
-  <string name="lyrics_editor_restored">Original lyrics restored</string>
-  <string name="pref_audio_immersive_artwork_title">Immersive artwork</string>
   <string name="permission_video_access_summary">Allows access to videos in Downloads, Movies and DCIM.</string>
   <string name="permission_media_access_summary">Allows access to stored video and audio files.</string>
-  <string name="pref_audio_immersive_artwork_summary">Edge-to-edge artwork in portrait and landscape.</string>
-  <string name="lyrics_provider_auto">Auto</string>
-  <string name="lyrics_provider_auto_with">Auto (%1$s)</string>
-  <string name="lyrics_by">Lyrics by %1$s</string>
-  <string name="lyrics_provider_not_found">No lyrics from %1$s for this track</string>
-  <string name="lyrics_provider_sheet_title">Lyrics source</string>
-  <string name="lyrics_search_online">Search Online</string>
-  <string name="pref_lyrics_sources_category">Lyrics</string>
-  <string name="pref_lyrics_auto_fetch_online">Automatically fetch online lyrics</string>
-  <string name="pref_lyrics_auto_fetch_online_summary">Find online lyrics when embedded or local lyrics are missing.</string>
-  <string name="pref_lyrics_auto_translate">Auto-translate foreign lyrics</string>
-  <string name="pref_lyrics_auto_translate_summary">Automatically translate foreign language lyrics</string>
-  <string name="pref_lyrics_target_language">Default target language</string>
-  <string name="pref_lyrics_display_mode">Lyrics translation style</string>
-  <string name="pref_lyrics_display_dual_line">Dual-line (Original + Translated sub-line)</string>
-  <string name="pref_lyrics_display_replace">Replace original line</string>
-  <string name="lyrics_translate_title">Translate Lyrics</string>
-  <string name="lyrics_translating">Translating lyrics…</string>
-  <string name="lyrics_translation_off">Original Lyrics</string>
-  <string name="lyrics_translation_off_summary">Show the original language without translation</string>
-  <string name="lyrics_translation_dual_line">Dual-line</string>
-  <string name="lyrics_translation_replace">Replace original</string>
-  <string name="lyrics_translation_romanized">Pronunciation / Romanized</string>
-  <string name="lyrics_translation_no_languages">No matching languages</string>
-  <string name="lyrics_translation_failed">Lyrics could not be translated. Try again.</string>
-  <string name="lyrics_translation_partial">Some lyric lines could not be translated.</string>
 
   <!-- Clip -->
   <string name="clip_end_short">End</string>
@@ -2277,8 +2063,6 @@
   <string name="clip_saved">Saved %1$s</string>
   <string name="clip_invalid_range">Mark an end point after the start point</string>
   <string name="clip_video_unavailable">Video dimensions are not available yet</string>
-  <string name="clip_export_busy">Another clip is already being created</string>
-  <string name="clip_export_failed">Clip failed: %1$s</string>
 
   <!-- Seerr (Overseerr / Jellyseerr) Requests & Discover -->
 
@@ -2290,12 +2074,6 @@
 
   <!-- Media Servers Settings -->
   <string name="pref_media_servers_title">Media Servers</string>
-  <string name="pref_music_player_switch_title">Switch Music Player</string>
-  <string name="music_source_local">Local Device</string>
-  <string name="music_source_jellyfin">Jellyfin Music</string>
-  <string name="pref_jellyfin_no_server">No Jellyfin server connected</string>
-  <string name="jellyfin_no_music_library">No music library found on this Jellyfin server</string>
-  <string name="music_source_navidrome">Navidrome Music</string>
   <string name="pref_appearance_custom_theme_title">Custom theme</string>
   <string name="pref_appearance_custom_theme_name">Theme name</string>
   <string name="pref_appearance_custom_theme_light_primary">Light primary color</string>
@@ -2425,27 +2203,15 @@
   <string name="video_swipe_finished">Finished</string>
   <string name="video_swipe_clear_history">Clear marks and history</string>
   <string name="video_swipe_recent_disabled">Recently Played is disabled in settings</string>
-  <string name="audiobooks_title">Audiobooks</string>
-  <string name="audiobook_narrator">Narrator</string>
   <string name="audiobook_save">Save</string>
   <string name="audiobook_chapters">Chapters</string>
-  <string name="audiobook_previous_chapter">Previous chapter</string>
-  <string name="audiobook_next_chapter">Next chapter</string>
   <string name="audiobook_chapter_number">Chapter %1$d</string>
   <string name="audiobook_add_bookmark">Add bookmark</string>
   <string name="audiobook_bookmark_name">Bookmark name</string>
   <string name="audiobook_delete_bookmark">Delete bookmark</string>
-  <string name="audiobook_sleep_timer">Sleep timer</string>
-  <string name="audiobook_timer_off">Off</string>
-  <string name="audiobook_end_chapter">End of chapter</string>
-  <string name="audiobook_minutes">%1$d minutes</string>
-  <string name="audiobook_smart_rewind">Rewind after a pause</string>
-  <string name="audiobook_seconds">%1$d seconds</string>
   <string name="audiobook_pause">Pause</string>
-  <string name="audiobook_retry">Retry</string>
   <string name="playback_bookmarks_empty">No bookmarks or chapters</string>
   <string name="playback_bookmark_update_failed">Could not update bookmarks.</string>
-  <string name="audiobook_no_text">No supplied lyrics or transcript</string>
   <string name="player_seek_backward">Seek back %1$s</string>
   <string name="player_seek_forward">Seek forward %1$s</string>
   <string name="audio_swipe_delete_title">Delete audio?</string>
@@ -2569,19 +2335,19 @@
   <string name="pref_auto_backup_summary">Back up when the app backgrounds. Keeps seven copies in Configuration/Backup.</string>
   <string name="pref_auto_backup_select_folder">Select a Configuration folder first</string>
   <string name="pref_auto_backup_last_backup">Last backup: %1$s</string>
-  <string name="watch_stats_title">Watching statistics</string>
-  <string name="watch_stats_total_time">Total watch time</string>
-  <string name="watch_stats_sessions">%1$d playback sessions</string>
-  <string name="watch_stats_reset">Reset</string>
-  <string name="watch_stats_video">Video</string>
-  <string name="watch_stats_audio">Audio</string>
-  <string name="watch_stats_last_seven_days">Last 7 days</string>
-  <string name="watch_stats_today">Today: %1$s</string>
-  <string name="watch_stats_media_breakdown">Media breakdown</string>
-  <string name="watch_stats_overall_playback">Overall playback</string>
-  <string name="watch_stats_top_media">Most played</string>
-  <string name="watch_stats_empty">Play some media to start building your statistics.</string>
-  <string name="watch_stats_reset_confirm">Reset all playback statistics? Your history, watched status and playlists will be kept.</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
   <string name="pref_debug_log_size_title">Log size limit</string>
   <string name="pref_debug_log_size_summary">Keep up to %1$d MB in the log viewer and shared diagnostics.</string>
   <string name="onboarding_configuration_title">Set up Frame storage</string>
@@ -2624,11 +2390,6 @@
   <string name="network_server_scanning">Looking for nearby servers…</string>
   <string name="network_server_scan_unavailable">Discovery is unavailable or incomplete. Choose a saved address or type one.</string>
   <string name="network_server_discovery_hint">Finds SMB, FTP, SFTP, WebDAV and DLNA servers on your network. Device addresses are shortcuts; enter credentials below.</string>
-  <string name="network_smb_share_folder">Share / folder (optional)</string>
-  <string name="network_dlna_description_path">Device description path</string>
-  <string name="network_dlna_description_hint">Find a nearby DLNA server, or enter its device description URL and path.</string>
-  <string name="network_smb_share_hint">Leave blank or use / for all shares, or enter a path such as /Media/Movies.</string>
-  <string name="network_smb_username_hint">Use your username or DOMAIN\\username for a domain account.</string>
   <string name="player_zoom_overlays_follow">Zoom player OSD &amp; subtitles with video</string>
   <string name="player_zoom_overlays_follow_summary">Subtitles and statistics pages 1–7 scale with video zoom. Off keeps them at a fixed size.</string>
   <string name="pref_app_icon_title">App icon</string>
@@ -2642,44 +2403,6 @@
     <string name="pref_playstore_hidden_remove">Remove folder access</string>
     <string name="pref_playstore_hidden_grant_failed">Cannot access that folder. Choose a supported folder and grant read access.</string>
     <string name="pref_playstore_hidden_limitations">Some folders are restricted by Android. Pull to refresh for new files.</string>
-  <string name="lyrics_provider_auto_best">Best match: %1$s</string>
-  <string name="lyrics_provider_row_current">Current provider</string>
-  <string name="lyrics_provider_row_fetching">Fetching…</string>
-  <string name="lyrics_provider_row_found">Fetched, tap to switch</string>
-  <string name="lyrics_provider_row_missing">Lyrics not found</string>
-  <string name="lyrics_provider_row_failed">Failed, tap to retry</string>
-  <string name="lyrics_provider_row_unfetched">Tap to fetch</string>
-  <string name="lyrics_provider_auto_best_timing">Best match: %1$s · %2$s</string>
-  <string name="lyrics_provider_row_current_timing">Current · %1$s</string>
-  <string name="lyrics_provider_row_found_timing">%1$s, tap to switch</string>
-  <string name="lyrics_timing_word">Word-synced</string>
-  <string name="lyrics_timing_partial_word">Partly word-synced</string>
-  <string name="lyrics_timing_line">Line-synced</string>
-  <string name="lyrics_timing_plain">Plain text</string>
-  <string name="lyrics_loading_line_1">Digging through the songbook</string>
-  <string name="lyrics_loading_line_2">Hunting down the words</string>
-  <string name="lyrics_loading_line_3">Asking around for the verses</string>
-  <string name="lyrics_loading_line_4">Lyrics are on their way</string>
-  <string name="lyrics_loading_line_5">Matching the right recording</string>
-  <string name="lyrics_loading_line_6">Lining up every word</string>
-  <string name="lyrics_loading_line_7">Checking the lyric sheet</string>
-  <string name="lyrics_loading_line_8">Tuning the timing</string>
-  <string name="lyrics_loading_line_9">Almost got the words</string>
-  <string name="lyrics_loading_line_10">Syncing it to the beat</string>
-  <string name="lyrics_intro_line_1">The beat is landing</string>
-  <string name="lyrics_intro_line_2">Just the groove for now</string>
-  <string name="lyrics_intro_line_3">Setting the mood</string>
-  <string name="lyrics_intro_line_4">Bass first, words later</string>
-  <string name="lyrics_intro_line_5">Wait for it</string>
-  <string name="lyrics_intro_line_6">Feel that build</string>
-  <string name="lyrics_intro_line_7">Cue the vocals</string>
-  <string name="lyrics_intro_line_8">Let it breathe</string>
-  <string name="lyrics_empty_line_1">No words, just the music</string>
-  <string name="lyrics_empty_line_2">Nobody wrote this one down</string>
-  <string name="lyrics_empty_line_3">This one speaks for itself</string>
-  <string name="lyrics_empty_line_4">Let the melody do the talking</string>
-  <string name="lyrics_empty_line_5">Lyrics went missing</string>
-  <string name="lyrics_empty_line_6">Sing along from memory</string>
 
   <string name="app_icon_section_logo">Logo</string>
   <string name="app_icon_apply">Apply</string>
@@ -2798,7 +2521,7 @@
   <string name="update_checking_download">Checking downloaded APK…</string>
   <string name="update_check_failed">Could not check for updates. Check your connection or try again later.</string>
   <string name="update_auto_install">Automatically download and install</string>
-  <string name="update_download_and_install">Download and install</string>
+  <string name="update_download_and_install">Update</string>
   <string name="update_background_downloading">Downloading app update…</string>
   <string name="update_installing">Installing update…</string>
   <string name="update_approval_required">Android needs your approval to finish installing. Tap Confirm installation.</string>
@@ -2816,7 +2539,6 @@
   <string name="tv_player_aspect_ratio">Aspect ratio</string>
   <string name="tv_player_quality">Video quality</string>
   <string name="tv_player_seek_bar">Seek bar</string>
-  <string name="jellyfin_open_trailer_error">No app is available to open trailers.</string>
   <string name="no_app_for_action">No app on this device can open this.</string>
   <string name="tv_picker_file_exists">A file with this name already exists.</string>
   <string name="tv_picker_no_access">This location is not accessible to Frame.</string>
@@ -2974,16 +2696,6 @@
   <string name="lua_editor_exit_fullscreen">Exit fullscreen</string>
   <string name="lua_editor_discard_title">Discard unsaved changes?</string>
   <string name="lua_editor_discard_message">Your edits to \"%1$s\" have not been saved.</string>
-  <string name="pref_floating_lyrics_title">Floating lyrics</string>
-  <string name="pref_floating_lyrics_summary">Show a movable lyrics pill over other apps</string>
-  <string name="floating_lyrics_permission">Allow Display over other apps to use floating lyrics</string>
-  <string name="floating_lyrics_unavailable">Could not start floating lyrics</string>
-  <string name="floating_lyrics_open_player">Open player</string>
-  <string name="floating_lyrics_dock_left">Move floating lyrics to the left</string>
-  <string name="floating_lyrics_dock_right">Move floating lyrics to the right</string>
-  <string name="floating_lyrics_dismiss">Hide until mpvRx is reopened</string>
-  <string name="floating_lyrics_turn_off">Turn off floating lyrics</string>
-  <string name="floating_lyrics_never">Never</string>
   <string name="toast_media_file_missing">This file no longer exists; the list will refresh.</string>
 </resources>
 

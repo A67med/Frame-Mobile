@@ -4,6 +4,7 @@
 
 package app.gyrolet.mpvrx.ui.player.controls.components.sheets
 
+import androidx.compose.ui.draw.clip
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -54,7 +55,6 @@ import app.gyrolet.mpvrx.presentation.components.PlayerSheetAction
 import app.gyrolet.mpvrx.ui.components.AppSlider
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
 import app.gyrolet.mpvrx.utils.logging.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -160,7 +160,7 @@ internal fun AudioOutputSheet(
         onClick = { outputPickerFailed = !openAndroidOutputPicker(settingsContext) },
         shape = shape,
         color = playerSheetSelectionColor(false),
-        modifier = Modifier.tvFocusHighlight(shape),
+        modifier = Modifier.clip(shape),
       ) {
         OutputRow(
           title = stringResource(R.string.audio_output_change_device),
@@ -231,7 +231,7 @@ internal fun AudioOutputSheet(
         onClick = onOpenAudioInfo,
         shape = shape,
         color = playerSheetSelectionColor(false),
-        modifier = Modifier.tvFocusHighlight(shape),
+        modifier = Modifier.clip(shape),
       ) {
         OutputRow(
           title = stringResource(R.string.audio_information_title),

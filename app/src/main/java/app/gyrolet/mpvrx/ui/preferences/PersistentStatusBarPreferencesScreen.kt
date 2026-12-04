@@ -36,8 +36,6 @@ import app.gyrolet.mpvrx.ui.player.controls.PersistentPlaybackProgressLine
 import app.gyrolet.mpvrx.ui.player.controls.PersistentStatusHudRow
 import app.gyrolet.mpvrx.ui.player.controls.rememberHudClock
 import app.gyrolet.mpvrx.ui.preferences.components.SwitchPreference
-import app.gyrolet.mpvrx.ui.tv.isTelevision
-import app.gyrolet.mpvrx.ui.tv.tvContentFocus
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.popSafely
 import kotlinx.serialization.Serializable
@@ -79,7 +77,7 @@ object PersistentStatusBarPreferencesScreen : ScrollableSettingsScreen {
     ) { padding ->
       ProvideExpressivePreferenceLocals {
         LazyColumn(
-          modifier = Modifier.fillMaxSize().padding(padding).tvContentFocus(),
+          modifier = Modifier.fillMaxSize().padding(padding),
           contentPadding = settingsContentPadding(),
         ) {
           if (!embeddedInPlayer) {
@@ -234,14 +232,12 @@ object PersistentStatusBarPreferencesScreen : ScrollableSettingsScreen {
                 onValueChange = prefs.persistentStatusShowSpeed::set,
                 title = { Text(stringResource(R.string.pref_persistent_status_speed)) },
               )
-              DevicePreference(R.string.pref_persistent_status_micro_battery) {
-                PreferenceDivider()
-                SwitchPreference(
-                  value = microBattery,
-                  onValueChange = prefs.persistentStatusMicroBattery::set,
-                  title = { Text(stringResource(R.string.pref_persistent_status_micro_battery)) },
-                )
-              }
+              PreferenceDivider()
+              SwitchPreference(
+                value = microBattery,
+                onValueChange = prefs.persistentStatusMicroBattery::set,
+                title = { Text(stringResource(R.string.pref_persistent_status_micro_battery)) },
+              )
             }
           }
           item { Box(Modifier.height(24.dp)) }
@@ -272,8 +268,8 @@ private fun StatusSlotPreference(
   onValueChange: (PersistentStatusSlot) -> Unit,
 ) {
   val resources = LocalResources.current
-  val television = isTelevision()
-  val slots = PersistentStatusSlot.entries.filter { !television || it != PersistentStatusSlot.BatteryStatus }
+
+  val slots = PersistentStatusSlot.entries.filter { true }
   val displayedValue = value.takeIf { it in slots } ?: PersistentStatusSlot.None
   ExpressivePreferenceItem {
     ListPreference(

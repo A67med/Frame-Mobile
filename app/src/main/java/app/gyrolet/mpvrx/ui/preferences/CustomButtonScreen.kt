@@ -92,12 +92,9 @@ import app.gyrolet.mpvrx.ui.editor.MpvHelpScreen
 import app.gyrolet.mpvrx.ui.editor.MpvScriptEditor
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
 import app.gyrolet.mpvrx.ui.theme.AppConnectedShapeTokens
 import app.gyrolet.mpvrx.ui.theme.ConnectedLayout
 import app.gyrolet.mpvrx.ui.theme.rememberConnectedShape
-import app.gyrolet.mpvrx.ui.tv.TvReorderButtons
-import app.gyrolet.mpvrx.ui.tv.isTelevision
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.popSafely
 import kotlinx.serialization.Serializable
@@ -256,7 +253,7 @@ object CustomButtonScreen : ScrollableSettingsScreen {
       rememberSettingsSearchHighlight(CustomButtonScreen, lazyListState, MaterialTheme.colorScheme.primary)
     val nonSlotItemsBefore = 1 // the Spacer item()
     // TV: Move up / Move down replace the drag handle, which a remote cannot use.
-    val isTelevision = isTelevision()
+
     val reorderState =
       rememberReorderableLazyListState(lazyListState) { from, to ->
         val fromIdx = (from.index - nonSlotItemsBefore).coerceIn(0, buttonSlots.lastIndex)
@@ -344,30 +341,18 @@ object CustomButtonScreen : ScrollableSettingsScreen {
               isDragging = isDragging,
               elevation = elevation,
               dragHandle = { interceptModifier ->
-                if (isTelevision) {
-                  // A remote cannot drag: explicit steps between slots instead.
-                  TvReorderButtons(
-                    canMoveUp = index > 0,
-                    canMoveDown = index < buttonSlots.lastIndex,
-                    onMoveUp = { if (index > 0) buttonSlots.add(index - 1, buttonSlots.removeAt(index)) },
-                    onMoveDown = {
-                      if (index < buttonSlots.lastIndex) buttonSlots.add(index + 1, buttonSlots.removeAt(index))
-                    },
-                  )
-                } else {
-                  Icon(
-                    Icons.RoundedFilled.DragHandle,
-                    contentDescription =
-                      androidx.compose.ui.res.stringResource(
-                        app.gyrolet.mpvrx.R.string.ui_drag_to_reorder,
-                      ),
-                    modifier =
-                      interceptModifier
-                        .draggableHandle()
-                        .padding(horizontal = 8.dp, vertical = 12.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                  )
-                }
+                Icon(
+                  Icons.RoundedFilled.DragHandle,
+                  contentDescription =
+                    androidx.compose.ui.res.stringResource(
+                      app.gyrolet.mpvrx.R.string.ui_drag_to_reorder,
+                    ),
+                  modifier =
+                    interceptModifier
+                      .draggableHandle()
+                      .padding(horizontal = 8.dp, vertical = 12.dp),
+                  tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                )
               },
               onSave = { updated ->
                 buttonSlots[index] = updated
@@ -544,7 +529,7 @@ fun ButtonSlotCard(
   val isPopulated = button != null
   // TV: a clickable card is one focus stop that hides its buttons and editor fields from the
   // D-pad, so the card itself is not clickable there and the slot title expands it instead.
-  val isTelevision = isTelevision()
+
   val sideColor =
     if (slotLabel.startsWith("L")) {
       MaterialTheme.colorScheme.primary
@@ -576,7 +561,7 @@ fun ButtonSlotCard(
         disabledContentColor = contentColorFor(cardColor),
       ),
     onClick = { expanded = !expanded },
-    enabled = !isTelevision,
+    enabled = true,
   ) {
     Column(Modifier.fillMaxWidth()) {
       // ── Header row ────────────────────────────────────────────────────
@@ -611,14 +596,7 @@ fun ButtonSlotCard(
           Modifier
             .weight(1f)
             .then(
-              if (isTelevision) {
-                Modifier
-                  .tvFocusHighlight(RoundedCornerShape(12.dp))
-                  .clickable { expanded = !expanded }
-                  .padding(horizontal = 6.dp, vertical = 4.dp)
-              } else {
-                Modifier
-              },
+              Modifier,
             ),
         ) {
           val titleAlpha = if (isPopulated && !draftEnabled) 0.4f else 1f

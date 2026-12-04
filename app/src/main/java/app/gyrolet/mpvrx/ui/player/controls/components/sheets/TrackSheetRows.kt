@@ -45,7 +45,6 @@ import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.liquidglass.LocalPlayerGlassSurfaceActive
 import app.gyrolet.mpvrx.ui.liquidglass.playerGlassContainerColor
 import app.gyrolet.mpvrx.ui.player.TrackNode
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
 import app.gyrolet.mpvrx.ui.theme.AppMotion
 import app.gyrolet.mpvrx.ui.theme.spacing
 
@@ -180,7 +179,7 @@ fun AddTrackRow(
     modifier =
       modifier
         .fillMaxWidth()
-        .tvFocusHighlight(shape, focusedScale = 1.01f)
+        .clip(shape)
         .clip(shape)
         .background(playerSheetSelectionColor(false))
         .clickable(role = Role.Button, onClick = onClick)

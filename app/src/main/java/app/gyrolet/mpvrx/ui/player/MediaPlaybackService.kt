@@ -45,7 +45,6 @@ import androidx.media.MediaBrowserServiceCompat
 import androidx.media.app.NotificationCompat.MediaStyle
 import androidx.media.session.MediaButtonReceiver
 import app.gyrolet.mpvrx.R
-import app.gyrolet.mpvrx.data.lyrics.LyricsTranslationService
 import app.gyrolet.mpvrx.database.entities.PlaybackStateEntity
 import app.gyrolet.mpvrx.database.repository.PlaylistRepository
 import app.gyrolet.mpvrx.domain.playbackstate.repository.PlaybackStateRepository
@@ -58,10 +57,8 @@ import app.gyrolet.mpvrx.preferences.MpvConfigControlledFeatures
 import app.gyrolet.mpvrx.preferences.MpvConfigOverridePolicy
 import app.gyrolet.mpvrx.preferences.PlayerPreferences
 import app.gyrolet.mpvrx.preferences.SubtitlesPreferences
-import app.gyrolet.mpvrx.repository.lyrics.LyricsRepository
 import app.gyrolet.mpvrx.ui.components.AppToast
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.player.floating.FloatingLyricsController
 import app.gyrolet.mpvrx.utils.logging.Log
 import app.gyrolet.mpvrx.utils.media.PlaybackStateEvents
 import app.gyrolet.mpvrx.utils.storage.FileTypeUtils
@@ -318,9 +315,6 @@ class MediaPlaybackService :
   private val framePlaybackSync: com.a67med.frame.library.FramePlaybackSync by inject()
   private val frameLibrary: com.a67med.frame.library.SmartLibraryManager by inject()
   private val subtitlesPreferences: SubtitlesPreferences by inject()
-  private val lyricsRepository: LyricsRepository by inject()
-  private val lyricsTranslationService: LyricsTranslationService by inject()
-  private var floatingLyrics: FloatingLyricsController? = null
 
   // Audio decision for loads this service drives on its own (detached playback), using the
   // same TrackSelector rules as the Activity path.
@@ -396,7 +390,6 @@ class MediaPlaybackService :
     set(value) {
       if (field != value) {
         field = value
-        floatingLyrics?.onPlaybackKindChanged()
       }
     }
   private var externalDisplayWakeLock: PowerManager.WakeLock? = null
@@ -557,77 +550,6 @@ class MediaPlaybackService :
   private fun startPlaybackObservers() {
     if (playbackObserversStarted) return
     playbackObserversStarted = true
-    serviceScope.launch {
-      audioPreferences.floatingLyricsEnabled.changes().distinctUntilChanged().collect { wanted ->
-        if (!wanted ||
-          app.gyrolet.mpvrx.utils.device.DeviceFormFactor
-            .isTelevision(this@MediaPlaybackService)
-        ) {
-          stopFloatingLyrics()
-          return@collect
-        }
-        if (floatingLyrics != null) return@collect
-        val controller =
-          FloatingLyricsController(
-            context = this@MediaPlaybackService,
-            preferences = audioPreferences,
-            playerPreferences = playerPreferences,
-            lyricsRepository = lyricsRepository,
-            translations = lyricsTranslationService,
-            thumbnails = thumbnailRepository,
-            scope = serviceScope,
-            isAudio = { resolveNotificationIsAudio(it, usesAudioBackgroundPlayback) },
-            openPlayer = {
-              if (!mpvAccessReleased) {
-                try {
-                  buildContentIntent().send()
-                } catch (error: PendingIntent.CanceledException) {
-                  Log.e(TAG, "Could not open the player from floating lyrics", error)
-                  AppToast
-                    .makeText(
-                      this@MediaPlaybackService,
-                      R.string.floating_lyrics_unavailable,
-                      AppToast.LENGTH_LONG,
-                    ).show()
-                }
-              }
-            },
-            togglePlay = {
-              if (!mpvAccessReleased && ::mediaSession.isInitialized) {
-                if (PlaybackSession.state.value.paused) {
-                  mediaSession.controller.transportControls.play()
-                } else {
-                  mediaSession.controller.transportControls.pause()
-                }
-              }
-            },
-            previous = {
-              if (!mpvAccessReleased &&
-                ::mediaSession.isInitialized
-              ) {
-                mediaSession.controller.transportControls.skipToPrevious()
-              }
-            },
-            next = {
-              if (!mpvAccessReleased &&
-                ::mediaSession.isInitialized
-              ) {
-                mediaSession.controller.transportControls.skipToNext()
-              }
-            },
-            seek = {
-              if (!mpvAccessReleased &&
-                ::mediaSession.isInitialized
-              ) {
-                mediaSession.controller.transportControls.seekTo(it)
-              }
-            },
-          )
-        floatingLyrics = controller
-        controller.start()
-      }
-    }
-
     ContextCompat.registerReceiver(
       this,
       noisyReceiver,
@@ -687,7 +609,7 @@ class MediaPlaybackService :
       playerPreferences.videoBackgroundPlayback.changes().distinctUntilChanged().drop(1).collect { enabled ->
         val item = PlaybackSession.state.value.currentItem
         val isAudio =
-          item != null && (item.audiobook != null || resolveNotificationIsAudio(item, usesAudioBackgroundPlayback))
+          item != null && (resolveNotificationIsAudio(item, usesAudioBackgroundPlayback))
         // Only a video that already plays detached; a player on screen or a projected video keeps it.
         if (!enabled && !isAudio && canHandleDetachedTransport() && externalDisplayWakeLock?.isHeld != true) {
           Log.d(TAG, "Video background playback disabled; stopping service")
@@ -1354,10 +1276,8 @@ class MediaPlaybackService :
     }
     handledEofGeneration = expectedGeneration
     if (PlaybackSession.handleSleepTimerEndOfSong(expectedGeneration)) return
-    if (AudiobookPlayback.handleEndOfFile()) return
     val queueState = PlaybackSession.queue.value
     val autoplay =
-      queueState.currentItem?.audiobook != null ||
         if (notificationIsAudio) {
           playerPreferences.autoplayNextAudio.get()
         } else {
@@ -1622,10 +1542,6 @@ class MediaPlaybackService :
         putExtra("internal_launch", true)
         putExtra("is_audio", isAudio)
         putExtra("media_library_audio", isAudio)
-        currentItem?.audiobook?.let { book ->
-          putExtra(AudiobookPlayback.EXTRA_BOOK_ID, book.bookId)
-          putExtra(AudiobookPlayback.EXTRA_TRACK_ID, book.trackId)
-        }
         flags =
           Intent.FLAG_ACTIVITY_SINGLE_TOP or
           Intent.FLAG_ACTIVITY_CLEAR_TOP or
@@ -2032,8 +1948,8 @@ class MediaPlaybackService :
         duration = duration.toInt(),
         isPositionRestorePending =
           PlaybackSession.isPositionRestorePending(PlaybackSession.state.value.activeGeneration),
-        isLive = PlaybackSession.isLiveMedia(),
-        isAudio = item.audiobook != null || resolveNotificationIsAudio(item, usesAudioBackgroundPlayback),
+        isLive = false,
+        isAudio = resolveNotificationIsAudio(item, usesAudioBackgroundPlayback),
         playbackSpeed = readMpvDouble("speed", oldState?.playbackSpeed ?: DEFAULT_PLAYBACK_STATE_SPEED),
         videoZoom = PlaybackSession.videoZoom.value,
         sid = readMpvTrackId("sid", oldState?.sid ?: -1),
@@ -2102,7 +2018,6 @@ class MediaPlaybackService :
    */
   private fun releaseMpvAccessBeforeShutdown() {
     if (mpvAccessReleased) return
-    stopFloatingLyrics()
     mpvAccessReleased = true
     updatePlaybackWakeLock()
 
@@ -2123,10 +2038,6 @@ class MediaPlaybackService :
     }
   }
 
-  private fun stopFloatingLyrics() {
-    floatingLyrics?.stop()
-    floatingLyrics = null
-  }
 
   /**
    * Undoes [releaseMpvAccessBeforeShutdown] for new playback. A closing player releases this

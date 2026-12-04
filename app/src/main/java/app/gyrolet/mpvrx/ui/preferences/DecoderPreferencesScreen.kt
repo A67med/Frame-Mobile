@@ -58,7 +58,6 @@ import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.player.Debanding
 import app.gyrolet.mpvrx.ui.player.DolbyVisionDirect
-import app.gyrolet.mpvrx.ui.player.FongMiMpv
 import app.gyrolet.mpvrx.ui.player.HwPlusGuard
 import app.gyrolet.mpvrx.ui.player.MPVProfile
 import app.gyrolet.mpvrx.ui.player.PlaybackSession
@@ -336,34 +335,6 @@ object DecoderPreferencesScreen : ScrollableSettingsScreen {
                 },
               )
 
-              if (FongMiMpv.isBuildSupported && isVulkanSupported) {
-                PreferenceDivider()
-                // How MediaCodec frames reach Vulkan; a forced mode helps when one path misrenders.
-                val vulkanFrameImport by preferences.vulkanFrameImport.collectAsState()
-                ExpressivePreferenceItem {
-                  ListPreference(
-                    modifier = Modifier.settingsSearchTarget(R.string.pref_decoder_vulkan_import_title),
-                    value = vulkanFrameImport,
-                    onValueChange = {
-                      preferences.vulkanFrameImport.set(it)
-                      // The next hardware decoder picks it up.
-                      if (embeddedInPlayer) {
-                        PlaybackSession.setPropertyString("android-vulkan-aimagereader-backend", it.mpvValue)
-                      }
-                    },
-                    values = VulkanFrameImport.entries,
-                    valueToText = { AnnotatedString(stringResource(it.titleRes)) },
-                    enabled = useVulkan && !vulkanFrameImportConfigOwned && !mediaCodecEmbed,
-                    title = { Text(stringResource(R.string.pref_decoder_vulkan_import_title)) },
-                    summary = {
-                      Text(
-                        stringResource(vulkanFrameImport.titleRes),
-                        color = MaterialTheme.colorScheme.outline,
-                      )
-                    },
-                  )
-                }
-              }
 
               PreferenceDivider()
 

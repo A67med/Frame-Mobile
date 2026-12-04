@@ -52,9 +52,6 @@ import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.liquidglass.LocalPlayerGlassSurfaceActive
 import app.gyrolet.mpvrx.ui.player.PlaybackSession
 import app.gyrolet.mpvrx.ui.player.TrackNode
-import app.gyrolet.mpvrx.ui.player.controls.components.rememberTvInitialFocusRequester
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
-import app.gyrolet.mpvrx.ui.player.controls.components.tvInitialFocus
 import app.gyrolet.mpvrx.ui.theme.AppMotion
 import app.gyrolet.mpvrx.ui.theme.ConnectedLayout
 import app.gyrolet.mpvrx.ui.theme.appPressFeedback
@@ -82,7 +79,6 @@ fun AudioTracksSheet(
 ) {
   val audioPreferences = koinInject<AudioPreferences>()
   val audioChannels by audioPreferences.audioChannels.collectAsState()
-  val initialFocusRequester = rememberTvInitialFocusRequester(tracks.isNotEmpty())
   val initialTrackId = remember(tracks) { tracks.firstOrNull { it.isSelected }?.id ?: tracks.firstOrNull()?.id }
   val (embeddedTracks, externalTracks) =
     remember(tracks) {
@@ -132,7 +128,7 @@ fun AudioTracksSheet(
           onClick = { onSelect(track) },
           groupIndex = index,
           groupSize = embeddedTracks.size,
-          modifier = if (track.id == initialTrackId) Modifier.tvInitialFocus(initialFocusRequester) else Modifier,
+          modifier = Modifier,
         )
       }
       if (externalTracks.isNotEmpty()) {
@@ -147,7 +143,7 @@ fun AudioTracksSheet(
           onClick = { onSelect(track) },
           groupIndex = index,
           groupSize = externalTracks.size,
-          modifier = if (track.id == initialTrackId) Modifier.tvInitialFocus(initialFocusRequester) else Modifier,
+          modifier = Modifier,
         )
       }
       item {
@@ -295,7 +291,7 @@ fun AudioTrackCard(
       modifier
         .fillMaxWidth()
         .padding(horizontal = 8.dp, vertical = 2.dp)
-        .tvFocusHighlight(shape, enabled = enabled)
+        .clip(shape)
         .selectable(selected = isSelected, enabled = enabled, role = Role.RadioButton) {
           onClick()
           if (!isSelected) haptics.selection(true)
@@ -370,8 +366,8 @@ fun AudioTrackRow(
     modifier =
       modifier
         .fillMaxWidth()
-        .then(if (isGrouped) Modifier else Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
-        .tvFocusHighlight(shape, enabled = enabled)
+        .then(Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+        .clip(shape)
         .appPressFeedback(interactionSource, enabled = enabled, pressedScale = 0.985f, reduceMotion = reducedMotion)
         .clip(shape)
         .selectable(

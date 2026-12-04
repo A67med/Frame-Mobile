@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0 (unreleased)
+
+- First-run setup can add a local media folder and configure TMDB and OpenSubtitles. Both service dialogs include links to the official API setup pages.
+- Movie details can link to IMDb, Letterboxd and Rotten Tomatoes using known identifiers. Radar retains complete cached results when a refresh fails, and movie, series and season details can be reopened from cache.
+- Settings can restore playback and appearance defaults while preserving library access, history, credentials and player configuration. Portable backups filter sensitive and device-specific settings on both export and restore.
+- Legacy private media can be unlocked and recovered to a user-selected folder. Frame reads back each exported file before removing the corresponding private copy.
+- Stable updates come from the Frame Mobile GitHub repository. The updater selects a compatible Standard APK, displays the published notes and requests Android installation approval.
+- Removed Cast, Syncplay, remote-server browsers and playback proxies, the dedicated music player, lyrics, visualizer, audiobook playback, clip export, frame capture, the standalone media information screen, dedicated Android TV controls and the old Watch Statistics collector. Standard is the sole build flavor. The application UI uses English and retains subtitle language selection.
+- Bounded subtitle downloads, narrowed diagnostic file sharing, filtered sensitive data from logs and limited OpenSubtitles authentication retries.
+
+
 ## 0.1.0 — Frame for Android (Stable)
 
 Initial stable release of **Frame** (`com.a67med.frame`), an independent local-first Android cinema application built on the `libmpv` foundation of mpvRx `v3.2.0` (`5866ca52d2e29321ddb5875d13ce378238c2c875`).

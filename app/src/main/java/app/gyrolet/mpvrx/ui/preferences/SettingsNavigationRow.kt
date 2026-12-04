@@ -41,7 +41,6 @@ import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.ui.icons.AppIcon
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
 import app.gyrolet.mpvrx.ui.theme.animatedConnectedContainerColor
 import app.gyrolet.mpvrx.ui.theme.appPressFeedback
 
@@ -79,7 +78,7 @@ internal fun SettingsNavigationRow(
     modifier =
       Modifier
         .fillMaxWidth()
-        .tvFocusHighlight(shape, enabled = interactive, focusedScale = 1.01f)
+        .clip(shape)
         .appPressFeedback(interactionSource, enabled = interactive, pressedScale = 0.985f)
         .clip(shape)
         .background(containerColor)

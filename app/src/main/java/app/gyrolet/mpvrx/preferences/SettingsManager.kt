@@ -16,13 +16,9 @@ import android.util.Base64
 import android.util.Xml
 import androidx.documentfile.provider.DocumentFile
 import app.gyrolet.mpvrx.BuildConfig
-import app.gyrolet.mpvrx.database.MpvRxDatabase
-import app.gyrolet.mpvrx.domain.network.NetworkConnection
-import app.gyrolet.mpvrx.domain.network.NetworkProtocol
 import app.gyrolet.mpvrx.preferences.preference.PreferenceKind
 import app.gyrolet.mpvrx.preferences.preference.PreferenceStore
 import app.gyrolet.mpvrx.preferences.preference.defaultSharedPreferences
-import app.gyrolet.mpvrx.ui.theme.saveWallpaperCopy
 import app.gyrolet.mpvrx.utils.media.findChildIgnoreCase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -44,15 +40,11 @@ import java.util.Locale
 class SettingsManager(
   private val context: Context,
   private val preferenceStore: PreferenceStore,
-  private val database: MpvRxDatabase,
 ) {
   companion object {
     private const val TAG_ROOT = "mpvRxSettings"
     private const val TAG_PREFERENCES = "preferences"
     private const val TAG_PREFERENCE = "preference"
-    private const val TAG_DATABASE = "database"
-    private const val TAG_NETWORK_CONNECTIONS = "networkConnections"
-    private const val TAG_NETWORK_CONNECTION = "networkConnection"
 
     private const val ATTR_KEY = "key"
     private const val ATTR_TYPE = "type"
@@ -73,12 +65,11 @@ class SettingsManager(
     private const val TYPE_STRING_SET = "stringSet"
     private const val STRING_SET_SEPARATOR = "|||"
     private const val AUTO_BACKUP_STATE = "settings_auto_backup_state"
-    private const val LEGACY_MEASURE_ENABLED_KEY = "measure_diagnostics_opt_in"
     private const val LAST_BACKUP_SIGNATURE = "last_signature"
     private const val LAST_BACKUP_TIME = "last_time"
     private const val AUTO_BACKUP_RETENTION = 7
-    private val AUTO_BACKUP_FILE_REGEX = Regex("""mpvrx_settings_[0-9]{8}_[0-9]{6}(?: \([0-9]+\))?\.xml""")
-    private val BACKUP_TIMESTAMP_REGEX = Regex("""mpvrx_settings_([0-9]{8}_[0-9]{6})""", RegexOption.IGNORE_CASE)
+    private val AUTO_BACKUP_FILE_REGEX = Regex("""(?:frame|mpvrx)_settings_[0-9]{8}_[0-9]{6}(?: \([0-9]+\))?\.xml""")
+    private val BACKUP_TIMESTAMP_REGEX = Regex("""(?:frame|mpvrx)_settings_([0-9]{8}_[0-9]{6})""", RegexOption.IGNORE_CASE)
     private const val MAX_BACKUP_BYTES = 64L * 1024 * 1024
     private const val MAX_TEXT_LENGTH = 4 * 1024 * 1024
     private const val MAX_SET_SIZE = 10_000
@@ -246,11 +237,7 @@ class SettingsManager(
   }
 
   private suspend fun writeSettingsToXml(outputStream: OutputStream): ExportStats {
-    val allPreferences: MutableMap<String, Any?> = preferenceStore.getAll().toMutableMap()
-    val wallpaper = allPreferences[AppearancePreferences.CUSTOM_WALLPAPER_URI_KEY] as? String
-    if (!wallpaper.isNullOrBlank()) {
-      allPreferences[AppearancePreferences.CUSTOM_WALLPAPER_URI_KEY] = saveWallpaperCopy(context, wallpaper)
-    }
+    val allPreferences = preferenceStore.getAll()
     val serializer: XmlSerializer = Xml.newSerializer()
     serializer.setOutput(outputStream, "UTF-8")
     serializer.startDocument("UTF-8", true)
@@ -275,31 +262,13 @@ class SettingsManager(
     serializer.startTag(null, TAG_PREFERENCES)
     for ((key, value) in allPreferences.toSortedMap()) {
       currentCoroutineContext().ensureActive()
-      if (key != BrowserPreferences.ONBOARDING_COMPLETED_KEY &&
-        key != AdvancedPreferences.AUTO_BACKUP_ENABLED_KEY &&
-        key != AdvancedPreferences.AUTO_BACKUP_FOLDER_URI_KEY &&
-        key != LEGACY_MEASURE_ENABLED_KEY &&
-        value != null
-      ) {
+      if (key in portableSettings && value != null) {
         writePreference(serializer, key, value)
         exportedCount++
         exportedKeys.add("pref:$key")
       }
     }
     serializer.endTag(null, TAG_PREFERENCES)
-
-    serializer.startTag(null, TAG_DATABASE)
-
-    val networkConnections = database.networkConnectionDao().getAllConnectionsList()
-    serializer.startTag(null, TAG_NETWORK_CONNECTIONS)
-    networkConnections.forEach { connection ->
-      writeNetworkConnection(serializer, connection)
-      exportedCount++
-      exportedKeys.add("network:${connection.name}")
-    }
-    serializer.endTag(null, TAG_NETWORK_CONNECTIONS)
-
-    serializer.endTag(null, TAG_DATABASE)
 
     serializer.endTag(null, TAG_ROOT)
     serializer.endDocument()
@@ -388,28 +357,6 @@ class SettingsManager(
     serializer.endTag(null, TAG_PREFERENCE)
   }
 
-  private fun writeNetworkConnection(
-    serializer: XmlSerializer,
-    connection: NetworkConnection,
-  ) {
-    serializer.startTag(null, TAG_NETWORK_CONNECTION)
-    serializer.attribute(null, "id", connection.id.toString())
-    serializer.attribute(null, "name", sanitizeXmlValue(connection.name))
-    serializer.attribute(null, "protocol", connection.protocol.name)
-    serializer.attribute(null, "host", sanitizeXmlValue(connection.host))
-    serializer.attribute(null, "port", connection.port.toString())
-    serializer.attribute(null, "username", sanitizeXmlValue(connection.username))
-    // Passwords are Android Keystore-bound ciphertext at rest. Exporting that envelope would both
-    // expose credential material and create an unusable backup on another installation. Deliberately
-    // omit it; non-anonymous imports stay disconnected until the user enters a password again.
-    serializer.attribute(null, "path", sanitizeXmlValue(connection.path))
-    serializer.attribute(null, "isAnonymous", connection.isAnonymous.toString())
-    serializer.attribute(null, "lastConnected", connection.lastConnected.toString())
-    serializer.attribute(null, "autoConnect", connection.autoConnect.toString())
-    serializer.attribute(null, "useHttps", connection.useHttps.toString())
-    serializer.endTag(null, TAG_NETWORK_CONNECTION)
-  }
-
   private suspend fun readSettingsFromXml(inputStream: InputStream): ImportStats {
     declareAllPreferences()
     val parser: XmlPullParser = Xml.newPullParser()
@@ -425,7 +372,6 @@ class SettingsManager(
     val stats = ImportStats()
     val imported = LinkedHashMap<String, Any>()
     val parents = ArrayDeque<String>()
-    val networkConnections = mutableListOf<NetworkConnection>()
 
     fun skip(message: String) {
       stats.failed++
@@ -444,11 +390,7 @@ class SettingsManager(
               TAG_PREFERENCE -> {
                 val key = parser.getAttributeValue(null, ATTR_KEY)
                 if (parents.size == 3 &&
-                  parents[1] == TAG_PREFERENCES &&
-                  key != BrowserPreferences.ONBOARDING_COMPLETED_KEY &&
-                  key != AdvancedPreferences.AUTO_BACKUP_ENABLED_KEY &&
-                  key != AdvancedPreferences.AUTO_BACKUP_FOLDER_URI_KEY &&
-                  key != LEGACY_MEASURE_ENABLED_KEY
+                  parents[1] == TAG_PREFERENCES && key in portableSettings
                 ) {
                   try {
                     val (validKey, value) = readPreference(parser)
@@ -457,15 +399,6 @@ class SettingsManager(
                     throw cancelled
                   } catch (e: Exception) {
                     skip("Skipped preference ${key.orEmpty()}: ${e.message}")
-                  }
-                }
-              }
-              TAG_NETWORK_CONNECTION -> {
-                if (parents.size == 4 && parents[1] == TAG_DATABASE && parents[2] == TAG_NETWORK_CONNECTIONS) {
-                  try {
-                    networkConnections.add(readNetworkConnection(parser))
-                  } catch (e: Exception) {
-                    skip("Skipped network connection: ${e.message}")
                   }
                 }
               }
@@ -479,12 +412,12 @@ class SettingsManager(
       throw cancelled
     } catch (e: Exception) {
       // A truncated or damaged tail: keep every complete entry read before it.
-      if (imported.isEmpty() && networkConnections.isEmpty()) throw e
+      if (imported.isEmpty()) throw e
       skip("Backup ends early: ${e.message}")
     }
 
     currentCoroutineContext().ensureActive()
-    check(imported.isNotEmpty() || networkConnections.isNotEmpty() || stats.failed == 0) {
+    check(imported.isNotEmpty() || stats.failed == 0) {
       stats.errors.joinToString("\n")
     }
 
@@ -496,19 +429,6 @@ class SettingsManager(
       stats.imported += imported.size
     }
 
-    // Insert all database data
-    try {
-      if (networkConnections.isNotEmpty()) {
-        database.networkConnectionDao().insertAll(networkConnections)
-        stats.imported += networkConnections.size
-      }
-    } catch (cancelled: CancellationException) {
-      throw cancelled
-    } catch (e: Exception) {
-      stats.failed += networkConnections.size
-      stats.errors.add("Failed to insert database data: ${e.message}")
-    }
-
     return stats
   }
 
@@ -516,6 +436,7 @@ class SettingsManager(
   private fun declareAllPreferences() {
     val koin = runCatching { GlobalContext.get() }.getOrNull() ?: return
     listOf<() -> Any>(
+      { koin.get<com.a67med.frame.core.FramePreferences>() },
       { koin.get<AppearancePreferences>() },
       { koin.get<PlayerPreferences>() },
       { koin.get<GesturePreferences>() },
@@ -525,11 +446,8 @@ class SettingsManager(
       { koin.get<AdvancedPreferences>() },
       { koin.get<BrowserPreferences>() },
       { koin.get<FoldersPreferences>() },
-      { koin.get<NetworkBookmarkPreferences>() },
       { koin.get<AiPreferences>() },
       { koin.get<YtdlPreferences>() },
-      { koin.get<SecureFolderPreferences>() },
-      { koin.get<MediaServerPreferences>() },
     ).forEach { resolve -> runCatching { resolve() } }
   }
 
@@ -610,13 +528,9 @@ class SettingsManager(
     return key to
       when (value) {
         is String -> {
-          if (key == AppearancePreferences.CUSTOM_WALLPAPER_URI_KEY) {
-            if (value.isBlank()) value else saveWallpaperCopy(context, value)
-          } else {
-            require(value.length <= MAX_TEXT_LENGTH) { "Value is too large" }
-            require(preferenceStore.acceptsStoredText(key, value)) { "Unreadable value" }
-            value
-          }
+          require(value.length <= MAX_TEXT_LENGTH) { "Value is too large" }
+          require(preferenceStore.acceptsStoredText(key, value)) { "Unreadable value" }
+          value
         }
         is Float -> value.also { require(it.isFinite()) { "Invalid number" } }
         is Set<*> ->
@@ -678,36 +592,15 @@ class SettingsManager(
       PreferenceKind.STRING_SET -> value as? Set<*>
     }
 
-  private fun readNetworkConnection(parser: XmlPullParser): NetworkConnection =
-    NetworkConnection(
-      id = 0, // Will be auto-generated
-      name = parser.getAttributeValue(null, "name") ?: "",
-      protocol =
-        NetworkProtocol.valueOf(
-          parser.getAttributeValue(null, "protocol")?.trim() ?: "SMB",
-        ),
-      host = requireNotNull(parser.getAttributeValue(null, "host")?.takeIf(String::isNotBlank)) { "Missing host" },
-      port =
-        parser
-          .getAttributeValue(null, "port")
-          ?.trim()
-          ?.toIntOrNull()
-          ?.takeIf { it in 0..65_535 } ?: 445,
-      username = parser.getAttributeValue(null, "username") ?: "",
-      // Never restore credentials from settings XML, including legacy exports that contained
-      // plaintext passwords or device-bound encrypted envelopes.
-      password = "",
-      path = parser.getAttributeValue(null, "path") ?: "/",
-      isAnonymous = parser.getAttributeValue(null, "isAnonymous")?.trim()?.toBooleanStrictOrNull() ?: false,
-      lastConnected = parser.getAttributeValue(null, "lastConnected")?.trim()?.toLongOrNull() ?: 0L,
-      // Avoid repeated authentication attempts before credentials have been re-entered.
-      autoConnect = false,
-      useHttps = parser.getAttributeValue(null, "useHttps")?.trim()?.toBooleanStrictOrNull() ?: false,
-    )
+  fun resetSettings() {
+    val editor = context.defaultSharedPreferences().edit()
+    (portableSettings + localResetSettings).forEach { editor.remove(it) }
+    check(editor.commit()) { "Could not reset settings" }
+  }
 
   fun getDefaultExportFilename(): String {
     val dateFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT)
-    return "mpvrx_settings_${dateFormat.format(Date())}.xml"
+    return "frame_settings_${dateFormat.format(Date())}.xml"
   }
 
   data class ImportStats(

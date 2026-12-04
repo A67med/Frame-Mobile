@@ -48,7 +48,6 @@ import app.gyrolet.mpvrx.ui.theme.AppConnectedShapeTokens
 import app.gyrolet.mpvrx.ui.theme.ConnectedLayout
 import app.gyrolet.mpvrx.ui.theme.rememberConnectedShape
 import app.gyrolet.mpvrx.ui.theme.spacing
-import app.gyrolet.mpvrx.ui.tv.tvContentFocus
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.LocalRootBackStack
 import app.gyrolet.mpvrx.ui.utils.navigateTo
@@ -98,7 +97,7 @@ object LuaScriptsScreen : ScrollableSettingsScreen {
             ?.firstOrNull { it.isFile && it.name == scriptName }
 
         if (scriptFile != null) {
-          val cacheFile = File(context.cacheDir, scriptName)
+          val cacheFile = File(File(context.cacheDir, "shared_scripts").apply { mkdirs() }, File(scriptName).name)
           context.contentResolver.openInputStream(scriptFile.uri)?.use { input ->
             cacheFile.outputStream().use { output -> input.copyTo(output) }
           }
@@ -169,7 +168,7 @@ object LuaScriptsScreen : ScrollableSettingsScreen {
         modifier =
           Modifier
             .fillMaxSize()
-            .tvContentFocus()
+
             .padding(padding),
         contentPadding =
           settingsContentPadding(

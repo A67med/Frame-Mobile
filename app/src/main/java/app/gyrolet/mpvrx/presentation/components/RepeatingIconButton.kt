@@ -9,6 +9,7 @@
 
 package app.gyrolet.mpvrx.presentation.components
 
+import androidx.compose.ui.draw.clip
 import android.view.MotionEvent
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.CircleShape
@@ -23,7 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInteropFilter
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -44,7 +44,7 @@ fun RepeatingIconButton(
   FilledTonalIconButton(
     modifier =
       modifier
-        .tvFocusHighlight(CircleShape, enabled = enabled, focusedScale = 1.06f)
+        .clip(CircleShape)
         .pointerInteropFilter {
           pressed =
             when (it.action) {

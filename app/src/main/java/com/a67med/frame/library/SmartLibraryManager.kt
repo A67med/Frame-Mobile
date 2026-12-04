@@ -540,7 +540,7 @@ class SmartLibraryManager(
     }
 
   /**
-   * Launches a direct video URI or user-entered HTTP/HTTPS/SMB/WebDAV URL in PlayerActivity.
+   * Launches a direct video URI or direct video stream URL in PlayerActivity.
    */
   fun launchDirectUri(
     activityContext: Context,

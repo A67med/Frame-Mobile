@@ -76,7 +76,6 @@ import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.liquidglass.LocalPlayerGlassSurfaceActive
 import app.gyrolet.mpvrx.ui.player.PlaybackSession
-import app.gyrolet.mpvrx.ui.player.controls.components.MiniAudioVisualizer
 import app.gyrolet.mpvrx.ui.theme.AppConnectedShapeTokens
 import app.gyrolet.mpvrx.ui.theme.ConnectedLayout
 import app.gyrolet.mpvrx.ui.theme.connectedShape
@@ -231,17 +230,7 @@ private fun PlaylistThumbnail(
     if (!hasArtwork && bitmap == null) {
       bitmap =
         withContext(Dispatchers.IO) {
-          val connectionId = item.networkConnectionId
-          if (connectionId != null && item.networkPath.isNotBlank()) {
-            thumbnailRepository.getThumbnailForNetworkSource(
-              connectionId = connectionId,
-              path = item.networkPath,
-              widthPx = thumbWidth,
-              heightPx = thumbHeight,
-            )
-          } else {
-            thumbnailRepository.getThumbnail(video, thumbWidth, thumbHeight)
-          }
+          thumbnailRepository.getThumbnail(video, thumbWidth, thumbHeight)
         }
     }
   }
@@ -774,11 +763,7 @@ fun PlaylistTrackListItem(
               modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
               contentAlignment = Alignment.Center,
             ) {
-              MiniAudioVisualizer(
-                isPlaying = isPlaybackActive,
-                color = accentColor,
-                modifier = Modifier.size(width = 16.dp, height = 14.dp),
-              )
+              Text(if (isPlaybackActive) "Playing" else "Paused", style = MaterialTheme.typography.labelSmall)
             }
           }
         }
@@ -1008,11 +993,7 @@ fun PlaylistTrackGridItem(
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                 contentAlignment = Alignment.Center,
               ) {
-                MiniAudioVisualizer(
-                  isPlaying = isPlaybackActive,
-                  color = accentColor,
-                  modifier = Modifier.size(width = 14.dp, height = 12.dp),
-                )
+                Text(if (isPlaybackActive) "Playing" else "Paused", style = MaterialTheme.typography.labelSmall)
               }
             }
           }

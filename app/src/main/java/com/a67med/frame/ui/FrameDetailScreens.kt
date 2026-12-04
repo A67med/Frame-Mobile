@@ -140,12 +140,19 @@ data class FrameMovieDetailScreen(
           else -> null
         }
       val idToLoad = tmdbId ?: localMedia?.tmdbId
-      if (idToLoad != null && tmdbClient.hasApiKey()) {
+      if (idToLoad != null) {
         tmdbDetail = tmdbClient.getMovieDetails(idToLoad).getOrNull()
       }
       isLoading = false
     }
 
+
+    val imdb = (tmdbDetail?.externalIds?.imdbId ?: localMedia?.imdbId)?.takeIf { it.matches(Regex("tt[0-9]{7,12}")) }
+    val wikidata = tmdbDetail?.externalIds?.wikidataId
+    var tomatoes by remember(resolvedTmdbId, wikidata) { mutableStateOf<String?>(null) }
+    LaunchedEffect(resolvedTmdbId, wikidata) {
+      if (resolvedTmdbId != null && wikidata != null) tomatoes = tmdbClient.rottenTomatoesMovie(resolvedTmdbId, wikidata)
+    }
 
     val title = tmdbDetail?.title?.ifBlank { null } ?: localMedia?.title ?: "Movie"
     val overview = tmdbDetail?.overview?.ifBlank { null } ?: localMedia?.overview.orEmpty()
@@ -300,6 +307,13 @@ data class FrameMovieDetailScreen(
               Text(overview, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+              MovieSiteLink("IMDb", app.gyrolet.mpvrx.R.drawable.ic_site_imdb, imdb?.let { "https://www.imdb.com/title/$it/" })
+              MovieSiteLink("Letterboxd", app.gyrolet.mpvrx.R.drawable.ic_site_letterboxd,
+                resolvedTmdbId?.takeIf { it > 0 }?.let { "https://letterboxd.com/tmdb/$it/" })
+              MovieSiteLink("Rotten Tomatoes", app.gyrolet.mpvrx.R.drawable.ic_site_rottentomatoes, tomatoes)
+            }
+
             if (digitalDates.isNotEmpty()) {
               Surface(
                 shape = RoundedCornerShape(12.dp),
@@ -443,7 +457,7 @@ data class FrameSeriesDetailScreen(
     var matchTarget by remember { mutableStateOf<LibraryMediaEntity?>(null) }
 
     LaunchedEffect(seriesTmdbId) {
-      if (seriesTmdbId != null && offlineSeries == null && tmdbClient.hasApiKey()) {
+      if (seriesTmdbId != null) {
         tvDetail = tmdbClient.getTvDetails(seriesTmdbId).getOrNull()
       }
     }
@@ -784,9 +798,11 @@ object FrameSearchScreen : Screen {
     var query by rememberSaveable { mutableStateOf("") }
     var localHits by remember { mutableStateOf<List<LibraryMediaEntity>>(emptyList()) }
     var onlineHits by remember { mutableStateOf<List<TmdbMediaSummary>>(emptyList()) }
+    var searchFailed by remember { mutableStateOf(false) }
     var isSearching by remember { mutableStateOf(false) }
 
     LaunchedEffect(query) {
+      searchFailed = false
       val trimmed = query.trim()
       if (trimmed.length < 2) {
         isSearching = false
@@ -798,7 +814,7 @@ object FrameSearchScreen : Screen {
       onlineHits = emptyList()
       localHits = libraryDao.searchLocalMedia(trimmed)
       if (tmdbClient.hasApiKey()) {
-        onlineHits = tmdbClient.searchMulti(trimmed).getOrNull()?.results.orEmpty().take(24)
+        onlineHits = tmdbClient.searchMulti(trimmed).onFailure { searchFailed = true }.getOrNull()?.results.orEmpty().take(24)
       }
       isSearching = false
     }
@@ -836,7 +852,8 @@ object FrameSearchScreen : Screen {
         modifier = Modifier.fillMaxSize().padding(padding),
         contentPadding = PaddingValues(bottom = 32.dp),
       ) {
-        if (query.trim().length >= 2 && !isSearching && localHits.isEmpty() && onlineHits.isEmpty()) {
+        if (searchFailed) item { Text("Online search unavailable", Modifier.padding(20.dp)) }
+        if (query.trim().length >= 2 && !searchFailed && !isSearching && localHits.isEmpty() && onlineHits.isEmpty()) {
           item { Text("No matching titles", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         if (isSearching) {
@@ -930,3 +947,17 @@ object FrameSearchScreen : Screen {
   }
 }
 
+
+@Composable
+private fun MovieSiteLink(name: String, logo: Int, url: String?) {
+  val context = LocalContext.current
+  IconButton(
+    onClick = { url?.let(context::openFrameLink) },
+    enabled = url != null,
+    modifier = Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+  ) {
+    androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(logo),
+      contentDescription = if (url == null) "$name unavailable" else "Open $name",
+      modifier = Modifier.size(22.dp))
+  }
+}

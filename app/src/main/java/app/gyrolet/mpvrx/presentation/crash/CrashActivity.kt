@@ -197,7 +197,7 @@ class CrashActivity : AppCompatActivity() {
 
       val file =
         withContext(Dispatchers.IO) {
-          File(activity.cacheDir, "mpvrx_logs.txt").apply { writeText(concatLogs(deviceInfo, exceptionString, appLog)) }
+          File(File(activity.cacheDir, "shared_logs").apply { mkdirs() }, "Frame-logs.txt").apply { writeText(concatLogs(deviceInfo, exceptionString, appLog)) }
         }
       withContext(Dispatchers.Main) { shareReportFile(activity, file) }
     }
@@ -229,11 +229,11 @@ class CrashActivity : AppCompatActivity() {
           appendLine()
           if (!crashLogs.isNullOrBlank()) {
             appendLine("Exception:")
-            appendLine(crashLogs)
+            appendLine(redactLocations(crashLogs))
             appendLine()
           }
           appendLine("App log:")
-          appendLine(appLog)
+          appendLine(redactLocations(appLog))
         }.toString()
 
     fun collectDeviceInfo(): String =

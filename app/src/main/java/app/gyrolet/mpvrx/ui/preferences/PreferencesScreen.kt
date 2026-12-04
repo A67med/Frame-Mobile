@@ -69,24 +69,15 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.rememberNavBackStack
 import app.gyrolet.mpvrx.R
-import app.gyrolet.mpvrx.preferences.SecureFolderPreferences
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.presentation.Screen
 import app.gyrolet.mpvrx.ui.icons.AppIcon
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusGroup
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
-import app.gyrolet.mpvrx.ui.securefolder.SecureFolderSettingsScreen
 import app.gyrolet.mpvrx.ui.theme.AppConnectedShapeTokens
 import app.gyrolet.mpvrx.ui.theme.ConnectedLayout
 import app.gyrolet.mpvrx.ui.theme.LocalEmphasizedTypography
 import app.gyrolet.mpvrx.ui.theme.rememberConnectedShape
-import app.gyrolet.mpvrx.ui.tv.TvFocusMemory
-import app.gyrolet.mpvrx.ui.tv.isTelevision
-import app.gyrolet.mpvrx.ui.tv.tryRequestFocus
-import app.gyrolet.mpvrx.ui.tv.tvContentFocus
-import app.gyrolet.mpvrx.ui.tv.tvFocusMemory
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.LocalShowSettingsBackArrow
 import app.gyrolet.mpvrx.ui.utils.LocalTwoPaneSettings
@@ -141,47 +132,32 @@ object PreferencesScreen : ScrollableSettingsScreen {
       }
     SideEffect { lastIconShapeIndex = iconShapeIndex }
     val iconShape = iconShapes[iconShapeIndex].toShape()
-    val television = isTelevision()
-    val sections =
-      settingsSections().mapNotNull { section ->
-        val items = section.items.filter { !television || TvSettingsPolicy.supportsScreen(it.screen) }
-        section.copy(items = items).takeIf { items.isNotEmpty() }
-      }
+
+    val sections = settingsSections().filter { it.items.isNotEmpty() }
 
     val configuration = LocalConfiguration.current
-    val useTwoPane = television || configuration.screenWidthDp >= 600
-    val categoryPaneFraction = if (!television && configuration.screenWidthDp < 840) 0.5f else 0.4f
+    val useTwoPane = configuration.screenWidthDp >= 600
+    val categoryPaneFraction = if (configuration.screenWidthDp < 840) 0.5f else 0.4f
 
     if (useTwoPane) {
       @Suppress("UNCHECKED_CAST")
       val detailBackstack = rememberNavBackStack(AppearancePreferencesScreen) as NavBackStack<Screen>
       val selectedScreen = detailBackstack.first()
-      val categoryFocusRequester = remember { FocusRequester() }
-      var detailFocusRequested by remember { mutableIntStateOf(0) }
-      var detailPaneFocused by remember { mutableStateOf(false) }
-      var detailPaneActivated by remember { mutableStateOf(false) }
-      BackHandler(enabled = television && detailPaneFocused && detailBackstack.size == 1) {
-        if (!TvFocusMemory.restore(PreferencesScreen)) categoryFocusRequester.tryRequestFocus()
-      }
       Row(modifier = Modifier.fillMaxSize()) {
-        Box(modifier = Modifier.weight(categoryPaneFraction).tvFocusGroup()) {
+        Box(modifier = Modifier.weight(categoryPaneFraction)) {
           SettingsPane(
             sections = sections,
             iconShape = iconShape,
             selectedScreen = selectedScreen,
-            modifier = Modifier.focusRequester(categoryFocusRequester),
             onScreenSelected = { screen ->
-              if (screen != selectedScreen || (television && detailBackstack.size > 1)) {
+              if (screen != selectedScreen) {
                 // Replace the category atomically without ever exposing an empty stack.
                 Snapshot.withMutableSnapshot {
                   detailBackstack[0] = screen
                   while (detailBackstack.size > 1) detailBackstack.removeAt(detailBackstack.lastIndex)
                 }
               }
-              if (television) {
-                detailPaneActivated = true
-                detailFocusRequested++
-              }
+
             },
           )
         }
@@ -194,10 +170,6 @@ object PreferencesScreen : ScrollableSettingsScreen {
           modifier =
             Modifier
               .weight(1f - categoryPaneFraction)
-              .onFocusChanged { focus ->
-                detailPaneFocused = focus.hasFocus
-                if (focus.hasFocus) detailPaneActivated = true
-              }.tvFocusGroup(),
         ) {
           CompositionLocalProvider(
             LocalBackStack provides detailBackstack,
@@ -207,8 +179,6 @@ object PreferencesScreen : ScrollableSettingsScreen {
               backStack = detailBackstack,
               modifier = Modifier.fillMaxSize(),
               opaqueBackground = true,
-              tvAutoFocus = !television || detailPaneActivated,
-              tvFocusRequestKey = detailFocusRequested,
             ) { screen ->
               CompositionLocalProvider(LocalShowSettingsBackArrow provides (screen != selectedScreen)) {
                 screen.Content()
@@ -265,7 +235,7 @@ object PreferencesScreen : ScrollableSettingsScreen {
         modifier =
           modifier
             .fillMaxSize()
-            .tvContentFocus()
+
             .padding(padding),
         contentPadding = settingsContentPadding(PaddingValues(bottom = 28.dp)),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -276,7 +246,7 @@ object PreferencesScreen : ScrollableSettingsScreen {
             modifier =
               Modifier
                 .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 18.dp)
-                .tvFocusMemory("settings-search"),
+                ,
           )
         }
 
@@ -295,9 +265,7 @@ object PreferencesScreen : ScrollableSettingsScreen {
   @Composable
   private fun settingsSections(): List<SettingsSection> {
     val colorScheme = MaterialTheme.colorScheme
-    val television = isTelevision()
-    val secureFolderPreferences = koinInject<SecureFolderPreferences>()
-    val isSecureFolderEntryHidden by secureFolderPreferences.isEntryPointHidden.collectAsState()
+
     return listOfNotNull(
       SettingsSection(
         title = stringResource(R.string.pref_section_appearance),
@@ -366,7 +334,7 @@ object PreferencesScreen : ScrollableSettingsScreen {
       SettingsSection(
         title =
           stringResource(
-            if (television) R.string.pref_section_display_controls else R.string.pref_section_gestures_controls,
+            R.string.pref_section_gestures_controls,
           ),
         tint = colorScheme.onTertiaryContainer,
         iconContainerColor = colorScheme.tertiaryContainer,
@@ -375,11 +343,11 @@ object PreferencesScreen : ScrollableSettingsScreen {
             SettingsDestination(
               title =
                 stringResource(
-                  if (television) R.string.pref_section_display_controls else R.string.pref_layout_title,
+                  R.string.pref_layout_title,
                 ),
               summary =
                 stringResource(
-                  if (television) R.string.pref_persistent_status_summary else R.string.pref_layout_summary,
+                  R.string.pref_layout_summary,
                 ),
               icon = Icons.RoundedFilled.GridView,
               screen = PlayerControlsPreferencesScreen,
@@ -404,16 +372,6 @@ object PreferencesScreen : ScrollableSettingsScreen {
               icon = Icons.RoundedFilled.Folder,
               screen = FoldersPreferencesScreen,
             ),
-            if (!isSecureFolderEntryHidden) {
-              SettingsDestination(
-                title = stringResource(R.string.secure_folder_settings_title),
-                summary = stringResource(R.string.secure_folder_settings_summary),
-                icon = Icons.RoundedFilled.Lock,
-                screen = SecureFolderSettingsScreen,
-              )
-            } else {
-              null
-            },
           ),
       ),
       SettingsSection(
@@ -496,7 +454,7 @@ private fun SettingsSearchEntry(
     modifier =
       modifier
         .fillMaxWidth()
-        .tvFocusHighlight(MaterialTheme.shapes.extraExtraLarge, focusedScale = 1.02f)
+        .clip(MaterialTheme.shapes.extraExtraLarge)
         .clip(MaterialTheme.shapes.extraExtraLarge)
         .clickable(onClick = onClick),
     shape = MaterialTheme.shapes.extraExtraLarge,
@@ -654,8 +612,8 @@ private fun SettingsDestinationRow(
     modifier =
       modifier
         .fillMaxWidth()
-        .tvFocusMemory(item.screen)
-        .tvFocusHighlight(shape, focusedScale = 1.01f)
+
+        .clip(shape)
         .clip(shape)
         .semantics { selected = isSelected }
         .clickable(onClick = onClick),

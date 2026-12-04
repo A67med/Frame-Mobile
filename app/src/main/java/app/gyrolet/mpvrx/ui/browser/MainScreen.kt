@@ -14,12 +14,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.presentation.Screen
-import app.gyrolet.mpvrx.ui.tv.TvEdgeToEdgeScreen
 import com.a67med.frame.ui.FrameMainShell
 import kotlinx.serialization.Serializable
 
 @Serializable
-object MainScreen : Screen, TvEdgeToEdgeScreen {
+object MainScreen : Screen {
   /**
    * Update selection state and navigation bar visibility
    * This method should be called whenever selection changes

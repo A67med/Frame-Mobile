@@ -53,22 +53,18 @@ import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.ui.icons.AppIcon
 import app.gyrolet.mpvrx.ui.theme.AppMotion
-import app.gyrolet.mpvrx.ui.tv.TvSafeArea
-import app.gyrolet.mpvrx.ui.tv.isTelevision
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 internal data class SheetWindow(
   val width: Dp,
   val height: Dp,
-  val television: Boolean,
 ) {
   private val landscape = width >= height
   private val large = minOf(width, height) >= 600.dp
 
   fun maxWidth(preferredWidth: Dp? = null): Dp =
     when {
-      television -> minOf((width - TvSafeArea.Horizontal * 2).coerceAtLeast(0.dp), preferredWidth ?: 960.dp)
       large -> minOf(width - 48.dp, preferredWidth ?: if (landscape) 1000.dp else 840.dp)
       landscape -> preferredWidth ?: minOf(width - 48.dp, 640.dp)
       else -> Dp.Unspecified
@@ -77,7 +73,7 @@ internal data class SheetWindow(
   fun maxHeight(
     availableHeight: Dp,
     keyboardVisible: Boolean,
-  ): Dp = if (!television && landscape && !keyboardVisible) availableHeight * 0.85f else availableHeight
+  ): Dp = if (landscape && !keyboardVisible) availableHeight * 0.85f else availableHeight
 
   fun initialHeight(
     availableHeight: Dp,
@@ -85,7 +81,7 @@ internal data class SheetWindow(
   ): Dp {
     val capped = maxHeight(availableHeight, keyboardVisible)
     return when {
-      television || landscape || keyboardVisible || availableHeight <= 440.dp -> capped
+      landscape || keyboardVisible || availableHeight <= 440.dp -> capped
       else -> (capped * (if (large) 0.66f else 0.62f)).coerceAtLeast(320.dp)
     }
   }
@@ -95,7 +91,7 @@ internal data class SheetWindow(
 @Composable
 internal fun sheetWindow(): SheetWindow {
   val configuration = LocalConfiguration.current
-  return SheetWindow(configuration.screenWidthDp.dp, configuration.screenHeightDp.dp, isTelevision())
+  return SheetWindow(configuration.screenWidthDp.dp, configuration.screenHeightDp.dp)
 }
 
 internal class CenteredSheetInsets(
@@ -224,7 +220,7 @@ internal fun ResponsiveBottomSheet(
   modifier: Modifier = Modifier,
   animateEntrance: Boolean = true,
   dismissEnabled: Boolean = true,
-  shape: Shape = bottomAttachedSheetShape(sheetWindow().television),
+  shape: Shape = bottomAttachedSheetShape(),
   containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
   contentColor: Color = contentColorFor(containerColor),
   showDragHandle: Boolean = true,
@@ -283,11 +279,10 @@ internal fun ResponsiveBottomSheet(
     ResponsiveSheetContent(
       window = window,
       reservedTopInsets = WindowInsets.safeDrawing,
-      modifier = if (window.television) Modifier.padding(vertical = TvSafeArea.Vertical) else Modifier,
     ) { resize ->
       SheetOpeningHandle(
         resize = resize,
-        showDragHandle = showDragHandle && !window.television && dismissEnabled,
+        showDragHandle = showDragHandle && dismissEnabled,
         gesturesEnabled = dismissEnabled,
         resizeEnabled =
           dismissEnabled &&

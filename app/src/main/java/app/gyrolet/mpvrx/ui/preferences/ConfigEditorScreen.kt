@@ -48,7 +48,6 @@ import app.gyrolet.mpvrx.ui.editor.MpvScriptEditor
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.player.MpvConfigCache
-import app.gyrolet.mpvrx.ui.tv.tvContentFocus
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.navigateTo
 import app.gyrolet.mpvrx.ui.utils.popSafely
@@ -357,7 +356,7 @@ data class ConfigEditorScreen(
         modifier =
           Modifier
             .fillMaxSize()
-            .tvContentFocus()
+
             .weight(1f)
             .imePadding(),
       ) {

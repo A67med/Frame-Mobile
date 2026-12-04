@@ -70,10 +70,6 @@ import app.gyrolet.mpvrx.ui.components.themedSegmentedButtonColors
 import app.gyrolet.mpvrx.ui.icons.AppIcon
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.player.controls.components.rememberTvInitialFocusRequester
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusGroup
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
-import app.gyrolet.mpvrx.ui.player.controls.components.tvInitialFocus
 import app.gyrolet.mpvrx.ui.theme.AppMotion
 import app.gyrolet.mpvrx.ui.theme.AppShapeScale
 import app.gyrolet.mpvrx.ui.utils.rememberAppHaptics
@@ -398,12 +394,11 @@ private fun SortTypeSelector(
   modifier: Modifier = Modifier,
 ) {
   val haptics = rememberAppHaptics()
-  val initialFocusRequester = rememberTvInitialFocusRequester(types.isNotEmpty(), requestKey = sortType)
   Row(
     modifier =
       modifier
         .fillMaxWidth()
-        .tvFocusGroup()
+
         .selectableGroup()
         .horizontalScroll(rememberScrollState()),
     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -432,8 +427,8 @@ private fun SortTypeSelector(
               .size(64.dp)
               .clip(AppShapeScale.large)
               .background(containerColor)
-              .then(if (selected) Modifier.tvInitialFocus(initialFocusRequester) else Modifier)
-              .tvFocusHighlight(AppShapeScale.large, focusedScale = 1.04f)
+
+              .clip(AppShapeScale.large)
               .selectable(
                 selected = selected,
                 role = Role.RadioButton,
@@ -584,7 +579,7 @@ private fun OptionChip(
     modifier =
       modifier
         .heightIn(min = 48.dp)
-        .tvFocusHighlight(AppShapeScale.medium, focusedScale = 1.03f),
+        .clip(AppShapeScale.medium),
     enabled = enabled,
     label = { Text(text = label, style = MaterialTheme.typography.labelLarge) },
     leadingIcon =
@@ -687,7 +682,7 @@ private fun GridColumnsNextSection(
           },
           valueRange = folderGridColumnSelector.valueRange,
           steps = folderGridColumnSelector.steps,
-          modifier = Modifier.fillMaxWidth().tvFocusHighlight(RoundedCornerShape(8.dp), focusedScale = 1.01f),
+          modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)),
         )
       }
 
@@ -727,7 +722,7 @@ private fun GridColumnsNextSection(
           },
           valueRange = videoGridColumnSelector.valueRange,
           steps = videoGridColumnSelector.steps,
-          modifier = Modifier.fillMaxWidth().tvFocusHighlight(RoundedCornerShape(8.dp), focusedScale = 1.01f),
+          modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)),
         )
       }
     }
@@ -762,7 +757,7 @@ private fun GridColumnsNextSection(
       },
       valueRange = selector.valueRange,
       steps = selector.steps,
-      modifier = Modifier.fillMaxWidth().tvFocusHighlight(RoundedCornerShape(8.dp), focusedScale = 1.01f),
+      modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)),
     )
   }
 }

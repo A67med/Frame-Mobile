@@ -134,14 +134,9 @@ class OnlineSubtitleOrchestrator(
 
       val results = jobs.map { it.await() }
       val collected = results.flatMap { it.getOrElse { emptyList() } }
-      if (collected.isNotEmpty()) {
-        Result.success(normalize(collected))
-      } else {
-        Result.failure(
-          results.firstOrNull { it.isFailure }?.exceptionOrNull()
-            ?: IllegalStateException("No subtitle providers are available"),
-        )
-      }
+      val error = results.firstNotNullOfOrNull { it.exceptionOrNull() }
+      if (collected.isEmpty() && error != null) Result.failure(error)
+      else Result.success(normalize(collected))
     }
 
   internal fun normalize(subtitles: List<OnlineSubtitle>): List<OnlineSubtitle> {

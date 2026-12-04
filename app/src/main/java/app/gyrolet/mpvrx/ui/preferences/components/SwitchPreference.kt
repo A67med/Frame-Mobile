@@ -36,7 +36,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.presentation.components.LocalCompactSheetControls
 import app.gyrolet.mpvrx.ui.components.IconSwitch
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
 import app.gyrolet.mpvrx.ui.preferences.LocalInsidePreferenceCard
 import app.gyrolet.mpvrx.ui.preferences.LocalPlayerSettingsPanel
 import app.gyrolet.mpvrx.ui.preferences.PreferenceTileVisualState
@@ -135,7 +134,7 @@ fun SwitchPreference(
           } else {
             Modifier
           },
-        ).tvFocusHighlight(shape, enabled = canChange, focusedScale = 1.01f),
+        ).clip(shape),
     shape = shape,
     color = containerColor,
   ) {

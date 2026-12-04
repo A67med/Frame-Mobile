@@ -53,7 +53,6 @@ import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.theme.AppMotion
 import app.gyrolet.mpvrx.ui.utils.rememberAppHaptics
-import app.gyrolet.mpvrx.utils.device.DeviceFormFactor
 import org.koin.compose.koinInject
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -169,7 +168,7 @@ internal fun VideoSwipeSurface(
   val leftSwipeZoneFraction = leftZonePercent.coerceIn(BrowserPreferences.VIDEO_SWIPE_ZONE_RANGE) / 100f
   val haptics = rememberAppHaptics()
   val reducedMotion = AppMotion.shouldReduceMotion()
-  val isTelevision = DeviceFormFactor.isTelevision(LocalContext.current)
+
   var dragOffset by remember(identity) { mutableFloatStateOf(0f) }
   var dragging by remember(identity) { mutableStateOf(false) }
   var thresholdReached by remember(identity) { mutableStateOf(false) }
@@ -207,13 +206,13 @@ internal fun VideoSwipeSurface(
         .pointerInput(
           identity,
           canSwipe,
-          isTelevision,
+          false,
           leftAction,
           rightAction,
           leftSwipeZoneFraction,
           rightSwipeZoneFraction,
         ) {
-          if (!canSwipe || isTelevision) return@pointerInput
+          if (!canSwipe) return@pointerInput
           val touchSlop = viewConfiguration.touchSlop
 
           awaitEachGesture {

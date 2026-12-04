@@ -53,8 +53,6 @@ private val livePlayerSettings =
     R.string.pref_player_keep_screen_on_when_paused_title,
     R.string.pref_player_external_display_projection_title,
     R.string.show_splash_ovals_on_double_tap_to_seek,
-    // Read on every D-pad seek.
-    R.string.pref_tv_seek_duration_title,
     R.string.show_time_on_double_tap_to_seek,
     R.string.pref_player_show_buffered_range_title,
     R.string.pref_player_show_chapter_indicators_title,
@@ -137,19 +135,7 @@ private val liveDecoderSettings =
     R.string.motion_title,
     R.string.motion_target_title,
     R.string.pref_decoder_dolby_vision_direct_title,
-  ) +
-    if (app.gyrolet.mpvrx.BuildConfig.MPV_SUPPORTS_FONGMI_EXTENSIONS) {
-      setOf(
-        // FongMi's mpv swaps the renderer of the playing video (android-set-gpu-output).
-        R.string.pref_decoder_gpu_next_title,
-        R.string.pref_decoder_vulkan_experimental_title,
-        // These take effect with the next decoder or file.
-        R.string.pref_decoder_vulkan_import_title,
-        R.string.pref_decoder_dovi_p7_title,
-      )
-    } else {
-      emptySet()
-    }
+  )
 
 private val settingNativeOptions =
   mapOf(

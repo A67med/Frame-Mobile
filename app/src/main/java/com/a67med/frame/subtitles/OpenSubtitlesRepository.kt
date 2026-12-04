@@ -6,6 +6,7 @@
 
 package com.a67med.frame.subtitles
 
+import app.gyrolet.mpvrx.repository.subtitle.readSubtitleBytes
 import android.net.Uri
 import app.gyrolet.mpvrx.preferences.SubtitlesPreferences
 import app.gyrolet.mpvrx.repository.subtitle.OnlineSubtitle
@@ -150,6 +151,8 @@ class OpenSubtitlesRepository(
 ) : OnlineSubtitleProvider {
   override val provider: SubtitleProvider = SubtitleProvider.OPENSUBTITLES
 
+  private val authenticatedClient = httpClient.newBuilder().followRedirects(false).followSslRedirects(false).build()
+
   private val json =
     Json {
       ignoreUnknownKeys = true
@@ -177,7 +180,7 @@ class OpenSubtitlesRepository(
         if (v1Result.isSuccess && v1Result.getOrNull().orEmpty().isNotEmpty()) {
           return@withContext v1Result
         }
-        if (!framePreferences.enableOpenSubtitlesV3Fallback.get()) {
+        if (!framePreferences.enableOpenSubtitlesV3Fallback.get() || request.imdbId.isNullOrBlank()) {
           return@withContext v1Result
         }
       }
@@ -199,6 +202,7 @@ class OpenSubtitlesRepository(
     mediaTitle: String,
   ): Result<Uri> =
     withContext(Dispatchers.IO) {
+      if (framePreferences.offlineModeOnly.get()) return@withContext Result.failure(IOException("Offline mode is enabled"))
       val fileId = subtitle.metadata[META_FILE_ID]?.toIntOrNull()
       if (fileId != null) {
         val apiKey = framePreferences.openSubtitlesApiKey.get().trim()
@@ -222,7 +226,7 @@ class OpenSubtitlesRepository(
     preferredLangs: List<String>,
   ): Result<List<OnlineSubtitle>> =
     runCatching {
-      val base = framePreferences.openSubtitlesBaseUrl.get().trim().trimEnd('/').ifEmpty { DEFAULT_V1_BASE }
+      val base = DEFAULT_V1_BASE
       val urlBuilder = "$base/subtitles".toHttpUrl().newBuilder()
       if (!request.movieHash.isNullOrBlank()) {
         urlBuilder.addQueryParameter("moviehash", request.movieHash)
@@ -250,12 +254,7 @@ class OpenSubtitlesRepository(
           .header("User-Agent", USER_AGENT)
           .header("Accept", "application/json")
 
-      val jwt = ensureJwtTokenIfConfigured(base, apiKey)
-      if (!jwt.isNullOrBlank()) {
-        reqBuilder.header("Authorization", "Bearer $jwt")
-      }
-
-      httpClient.newCall(reqBuilder.build()).execute().use { response ->
+      authorizedRequest(reqBuilder.build(), apiKey).use { response ->
         when (response.code) {
           401, 403 -> throw IOException("OpenSubtitles authentication failed (HTTP ${response.code}). Check your API key or login.")
           429 -> throw IOException("OpenSubtitles rate limit reached. Try again shortly.")
@@ -295,7 +294,7 @@ class OpenSubtitlesRepository(
   ): Result<List<OnlineSubtitle>> =
     runCatching {
       val imdbId = request.imdbId?.trim().orEmpty()
-      if (!imdbId.startsWith("tt")) return@runCatching emptyList()
+      if (!Regex("tt[0-9]{7,12}").matches(imdbId)) return@runCatching emptyList()
 
       val path =
         if (request.season != null && request.episode != null) {
@@ -349,7 +348,7 @@ class OpenSubtitlesRepository(
     fileId: Int,
   ): Result<String> =
     runCatching {
-      val base = framePreferences.openSubtitlesBaseUrl.get().trim().trimEnd('/').ifEmpty { DEFAULT_V1_BASE }
+      val base = DEFAULT_V1_BASE
       val body = """{"file_id":$fileId}""".toRequestBody("application/json".toMediaType())
       val reqBuilder =
         Request
@@ -360,12 +359,7 @@ class OpenSubtitlesRepository(
           .header("User-Agent", USER_AGENT)
           .header("Accept", "application/json")
 
-      val jwt = ensureJwtTokenIfConfigured(base, apiKey)
-      if (!jwt.isNullOrBlank()) {
-        reqBuilder.header("Authorization", "Bearer $jwt")
-      }
-
-      httpClient.newCall(reqBuilder.build()).execute().use { response ->
+      authorizedRequest(reqBuilder.build(), apiKey).use { response ->
         when (response.code) {
           401, 403 -> throw IOException("OpenSubtitles authorization required (HTTP ${response.code}).")
           406 -> throw IOException("OpenSubtitles daily download quota exceeded. Sign in with your OpenSubtitles account in Settings > Subtitles for higher quota.")
@@ -382,6 +376,28 @@ class OpenSubtitlesRepository(
       }
     }
 
+  private fun authorizedRequest(request: Request, apiKey: String): okhttp3.Response {
+    fun execute(token: String?): okhttp3.Response {
+      val signed = if (token == null) request else request.newBuilder().header("Authorization", "Bearer $token").build()
+      return authenticatedClient.newCall(signed).execute()
+    }
+
+    val token = ensureJwtTokenIfConfigured(DEFAULT_V1_BASE, apiKey)
+    val first = execute(token)
+    if (token == null || first.code !in setOf(401, 403)) return first
+    first.close()
+    val replacement = synchronized(this) {
+      if (framePreferences.openSubtitlesToken.get() == token) framePreferences.openSubtitlesToken.set("")
+      ensureJwtTokenIfConfigured(DEFAULT_V1_BASE, apiKey)
+    }
+    return execute(replacement).also { response ->
+      if (replacement != null && response.code in setOf(401, 403)) synchronized(this) {
+        if (framePreferences.openSubtitlesToken.get() == replacement) framePreferences.openSubtitlesToken.set("")
+      }
+    }
+  }
+
+  @Synchronized
   private fun ensureJwtTokenIfConfigured(
     base: String,
     apiKey: String,
@@ -405,7 +421,7 @@ class OpenSubtitlesRepository(
           .header("User-Agent", USER_AGENT)
           .header("Accept", "application/json")
           .build()
-      httpClient.newCall(req).execute().use { resp ->
+      authenticatedClient.newCall(req).execute().use { resp ->
         if (!resp.isSuccessful) return@runCatching null
         val login = json.decodeFromString<OsV1LoginResponse>(resp.body.string())
         login.token.takeIf { it.isNotBlank() }?.also { framePreferences.openSubtitlesToken.set(it) }
@@ -428,7 +444,7 @@ class OpenSubtitlesRepository(
       val bytes =
         httpClient.newCall(req).execute().use { response ->
           if (!response.isSuccessful) throw IOException("Failed to download subtitle (HTTP ${response.code}).")
-          response.body.bytes()
+          response.body.readSubtitleBytes()
         }
       fileStore.save(
         bytes = bytes,
@@ -454,7 +470,7 @@ class OpenSubtitlesRepository(
 
   companion object {
     private const val DEFAULT_V1_BASE = "https://api.opensubtitles.com/api/v1"
-    private const val USER_AGENT = "FrameAndroid v0.1.0"
+    private val USER_AGENT = "FrameAndroid v" + app.gyrolet.mpvrx.BuildConfig.VERSION_NAME.substringBefore('-')
     private const val META_FILE_ID = "opensubtitles_file_id"
 
     private val ISO3_TO_ISO1 =

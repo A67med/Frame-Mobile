@@ -16,7 +16,6 @@ import android.os.Environment
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,22 +29,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
-import androidx.core.os.LocaleListCompat
 import androidx.documentfile.provider.DocumentFile
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.domain.playbackstate.repository.PlaybackStateRepository
@@ -61,7 +57,6 @@ import app.gyrolet.mpvrx.presentation.crash.CrashActivity
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.player.MpvConfigCache
-import app.gyrolet.mpvrx.ui.player.PlaybackSession
 import app.gyrolet.mpvrx.ui.preferences.components.PreferenceAction
 import app.gyrolet.mpvrx.ui.preferences.components.RestartRequiredDialog
 import app.gyrolet.mpvrx.ui.preferences.components.SwitchPreference
@@ -78,49 +73,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import org.koin.compose.koinInject
 import java.io.File
-import java.util.Locale
 import app.gyrolet.mpvrx.presentation.components.AppAlertDialog as AlertDialog
 import app.gyrolet.mpvrx.presentation.components.AppDialogTextButton as TextButton
 import app.gyrolet.mpvrx.ui.components.AppToast as Toast
 import app.gyrolet.mpvrx.ui.preferences.components.AppListPreference as ListPreference
 import app.gyrolet.mpvrx.ui.preferences.components.AppPreference as Preference
 import app.gyrolet.mpvrx.ui.preferences.components.AppSliderPreference as SliderPreference
-
-private enum class AppLanguage(
-  val languageTag: String,
-) {
-  SystemDefault(""),
-  English("en"),
-  Arabic("ar"),
-  German("de"),
-  Spanish("es"),
-  French("fr"),
-  Hindi("hi"),
-  Japanese("ja"),
-  PortugueseBrazil("pt-BR"),
-  Russian("ru"),
-  SimplifiedChinese("zh-CN"),
-  Ukrainian("uk"),
-  ;
-
-  fun displayName(context: android.content.Context): String {
-    if (this == SystemDefault) return context.getString(R.string.pref_app_language_system_default)
-    val locale = Locale.forLanguageTag(languageTag)
-    return locale.getDisplayName(locale)
-  }
-
-  companion object {
-    fun fromLanguageTag(languageTag: String): AppLanguage {
-      if (languageTag.isBlank()) return SystemDefault
-      return entries.firstOrNull { it.languageTag.equals(languageTag, ignoreCase = true) }
-        ?: entries.firstOrNull {
-          it != SystemDefault &&
-            Locale.forLanguageTag(it.languageTag).language == Locale.forLanguageTag(languageTag).language
-        }
-        ?: SystemDefault
-    }
-  }
-}
 
 @Serializable
 object AdvancedPreferencesScreen : ScrollableSettingsScreen {
@@ -139,18 +97,6 @@ object AdvancedPreferencesScreen : ScrollableSettingsScreen {
     var showExportDialog by remember { mutableStateOf(false) }
     var importStats by remember { mutableStateOf<SettingsManager.ImportStats?>(null) }
     var exportStats by remember { mutableStateOf<SettingsManager.ExportStats?>(null) }
-    var pendingAppLanguage by remember { mutableStateOf<AppLanguage?>(null) }
-    val configuration = LocalConfiguration.current
-    val currentAppLanguage =
-      remember(configuration) {
-        AppLanguage.fromLanguageTag(
-          AppCompatDelegate
-            .getApplicationLocales()
-            .get(0)
-            ?.toLanguageTag()
-            .orEmpty(),
-        )
-      }
     val playbackHistoryClearedMessage = stringResource(R.string.pref_advanced_cleared_playback_history)
     val fontsCacheClearedMessage = stringResource(R.string.pref_advanced_cleared_fonts_cache)
     val unknownError = stringResource(R.string.generic_unknown_error)
@@ -307,26 +253,6 @@ object AdvancedPreferencesScreen : ScrollableSettingsScreen {
           },
         )
       }
-    }
-
-    pendingAppLanguage?.let { language ->
-      RestartRequiredDialog(
-        title = stringResource(R.string.pref_app_language_restart_title),
-        message = stringResource(R.string.pref_app_language_restart_message),
-        confirmLabel = stringResource(R.string.pref_app_language_restart_now),
-        onDismiss = { pendingAppLanguage = null },
-        onConfirm = {
-          pendingAppLanguage = null
-          val locales =
-            if (language == AppLanguage.SystemDefault) {
-              LocaleListCompat.getEmptyLocaleList()
-            } else {
-              LocaleListCompat.forLanguageTags(language.languageTag)
-            }
-          AppCompatDelegate.setApplicationLocales(locales)
-          PlaybackSession.updateStatisticsLanguage(context.applicationContext, locales)
-        },
-      )
     }
 
     Scaffold(
@@ -669,51 +595,17 @@ object AdvancedPreferencesScreen : ScrollableSettingsScreen {
 
               PreferenceDivider()
 
-              DevicePreference(R.string.pref_custom_buttons_title) {
-                ExpressivePreferenceItem {
-                  Preference(
-                    title = { Text(stringResource(R.string.pref_custom_buttons_title)) },
-                    summary = {
-                      Text(
-                        stringResource(R.string.pref_custom_buttons_summary),
-                        color = MaterialTheme.colorScheme.outline,
-                      )
-                    },
-                    onClick = {
-                      backStack.navigateTo(app.gyrolet.mpvrx.ui.preferences.CustomButtonScreen)
-                    },
-                  )
-                }
-              }
-            }
-          }
-
-          // Language and notification style share one connected Advanced group.
-          item {
-            PreferenceSectionHeader(
-              position = PreferenceSectionPosition.Middle,
-              title = stringResource(R.string.pref_advanced),
-              modifier = Modifier.settingsSearchTarget(R.string.pref_advanced),
-            )
-          }
-
-          item {
-            PreferenceCard {
               ExpressivePreferenceItem {
-                ListPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.pref_app_language_title),
-                  value = currentAppLanguage,
-                  onValueChange = { language ->
-                    if (language != currentAppLanguage) pendingAppLanguage = language
-                  },
-                  values = AppLanguage.entries,
-                  valueToText = { AnnotatedString(it.displayName(context)) },
-                  title = { Text(stringResource(R.string.pref_app_language_title)) },
+                Preference(
+                  title = { Text(stringResource(R.string.pref_custom_buttons_title)) },
                   summary = {
                     Text(
-                      text = currentAppLanguage.displayName(context),
+                      stringResource(R.string.pref_custom_buttons_summary),
                       color = MaterialTheme.colorScheme.outline,
                     )
+                  },
+                  onClick = {
+                    backStack.navigateTo(app.gyrolet.mpvrx.ui.preferences.CustomButtonScreen)
                   },
                 )
               }

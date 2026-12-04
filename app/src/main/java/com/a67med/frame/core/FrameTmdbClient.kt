@@ -6,6 +6,7 @@
 
 package com.a67med.frame.core
 
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
@@ -88,6 +89,7 @@ data class TmdbCredits(
 
 @Serializable
 data class TmdbExternalIds(
+  @SerialName("wikidata_id") val wikidataId: String? = null,
   @SerialName("imdb_id") val imdbId: String? = null,
 )
 
@@ -256,6 +258,7 @@ data class TmdbWatchProvidersResponse(
 class FrameTmdbClient(
   private val httpClient: OkHttpClient,
   private val preferences: FramePreferences,
+  private val cache: com.a67med.frame.data.RadarCacheDao,
 ) {
   private val json =
     Json {
@@ -340,14 +343,53 @@ class FrameTmdbClient(
   suspend fun discoverTv(params: Map<String, String>): Result<TmdbPagedResponse<TmdbMediaSummary>> =
     get("discover/tv", params + ("include_adult" to "false"))
 
+  suspend fun rottenTomatoesMovie(tmdbId: Int, wikidataId: String): String? = withContext(Dispatchers.IO) {
+    if (!wikidataId.matches(Regex("Q[1-9][0-9]{0,14}"))) return@withContext null
+    val key = "detail:rt:$tmdbId:$wikidataId"
+    val stored = cache.get(key)?.takeIf { System.currentTimeMillis() - it.updatedAt in 0..2_592_000_000L }
+    val pathFormat = Regex("m/[a-z0-9_-]+")
+    val path = stored?.payloadJson?.takeIf(pathFormat::matches) ?: run {
+      if (preferences.offlineModeOnly.get()) return@withContext null
+      // Wikidata's individual claims API avoids pulling the full film entity with all translations.
+      fun identifiers(property: String): Set<String> {
+        val url = "https://www.wikidata.org/w/api.php?action=wbgetclaims&format=json&entity=$wikidataId&property=$property"
+        val req = Request.Builder().url(url).header("User-Agent", "Frame Android (github.com/A67med/Frame-Mobile)").build()
+        return httpClient.newCall(req).execute().use { response ->
+          if (!response.isSuccessful) throw IOException("Film identifiers unavailable")
+          val claims = org.json.JSONObject(response.body.string()).optJSONObject("claims")?.optJSONArray(property)
+          buildSet {
+            if (claims != null) for (i in 0 until claims.length()) {
+              val claim = claims.getJSONObject(i)
+              if (claim.optString("rank") == "deprecated") continue
+              claim.optJSONObject("mainsnak")?.optJSONObject("datavalue")?.optString("value")
+                ?.takeIf(String::isNotBlank)?.let(::add)
+            }
+          }
+        }
+      }
+      try {
+        if (identifiers("P4947") != setOf(tmdbId.toString())) return@withContext null
+        val slug = identifiers("P1258").singleOrNull()?.takeIf(pathFormat::matches) ?: return@withContext null
+        cache.put(com.a67med.frame.data.RadarCacheEntity(key, slug, System.currentTimeMillis()))
+        cache.trimDetails()
+        slug
+      } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+      } catch (_: Exception) {
+        return@withContext null
+      }
+    }
+    "https://www.rottentomatoes.com/$path"
+  }
+
   suspend fun getMovieDetails(tmdbId: Int): Result<TmdbMovieDetail> =
-    get(
+    cachedDetail(
       "movie/$tmdbId",
       mapOf("append_to_response" to "credits,release_dates,external_ids,recommendations"),
     )
 
   suspend fun getTvDetails(tmdbId: Int): Result<TmdbTvDetail> =
-    get(
+    cachedDetail(
       "tv/$tmdbId",
       mapOf("append_to_response" to "credits,external_ids,recommendations"),
     )
@@ -355,7 +397,7 @@ class FrameTmdbClient(
   suspend fun getTvSeason(
     seriesId: Int,
     seasonNumber: Int,
-  ): Result<TmdbSeasonDetail> = get("tv/$seriesId/season/$seasonNumber")
+  ): Result<TmdbSeasonDetail> = cachedDetail("tv/$seriesId/season/$seasonNumber")
 
   suspend fun getPersonDetails(personId: Int): Result<TmdbPersonDetail> =
     get(
@@ -370,6 +412,25 @@ class FrameTmdbClient(
     mediaType: String,
     tmdbId: Int,
   ): Result<TmdbWatchProvidersResponse> = get("$mediaType/$tmdbId/watch/providers")
+
+  private suspend inline fun <reified T> cachedDetail(path: String, params: Map<String, String> = emptyMap()): Result<T> {
+    val key = "detail:${preferences.tmdbLanguage.get()}:$path"
+    val result = get<T>(path, params)
+    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+    val now = System.currentTimeMillis()
+    val since = now - 30L * 24 * 60 * 60 * 1000
+    if (result.isSuccess) {
+      val value = result.getOrThrow()
+      runCatching {
+        cache.put(com.a67med.frame.data.RadarCacheEntity(key, json.encodeToString(value), now))
+        cache.prune(since)
+        cache.trimDetails()
+      }
+      return result
+    }
+    val entry = cache.get(key)?.takeIf { it.updatedAt >= since } ?: return result
+    return runCatching { json.decodeFromString<T>(entry.payloadJson) }.takeIf { it.isSuccess } ?: result
+  }
 
   private suspend inline fun <reified T> get(
     path: String,

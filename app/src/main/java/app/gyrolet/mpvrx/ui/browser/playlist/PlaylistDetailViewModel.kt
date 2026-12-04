@@ -11,7 +11,6 @@ package app.gyrolet.mpvrx.ui.browser.playlist
 
 import android.app.Application
 import android.net.Uri
-import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -22,15 +21,9 @@ import app.gyrolet.mpvrx.database.repository.PlaylistItemInput
 import app.gyrolet.mpvrx.database.repository.PlaylistRepository
 import app.gyrolet.mpvrx.domain.archive.ZipArchiveMedia
 import app.gyrolet.mpvrx.domain.media.model.Video
-import app.gyrolet.mpvrx.domain.network.ConnectionStatus
-import app.gyrolet.mpvrx.domain.network.DlnaPath
-import app.gyrolet.mpvrx.domain.network.NetworkConnection
 import app.gyrolet.mpvrx.domain.network.NetworkPlaybackUri
-import app.gyrolet.mpvrx.domain.network.NetworkProtocol
 import app.gyrolet.mpvrx.preferences.BrowserPreferences
 import app.gyrolet.mpvrx.repository.MediaFileRepository
-import app.gyrolet.mpvrx.repository.NetworkProbeResult
-import app.gyrolet.mpvrx.repository.NetworkRepository
 import app.gyrolet.mpvrx.ui.browser.base.BaseBrowserViewModel
 import app.gyrolet.mpvrx.ui.player.extractLocalPath
 import app.gyrolet.mpvrx.ui.player.resolveUri
@@ -48,7 +41,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import java.io.File
@@ -57,12 +49,6 @@ data class PlaylistVideoItem(
   val playlistItem: PlaylistItemEntity,
   val video: Video,
   val isNetwork: Boolean = false,
-  /** Backing connection for network entries; null for local files. Drives the source warning dot. */
-  val connectionId: Long? = null,
-  /** Network transport of the backing connection; null means the entry is a local file. */
-  val protocol: NetworkProtocol? = null,
-  /** Display name of the backing connection; null for local files. */
-  val connectionName: String? = null,
   /** Share-relative path for network entries, parent directory for local ones. */
   val sourcePath: String? = null,
   val isAvailable: Boolean = true,
@@ -76,7 +62,6 @@ class PlaylistDetailViewModel(
 ) : BaseBrowserViewModel(application),
   KoinComponent {
   private val playlistRepository: PlaylistRepository by inject()
-  private val networkRepository: NetworkRepository by inject()
   private val browserPreferences: BrowserPreferences by inject()
   // Using MediaFileRepository singleton directly
 
@@ -94,17 +79,9 @@ class PlaylistDetailViewModel(
   private val _isLoading = MutableStateFlow(true)
   val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
-  /**
-   * Live per-connection status, read straight from [NetworkRepository] so the playlist's source
-   * dots always agree with what the Network tab shows for the same connection.
-   */
-  val connectionStatuses: StateFlow<Map<Long, ConnectionStatus>> = networkRepository.connectionStatuses
 
   companion object {
     private const val TAG = "PlaylistDetailViewModel"
-
-    /** Upper bound on the pre-playback reachability probe; see [probeIfNetwork]. */
-    private const val NETWORK_PROBE_TIMEOUT_MS = 6_000L
 
     fun factory(
       application: Application,
@@ -128,21 +105,18 @@ class PlaylistDetailViewModel(
       val viewPreferences = browserPreferences.playlistItemView
       combine(
         playlistRepository.observePlaylistItems(playlistId),
-        // Connections are part of the input: deleting or re-creating one must re-evaluate every
-        // entry that references it instead of waiting for the playlist itself to be reloaded.
-        networkRepository.observeAllConnectionsIncludingDeleted(),
         playlistRepository.observePlaylistById(playlistId),
         combine(
           viewPreferences.showFramerateInResolution.changes(),
           viewPreferences.showSubtitleIndicator.changes(),
           viewPreferences.showCodecSupportIndicator.changes(),
         ) { _, _, _ -> Unit },
-      ) { items, connections, playlist, _ -> Triple(items, connections, playlist) }
-        .collectLatest { (items, connections, playlist) ->
+      ) { items, playlist, _ -> items to playlist }
+        .collectLatest { (items, playlist) ->
           _playlist.value = playlist
           _isLoading.value = true
           try {
-            _videoItems.value = buildVideoItems(playlist, items, connections)
+            _videoItems.value = buildVideoItems(playlist, items)
           } finally {
             _isLoading.value = false
           }
@@ -154,7 +128,6 @@ class PlaylistDetailViewModel(
   private suspend fun buildVideoItems(
     playlist: PlaylistEntity?,
     items: List<PlaylistItemEntity>,
-    connections: List<NetworkConnection>,
   ): List<PlaylistVideoItem> {
     if (items.isEmpty()) return emptyList()
     if (playlist?.isM3uPlaylist == true) return buildM3UVideoItems(playlist, items)
@@ -166,7 +139,6 @@ class PlaylistDetailViewModel(
         .filterNotNull()
         .distinct()
         .associateWith { ZipArchiveMedia.sourceAvailable(getApplication(), it) }
-    val connectionsById = connections.associateBy { it.id }
 
     // For regular playlists, use the existing logic with MediaFileRepository
     val fileObjects =
@@ -199,10 +171,7 @@ class PlaylistDetailViewModel(
       archiveSources[index]?.let { source ->
         return@mapIndexedNotNull buildArchiveVideoItem(item, source, availableArchives[source] == true)
       }
-      val networkRef = networkRefs[index]
-      if (networkRef != null) {
-        return@mapIndexedNotNull buildNetworkVideoItem(item, networkRef, connectionsById[networkRef.connectionId])
-      }
+      if (networkRefs[index] != null) return@mapIndexedNotNull null
 
       val file = fileObjects.getOrNull(index) ?: File(item.filePath)
       val fileExists = file.exists()
@@ -309,7 +278,6 @@ class PlaylistDetailViewModel(
           buildVideoItems(
             playlist,
             playlistRepository.getPlaylistItems(playlistId),
-            networkRepository.getAllConnectionsIncludingDeleted(),
           )
       } catch (e: CancellationException) {
         throw e
@@ -319,29 +287,6 @@ class PlaylistDetailViewModel(
         _isLoading.value = false
       }
     }
-
-  /**
-   * Null for local entries — there is nothing to probe. For network entries, classifies whether
-   * the backing connection is usable *before* the player opens, so an offline server produces a
-   * prompt instead of a long misleading "loading" state.
-   *
-   * Bounded: a route that silently drops packets would otherwise wait out the HTTP client's own
-   * connect timeout. A premature UNREACHABLE is recoverable — tapping the entry again re-probes.
-   */
-  suspend fun probeIfNetwork(item: PlaylistVideoItem): NetworkProbeResult? {
-    if (!item.isNetwork) return null
-    val ref = NetworkPlaybackUri.parse(item.playlistItem.filePath) ?: return NetworkProbeResult.UNREACHABLE
-    val connection = networkRepository.getConnectionById(ref.connectionId) ?: return NetworkProbeResult.UNREACHABLE
-    val startedAt = SystemClock.elapsedRealtime()
-    val result =
-      withTimeoutOrNull(NETWORK_PROBE_TIMEOUT_MS) { networkRepository.probe(connection) }
-        ?: NetworkProbeResult.UNREACHABLE
-    Log.d(
-      TAG,
-      "Probe connection=${ref.connectionId} -> $result in ${SystemClock.elapsedRealtime() - startedAt}ms",
-    )
-    return result
-  }
 
   suspend fun removeVideosFromPlaylist(videos: List<Video>) {
     val items = playlistRepository.getPlaylistItems(playlistId)
@@ -436,58 +381,6 @@ class PlaylistDetailViewModel(
       sourcePath = source,
       isAvailable = available,
       unavailableReasonRes = if (available) null else R.string.playlist_unavailable_file,
-    )
-  }
-
-  /**
-   * Builds a playlist entry backed by a saved network connection.
-   *
-   * Availability is deliberately shallow: only the connection *config* is checked, never the
-   * server. Probing reachability here would block list loading, and a connection that is simply
-   * offline must not be reported as missing — that case is left to the player's error path.
-   */
-  private fun buildNetworkVideoItem(
-    item: PlaylistItemEntity,
-    ref: NetworkPlaybackUri.Reference,
-    connection: NetworkConnection?,
-  ): PlaylistVideoItem {
-    val isAudioFile =
-      FileTypeUtils.isAudioFile(File(item.fileName)) ||
-        (connection?.protocol == NetworkProtocol.DLNA && DlnaPath.isAudio(ref.path))
-    // A tombstoned connection still names the share it pointed at, so the badge keeps saying
-    // "WebDAV", but it is not usable: the row exists only so a re-created connection can revive it.
-    val available = connection != null && !connection.isDeleted
-    return PlaylistVideoItem(
-      playlistItem = item,
-      video =
-        Video(
-          id = item.id.toLong(),
-          title = item.fileName,
-          displayName = item.fileName,
-          path = item.filePath,
-          uri = Uri.parse(item.filePath),
-          duration = 0L,
-          durationFormatted = "--",
-          size = item.fileSize ?: 0L,
-          sizeFormatted = item.fileSize?.let { MediaUtils.formatFileSize(it) } ?: "--",
-          dateModified = item.addedAt / 1000L,
-          dateAdded = item.addedAt / 1000L,
-          mimeType = if (isAudioFile) "audio/*" else "video/*",
-          bucketId = "network_${ref.connectionId}",
-          bucketDisplayName = connection?.name ?: "",
-          width = 0,
-          height = 0,
-          fps = 0f,
-          resolution = "--",
-          isAudio = isAudioFile,
-        ),
-      isNetwork = true,
-      connectionId = ref.connectionId,
-      protocol = connection?.protocol,
-      connectionName = connection?.name,
-      sourcePath = if (connection?.protocol == NetworkProtocol.DLNA) null else ref.path.value,
-      isAvailable = available,
-      unavailableReasonRes = if (available) null else R.string.playlist_unavailable_connection,
     )
   }
 

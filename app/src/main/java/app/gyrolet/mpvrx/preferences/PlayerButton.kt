@@ -33,13 +33,11 @@ enum class PlayerButton(
   FRAME_NAVIGATION(Icons.RoundedFilled.CameraAlt),
   VIDEO_ZOOM(Icons.RoundedFilled.ZoomIn),
   PICTURE_IN_PICTURE(Icons.RoundedFilled.PictureInPictureAlt),
-  CAST(Icons.RoundedFilled.Cast),
   ASPECT_RATIO(Icons.RoundedFilled.AspectRatio),
   LOCK_CONTROLS(Icons.RoundedFilled.LockOpen),
   VIDEO_QUALITY(Icons.RoundedFilled.Hd),
   AUDIO_TRACK(Icons.RoundedFilled.Audiotrack),
   SUBTITLES(Icons.RoundedFilled.Subtitles),
-  CLIP(Icons.RoundedFilled.ContentCut),
   MORE_OPTIONS(Icons.RoundedFilled.MoreVert),
   CURRENT_CHAPTER(Icons.RoundedFilled.Bookmarks), // <-- CHANGED ICON
   REPEAT_MODE(Icons.RoundedFilled.Repeat),
@@ -56,7 +54,6 @@ enum class PlayerButton(
   SCOPES(Icons.RoundedFilled.Mystery),
   PLAYLIST(Icons.RoundedFilled.PlaylistPlay),
   MOTION_INTERPOLATION(Icons.RoundedFilled.MotionInterpolation),
-  SWITCH_PLAYER_LAYOUT(Icons.RoundedFilled.ReplaceAudio),
   NONE(Icons.RoundedFilled.Bookmarks),
 }
 
@@ -89,13 +86,11 @@ fun getPlayerButtonLabel(button: PlayerButton): String =
     PlayerButton.FRAME_NAVIGATION -> stringResource(R.string.btn_label_frame_nav)
     PlayerButton.VIDEO_ZOOM -> stringResource(R.string.btn_label_zoom)
     PlayerButton.PICTURE_IN_PICTURE -> stringResource(R.string.btn_label_pip)
-    PlayerButton.CAST -> stringResource(R.string.btn_label_cast)
     PlayerButton.ASPECT_RATIO -> stringResource(R.string.btn_label_aspect)
     PlayerButton.LOCK_CONTROLS -> stringResource(R.string.btn_label_lock)
     PlayerButton.VIDEO_QUALITY -> stringResource(R.string.player_video_quality_button)
     PlayerButton.AUDIO_TRACK -> stringResource(R.string.btn_label_audio)
     PlayerButton.SUBTITLES -> stringResource(R.string.btn_label_subtitles)
-    PlayerButton.CLIP -> stringResource(R.string.clip_action)
     PlayerButton.MORE_OPTIONS -> stringResource(R.string.btn_label_more)
     PlayerButton.CURRENT_CHAPTER -> stringResource(R.string.btn_label_chapter)
     PlayerButton.REPEAT_MODE -> stringResource(R.string.btn_label_repeat_mode)
@@ -112,6 +107,5 @@ fun getPlayerButtonLabel(button: PlayerButton): String =
     PlayerButton.SCOPES -> stringResource(R.string.btn_label_scopes)
     PlayerButton.PLAYLIST -> stringResource(R.string.ui_playlist)
     PlayerButton.MOTION_INTERPOLATION -> stringResource(R.string.btn_label_motion_interpolation)
-    PlayerButton.SWITCH_PLAYER_LAYOUT -> stringResource(R.string.player_switch_to_audio)
     PlayerButton.NONE -> stringResource(R.string.btn_label_none)
   }

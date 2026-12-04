@@ -18,7 +18,6 @@ import app.gyrolet.mpvrx.database.repository.PlaylistRepository
 import app.gyrolet.mpvrx.domain.network.NetworkPlaybackUri
 import app.gyrolet.mpvrx.domain.network.NetworkProtocol
 import app.gyrolet.mpvrx.repository.MediaFileRepository
-import app.gyrolet.mpvrx.repository.NetworkRepository
 import app.gyrolet.mpvrx.utils.logging.Log
 import app.gyrolet.mpvrx.utils.media.MediaLibraryEvents
 import app.gyrolet.mpvrx.utils.storage.LocalPlaylistScanner
@@ -53,7 +52,6 @@ class PlaylistViewModel(
 ) : androidx.lifecycle.AndroidViewModel(application),
   KoinComponent {
   private val repository: PlaylistRepository by inject()
-  private val networkRepository: NetworkRepository by inject()
   // Using MediaFileRepository singleton directly
 
   private val _playlistsWithCount = MutableStateFlow<List<PlaylistWithCount>>(emptyList())
@@ -142,15 +140,8 @@ class PlaylistViewModel(
     val sources: List<NetworkProtocol?>,
   )
 
-  /**
-   * Counts the entries that are still usable and reports which sources they come from, so the
-   * card can badge every distinct source the playlist actually contains.
-   *
-   * [protocolById] is resolved once by the caller rather than per playlist.
-   */
   private suspend fun getPlaylistStats(
     playlist: PlaylistEntity,
-    protocolById: Map<Long, NetworkProtocol>,
   ): PlaylistStats {
     // M3U entries are remote streams rather than files, so those cards keep their playlist-type
     // badge instead of per-source chips.
@@ -161,11 +152,7 @@ class PlaylistViewModel(
     val items = repository.getPlaylistItems(playlist.id)
     if (items.isEmpty()) return PlaylistStats(0, emptyList())
 
-    // Parsed once per entry: constructing the URI is the costly part and both the counting and the
-    // source badges need the same answer.
-    val references = items.map { NetworkPlaybackUri.parse(it.filePath) }
-    val networkItems = items.filterIndexed { index, _ -> references[index] != null }
-    val localItems = items.filterIndexed { index, _ -> references[index] == null }
+    val localItems = items.filter { NetworkPlaybackUri.parse(it.filePath) == null }
 
     val bucketIds =
       localItems
@@ -176,34 +163,14 @@ class PlaylistViewModel(
     val allVideos = MediaFileRepository.getVideosForBuckets(getApplication(), bucketIds, includeAudioOverride = true)
     val knownPaths = allVideos.mapTo(mutableSetOf()) { it.path }
 
-    // Network entries are mpvrx-network:// references with no local file to verify: they always
-    // count. Only local entries are checked against MediaStore for a file that still exists —
-    // their paths are meaningless as filesystem paths, so mixing them in would drop them entirely.
     val liveLocalItems = localItems.filter { item -> item.filePath in knownPaths }
 
-    val protocols =
-      references
-        .filterNotNull()
-        .mapNotNull { protocolById[it.connectionId] }
-        .distinct()
-        .sortedBy { it.ordinal }
-
-    val sources =
-      buildList {
-        if (liveLocalItems.isNotEmpty()) add(null)
-        addAll(protocols)
-      }
-
-    return PlaylistStats(liveLocalItems.size + networkItems.size, sources)
+    return PlaylistStats(liveLocalItems.size, if (liveLocalItems.isEmpty()) emptyList() else listOf(null))
   }
 
-  /** Resolves connection protocols once, then counts and badges every visible playlist. */
   private suspend fun loadPlaylistsWithCounts(playlists: List<PlaylistEntity>): List<PlaylistWithCount> {
-    // Tombstones included: a playlist entry keeps naming its share after that connection is
-    // deleted, so the badge stays honest instead of silently dropping to "Local".
-    val protocolById = networkRepository.getAllConnectionsIncludingDeleted().associate { it.id to it.protocol }
     return visiblePlaylists(playlists).map { playlist ->
-      val stats = getPlaylistStats(playlist, protocolById)
+      val stats = getPlaylistStats(playlist)
       PlaylistWithCount(playlist, stats.count, stats.sources)
     }
   }
@@ -258,12 +225,6 @@ class PlaylistViewModel(
     url: String,
     userAgent: String? = null,
   ): Result<Long> = repository.createM3UPlaylist(url, userAgent)
-
-  suspend fun createXtreamPlaylist(
-    serverUrl: String,
-    username: String,
-    password: String,
-  ): Result<Long> = repository.createXtreamPlaylist(serverUrl, username, password)
 
   suspend fun createM3UPlaylistFromFile(uri: android.net.Uri): Result<Long> =
     repository.createM3UPlaylistFromFile(getApplication(), uri)

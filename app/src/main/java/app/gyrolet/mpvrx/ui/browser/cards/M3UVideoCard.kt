@@ -52,7 +52,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.domain.media.model.Video
-import app.gyrolet.mpvrx.domain.network.NetworkPlaybackUri
 import app.gyrolet.mpvrx.domain.thumbnail.ThumbnailRepository
 import app.gyrolet.mpvrx.preferences.AppearancePreferences
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
@@ -60,8 +59,6 @@ import app.gyrolet.mpvrx.presentation.components.RemoteImage
 import app.gyrolet.mpvrx.ui.browser.playlist.playlistSourceLocation
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.player.controls.components.tvContextMenu
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
 import app.gyrolet.mpvrx.ui.theme.AppShapeScale
 import app.gyrolet.mpvrx.utils.storage.FileTypeUtils
 import kotlinx.coroutines.Dispatchers
@@ -135,7 +132,6 @@ fun M3UVideoCard(
   val showNetworkThumbnails by appearancePreferences.showNetworkThumbnails.collectAsState()
   var thumbnail by remember(url, logoUrl) { mutableStateOf<android.graphics.Bitmap?>(null) }
   var thumbnailSize by remember(url, isGridMode) { mutableStateOf(IntSize.Zero) }
-  val networkReference = remember(url) { NetworkPlaybackUri.parse(url) }
   val isYouTubeArtwork =
     remember(logoUrl) {
       val host =
@@ -149,17 +145,7 @@ fun M3UVideoCard(
       host == "i.ytimg.com" || host.endsWith(".ytimg.com")
     }
 
-  val isNetwork =
-    remember(url, networkReference) {
-      networkReference != null ||
-        url.startsWith("http://", ignoreCase = true) ||
-        url.startsWith("https://", ignoreCase = true) ||
-        url.startsWith("rtmp://", ignoreCase = true) ||
-        url.startsWith("rtsp://", ignoreCase = true) ||
-        url.startsWith("ftp://", ignoreCase = true) ||
-        url.startsWith("sftp://", ignoreCase = true) ||
-        url.startsWith("smb://", ignoreCase = true)
-    }
+  val isNetwork = url.startsWith("http://", true) || url.startsWith("https://", true)
 
   if (displayConfig.showThumbnails &&
     logoUrl.isNullOrBlank() &&
@@ -196,10 +182,8 @@ fun M3UVideoCard(
       }
 
     val thumbnailKey =
-      remember(actualVideo, url, thumbWidthPx, thumbHeightPx, isNetwork, networkReference) {
-        if (networkReference != null) {
-          "network-m3u|${networkReference.connectionId}|${networkReference.path.value}|$thumbWidthPx|$thumbHeightPx"
-        } else if (isNetwork) {
+      remember(actualVideo, url, thumbWidthPx, thumbHeightPx, isNetwork) {
+        if (isNetwork) {
           thumbnailRepository.thumbnailKeyForNetworkPath(url, thumbWidthPx, thumbHeightPx)
         } else {
           thumbnailRepository.thumbnailKey(actualVideo, thumbWidthPx, thumbHeightPx)
@@ -209,14 +193,7 @@ fun M3UVideoCard(
     LaunchedEffect(thumbnailKey) {
       thumbnailRepository.thumbnailReadyKeys.filter { it == thumbnailKey }.collect {
         thumbnail =
-          if (networkReference != null) {
-            thumbnailRepository.getThumbnailForNetworkSource(
-              connectionId = networkReference.connectionId,
-              path = networkReference.path.value,
-              widthPx = thumbWidthPx,
-              heightPx = thumbHeightPx,
-            )
-          } else if (isNetwork) {
+          if (isNetwork) {
             thumbnailRepository.getThumbnailForNetworkPath(url, thumbWidthPx, thumbHeightPx)
           } else {
             thumbnailRepository.getThumbnailFromMemory(
@@ -231,14 +208,7 @@ fun M3UVideoCard(
     LaunchedEffect(thumbnailKey) {
       thumbnail =
         withContext(Dispatchers.IO) {
-          if (networkReference != null) {
-            thumbnailRepository.getThumbnailForNetworkSource(
-              connectionId = networkReference.connectionId,
-              path = networkReference.path.value,
-              widthPx = thumbWidthPx,
-              heightPx = thumbHeightPx,
-            )
-          } else if (isNetwork) {
+          if (isNetwork) {
             thumbnailRepository.getThumbnailForNetworkPath(url, thumbWidthPx, thumbHeightPx)
           } else {
             thumbnailRepository.getThumbnail(actualVideo, thumbWidthPx, thumbHeightPx)
@@ -264,9 +234,9 @@ fun M3UVideoCard(
     modifier =
       modifier
         .fillMaxWidth()
-        .tvFocusHighlight(cardShape, focusedScale = 1.03f)
         .clip(cardShape)
-        .tvContextMenu(onLongClick)
+        .clip(cardShape)
+
         .mediaCardClickable(
           onClick = onClick,
           onLongClick = onLongClick,

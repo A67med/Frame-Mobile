@@ -67,11 +67,8 @@ import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.ui.icons.AppIcon
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.player.controls.components.tvContextMenu
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
 import app.gyrolet.mpvrx.ui.player.ytdlp.YtdlpManager
 import app.gyrolet.mpvrx.ui.theme.AppShapeScale
-import app.gyrolet.mpvrx.ui.tv.tvFocusMemory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -121,9 +118,9 @@ fun PlaylistCard(
   val centerTitles by viewPreferences.centerGridTitles.collectAsState()
   val audioCoverArtSize by viewPreferences.audioCoverArtSize.collectAsState()
   val sourceLocation =
-    remember(playlist.m3uSourceUrl, playlist.xtreamServerUrl) {
+    remember(playlist.m3uSourceUrl) {
       app.gyrolet.mpvrx.ui.browser.playlist.playlistSourceLocation(
-        playlist.m3uSourceUrl ?: playlist.xtreamServerUrl,
+        playlist.m3uSourceUrl,
       )
     }
   val showNetworkThumbnails by appearancePreferences.showNetworkThumbnails.collectAsState()
@@ -229,7 +226,6 @@ fun PlaylistCard(
   val typeBadge =
     when {
       playlist.isZipPlaylist -> stringResource(R.string.playlist_zip_read_only)
-      playlist.isXtreamPlaylist -> stringResource(R.string.playlist_xtream_badge)
       isOnlinePlaylist -> stringResource(R.string.playlist_online_badge)
       playlist.isM3uPlaylist -> stringResource(R.string.playlist_m3u_badge)
       else -> null
@@ -258,7 +254,6 @@ fun PlaylistCard(
       isFavorites && playlist.isAudio -> Icons.RoundedFilled.Favorite
       isFavorites -> Icons.RoundedFilled.Bookmarks
       playlist.isZipPlaylist -> Icons.RoundedFilled.FolderZip
-      playlist.isXtreamPlaylist -> Icons.RoundedFilled.Tv
       playlist.isAudio && !playlist.isM3uPlaylist -> Icons.RoundedFilled.QueueMusic
       else -> Icons.RoundedFilled.PlaylistPlay
     }
@@ -281,7 +276,7 @@ fun PlaylistCard(
       onLongClick = onLongClick,
       onRenameClick = if (isFavorites) null else onRenameClick,
       onDeleteClick = if (isFavorites) null else onDeleteClick,
-      modifier = modifier.tvFocusMemory("playlist:${playlist.id}"),
+      modifier = modifier,
     )
     return
   }
@@ -485,11 +480,11 @@ private fun YouTubePlaylistGridCard(
       modifier
         .fillMaxWidth()
         // On the card itself: the thumbnail has no focus of its own, so a highlight there never lit.
-        .tvFocusHighlight(cardShape, focusedScale = 1.03f)
+        .clip(cardShape)
         .clip(cardShape)
         .background(selectionColor)
         .semantics { selected = isSelected }
-        .tvContextMenu(onLongClick)
+
         .mediaCardClickable(
           onClick = onClick,
           onLongClick = onLongClick,

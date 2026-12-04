@@ -77,14 +77,9 @@ fun ChaptersSheet(
     }
   }
 
-  val isAudiobook =
-    app.gyrolet.mpvrx.ui.player.PlaybackSession.state
-      .collectAsStateWithLifecycle()
-      .value.currentItem
-      ?.audiobook != null
   PlayerSheet(
     onDismissRequest,
-    title = stringResource(if (isAudiobook) R.string.audiobook_chapters else R.string.btn_label_bookmarks),
+    title = stringResource(R.string.btn_label_bookmarks),
   ) {
     LazyColumn(
       modifier = modifier.fillMaxWidth(),

@@ -36,7 +36,6 @@ import com.composables.icons.materialsymbols.roundedfilled.Bring_your_own_ip
 import com.composables.icons.materialsymbols.roundedfilled.Bug_report
 import com.composables.icons.materialsymbols.roundedfilled.Calendar_today
 import com.composables.icons.materialsymbols.roundedfilled.Cancel
-import com.composables.icons.materialsymbols.roundedfilled.Cast
 import com.composables.icons.materialsymbols.roundedfilled.Check
 import com.composables.icons.materialsymbols.roundedfilled.Check_circle
 import com.composables.icons.materialsymbols.roundedfilled.Chevron_left
@@ -218,9 +217,6 @@ object Icons {
     val ArrowDropDown by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Arrow_drop_down) }
     val ArrowForward by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.East) }
     val AspectRatio by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Aspect_ratio) }
-    val Audiobookshelf by lazy(LazyThreadSafetyMode.NONE) {
-      AppIcon(app.gyrolet.mpvrx.R.drawable.ic_audiobookshelf_header)
-    }
     val Audiotrack by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Music_note) }
     val AutoAwesome by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Auto_awesome) }
     val AutoFixHigh by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Auto_fix_high) }
@@ -244,7 +240,6 @@ object Icons {
     val CalendarToday by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Calendar_today) }
     val CameraAlt by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Photo_camera) }
     val Cancel by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Cancel) }
-    val Cast by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Cast) }
     val Check by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Check) }
     val CheckCircle by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Check_circle) }
     val ChevronLeft by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Chevron_left) }
@@ -321,9 +316,6 @@ object Icons {
     val Info by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Info) }
     val Image by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Image) }
     val InsertDriveFile by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Description) }
-    val Jellyfin by lazy(LazyThreadSafetyMode.NONE) {
-      AppIcon(app.gyrolet.mpvrx.R.drawable.ic_jellyfin)
-    }
     val KeyboardArrowDown by lazy(
       LazyThreadSafetyMode.NONE,
     ) { AppIcon(MaterialSymbols.RoundedFilled.Keyboard_arrow_down) }

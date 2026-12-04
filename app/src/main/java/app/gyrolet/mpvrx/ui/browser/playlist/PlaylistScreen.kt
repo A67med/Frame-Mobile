@@ -202,7 +202,7 @@ object PlaylistScreen : Screen {
                 }
               displayName.contains(activeQuery, ignoreCase = true) ||
                 playlist.name.contains(activeQuery, ignoreCase = true) ||
-                playlistSourceLocation(playlist.m3uSourceUrl ?: playlist.xtreamServerUrl)
+                playlistSourceLocation(playlist.m3uSourceUrl)
                   .contains(activeQuery, ignoreCase = true)
             }
           }
@@ -454,13 +454,11 @@ object PlaylistScreen : Screen {
 
     PlaylistActionSheet(
       isOpen = showPlaylistActionSheet,
-      savedXtreamServerUrls = playlistsWithCount.mapNotNull { it.playlist.xtreamServerUrl },
       onDismiss = { showPlaylistActionSheet = false },
       onCreatePlaylist = { name -> viewModel.createPlaylist(name) },
       onCreateM3UPlaylistFromFile = viewModel::createM3UPlaylistFromFile,
       onCreateZipPlaylist = viewModel::createZipPlaylist,
       onCreateM3UPlaylist = viewModel::createM3UPlaylist,
-      onCreateXtreamPlaylist = viewModel::createXtreamPlaylist,
       context = context,
     )
 

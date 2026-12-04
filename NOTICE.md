@@ -31,8 +31,9 @@
 - Kotlin Standard Library, Coroutines, Serialization, Immutable Collections — Apache-2.0
 - Koin — Apache-2.0
 - OkHttp — Apache-2.0
-- SMBJ / DCERPC / JSch / Sardine-Android / Apache Commons Net / NanoHTTPD — Apache-2.0 / BSD
-- libarchive-android / TrueTypeParser / Haze / Kyant Backdrop & Shapes / Reorderable / Telephoto / Timber — Apache-2.0 / BSD / MIT
+- libarchive-android / TrueTypeParser / Haze / Kyant Backdrop & Shapes / Reorderable / Timber — Apache-2.0 / BSD / MIT
+
+Earlier versions included SMBJ, DCERPC, JSch, Sardine-Android, Apache Commons Net, NanoHTTPD and Telephoto under their respective open-source licenses.
 
 ## Metadata & Subtitle Services
 

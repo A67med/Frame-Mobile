@@ -9,6 +9,7 @@
 
 package app.gyrolet.mpvrx.repository.subtitlehub
 
+import app.gyrolet.mpvrx.repository.subtitle.readSubtitleBytes
 import android.net.Uri
 import app.gyrolet.mpvrx.preferences.SubtitlesPreferences
 import app.gyrolet.mpvrx.repository.subtitle.OnlineSubtitle
@@ -139,7 +140,7 @@ class MpvRxSubtitleHubRepository(
             }.build()
         apiSources.clientForDownload(subtitle).newCall(request).execute().use { response ->
           if (!response.isSuccessful) return@withContext Result.failure(Exception("Download failed: ${response.code}"))
-          Result.success(fileStore.save(response.body.bytes(), subtitle, mediaTitle))
+          Result.success(fileStore.save(response.body.readSubtitleBytes(), subtitle, mediaTitle))
         }
       } catch (e: Exception) {
         Log.e(TAG, "mpvRx SubtitleHub download failed", e)

@@ -50,7 +50,6 @@ import app.gyrolet.mpvrx.presentation.components.SliderItem
 import app.gyrolet.mpvrx.ui.components.ExpressiveColorPicker
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.player.FongMiMpv
 import app.gyrolet.mpvrx.ui.player.PlaybackSession
 import app.gyrolet.mpvrx.ui.player.PlayerViewModel
 import app.gyrolet.mpvrx.ui.player.applySubtitleLayout
@@ -92,7 +91,7 @@ fun SubtitleSettingsColorsCard(
       AssOverrideWarningBanner(viewModel = viewModel, preferences = preferences)
 
       val colorTypes =
-        remember { SubColorType.entries.filter { it != SubColorType.Image || FongMiMpv.isBuildSupported } }
+        remember { SubColorType.entries.filter { it != SubColorType.Image } }
       var currentColorType by remember { mutableStateOf(SubColorType.Text) }
       var currentColor by remember { mutableIntStateOf(getCurrentMPVColor(currentColorType)) }
       LaunchedEffect(currentColorType) {

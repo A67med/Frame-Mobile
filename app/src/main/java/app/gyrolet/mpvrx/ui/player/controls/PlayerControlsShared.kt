@@ -74,7 +74,6 @@ import app.gyrolet.mpvrx.preferences.PlayerButton
 import app.gyrolet.mpvrx.preferences.PlayerClockFormat
 import app.gyrolet.mpvrx.preferences.PlayerPreferences
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
-import app.gyrolet.mpvrx.ui.cast.CastPlayerButton
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.liquidglass.AdaptiveControlsButton
 import app.gyrolet.mpvrx.ui.liquidglass.LiquidIconButton
@@ -87,7 +86,6 @@ import app.gyrolet.mpvrx.ui.player.PlayerActivity
 import app.gyrolet.mpvrx.ui.player.PlayerViewModel
 import app.gyrolet.mpvrx.ui.player.Sheets
 import app.gyrolet.mpvrx.ui.player.VideoAspect
-import app.gyrolet.mpvrx.ui.player.clip.ClipOverlayView
 import app.gyrolet.mpvrx.ui.player.controls.components.AbLoopIcon
 import app.gyrolet.mpvrx.ui.player.controls.components.ControlsButton
 import app.gyrolet.mpvrx.ui.player.controls.components.CurrentChapter
@@ -452,225 +450,12 @@ fun RenderPlayerButton(
       }
 
       PlayerButton.FRAME_NAVIGATION -> {
-        val isExpanded by viewModel.isFrameNavigationExpanded.collectAsState()
-        val isSnapshotLoading by viewModel.isSnapshotLoading.collectAsState()
-        val context = LocalContext.current
-        val frameShape = rememberPlayerControlShape(isExpanded)
-
-        AnimatedContent(
-          targetState = isExpanded && !compact,
-          transitionSpec = {
-            (fadeIn(animationSpec = tween(200)) + expandHorizontally(animationSpec = tween(250)))
-              .togetherWith(fadeOut(animationSpec = tween(200)) + shrinkHorizontally(animationSpec = tween(250)))
-              .using(SizeTransform(clip = false))
-          },
-          label = "FrameNavExpandCollapse",
-        ) { expanded ->
-          if (expanded) {
-            if (enableLiquidGlass) {
-              LiquidPillButton(
-                onClick = {},
-                isInteractive = false,
-                height = buttonSize,
-                horizontalPadding = 4.dp,
-                active = isExpanded,
-              ) {
-                LiquidIconButton(
-                  icon = Icons.RoundedFilled.FastRewind,
-                  onClick = {
-                    viewModel.frameStepBackward()
-                    viewModel.resetFrameNavigationTimer()
-                  },
-                  tint = if (borderless) controlColor else buttonContentColor,
-                  size = buttonSize - 4.dp,
-                )
-                if (isSnapshotLoading) {
-                  Box(contentAlignment = Alignment.Center, modifier = Modifier.size(buttonSize - 4.dp)) {
-                    CircularProgressIndicator(
-                      modifier = Modifier.size(16.dp),
-                      strokeWidth = 2.dp,
-                      color = if (borderless) controlColor else MaterialTheme.colorScheme.primary,
-                    )
-                  }
-                } else {
-                  LiquidIconButton(
-                    icon = Icons.RoundedFilled.Aperture,
-                    onClick = {
-                      viewModel.takeSnapshot(context)
-                      viewModel.resetFrameNavigationTimer()
-                    },
-                    onLongClick = { onOpenSheet(Sheets.FrameNavigation) },
-                    tint = if (borderless) controlColor else buttonContentColor,
-                    size = buttonSize - 4.dp,
-                  )
-                }
-                LiquidIconButton(
-                  icon = Icons.RoundedFilled.FastForward,
-                  onClick = {
-                    viewModel.frameStepForward()
-                    viewModel.resetFrameNavigationTimer()
-                  },
-                  tint = if (borderless) controlColor else buttonContentColor,
-                  size = buttonSize - 4.dp,
-                )
-              }
-            } else {
-              Surface(
-                shape = frameShape,
-                color = playerButtonContainerColor(),
-                border =
-                  if (borderless) {
-                    null
-                  } else {
-                    BorderStroke(
-                      1.dp,
-                      playerButtonBorderColor(),
-                    )
-                  },
-                modifier = Modifier.height(buttonSize),
-              ) {
-                Row(
-                  horizontalArrangement = Arrangement.spacedBy(2.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                  modifier = Modifier.padding(horizontal = 4.dp),
-                ) {
-                  // Previous frame button
-                  Surface(
-                    shape = CircleShape,
-                    color = Color.Transparent,
-                    modifier =
-                      Modifier
-                        .size(buttonSize - 4.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = {
-                          viewModel.frameStepBackward()
-                          viewModel.resetFrameNavigationTimer()
-                        }),
-                  ) {
-                    Box(contentAlignment = Alignment.Center) {
-                      AppSymbolIcon(
-                        imageVector = Icons.RoundedFilled.FastRewind,
-                        contentDescription =
-                          androidx.compose.ui.res.stringResource(
-                            app.gyrolet.mpvrx.R.string.ui_previous_frame,
-                          ),
-                        tint = if (borderless) controlColor else buttonContentColor,
-                        modifier = Modifier.size(20.dp),
-                      )
-                    }
-                  }
-
-                  // Camera / Loading button
-                  if (isSnapshotLoading) {
-                    Surface(
-                      shape = CircleShape,
-                      color = playerButtonContainerColor(),
-                      border = BorderStroke(1.dp, playerButtonBorderColor()),
-                      modifier = Modifier.size(buttonSize - 4.dp),
-                    ) {
-                      Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        CircularProgressIndicator(
-                          modifier = Modifier.size(16.dp),
-                          strokeWidth = 2.dp,
-                          color = if (borderless) controlColor else MaterialTheme.colorScheme.primary,
-                        )
-                      }
-                    }
-                  } else {
-                    @OptIn(ExperimentalFoundationApi::class)
-                    Surface(
-                      shape = CircleShape,
-                      color = playerButtonContainerColor(),
-                      border = BorderStroke(1.dp, playerButtonBorderColor()),
-                      modifier =
-                        Modifier
-                          .size(buttonSize - 4.dp)
-                          .clip(CircleShape)
-                          .combinedClickable(
-                            onClick = {
-                              viewModel.takeSnapshot(context)
-                              viewModel.resetFrameNavigationTimer()
-                            },
-                            onLongClick = { onOpenSheet(Sheets.FrameNavigation) },
-                          ),
-                    ) {
-                      Box(contentAlignment = Alignment.Center) {
-                        AppSymbolIcon(
-                          imageVector = Icons.RoundedFilled.Aperture,
-                          contentDescription =
-                            androidx.compose.ui.res.stringResource(
-                              app.gyrolet.mpvrx.R.string.ui_take_screenshot,
-                            ),
-                          tint = if (borderless) controlColor else buttonContentColor,
-                          modifier = Modifier.size(20.dp),
-                        )
-                      }
-                    }
-                  }
-
-                  // Next frame button
-                  Surface(
-                    shape = CircleShape,
-                    color = Color.Transparent,
-                    modifier =
-                      Modifier
-                        .size(buttonSize - 4.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = {
-                          viewModel.frameStepForward()
-                          viewModel.resetFrameNavigationTimer()
-                        }),
-                  ) {
-                    Box(contentAlignment = Alignment.Center) {
-                      AppSymbolIcon(
-                        imageVector = Icons.RoundedFilled.FastForward,
-                        contentDescription =
-                          androidx.compose.ui.res.stringResource(
-                            app.gyrolet.mpvrx.R.string.ui_next_frame,
-                          ),
-                        tint = if (borderless) controlColor else buttonContentColor,
-                        modifier = Modifier.size(20.dp),
-                      )
-                    }
-                  }
-                }
-              }
-            }
-          } else {
-            // Collapsed: Show camera icon button
-            if (enableLiquidGlass) {
-              LiquidIconButton(
-                icon = Icons.RoundedFilled.CameraAlt,
-                onClick = {
-                  if (compact) {
-                    onOpenSheet(Sheets.FrameNavigation)
-                  } else {
-                    viewModel.toggleFrameNavigationExpanded()
-                  }
-                },
-                onLongClick = { onOpenSheet(Sheets.FrameNavigation) },
-                tint = if (borderless) controlColor else buttonContentColor,
-                size = buttonSize,
-                active = isExpanded,
-              )
-            } else {
-              ControlsButton(
-                icon = Icons.RoundedFilled.CameraAlt,
-                onClick = {
-                  if (compact) {
-                    onOpenSheet(Sheets.FrameNavigation)
-                  } else {
-                    viewModel.toggleFrameNavigationExpanded()
-                  }
-                },
-                onLongClick = { onOpenSheet(Sheets.FrameNavigation) },
-                color = if (borderless) controlColor else buttonContentColor,
-                modifier = Modifier.size(buttonSize),
-                active = isExpanded,
-              )
-            }
-          }
-        }
+        ControlsButton(
+          icon = Icons.RoundedFilled.FastForward,
+          onClick = { onOpenSheet(Sheets.FrameNavigation) },
+          color = if (borderless) controlColor else buttonContentColor,
+          modifier = Modifier.size(buttonSize),
+        )
       }
 
       PlayerButton.VIDEO_ZOOM -> {
@@ -712,15 +497,6 @@ fun RenderPlayerButton(
             modifier = Modifier.size(buttonSize),
           )
         }
-      }
-
-      PlayerButton.CAST -> {
-        CastPlayerButton(
-          borderless = borderless,
-          buttonSize = buttonSize,
-          onInvoked = clickEvent,
-          contentColor = if (borderless) controlColor else null,
-        )
       }
 
       PlayerButton.ASPECT_RATIO -> {
@@ -824,30 +600,6 @@ fun RenderPlayerButton(
         )
       }
 
-      PlayerButton.SWITCH_PLAYER_LAYOUT -> {
-        ControlsButton(
-          icon = button.icon,
-          onClick = { viewModel.setAudioPlayerPresentation(true) },
-          title = stringResource(R.string.player_switch_to_audio),
-          color = if (borderless) controlColor else buttonContentColor,
-          modifier = Modifier.size(buttonSize),
-        )
-      }
-
-      PlayerButton.CLIP -> {
-        val clipOverlay = remember(activity) { ClipOverlayView.ensureAttached(activity) }
-        ControlsButton(
-          icon = button.icon,
-          onClick = {
-            if (clipOverlay.openClip()) onOpenPanel(Panels.Clip)
-          },
-          title =
-            androidx.compose.ui.res
-              .stringResource(app.gyrolet.mpvrx.R.string.clip_action),
-          color = if (borderless) controlColor else buttonContentColor,
-          modifier = Modifier.size(buttonSize),
-        )
-      }
 
       PlayerButton.EQUALIZER -> {
         val configOwned = isMpvOptionOwnedByConfig("af")

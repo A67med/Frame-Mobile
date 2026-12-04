@@ -15,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
 import app.gyrolet.mpvrx.ui.theme.AppMotion
 import app.gyrolet.mpvrx.ui.theme.appPressFeedback
 
@@ -39,7 +38,7 @@ fun AppDialogTextButton(
   val source = interactionSource ?: remember { MutableInteractionSource() }
   val reduceMotion = AppMotion.shouldReduceMotion()
   val focusModifier =
-    modifier.tvFocusHighlight(shape, clipToShape = false).then(
+    modifier.then(
       if (emphasis != DialogActionEmphasis.None && shapes == null) {
         Modifier.appPressFeedback(source, enabled = enabled, reduceMotion = reduceMotion)
       } else {

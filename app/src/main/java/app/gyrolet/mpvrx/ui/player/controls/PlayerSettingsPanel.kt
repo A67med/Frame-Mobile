@@ -343,7 +343,7 @@ private fun SettingsPanelHome(
     remember(query, resources, screens, categoryEntries) {
       val matches =
         SearchablePreferences
-          .search(query, includeSecureFolder = false, screens = screens) {
+          .search(query, screens = screens) {
             resources.getString(it)
           }.map { it.preference }
           .filter {

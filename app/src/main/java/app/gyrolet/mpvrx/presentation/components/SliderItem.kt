@@ -9,6 +9,7 @@
 
 package app.gyrolet.mpvrx.presentation.components
 
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -25,7 +26,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
 import app.gyrolet.mpvrx.ui.theme.spacing
 import app.gyrolet.mpvrx.ui.utils.rememberAdjustmentHaptics
 import kotlin.math.roundToInt
@@ -85,7 +85,7 @@ fun SliderItem(
             .semantics {
               contentDescription = label
               stateDescription = valueText
-            }.tvFocusHighlight(MaterialTheme.shapes.medium, enabled = enabled, focusedScale = 1.01f),
+            }.clip(MaterialTheme.shapes.medium),
         valueRange = min.toFloat()..max.toFloat(),
         steps = (max - min - 1).coerceAtLeast(0),
         enabled = enabled,
@@ -143,7 +143,7 @@ fun SliderItem(
             .semantics {
               contentDescription = label
               stateDescription = valueText
-            }.tvFocusHighlight(MaterialTheme.shapes.medium, enabled = enabled, focusedScale = 1.01f),
+            }.clip(MaterialTheme.shapes.medium),
         valueRange = min..max,
         steps = steps,
         enabled = enabled,

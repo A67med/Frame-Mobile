@@ -66,10 +66,7 @@ import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.presentation.components.RemoteImage
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.player.controls.components.tvContextMenu
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
 import app.gyrolet.mpvrx.ui.theme.AppShapeScale
-import app.gyrolet.mpvrx.ui.tv.tvFocusMemory
 import app.gyrolet.mpvrx.utils.storage.VideoScanUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -373,11 +370,11 @@ fun VideoCard(
     modifier =
       modifier
         .fillMaxWidth()
-        .tvFocusMemory("video:${video.path}")
-        .tvFocusHighlight(cardShape, focusedScale = 1.03f)
+
+        .clip(cardShape)
         .clip(cardShape)
         .semantics { selected = isSelected }
-        .tvContextMenu(onLongClick)
+
         .mediaCardClickable(
           onClick = onClick,
           onLongClick = onLongClick,

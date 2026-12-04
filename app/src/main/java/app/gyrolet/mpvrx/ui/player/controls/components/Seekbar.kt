@@ -101,18 +101,12 @@ import app.gyrolet.mpvrx.ui.liquidglass.liquidGlassEffects
 import app.gyrolet.mpvrx.ui.liquidglass.rememberLiquidGlassSettings
 import app.gyrolet.mpvrx.ui.player.SkipSegment
 import app.gyrolet.mpvrx.ui.player.SkipSegmentType
-import app.gyrolet.mpvrx.ui.player.clip.ClipEditorUiState
 import app.gyrolet.mpvrx.ui.player.controls.LocalPlayerButtonsClickEvent
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
-import app.gyrolet.mpvrx.ui.player.visualizer.AudioFeatures
-import app.gyrolet.mpvrx.ui.player.visualizer.VisualizerPalette
-import app.gyrolet.mpvrx.ui.player.visualizer.WaveVisualizerOverlay
 import app.gyrolet.mpvrx.ui.theme.AppConnectedControlShapeTokens
 import app.gyrolet.mpvrx.ui.theme.AppMotion
 import app.gyrolet.mpvrx.ui.theme.ConnectedLayout
 import app.gyrolet.mpvrx.ui.theme.rememberConnectedShape
 import app.gyrolet.mpvrx.ui.theme.spacing
-import app.gyrolet.mpvrx.utils.device.DeviceFormFactor
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
@@ -346,10 +340,6 @@ internal fun SeekbarWithTimers(
   paused: Boolean,
   seekbarStyle: SeekbarStyle = SeekbarStyle.Wavy,
   useWavySeekbar: Boolean = true,
-  showWavyVisualizer: Boolean = false,
-  waveFeatures: AudioFeatures? = null,
-  wavePalette: VisualizerPalette? = null,
-  waveSheetOpen: Boolean = false,
   loopStart: Float? = null,
   loopEnd: Float? = null,
   bufferDuration: Float? = null,
@@ -423,10 +413,6 @@ internal fun SeekbarWithTimers(
         isUserInteracting = isUserInteracting,
         seekbarStyle = seekbarStyle,
         useWavySeekbar = useWavySeekbar,
-        showWavyVisualizer = showWavyVisualizer,
-        waveFeatures = waveFeatures,
-        wavePalette = wavePalette,
-        waveSheetOpen = waveSheetOpen,
         loopStart = loopStart,
         loopEnd = loopEnd,
         bufferDuration = bufferDuration,
@@ -436,7 +422,7 @@ internal fun SeekbarWithTimers(
         onValueChangeFinished = onValueChangeFinished,
         scope = scope,
         animatedPosition = animatedPosition,
-        modifier = Modifier.fillMaxWidth().height(if (showWavyVisualizer) 64.dp else 44.dp),
+        modifier = Modifier.fillMaxWidth().height(44.dp),
       )
 
       Row(
@@ -473,7 +459,7 @@ internal fun SeekbarWithTimers(
     }
   } else {
     Row(
-      modifier = modifier.height(if (showWavyVisualizer) 64.dp else 48.dp),
+      modifier = modifier.height(48.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -509,10 +495,6 @@ internal fun SeekbarWithTimers(
         isUserInteracting = isUserInteracting,
         seekbarStyle = seekbarStyle,
         useWavySeekbar = useWavySeekbar,
-        showWavyVisualizer = showWavyVisualizer,
-        waveFeatures = waveFeatures,
-        wavePalette = wavePalette,
-        waveSheetOpen = waveSheetOpen,
         loopStart = loopStart,
         loopEnd = loopEnd,
         bufferDuration = bufferDuration,
@@ -522,7 +504,7 @@ internal fun SeekbarWithTimers(
         onValueChangeFinished = onValueChangeFinished,
         scope = scope,
         animatedPosition = animatedPosition,
-        modifier = Modifier.weight(1f).height(if (showWavyVisualizer) 64.dp else 48.dp),
+        modifier = Modifier.weight(1f).height(48.dp),
       )
 
       if (isLive) {
@@ -555,10 +537,6 @@ private fun SeekbarContent(
   isUserInteracting: Boolean,
   seekbarStyle: SeekbarStyle,
   useWavySeekbar: Boolean,
-  showWavyVisualizer: Boolean = false,
-  waveFeatures: AudioFeatures? = null,
-  wavePalette: VisualizerPalette? = null,
-  waveSheetOpen: Boolean = false,
   loopStart: Float?,
   loopEnd: Float?,
   bufferDuration: Float?,
@@ -569,7 +547,6 @@ private fun SeekbarContent(
   scope: kotlinx.coroutines.CoroutineScope,
   animatedPosition: Animatable<Float, *>,
   interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
-  showClipRange: Boolean = true,
   modifier: Modifier = Modifier,
 ) {
   val touchAreaHeight = if (isPortrait) 64.dp else 52.dp
@@ -578,7 +555,6 @@ private fun SeekbarContent(
   val isSeekerPressed by seekerInteractionSource.collectIsPressedAsState()
   val isSeekerDragged by seekerInteractionSource.collectIsDraggedAsState()
   val isVisuallyInteracting = isUserInteracting || isSeekerPressed || isSeekerDragged
-  val clipRange by ClipEditorUiState.state.collectAsState()
   val safeDuration = duration.takeIf { it.isFinite() && it > 0f } ?: 0f
   val seekerRange = 0f..safeDuration.coerceAtLeast(0.1f)
   val safeCommittedPosition =
@@ -637,7 +613,7 @@ private fun SeekbarContent(
       }
     }
 
-  val isTelevision = DeviceFormFactor.isTelevision(LocalContext.current)
+
   // TV remote scrubbing: the underlying Seeker is a touch-only slider (rendered at alpha 0),
   // so the seekbar is not reachable or operable by the D-pad. When focused on Android TV,
   // LEFT/RIGHT preview + commit a precise position so the remote can land on the bar and scrub.
@@ -649,59 +625,12 @@ private fun SeekbarContent(
     if (!isDpadScrubbing) dpadSeekPosition = currentPos
   }
   val seekKeyModifier =
-    if (isTelevision) {
-      Modifier
-        .focusable()
-        .tvFocusHighlight(shape = RoundedCornerShape(percent = 50))
-        .onKeyEvent { event ->
-          if (event.type != KeyEventType.KeyDown && event.type != KeyEventType.KeyUp) {
-            return@onKeyEvent false
-          }
-          when (event.key) {
-            Key.DirectionLeft, Key.DirectionRight -> {
-              if (event.type == KeyEventType.KeyDown) {
-                val repeats = event.nativeKeyEvent.repeatCount
-                val step = if (repeats > 0) dpadBigStep else dpadStep
-                val dir = if (event.key == Key.DirectionLeft) -1f else 1f
-                isDpadScrubbing = true
-                dpadSeekPosition = (dpadSeekPosition + dir * step).coerceIn(0f, safeDuration)
-                onUserInteractionChange(true)
-                onUserPositionChange(dpadSeekPosition)
-                onValueChange(dpadSeekPosition)
-              } else {
-                onValueChangeFinished(dpadSeekPosition)
-                onUserInteractionChange(false)
-                isDpadScrubbing = false
-              }
-              true
-            }
-            else -> false
-          }
-        }
-    } else {
-      Modifier
-    }
+    Modifier
 
   Box(
     modifier = modifier.then(seekKeyModifier),
     contentAlignment = Alignment.Center,
   ) {
-    val waveSeekbarActive = showWavyVisualizer && waveFeatures != null && wavePalette != null
-    if (waveSeekbarActive) {
-      WaveVisualizerOverlay(
-        palette = wavePalette,
-        isSheetOpen = waveSheetOpen,
-        features = waveFeatures,
-        isPlaying = !paused && !isVisuallyInteracting,
-        progressProvider = {
-          if (safeDuration > 0f) (positionProvider() / safeDuration).coerceIn(0f, 1f) else 0f
-        },
-        trackHeight = overlayTrackHeight,
-        trackColor = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.fillMaxWidth().matchParentSize(),
-      )
-    }
-    // Visual seekbar (smaller, centered) - always drawn on top of the wave
     Box(
       modifier =
         Modifier
@@ -743,7 +672,7 @@ private fun SeekbarContent(
             chapters = chapters,
             isPaused = paused,
             isScrubbing = isVisuallyInteracting,
-            useWavySeekbar = useWavySeekbar && !waveSeekbarActive,
+            useWavySeekbar = useWavySeekbar,
             seekbarStyle = SeekbarStyle.Wavy,
             onSeek = { }, // Touch handled by parent
             onSeekFinished = { }, // Touch handled by parent
@@ -833,23 +762,6 @@ private fun SeekbarContent(
       }
     }
 
-    val activeClip = clipRange.takeIf { showClipRange }
-    val clipEnd = activeClip?.endSeconds
-    if (activeClip != null && clipEnd != null && safeDuration > 0f && clipEnd > activeClip.startSeconds) {
-      ClipRangeSelection(
-        startSeconds = activeClip.startSeconds,
-        endSeconds = clipEnd,
-        duration = safeDuration,
-        color = MaterialTheme.colorScheme.tertiary,
-        trackHeight = overlayTrackHeight,
-        modifier =
-          Modifier
-            .fillMaxWidth()
-            .height(touchAreaHeight)
-            .align(Alignment.Center),
-      )
-    }
-
     Seeker(
       state = seekerState,
       value = safeCommittedPosition,
@@ -907,80 +819,6 @@ private fun SeekbarContent(
   }
 }
 
-@Composable
-private fun ClipRangeSelection(
-  startSeconds: Float,
-  endSeconds: Float,
-  duration: Float,
-  color: Color,
-  trackHeight: Dp,
-  modifier: Modifier = Modifier,
-) {
-  val targetStart = (startSeconds / duration).coerceIn(0f, 1f)
-  val targetEnd = (endSeconds / duration).coerceIn(targetStart, 1f)
-  val boundaryMotion = AppMotion.noBounce<Float>(Spring.StiffnessMedium)
-  val animatedStart by animateFloatAsState(
-    targetValue = targetStart,
-    animationSpec = boundaryMotion,
-    label = "ClipRangeStart",
-  )
-  val animatedEnd by animateFloatAsState(
-    targetValue = targetEnd,
-    animationSpec = boundaryMotion,
-    label = "ClipRangeEnd",
-  )
-
-  Canvas(
-    modifier = modifier,
-  ) {
-    val startX = animatedStart.coerceIn(0f, 1f) * size.width
-    val endX = animatedEnd.coerceIn(animatedStart.coerceIn(0f, 1f), 1f) * size.width
-    val selectionWidth = endX - startX
-    if (selectionWidth <= 0f || size.height <= 0f) return@Canvas
-
-    val trackHeightPx = trackHeight.toPx().coerceAtMost(size.height)
-    val trackTop = (size.height - trackHeightPx) / 2f
-    val cornerRadius = CornerRadius(trackHeightPx / 2f)
-    val outlineWidth = 1.dp.toPx().coerceAtMost(trackHeightPx / 3f)
-    drawRoundRect(
-      color = color.copy(alpha = 0.32f),
-      topLeft = Offset(startX, trackTop),
-      size = Size(selectionWidth, trackHeightPx),
-      cornerRadius = cornerRadius,
-    )
-    drawRoundRect(
-      color = color.copy(alpha = 0.86f),
-      topLeft = Offset(startX, trackTop),
-      size = Size(selectionWidth, trackHeightPx),
-      cornerRadius = cornerRadius,
-      style = Stroke(width = outlineWidth),
-    )
-
-    val guideInset = 2.dp.toPx().coerceAtMost(size.height / 4f)
-    val dashLength = 4.dp.toPx()
-    val dashGap = 3.dp.toPx()
-    val guideStroke = 2.dp.toPx()
-    val guideEffect = PathEffect.dashPathEffect(floatArrayOf(dashLength, dashGap))
-
-    fun drawBoundary(markerX: Float) {
-      drawLine(
-        color = color.copy(alpha = 0.96f),
-        start = Offset(markerX, guideInset),
-        end = Offset(markerX, size.height - guideInset),
-        strokeWidth = guideStroke,
-        pathEffect = guideEffect,
-        cap = StrokeCap.Round,
-      )
-    }
-    drawBoundary(startX)
-    drawBoundary(endX)
-  }
-}
-
-/**
- * A conventional media timeline with a circular thumb, buffered range, and chapter segments.
- * Renders full width (0..size.width) matching other styles and skip overlay geometry.
- */
 @Composable
 private fun NormalSeekbar(
   positionProvider: () -> Float,
@@ -2120,7 +1958,6 @@ fun SeekbarStyleLivePreview(
       scope = scope,
       animatedPosition = animatedPosition,
       interactionSource = interactionSource,
-      showClipRange = false,
       modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(56.dp),
     )
     Row(

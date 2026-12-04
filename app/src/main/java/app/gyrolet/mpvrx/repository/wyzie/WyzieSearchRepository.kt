@@ -9,6 +9,7 @@
 
 package app.gyrolet.mpvrx.repository.wyzie
 
+import app.gyrolet.mpvrx.repository.subtitle.readSubtitleBytes
 import android.content.Context
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
@@ -678,7 +679,7 @@ class WyzieSearchRepository(
               Exception("Download failed: ${response.code}"),
             )
           }
-          Result.success(fileStore.save(response.body.bytes(), subtitle.toOnlineSubtitle(), mediaTitle))
+          Result.success(fileStore.save(response.body.readSubtitleBytes(), subtitle.toOnlineSubtitle(), mediaTitle))
         }
       } catch (cancellation: CancellationException) {
         throw cancellation

@@ -35,10 +35,8 @@ import androidx.compose.ui.semantics.semantics
 import app.gyrolet.mpvrx.preferences.GesturePreferences
 import app.gyrolet.mpvrx.preferences.PlayerPreferences
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
-import app.gyrolet.mpvrx.ui.player.LocalInAppMusicSheet
 import app.gyrolet.mpvrx.ui.player.NavigationAnimStyle
 import app.gyrolet.mpvrx.ui.theme.AppMotion
-import app.gyrolet.mpvrx.ui.tv.isTelevision
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -58,12 +56,11 @@ internal fun NavigationBackHandler(
 ) {
   // The live music sheet shares this window. Covered browser pages must not consume its Back
   // gesture or change tabs, even if a lazy page registered its callback after the player.
-  val musicSheet = LocalInAppMusicSheet.current
   BackHandler(
-    enabled = enabled && LocalNavigationPageActive.current && musicSheet?.isVisible != true,
+    enabled = enabled && LocalNavigationPageActive.current,
     onBack = {
       // Also cover a Back event arriving before the disabled state reaches the dispatcher.
-      if (musicSheet?.isVisible == true) musicSheet.collapse() else onBack()
+      onBack()
     },
   )
 }
@@ -94,11 +91,10 @@ internal fun NavigationPager(
   val mainPageSwipesEnabled by gesturePreferences.mainPageSwipesEnabled.collectAsState()
   val style by playerPreferences.appNavStyle.collectAsState()
   val reduceMotion = AppMotion.shouldReduceMotion()
-  val isTelevision = isTelevision()
+
   val isNestedPager = LocalNavigationPagerPresent.current
   val ownsHorizontalSwipes =
-    !isTelevision &&
-      userScrollEnabled &&
+    userScrollEnabled &&
       (!isMainNavigation || mainPageSwipesEnabled) &&
       (!isNestedPager || (allowNestedSwipes && nestedTabSwipesEnabled))
   val nestedScrollConnection =
@@ -114,7 +110,7 @@ internal fun NavigationPager(
       state = state,
       modifier = modifier.clipToBounds(),
       // Do not multiply offscreen library composition across outer and inner pagers.
-      beyondViewportPageCount = if (isNestedPager || isTelevision) 0 else beyondViewportPageCount,
+      beyondViewportPageCount = if (isNestedPager) 0 else beyondViewportPageCount,
       userScrollEnabled = ownsHorizontalSwipes,
       pageNestedScrollConnection = nestedScrollConnection,
       overscrollEffect = null,
@@ -225,17 +221,9 @@ private fun BrowserTabPage(
   // Keep data collection and resume observers on the real screen lifecycle. A synthetic
   // CREATED -> RESUMED transition here used to restart them at the end of every swipe.
   val pageFocusRequester = remember { FocusRequester() }
-  val television = isTelevision()
+
   val focusModifier =
-    if (television) {
-      // A boundary for the whole TV page: a plain Box cannot keep D-pad focus out of its children.
-      Modifier
-        .focusRequester(if (isActive) activePageFocusRequester ?: pageFocusRequester else pageFocusRequester)
-        .focusProperties { onEnter = { if (!isActive) cancelFocusChange() } }
-        .focusGroup()
-    } else {
-      Modifier.focusProperties { canFocus = isActive }
-    }
+    Modifier.focusProperties { canFocus = isActive }
   CompositionLocalProvider(LocalNavigationPageActive provides isActive) {
     Box(
       Modifier

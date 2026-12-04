@@ -325,8 +325,8 @@ class RadarRepository(
                 null
               }
 
-            val movieResp = movieDeferred?.await()?.getOrNull()
-            val tvResp = tvDeferred?.await()?.getOrNull()
+            val movieResp = movieDeferred?.await()?.getOrThrow()
+            val tvResp = tvDeferred?.await()?.getOrThrow()
             if (movieResp == null && tvResp == null) {
               movieDeferred?.await()?.getOrThrow()
               tvDeferred?.await()?.getOrThrow()
@@ -429,8 +429,7 @@ class RadarRepository(
                 .filterNot { it.adult }
                 .map { movie ->
                   async {
-                    val releaseDates = tmdbClient.getMovieReleaseDates(movie.id).getOrNull()
-                    if (releaseDates != null) {
+                    val releaseDates = tmdbClient.getMovieReleaseDates(movie.id).getOrThrow()
                       RadarAggregator.aggregateGlobalDigitalRelease(
                         movie = movie,
                         countryReleases = releaseDates.results,
@@ -438,9 +437,6 @@ class RadarRepository(
                         toDate = toDate,
                         today = today,
                       )
-                    } else {
-                      null
-                    }
                   }
                 }.awaitAll()
                 .filterNotNull()
@@ -477,14 +473,21 @@ class RadarRepository(
     result: Result<RadarPageResult>,
   ): Result<RadarPageResult> {
     currentCoroutineContext().ensureActive()
+    val now = System.currentTimeMillis()
+    val since = now - 30L * 24 * 60 * 60 * 1000
     if (result.isSuccess) {
       val page = result.getOrThrow()
       runCatching {
-        cacheDao.put(RadarCacheEntity(cacheKey, json.encodeToString(page), System.currentTimeMillis()))
+        cacheDao.put(RadarCacheEntity(cacheKey, json.encodeToString(page), now))
+        cacheDao.prune(since)
       }
       return Result.success(page)
     }
-    val cached = cacheDao.get(cacheKey)?.let { runCatching { json.decodeFromString<RadarPageResult>(it.payloadJson) }.getOrNull() }
+    val exact = cacheDao.get(cacheKey)?.takeIf { it.updatedAt >= since }
+    val previous = if (exact == null && (cacheKey.startsWith("global_digital:") || cacheKey.startsWith("releases:upcoming:"))) {
+      cacheDao.latest(cacheKey.substringBeforeLast(':') + ":", since)
+    } else null
+    val cached = (exact ?: previous)?.let { runCatching { json.decodeFromString<RadarPageResult>(it.payloadJson) }.getOrNull() }
     return if (cached != null) {
       Result.success(cached.copy(fromCache = true))
     } else {

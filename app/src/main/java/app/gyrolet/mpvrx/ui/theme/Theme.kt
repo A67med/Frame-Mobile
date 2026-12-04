@@ -374,14 +374,12 @@ fun MpvrxTheme(
         shapes = AppShapes,
         motionScheme = MotionScheme.expressive(),
         content = {
-          ProvideTvFocusRipple {
-            app.gyrolet.mpvrx.ui.utils.ProvideAppHaptics {
-              if (hostToasts) {
-                app.gyrolet.mpvrx.ui.components
-                  .AppToastHost(content)
-              } else {
-                content()
-              }
+          app.gyrolet.mpvrx.ui.utils.ProvideAppHaptics {
+            if (hostToasts) {
+              app.gyrolet.mpvrx.ui.components
+                .AppToastHost(content)
+            } else {
+              content()
             }
           }
         },
@@ -425,38 +423,6 @@ private const val RIPPLE_DRAGGED_ALPHA = .5f
 private const val RIPPLE_FOCUSED_ALPHA = .6f
 private const val RIPPLE_HOVERED_ALPHA = .4f
 private const val RIPPLE_PRESSED_ALPHA = .6f
-
-// The default ~10% focus tint is invisible from couch distance; rows from libraries rely on it.
-// D-pad scrolling also keeps the focused item away from the screen edges on every TV.
-@OptIn(ExperimentalMaterial3Api::class)
-@Suppress("DEPRECATION")
-@Composable
-private fun ProvideTvFocusRipple(content: @Composable () -> Unit) {
-  val isTelevision =
-    app.gyrolet.mpvrx.utils.device.DeviceFormFactor
-      .isTelevision(LocalContext.current)
-  if (!isTelevision) {
-    content()
-    return
-  }
-  CompositionLocalProvider(
-    LocalBringIntoViewSpec provides app.gyrolet.mpvrx.ui.tv.TvBringIntoViewSpec,
-    LocalRippleConfiguration provides
-      RippleConfiguration(
-        color = MaterialTheme.colorScheme.primary,
-        rippleAlpha =
-          RippleAlpha(
-            draggedAlpha = RIPPLE_DRAGGED_ALPHA,
-            focusedAlpha = TV_RIPPLE_FOCUSED_ALPHA,
-            hoveredAlpha = RIPPLE_HOVERED_ALPHA,
-            pressedAlpha = RIPPLE_PRESSED_ALPHA,
-          ),
-      ),
-    content = content,
-  )
-}
-
-private const val TV_RIPPLE_FOCUSED_ALPHA = .32f
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("DEPRECATION")

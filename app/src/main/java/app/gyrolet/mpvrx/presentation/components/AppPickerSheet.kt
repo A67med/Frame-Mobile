@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.ui.theme.AppMotion
 import app.gyrolet.mpvrx.ui.theme.LocalMotionPolicy
 import app.gyrolet.mpvrx.ui.theme.MotionPolicy
-import app.gyrolet.mpvrx.ui.tv.TvSafeArea
 
 /**
  * The sheet the app's pickers sit in: a heading, an optional path and warning,
@@ -58,7 +57,6 @@ fun AppPickerSheet(
   actions: @Composable RowScope.() -> Unit = {},
   usePlayerSheet: Boolean = false,
   fixedHeight: Boolean = false,
-  embeddedTvPicker: Boolean = false,
   content: @Composable () -> Unit,
 ) {
   val reducedMotion = AppMotion.playerReducedMotion()
@@ -69,7 +67,7 @@ fun AppPickerSheet(
         modifier =
           Modifier
             .fillMaxWidth()
-            .then(if (embeddedTvPicker || fixedHeight) Modifier.fillMaxHeight() else Modifier)
+            .then(if (fixedHeight) Modifier.fillMaxHeight() else Modifier)
             .padding(bottom = 4.dp),
       ) {
         PlayerSheetHeader(title = title, titleContent = titleContent, subtitle = subtitle, actions = headerActions)
@@ -106,15 +104,6 @@ fun AppPickerSheet(
         )
       }
     }
-  }
-
-  if (embeddedTvPicker) {
-    Surface(modifier = modifier.fillMaxSize()) {
-      Column(modifier = Modifier.fillMaxSize().padding(TvSafeArea.Padding)) {
-        sheetContent()
-      }
-    }
-    return
   }
 
   if (usePlayerSheet) {

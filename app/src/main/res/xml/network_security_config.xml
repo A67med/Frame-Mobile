@@ -1,13 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- Allow cleartext (HTTP) traffic for all domains -->
-    <!-- This is necessary for WebDAV, FTP, SMB, and other network protocols that may use HTTP -->
-    <base-config cleartextTrafficPermitted="true">
-        <trust-anchors>
-            <!-- Trust system certificates -->
-            <certificates src="system" />
-            <!-- Trust user-added certificates (for corporate/self-signed certs) -->
-            <certificates src="user" />
-        </trust-anchors>
-    </base-config>
+    <!-- User-entered HTTP media links are supported. Authenticated services require HTTPS. -->
+    <base-config cleartextTrafficPermitted="true" />
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">themoviedb.org</domain>
+        <domain includeSubdomains="true">opensubtitles.com</domain>
+        <domain includeSubdomains="true">github.com</domain>
+    </domain-config>
 </network-security-config>

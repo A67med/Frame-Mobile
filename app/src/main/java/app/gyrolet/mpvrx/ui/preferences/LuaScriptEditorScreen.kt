@@ -98,7 +98,6 @@ import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.lua.resolveLuaScriptsDir
 import app.gyrolet.mpvrx.ui.lua.shareLuaScriptFile
 import app.gyrolet.mpvrx.ui.player.PlaybackSession
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
 import app.gyrolet.mpvrx.ui.theme.AppConnectedControlShapeTokens
 import app.gyrolet.mpvrx.ui.theme.AppMotion
 import app.gyrolet.mpvrx.ui.theme.AppShapeScale
@@ -106,8 +105,6 @@ import app.gyrolet.mpvrx.ui.theme.ConnectedLayout
 import app.gyrolet.mpvrx.ui.theme.animatedConnectedContainerColor
 import app.gyrolet.mpvrx.ui.theme.appPressFeedback
 import app.gyrolet.mpvrx.ui.theme.rememberConnectedShape
-import app.gyrolet.mpvrx.ui.tv.TvEdgeToEdgeScreen
-import app.gyrolet.mpvrx.ui.tv.tvOverscanPadding
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.LocalRootBackStack
 import app.gyrolet.mpvrx.ui.utils.navigateTo
@@ -124,8 +121,7 @@ import app.gyrolet.mpvrx.ui.components.AppToast as Toast
 @Serializable
 data class LuaScriptEditorScreen(
   val scriptName: String?,
-) : Screen,
-  TvEdgeToEdgeScreen {
+) : Screen {
   @OptIn(ExperimentalMaterial3Api::class)
   @Composable
   override fun Content() {
@@ -375,7 +371,7 @@ data class LuaScriptEditorScreen(
       val snapshotContent = scriptContent
       scope.launch(Dispatchers.IO) {
         try {
-          val cacheFile = File(context.cacheDir, targetName)
+          val cacheFile = File(File(context.cacheDir, "shared_scripts").apply { mkdirs() }, File(targetName).name)
           cacheFile.writeText(snapshotContent, Charsets.UTF_8)
           withContext(Dispatchers.Main) {
             shareLuaScriptFile(context, targetName, cacheFile)
@@ -671,7 +667,7 @@ data class LuaScriptEditorScreen(
                           enabled = canSave,
                           pressedScale = 0.96f,
                           reduceMotion = reduceMotion,
-                        ).tvFocusHighlight(CircleShape),
+                        ).clip(CircleShape),
                   ) {
                     Row(
                       modifier = Modifier.padding(horizontal = 14.dp),
@@ -704,7 +700,7 @@ data class LuaScriptEditorScreen(
                 modifier =
                   Modifier
                     .fillMaxWidth()
-                    .tvOverscanPadding(top = false, bottom = false)
+
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1034,7 +1030,7 @@ private fun ScriptExtensionSegment(
       Modifier
         .height(40.dp)
         .appPressFeedback(interactionSource, pressedScale = 0.96f, reduceMotion = reduceMotion)
-        .tvFocusHighlight(shape),
+        .clip(shape),
   ) {
     Box(
       contentAlignment = Alignment.Center,

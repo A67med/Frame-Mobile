@@ -21,6 +21,8 @@ data class Release(
   @SerialName("assets") val assets: List<Asset>,
   // GitHub releases have no channel; only records saved from retired feeds carry one.
   @SerialName("channel") val channel: String? = null,
+  val draft: Boolean = false,
+  val prerelease: Boolean = false,
 )
 
 @Serializable
@@ -41,19 +43,8 @@ data class Asset(
         ?.lowercase()
         ?.takeIf { SHA256_HEX_REGEX.matches(it) }
 
-  /** Human-readable package identity, e.g. "Standard · arm64-v8a" or "FongMi · Universal". */
   val variantLabel: String
-    get() {
-      val flavor =
-        when {
-          name.hasApkAssetToken(APK_VARIANT_FONGMI) -> "FongMi"
-          name.hasApkAssetToken(APK_VARIANT_NO_VULKAN) -> "No Vulkan"
-          name.hasApkAssetToken(APK_VARIANT_PLAYSTORE) -> "Play Store"
-          else -> "Standard"
-        }
-      val abi = APK_ABIS.firstOrNull { name.hasApkAssetToken(it) } ?: "Universal"
-      return "$flavor · $abi"
-    }
+    get() = "Standard · " + name.removeSuffix(".apk").substringAfter("-", "").substringAfter("-", "Universal")
 
   companion object {
     private const val SHA256_DIGEST_PREFIX = "sha256:"
@@ -61,17 +52,27 @@ data class Asset(
   }
 }
 
-internal const val APK_UNIVERSAL = "universal"
-internal const val APK_VARIANT_FONGMI = "fongmi"
-internal const val APK_VARIANT_NO_VULKAN = "no-vulkan"
-internal const val APK_VARIANT_PLAYSTORE = "playstore"
+internal class NoCompatiblePackage : java.io.IOException("No compatible Standard APK in this release")
 
-/** ABI splits published next to the universal APK, matching the Android ABI names. */
-internal val APK_ABIS = listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+private val stableVersion = Regex("""v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)""")
 
-/** Matches a dash-separated token in an asset name such as `mpvRx-arm64-v8a-v3.1.1.apk`. */
-internal fun String.hasApkAssetToken(token: String): Boolean =
-  Regex(
-    pattern = "(?:^|-)${Regex.escape(token)}(?:-|\\.apk$)",
-    option = RegexOption.IGNORE_CASE,
-  ).containsMatchIn(this)
+internal fun isNewerStableVersion(remote: String, installed: String): Boolean {
+  fun parts(tag: String) = requireNotNull(stableVersion.matchEntire(tag)) { "Invalid stable release version" }
+    .groupValues.drop(1).map(String::toInt)
+  val current = parts(installed)
+  val latest = parts(remote)
+  return latest.indices.firstOrNull { latest[it] != current[it] }?.let { latest[it] > current[it] } == true
+}
+
+internal fun Release.standardAsset(abis: List<String>): Asset? {
+  if (!stableVersion.matches(tagName)) return null
+  val supported = setOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+  for (abi in abis.filter { it in supported } + "universal") {
+    val filename = "Frame-v${tagName.removePrefix("v")}-$abi.apk"
+    val url = "https://github.com/A67med/Frame-Mobile/releases/download/$tagName/$filename"
+    assets.firstOrNull {
+      it.name == filename && it.downloadUrl == url && it.size > 0 && (it.digest == null || it.expectedSha256 != null)
+    }?.let { return it }
+  }
+  return null
+}

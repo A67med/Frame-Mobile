@@ -89,6 +89,9 @@ private val longTimeFormat = ThreadLocal.withInitial { SimpleDateFormat("MM-dd H
  * are copied line by line. None of these can be lost to another app or to the system. Lines only
  * Android has (decoders, GPU driver, libraries) are added from logcat by [LogcatTap], best effort.
  */
+private val privateLocation = Regex("""(?i)\b[a-z][a-z0-9+.-]*://[^\s<>"']+|/(?:storage|sdcard|data/user|mnt/media_rw)/[^\r\n]+""")
+internal fun redactLocations(message: String): String = message.replace(privateLocation, "[private location]")
+
 internal object AppLogBuffer {
   private const val MB = 1024 * 1024
   private const val DEFAULT_CAPACITY_MB = 3
@@ -130,7 +133,7 @@ internal object AppLogBuffer {
       }
     val entry: DebugLogEntry
     synchronized(lock) {
-      entry = DebugLogEntry(++nextId, timeMillis, debugLogLevelOf(priority), tag, text, pid, tid)
+      entry = DebugLogEntry(++nextId, timeMillis, debugLogLevelOf(priority), redactLocations(tag), redactLocations(text), pid, tid)
       entries.addLast(entry)
       usedBytes += cost(entry)
       trimLocked()
@@ -394,7 +397,11 @@ internal object AppLogging {
       // BufferTree keeps the in-app copy and runs first, so a line's tag is known as the app's
       // before its logcat copy exists. DebugTree writes logcat and splits lines longer than its
       // 4 KB limit instead of truncating them.
-      Timber.plant(BufferTree, Timber.DebugTree())
+      Timber.plant(BufferTree, object : Timber.DebugTree() {
+        override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
+          super.log(priority, tag, redactLocations(message), null)
+        }
+      })
       // printStackTrace() and println() bypass Log; keep their lines too. No autoflush: flushing
       // Android's original streams would log partial lines and, on older versions, blank ones.
       runCatching {

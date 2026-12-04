@@ -29,16 +29,10 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.gyrolet.mpvrx.R
-import app.gyrolet.mpvrx.data.network.client.NetworkMimeTypes
-import app.gyrolet.mpvrx.data.network.proxy.NetworkStreamingProxy
 import app.gyrolet.mpvrx.domain.anime4k.Anime4KManager
 import app.gyrolet.mpvrx.domain.hdr.HdrToysManager
-import app.gyrolet.mpvrx.domain.lyrics.LyricsDraft
-import app.gyrolet.mpvrx.domain.lyrics.LyricsSourceType
 import app.gyrolet.mpvrx.domain.network.NetworkPlaybackUri
-import app.gyrolet.mpvrx.domain.network.XtreamPlaybackUri
-import app.gyrolet.mpvrx.domain.syncplay.SyncplayFile
-import app.gyrolet.mpvrx.domain.syncplay.SyncplayPlaybackState
+import app.gyrolet.mpvrx.domain.network.LEGACY_XTREAM_SCHEME
 import app.gyrolet.mpvrx.preferences.AdvancedPreferences
 import app.gyrolet.mpvrx.preferences.AudioChannels
 import app.gyrolet.mpvrx.preferences.AudioPassthrough
@@ -57,7 +51,6 @@ import app.gyrolet.mpvrx.repository.IntroDbRepository
 import app.gyrolet.mpvrx.repository.ai.RealtimeMediaInput
 import app.gyrolet.mpvrx.repository.ai.RealtimeSubtitleRequest
 import app.gyrolet.mpvrx.repository.ai.SubtitleGenerationService
-import app.gyrolet.mpvrx.repository.lyrics.PlaybackLyricsSnapshot
 import app.gyrolet.mpvrx.repository.subtitle.OnlineSubtitle
 import app.gyrolet.mpvrx.repository.subtitle.OnlineSubtitleOrchestrator
 import app.gyrolet.mpvrx.repository.subtitle.OnlineSubtitleSearchMode
@@ -80,8 +73,6 @@ import app.gyrolet.mpvrx.ui.player.controls.components.sheets.EqualizerPreset
 import app.gyrolet.mpvrx.ui.player.controls.components.sheets.EqualizerState
 import app.gyrolet.mpvrx.ui.player.controls.components.sheets.activeFilters
 import app.gyrolet.mpvrx.ui.player.controls.components.sheets.recommendedPreampDb
-import app.gyrolet.mpvrx.ui.player.screenshot.ScreenshotSaver
-import app.gyrolet.mpvrx.ui.player.screenshot.ScreenshotSettings
 import app.gyrolet.mpvrx.ui.player.ytdlp.YtdlpManager
 import app.gyrolet.mpvrx.ui.player.ytdlp.YtdlpOptionSettings
 import app.gyrolet.mpvrx.ui.preferences.CustomButton
@@ -110,7 +101,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -123,7 +113,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -131,7 +120,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonPrimitive
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import java.io.File
@@ -160,7 +148,7 @@ private data class SubtitleGestureBoxStyle(
 
 /**
  * @param hostedInBrowser the in-app music sheet adopts a core owned by [MediaPlaybackService]. It
- * never claims process-wide bindings (Syncplay, ambient/post-processing shaders, subtitle styling)
+ * never claims process-wide bindings (ambient/post-processing shaders, subtitle styling)
  * and only reads the core between [attachToDetachedPlayback] and [detachFromDetachedPlayback].
  */
 @Suppress("TooManyFunctions")
@@ -211,6 +199,7 @@ class PlayerViewModel(
 
   private val playerPreferences: PlayerPreferences by inject()
   private val appContext: Context by inject()
+  private val framePreferences: com.a67med.frame.core.FramePreferences by inject()
   private val gesturePreferences: GesturePreferences by inject()
   private val audioPreferences: AudioPreferences by inject()
   private val subtitlesPreferences: SubtitlesPreferences by inject()
@@ -228,9 +217,6 @@ class PlayerViewModel(
   private val wyzieRepository: WyzieSearchRepository by inject()
   private val onlineSubtitleOrchestrator: OnlineSubtitleOrchestrator by inject()
   private val introDbRepository: IntroDbRepository by inject()
-  val syncplayManager: app.gyrolet.mpvrx.domain.syncplay.SyncplayManager by inject()
-  private val lyricsRepository: app.gyrolet.mpvrx.repository.lyrics.LyricsRepository by inject()
-  private val lyricsTranslationService: app.gyrolet.mpvrx.data.lyrics.LyricsTranslationService by inject()
   private val introMarkerCachePrefs by lazy {
     appContext.getSharedPreferences(INTRO_MARKER_CACHE_PREFS, Context.MODE_PRIVATE)
   }
@@ -880,7 +866,7 @@ class PlayerViewModel(
       return true
     }
     if (item.networkSource != null ||
-      sources.any { NetworkPlaybackUri.parse(it) != null || XtreamPlaybackUri.parse(it) != null }
+      sources.any { NetworkPlaybackUri.parse(it) != null || it.startsWith("$LEGACY_XTREAM_SCHEME://") }
     ) {
       return true
     }
@@ -1004,16 +990,6 @@ class PlayerViewModel(
     }.distinctUntilChanged()
       .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
-  /** FongMi build: mpv reports a live broadcast (HLS/DASH live, RTSP, endless streams). */
-  val isLiveMedia: StateFlow<Boolean> =
-    if (FongMiMpv.isBuildSupported) {
-      PlaybackSession.propBoolean[FongMiMpv.MEDIA_LIVE]
-        .map { it == true }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
-    } else {
-      MutableStateFlow(false)
-    }
-
   val hasAlbumArt: StateFlow<Boolean> =
     allTracks
       .map { tracks -> tracks.any { it.isAlbumArtwork } }
@@ -1027,10 +1003,7 @@ class PlayerViewModel(
       }.stateIn(viewModelScope, SharingStarted.Eagerly, persistentListOf())
 
   private fun bookmarkMediaId(item: PlaybackItem?): String? =
-    item?.audiobook?.let {
-      app.gyrolet.mpvrx.database.entities.PlaybackBookmarkEntity
-        .audiobookMediaId(it.bookId)
-    } ?: item?.stableId
+    item?.stableId
 
   val bookmarkMediaId: StateFlow<String?> =
     PlaybackSession.state
@@ -1045,49 +1018,17 @@ class PlayerViewModel(
         if (mediaId == null) flowOf(emptyList()) else playbackBookmarkDao.observe(mediaId).onStart { emit(emptyList()) }
       }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-  /**
-   * Chapters that come from the media itself: mpv's chapter list, or the book's own track
-   * chapters for audiobooks. Saved bookmarks are deliberately excluded, so anything deriving a
-   * chapter name from this can't feed a bookmark's own title back into the next one.
-   */
-  private val sourceChapters: StateFlow<List<dev.vivvvek.seeker.Segment>> =
-    combine(
-      chapters,
-      AudiobookPlayback.book,
-      AudiobookPlayback.chapters,
-      PlaybackSession.state,
-    ) { native, book, bookChapters, state ->
-      val item = state.currentItem
-      if (item?.audiobook == null) {
-        native
-      } else if (book?.book?.id != item.audiobook.bookId) {
-        emptyList()
-      } else {
-        bookChapters.map { dev.vivvvek.seeker.Segment(it.title, it.bookStartMs / 1000f) }
-      }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, persistentListOf())
 
   val playbackChapters: StateFlow<List<dev.vivvvek.seeker.Segment>> =
     combine(
-      sourceChapters,
+      chapters,
       playbackBookmarks,
-      AudiobookPlayback.book,
       PlaybackSession.state,
-    ) { sourceChapters, bookmarks, book, state ->
+    ) { sourceChapters, bookmarks, state ->
       val item = state.currentItem
       val mediaId = bookmarkMediaId(item)
-      val currentBook = book?.takeIf { it.book.id == item?.audiobook?.bookId }
-      val customChapters =
-        bookmarks.filter { it.mediaId == mediaId }.mapNotNull { bookmark ->
-          val positionMs =
-            if (bookmark.bookTrackId == null) {
-              bookmark.positionMs
-            } else {
-              currentBook
-                ?.takeIf { book -> book.tracks.any { it.id == bookmark.bookTrackId } }
-                ?.positionInBook(bookmark.bookTrackId, bookmark.positionMs) ?: return@mapNotNull null
-            }
-          dev.vivvvek.seeker.Segment(bookmark.title, positionMs / 1000f)
+      val customChapters = bookmarks.filter { it.mediaId == mediaId && it.bookTrackId == null }.map { bookmark ->
+          dev.vivvvek.seeker.Segment(bookmark.title, bookmark.positionMs / 1000f)
         }
       val customStarts = customChapters.mapTo(hashSetOf()) { (it.start * 1000).toLong() }
       (
@@ -1100,23 +1041,7 @@ class PlayerViewModel(
         .sortedBy { it.start }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-  fun seekAudioTo(positionSeconds: Float) {
-    if (!positionSeconds.isFinite()) return
-    if (PlaybackSession.state.value.currentItem
-        ?.audiobook !=
-      null
-    ) {
-      AudiobookPlayback.seekInBook((positionSeconds * 1000).toLong())
-    } else {
-      seekFromScrub(positionSeconds)
-    }
-  }
 
-  // Audio player UI state
-  val albumArtBounds = MutableStateFlow<android.graphics.Rect?>(null)
-
-  // The style and artwork/visualizer display choice are persisted via audioPreferences.
-  val showVisualizerInAudioPlayer = MutableStateFlow(audioPreferences.showAudioVisualizer.get())
   private val restoredEqualizerBands = audioPreferences.equalizerBands.get()
   val equalizerState =
     MutableStateFlow(
@@ -1134,162 +1059,6 @@ class PlayerViewModel(
       ),
     )
   private var equalizerMpvDebounceJob: Job? = null
-
-  data class LyricsUiState(
-    val isLoading: Boolean = false,
-    val isTranslating: Boolean = false,
-    val isTranslationActive: Boolean = false,
-    val targetLanguage: String = "en",
-    val lyrics: app.gyrolet.mpvrx.domain.lyrics.Lyrics? = null,
-    val originalLyrics: app.gyrolet.mpvrx.domain.lyrics.Lyrics? = null,
-    val embeddedLyrics: app.gyrolet.mpvrx.domain.lyrics.Lyrics? = null,
-    val onlineLyrics: app.gyrolet.mpvrx.domain.lyrics.Lyrics? = null,
-    val activeLineIndex: Int = -1,
-    val selectedSource: LyricsSourceType = LyricsSourceType.EMBEDDED,
-    val availableSources: List<LyricsSourceType> = emptyList(),
-    /** Which provider the current online lyrics actually came from. */
-    val onlineProvider: app.gyrolet.mpvrx.domain.lyrics.LyricsProvider? = null,
-    /** What the picker is set to, or null for the automatic lookup. */
-    val preferredProvider: app.gyrolet.mpvrx.domain.lyrics.LyricsProvider? = null,
-    /** Every provider that has answered for this track, for the source sheet. */
-    val fetchedProviders: Set<app.gyrolet.mpvrx.domain.lyrics.LyricsProvider> = emptySet(),
-    /** How well each answering provider's lyrics are timed, for the source sheet. */
-    val providerTimings:
-      Map<app.gyrolet.mpvrx.domain.lyrics.LyricsProvider, app.gyrolet.mpvrx.domain.lyrics.LyricsTiming> =
-      emptyMap(),
-    /** Providers asked for this track that came back empty. */
-    val missingProviders: Set<app.gyrolet.mpvrx.domain.lyrics.LyricsProvider> = emptySet(),
-    /** Providers asked for this track that errored out or timed out. */
-    val failedProviders: Set<app.gyrolet.mpvrx.domain.lyrics.LyricsProvider> = emptySet(),
-    /** Whether this item may be looked up online at all (false for audiobooks). */
-    val onlineEnabled: Boolean = false,
-    val syncOffsetMs: Int = 0,
-    val errorMessage: String? = null,
-    val hasSavedEdits: Boolean = false,
-  )
-
-  val lyricsUiState = MutableStateFlow(LyricsUiState())
-  private val lyricsPublisher = Any()
-  private var lyricsPublisherActive = false
-
-  private fun releaseLyricsPublisher() {
-    if (lyricsPublisherActive) {
-      lyricsRepository.releasePlaybackLyrics(lyricsPublisher)
-      lyricsPublisherActive = false
-    }
-  }
-
-  data class LyricsEditTarget(
-    val mediaPath: String,
-    val title: String,
-    val lyrics: app.gyrolet.mpvrx.domain.lyrics.Lyrics?,
-    val hasSavedEdits: Boolean,
-  )
-
-  data class LyricsEditUiState(
-    val isSaving: Boolean = false,
-    val completed: Boolean = false,
-    val restoredOriginal: Boolean = false,
-    val errorMessage: String? = null,
-  )
-
-  val lyricsEditTarget = MutableStateFlow<LyricsEditTarget?>(null)
-  val lyricsEditDraft = MutableStateFlow(LyricsDraft.from(null))
-  val lyricsEditPasteText = MutableStateFlow("")
-  val lyricsEditUiState = MutableStateFlow(LyricsEditUiState())
-  private var lyricsEditorSheetOrigin = Sheets.None
-
-  fun openLyricsEditor(origin: Sheets = Sheets.None) {
-    val path = currentLyricsPath()
-    val session = PlaybackSession.state.value
-    val state = lyricsUiState.value
-    if (path.isNullOrBlank() ||
-      path != lyricsStatePath ||
-      state.isLoading ||
-      lyricsEditUiState.value.isSaving ||
-      session.currentItem?.audiobook != null ||
-      session.phase !in setOf(PlaybackPhase.READY, PlaybackPhase.BACKGROUND)
-    ) {
-      Log.w(TAG, "Lyrics editing is unavailable until the current music track has loaded.")
-      Toast.makeText(appContext, appContext.getString(R.string.lyrics_editor_unavailable), Toast.LENGTH_SHORT).show()
-      return
-    }
-    lyricsEditTarget.value = LyricsEditTarget(path, currentLyricsTitle(), state.originalLyrics, state.hasSavedEdits)
-    lyricsEditDraft.value = LyricsDraft.from(state.originalLyrics)
-    lyricsEditPasteText.value = ""
-    lyricsEditUiState.value = LyricsEditUiState()
-    lyricsEditorSheetOrigin = origin
-    sheetShown.value = Sheets.LyricsEditor
-  }
-
-  fun isLyricsEditTrackCurrent(target: LyricsEditTarget): Boolean = currentLyricsPath() == target.mediaPath
-
-  fun saveEditedLyrics(draft: LyricsDraft) {
-    if (draft.validationError() != null) {
-      Log.w(TAG, "An invalid lyrics draft was rejected.")
-      lyricsEditUiState.value =
-        LyricsEditUiState(errorMessage = appContext.getString(R.string.lyrics_editor_invalid_draft))
-      return
-    }
-    val lyrics = draft.toLyrics()
-    persistLyricsEdit(R.string.lyrics_editor_save_failed, restoredOriginal = false) { path ->
-      lyricsRepository.saveEditedLyrics(path, lyrics)
-    }
-  }
-
-  fun restoreOriginalLyrics() {
-    persistLyricsEdit(
-      R.string.lyrics_editor_restore_failed,
-      restoredOriginal = true,
-      action = lyricsRepository::removeEditedLyrics,
-    )
-  }
-
-  private fun persistLyricsEdit(
-    @androidx.annotation.StringRes failureMessage: Int,
-    restoredOriginal: Boolean,
-    action: suspend (String) -> Unit,
-  ) {
-    if (lyricsEditUiState.value.isSaving) return
-    val target = lyricsEditTarget.value
-    if (target == null) {
-      Log.w(TAG, "A lyrics edit operation was requested without a track.")
-      lyricsEditUiState.value =
-        LyricsEditUiState(errorMessage = appContext.getString(R.string.lyrics_editor_unavailable))
-      return
-    }
-    lyricsEditUiState.value = LyricsEditUiState(isSaving = true, restoredOriginal = restoredOriginal)
-    viewModelScope.launch {
-      if (isLyricsEditTrackCurrent(target)) {
-        lyricsLoadJob?.cancel()
-        lyricsTranslateJob?.cancel()
-        lastLyricsLoadRequest = null
-        lyricsUiState.value = lyricsUiState.value.copy(isLoading = false, isTranslating = false)
-      }
-      try {
-        action(target.mediaPath)
-      } catch (error: java.io.IOException) {
-        Log.e(TAG, "Unable to persist lyric edits.", error)
-        lyricsEditUiState.value = LyricsEditUiState(errorMessage = appContext.getString(failureMessage))
-        return@launch
-      }
-      if (isLyricsEditTrackCurrent(target)) {
-        lastLyricsLoadRequest = null
-        loadLyricsForCurrentTrack()
-      }
-      lyricsEditUiState.value = LyricsEditUiState(completed = true, restoredOriginal = restoredOriginal)
-    }
-  }
-
-  fun finishLyricsEditing(): Sheets {
-    val origin = lyricsEditorSheetOrigin
-    lyricsEditorSheetOrigin = Sheets.None
-    lyricsEditTarget.value = null
-    lyricsEditDraft.value = LyricsDraft.from(null)
-    lyricsEditPasteText.value = ""
-    lyricsEditUiState.value = LyricsEditUiState()
-    return origin
-  }
 
   private val _mediaScopesUiState =
     MutableStateFlow(
@@ -1339,46 +1108,6 @@ class PlayerViewModel(
     val bounded = frameRate.coerceIn(5, 30)
     playerPreferences.mediaScopeFrameRate.set(bounded)
     _mediaScopesUiState.update { it.copy(frameRate = bounded) }
-  }
-
-  private data class LyricsLoadRequest(
-    val path: String,
-    val title: String,
-    val artist: String,
-    val durationSeconds: Int,
-    val allowOnline: Boolean,
-    val autoFetchOnline: Boolean,
-    val album: String?,
-    val isrc: String?,
-  )
-
-  private var lyricsLoadJob: Job? = null
-  private var lyricsTranslateJob: Job? = null
-  private var lastLyricsLoadRequest: LyricsLoadRequest? = null
-
-  /** The file the lyrics state on screen belongs to, so a track change nobody saw is noticed. */
-  private var lyricsStatePath: String? = null
-  private var lyricsStateGeneration = 0L
-
-  /**
-   * Brings the lyrics back in line with what is actually playing.
-   *
-   * Lyrics are normally reloaded by [onVideoLoadCompleted], which only runs while the player
-   * screen is alive. With the app in the background the queue keeps advancing, so on return
-   * the panel still held the previous song's lyrics. This is called when the track changes
-   * and when the screen resumes, and does nothing if the lyrics already belong to this file.
-   */
-  fun syncLyricsWithPlayback() {
-    // A collapsed in-app sheet must not fetch lyrics for playback it is not showing.
-    if (hostedInBrowser && !mpvCoreReadyState.value) return
-    if (!isAudioOnly.value) return
-    val path = currentLyricsPath() ?: return
-    if (path == lyricsStatePath) return
-    lyricsLoadJob?.cancel()
-    lyricsTranslateJob?.cancel()
-    lastLyricsLoadRequest = null
-    lyricsUiState.value = LyricsUiState()
-    loadLyricsForCurrentTrack()
   }
 
   fun setEqualizerEnabled(enabled: Boolean) {
@@ -1441,566 +1170,6 @@ class PlayerViewModel(
     equalizerState.value = equalizerState.value.copy(toneFocused = focused)
     audioPreferences.equalizerFocused.set(focused)
     applyEqualizerMpvFilters(immediate = true)
-  }
-
-  private fun currentLyricsPath(): String? =
-    PlaybackSession.state.value.currentItem
-      ?.originalUri
-      ?.takeIf(String::isNotBlank)
-      ?: PlaybackSession.getPropertyString("path") ?: PlaybackSession.getPropertyString("stream-open-filename")
-
-  /** Queue song metadata is stable across track changes; native/display tags can lag behind. */
-  private fun currentLyricsTitle(): String =
-    PlaybackSession.state.value.currentItem
-      ?.title
-      ?.takeIf { it.isNotBlank() }
-      ?: PlaybackSession.getPropertyString("metadata/by-key/Title")?.takeIf { it.isNotBlank() }
-      ?: currentMediaTitle.takeIf { it.isNotBlank() }
-      ?: PlaybackSession.getPropertyString("media-title").orEmpty()
-
-  private fun currentLyricsArtist(): String =
-    PlaybackSession.state.value.currentItem
-      ?.artist
-      ?.takeIf { it.isNotBlank() }
-      ?: PlaybackSession.getPropertyString("metadata/by-key/Artist")
-      ?: PlaybackSession.getPropertyString("metadata/by-key/ARTIST")
-      ?: PlaybackSession.getPropertyString("metadata/by-key/album_artist")
-      ?: ""
-
-  fun loadLyricsForCurrentTrack(
-    forceRefresh: Boolean = false,
-    titleOverride: String? = null,
-    forceOnline: Boolean = false,
-  ) {
-    val session = PlaybackSession.state.value
-    // Do not send the previous song's native tags to online providers during file loading.
-    if (session.phase != PlaybackPhase.READY && session.phase != PlaybackPhase.BACKGROUND) return
-    val allowOnline = session.currentItem?.audiobook == null
-    val path = currentLyricsPath() ?: return
-    if (path.isBlank()) return
-    if (forceRefresh) lyricsRepository.invalidate(path, allowOnline)
-    val generation = session.generation
-
-    val title = titleOverride ?: currentLyricsTitle()
-    val artist = currentLyricsArtist()
-    val duration =
-      session.currentItem?.durationSeconds?.takeIf { it > 0 }
-        ?: PlaybackSession.getPropertyDouble("duration")?.toInt() ?: 0
-    val album =
-      PlaybackSession.getPropertyString("metadata/by-key/Album")
-        ?: PlaybackSession.getPropertyString("metadata/by-key/album")
-    val isrc = PlaybackSession.getPropertyString("metadata/by-key/isrc")
-    val request =
-      LyricsLoadRequest(
-        path,
-        title,
-        artist,
-        duration,
-        allowOnline,
-        audioPreferences.lyricsAutoFetchOnline.get(),
-        album,
-        isrc,
-      )
-    if (!forceRefresh && !forceOnline && request == lastLyricsLoadRequest) return
-    lastLyricsLoadRequest = request
-    val isNewTrack = lyricsStatePath != path
-    lyricsStatePath = path
-    lyricsStateGeneration = generation
-
-    lyricsUiState.value =
-      if (isNewTrack) {
-        LyricsUiState(isLoading = true, onlineEnabled = allowOnline)
-      } else {
-        lyricsUiState.value.copy(
-          isLoading = true,
-          errorMessage = null,
-          syncOffsetMs = 0,
-          onlineEnabled = allowOnline,
-        )
-      }
-
-    // Cancel any in-flight lyrics load/translate for the previous track, otherwise a slow
-    // fetch for the old song can resolve after the new song's fetch and overwrite it with
-    // stale (previous track's) lyrics.
-    lyricsLoadJob?.cancel()
-    lyricsTranslateJob?.cancel()
-
-    lyricsLoadJob =
-      viewModelScope.launch(Dispatchers.IO) {
-        val result =
-          try {
-            lyricsRepository.loadLyricsForTrack(
-              mediaPath = path,
-              title = title,
-              artist = artist,
-              durationSeconds = duration,
-              forceRefresh = forceRefresh,
-              allowOnline = allowOnline,
-              forceOnline = forceOnline,
-              album = album,
-              isrc = isrc,
-            )
-          } catch (error: java.io.IOException) {
-            Log.e(TAG, "Unable to load lyrics; saved edits have been retained.", error)
-            if (PlaybackSession.isCurrentGeneration(generation) && currentLyricsPath() == path) {
-              lyricsUiState.value =
-                lyricsUiState.value.copy(
-                  isLoading = false,
-                  errorMessage = appContext.getString(R.string.lyrics_editor_load_failed),
-                  hasSavedEdits = lyricsRepository.hasEditedLyrics(path),
-                )
-            }
-            return@launch
-          }
-
-        ensureActive()
-        // The track may have changed again while this fetch was in-flight; only apply the
-        // result if we're still on the same track (extra guard on top of job cancellation).
-        val stillCurrentPath = currentLyricsPath()
-        if (!PlaybackSession.isCurrentGeneration(generation) || stillCurrentPath != path) return@launch
-
-        val activeIndex =
-          app.gyrolet.mpvrx.utils.media.LyricsUtils.getActiveLineIndex(
-            syncedLines = result.activeLyrics?.synced,
-            positionMs = (precisePosition.value * 1000).toLong(),
-            offsetMs = 0,
-          )
-        val autoTranslate = allowOnline && audioPreferences.lyricsAutoTranslate.get()
-        val defaultTargetLang = audioPreferences.lyricsTargetLanguage.get().ifBlank { "en" }
-
-        lyricsUiState.value =
-          lyricsUiState.value.copy(
-            isLoading = false,
-            isTranslationActive = false,
-            targetLanguage = defaultTargetLang,
-            lyrics = result.activeLyrics,
-            originalLyrics = result.activeLyrics,
-            embeddedLyrics = result.embeddedLyrics,
-            onlineLyrics = result.onlineLyrics,
-            activeLineIndex = activeIndex,
-            selectedSource = result.selectedSource,
-            availableSources = result.availableSources,
-            onlineProvider = result.onlineProvider,
-            preferredProvider = result.preferredOnlineProvider,
-            fetchedProviders = result.onlineByProvider.keys,
-            providerTimings = result.onlineByProvider.mapValues { it.value.timing() },
-            missingProviders = result.missingProviders,
-            failedProviders = result.failedProviders,
-            onlineEnabled = allowOnline,
-            syncOffsetMs = 0,
-            hasSavedEdits = result.hasSavedEdits,
-          )
-
-        val hasSynced = result.activeLyrics?.synced?.isNotEmpty() == true
-
-        if (autoTranslate && hasSynced) {
-          translateLyrics(defaultTargetLang)
-        }
-      }
-  }
-
-  /**
-   * The "Search Online" action behind an empty panel.
-   *
-   * The automatic load can come back empty because the query mpv publishes for
-   * the track had not landed yet, and that empty answer sits in the cache. This
-   * drops the cached answer and searches again, using the file name when the
-   * metadata is still missing, so the first tap always asks the providers.
-   */
-  fun searchLyricsOnline() {
-    val path = currentLyricsPath() ?: return
-    loadLyricsForCurrentTrack(forceRefresh = true, titleOverride = trackSearchTitle(path), forceOnline = true)
-  }
-
-  /** What to search for when mpv has not published a title for [mediaPath] yet. */
-  private fun trackSearchTitle(mediaPath: String): String {
-    val fromMetadata = currentLyricsTitle().takeIf { it.isNotBlank() }
-    if (!fromMetadata.isNullOrBlank()) return fromMetadata
-    return mediaPath
-      .substringAfterLast('/')
-      .substringBefore('?')
-      .substringBeforeLast('.')
-      .replace(Regex("""[._]+"""), " ")
-      .trim()
-  }
-
-  fun switchLyricsSource(sourceType: LyricsSourceType) {
-    val allowOnline =
-      PlaybackSession.state.value.currentItem
-        ?.audiobook == null
-    if (!allowOnline && sourceType == LyricsSourceType.ONLINE) return
-    val path = currentLyricsPath() ?: return
-    if (path.isBlank()) return
-
-    if (lyricsStatePath != path) return
-    val current = lyricsUiState.value
-    val autoTranslate = allowOnline && audioPreferences.lyricsAutoTranslate.get()
-    val defaultTargetLang = audioPreferences.lyricsTargetLanguage.get().ifBlank { "en" }
-
-    if (sourceType == LyricsSourceType.ONLINE && current.onlineLyrics == null) {
-      lyricsUiState.value = current.copy(isLoading = true)
-      lyricsLoadJob?.cancel()
-      lyricsTranslateJob?.cancel()
-      val generation = PlaybackSession.state.value.generation
-      lyricsLoadJob =
-        viewModelScope.launch(Dispatchers.IO) {
-          val title = currentLyricsTitle()
-          val artist = currentLyricsArtist()
-          val duration =
-            PlaybackSession.state.value.currentItem
-              ?.durationSeconds
-              ?.takeIf { it > 0 }
-              ?: PlaybackSession.getPropertyDouble("duration")?.toInt() ?: 0
-          val album =
-            PlaybackSession.getPropertyString("metadata/by-key/Album")
-              ?: PlaybackSession.getPropertyString("metadata/by-key/album")
-
-          val fetched =
-            lyricsRepository.fetchOnlineLyrics(
-              rawTitle = title,
-              rawArtist = artist,
-              durationSeconds = duration,
-              provider = lyricsRepository.preferredProvider,
-              album = album,
-              mediaPath = path,
-            )
-
-          ensureActive()
-          if (!PlaybackSession.isCurrentGeneration(generation) ||
-            currentLyricsPath() != path ||
-            lyricsStatePath != path
-          ) {
-            return@launch
-          }
-
-          val updated = lyricsRepository.mergeOnline(path, fetched, allowOnline)
-          val online = updated?.onlineLyrics ?: fetched.lyrics
-          val updatedSources =
-            if (online != null) {
-              (current.availableSources + LyricsSourceType.ONLINE).distinct()
-            } else {
-              current.availableSources
-            }
-          val activeLyrics = online ?: current.embeddedLyrics
-          val activeIndex =
-            app.gyrolet.mpvrx.utils.media.LyricsUtils.getActiveLineIndex(
-              syncedLines = activeLyrics?.synced,
-              positionMs = (precisePosition.value * 1000).toLong(),
-              offsetMs = current.syncOffsetMs,
-            )
-          val hasSynced = activeLyrics?.synced?.isNotEmpty() == true
-
-          lyricsUiState.value =
-            current.copy(
-              isLoading = false,
-              isTranslationActive = false,
-              onlineLyrics = online,
-              lyrics = activeLyrics,
-              originalLyrics = activeLyrics,
-              selectedSource =
-                if (online !=
-                  null
-                ) {
-                  LyricsSourceType.ONLINE
-                } else {
-                  current.selectedSource
-                },
-              availableSources = updatedSources,
-              onlineProvider = updated?.onlineProvider ?: fetched.provider,
-              preferredProvider = updated?.preferredOnlineProvider ?: if (fetched.raced) null else fetched.provider,
-              fetchedProviders = (updated?.onlineByProvider ?: fetched.byProvider).keys,
-              providerTimings = (updated?.onlineByProvider ?: fetched.byProvider).mapValues { it.value.timing() },
-              missingProviders = updated?.missingProviders ?: fetched.missing,
-              failedProviders = updated?.failedProviders ?: fetched.failed,
-              activeLineIndex = activeIndex,
-            )
-
-          if (autoTranslate && hasSynced) {
-            translateLyrics(defaultTargetLang)
-          }
-        }
-      return
-    }
-
-    val updatedResult = lyricsRepository.switchSource(path, sourceType, allowOnline)
-    if (updatedResult != null) {
-      val activeLyrics = updatedResult.activeLyrics
-      val activeIndex =
-        app.gyrolet.mpvrx.utils.media.LyricsUtils.getActiveLineIndex(
-          syncedLines = activeLyrics?.synced,
-          positionMs = (precisePosition.value * 1000).toLong(),
-          offsetMs = current.syncOffsetMs,
-        )
-      val hasSynced = activeLyrics?.synced?.isNotEmpty() == true
-
-      lyricsUiState.value =
-        current.copy(
-          lyrics = activeLyrics,
-          originalLyrics = activeLyrics,
-          isTranslationActive = false,
-          selectedSource = updatedResult.selectedSource,
-          activeLineIndex = activeIndex,
-          fetchedProviders = updatedResult.onlineByProvider.keys,
-          providerTimings = updatedResult.onlineByProvider.mapValues { it.value.timing() },
-          missingProviders = updatedResult.missingProviders,
-          failedProviders = updatedResult.failedProviders,
-        )
-
-      if (autoTranslate && hasSynced) {
-        translateLyrics(defaultTargetLang)
-      }
-    }
-  }
-
-  /**
-   * Moves the online half of the panel onto [provider], or back onto the
-   * automatic lookup when it is null.
-   *
-   * An answer already fetched for this track is reused; only a source the
-   * track has not been asked yet costs a request, and a source that misses
-   * falls through to the automatic lookup rather than blanking the panel.
-   */
-  fun switchLyricsProvider(provider: app.gyrolet.mpvrx.domain.lyrics.LyricsProvider?) {
-    val allowOnline =
-      PlaybackSession.state.value.currentItem
-        ?.audiobook == null
-    if (!allowOnline) return
-    val path = currentLyricsPath() ?: return
-    if (path.isBlank() || lyricsStatePath != path) return
-    val generation = PlaybackSession.state.value.generation
-
-    val current = lyricsUiState.value
-    val autoTranslate = audioPreferences.lyricsAutoTranslate.get()
-    val defaultTargetLang = audioPreferences.lyricsTargetLanguage.get().ifBlank { "en" }
-
-    lyricsLoadJob?.cancel()
-    lyricsTranslateJob?.cancel()
-    val cached = lyricsRepository.switchProvider(path, provider, allowOnline)
-    if (cached != null && cached.onlineLyrics != null) {
-      val activeLyrics = cached.onlineLyrics
-      lyricsUiState.value =
-        current.copy(
-          isLoading = false,
-          lyrics = activeLyrics,
-          originalLyrics = activeLyrics,
-          onlineLyrics = activeLyrics,
-          isTranslationActive = false,
-          selectedSource = LyricsSourceType.ONLINE,
-          onlineProvider = cached.onlineProvider,
-          preferredProvider = cached.preferredOnlineProvider,
-          fetchedProviders = cached.onlineByProvider.keys,
-          providerTimings = cached.onlineByProvider.mapValues { it.value.timing() },
-          missingProviders = cached.missingProviders,
-          failedProviders = cached.failedProviders,
-          activeLineIndex = currentActiveLineIndex(activeLyrics, current.syncOffsetMs),
-          availableSources =
-            (current.availableSources + LyricsSourceType.ONLINE)
-              .distinct(),
-          errorMessage = null,
-        )
-      if (autoTranslate && activeLyrics.synced?.isNotEmpty() == true) translateLyrics(defaultTargetLang)
-      return
-    }
-
-    lyricsUiState.value = current.copy(isLoading = true, errorMessage = null, preferredProvider = provider)
-    lyricsLoadJob =
-      viewModelScope.launch(Dispatchers.IO) {
-        val title = currentLyricsTitle()
-        val artist = currentLyricsArtist()
-        val duration =
-          PlaybackSession.state.value.currentItem
-            ?.durationSeconds
-            ?.takeIf { it > 0 }
-            ?: PlaybackSession.getPropertyDouble("duration")?.toInt() ?: 0
-        val album =
-          PlaybackSession.getPropertyString("metadata/by-key/Album")
-            ?: PlaybackSession.getPropertyString("metadata/by-key/album")
-
-        val fetched =
-          lyricsRepository.fetchOnlineLyrics(
-            rawTitle = title,
-            rawArtist = artist,
-            durationSeconds = duration,
-            provider = provider,
-            album = album,
-            mediaPath = path,
-          )
-
-        ensureActive()
-        if (!PlaybackSession.isCurrentGeneration(generation) || currentLyricsPath() != path) return@launch
-
-        val updated = lyricsRepository.mergeOnline(path, fetched, allowOnline)
-        val online = updated?.onlineLyrics ?: fetched.lyrics
-        val activeLyrics = online ?: current.embeddedLyrics
-        val hasSynced = activeLyrics?.synced?.isNotEmpty() == true
-        val answeredLyrics = updated?.onlineByProvider ?: fetched.byProvider
-        val answered = answeredLyrics.keys
-        val failed =
-          updated?.failedProviders ?: ((current.failedProviders - answered - fetched.missing) + fetched.failed)
-        val missing =
-          updated?.missingProviders ?: ((current.missingProviders - answered - fetched.failed) + fetched.missing)
-
-        lyricsUiState.value =
-          current.copy(
-            isLoading = false,
-            isTranslationActive = false,
-            onlineLyrics = online,
-            lyrics = activeLyrics,
-            originalLyrics = activeLyrics,
-            selectedSource =
-              if (online == null) {
-                current.selectedSource
-              } else {
-                LyricsSourceType.ONLINE
-              },
-            availableSources =
-              if (online == null) {
-                current.availableSources
-              } else {
-                (current.availableSources + LyricsSourceType.ONLINE).distinct()
-              },
-            onlineProvider = updated?.onlineProvider ?: fetched.provider,
-            preferredProvider = updated?.preferredOnlineProvider ?: if (fetched.raced) null else fetched.provider,
-            fetchedProviders = answered,
-            providerTimings = answeredLyrics.mapValues { it.value.timing() },
-            missingProviders = missing,
-            failedProviders = failed,
-            activeLineIndex = currentActiveLineIndex(activeLyrics, current.syncOffsetMs),
-            errorMessage =
-              if (online == null && provider != null) {
-                appContext.getString(R.string.lyrics_provider_not_found, provider.label)
-              } else {
-                null
-              },
-          )
-
-        if (autoTranslate && hasSynced) translateLyrics(defaultTargetLang)
-      }
-  }
-
-  private fun currentActiveLineIndex(
-    lyrics: app.gyrolet.mpvrx.domain.lyrics.Lyrics?,
-    offsetMs: Int,
-  ): Int =
-    app.gyrolet.mpvrx.utils.media.LyricsUtils.getActiveLineIndex(
-      syncedLines = lyrics?.synced,
-      positionMs = (precisePosition.value * 1000).toLong(),
-      offsetMs = offsetMs,
-    )
-
-  fun adjustLyricsSyncOffset(deltaMs: Int) {
-    val newOffset = lyricsUiState.value.syncOffsetMs + deltaMs
-    lyricsUiState.value = lyricsUiState.value.copy(syncOffsetMs = newOffset)
-    updateLyricsActiveLine()
-  }
-
-  fun resetLyricsSyncOffset() {
-    lyricsUiState.value = lyricsUiState.value.copy(syncOffsetMs = 0)
-    updateLyricsActiveLine()
-  }
-
-  fun updateLyricsActiveLine() {
-    val state = lyricsUiState.value
-    val synced = state.lyrics?.synced ?: return
-    val posMs = (precisePosition.value * 1000).toLong()
-    val index =
-      app.gyrolet.mpvrx.utils.media.LyricsUtils
-        .getActiveLineIndex(synced, posMs, state.syncOffsetMs)
-    if (index != state.activeLineIndex) {
-      lyricsUiState.value = state.copy(activeLineIndex = index)
-    }
-  }
-
-  fun translateLyrics(targetLang: String? = null) {
-    // Play builds omit translation: it relies on Google Translate's unofficial web endpoint.
-    if (app.gyrolet.mpvrx.BuildConfig.IS_PLAY_STORE_BUILD) return
-    val current = lyricsUiState.value
-    val baseLyrics = current.originalLyrics ?: current.lyrics ?: return
-    val lang = targetLang ?: audioPreferences.lyricsTargetLanguage.get().ifBlank { "en" }
-    val path = currentLyricsPath() ?: return
-    if (lyricsStatePath != path) return
-    val generation = PlaybackSession.state.value.generation
-
-    audioPreferences.lyricsAutoTranslate.set(true)
-    audioPreferences.lyricsTargetLanguage.set(lang)
-
-    lyricsUiState.value =
-      current.copy(
-        isTranslating = true,
-        targetLanguage = lang,
-        originalLyrics = current.originalLyrics ?: current.lyrics,
-        errorMessage = null,
-      )
-
-    lyricsTranslateJob?.cancel()
-    lyricsTranslateJob =
-      viewModelScope.launch(Dispatchers.IO) {
-        val outcome =
-          lyricsTranslationService.translateLyrics(
-            lyrics = baseLyrics,
-            targetLanguage = lang,
-            cacheKey = path,
-          )
-
-        // Bail out if the track changed while translation was in-flight, so a slow
-        // translation for the previous song can't overwrite the new song's lyrics.
-        ensureActive()
-        if (!PlaybackSession.isCurrentGeneration(generation) ||
-          currentLyricsPath() != path ||
-          lyricsStatePath != path
-        ) {
-          return@launch
-        }
-
-        if (!outcome.isSuccessful) {
-          lyricsUiState.value =
-            lyricsUiState.value.copy(
-              isTranslating = false,
-              isTranslationActive = false,
-              lyrics = baseLyrics,
-              errorMessage = appContext.getString(R.string.lyrics_translation_failed),
-            )
-          return@launch
-        }
-
-        val translated = outcome.lyrics
-        val activeIndex =
-          app.gyrolet.mpvrx.utils.media.LyricsUtils.getActiveLineIndex(
-            syncedLines = translated.synced,
-            positionMs = (precisePosition.value * 1000).toLong(),
-            offsetMs = current.syncOffsetMs,
-          )
-        lyricsUiState.value =
-          lyricsUiState.value.copy(
-            isTranslating = false,
-            isTranslationActive = true,
-            lyrics = translated,
-            activeLineIndex = activeIndex,
-            errorMessage =
-              if (outcome.isComplete) null else appContext.getString(R.string.lyrics_translation_partial),
-          )
-      }
-  }
-
-  fun showOriginalLyrics() {
-    audioPreferences.lyricsAutoTranslate.set(false)
-    lyricsTranslateJob?.cancel()
-    val current = lyricsUiState.value
-    val original = current.originalLyrics ?: current.lyrics ?: return
-    val activeIndex =
-      app.gyrolet.mpvrx.utils.media.LyricsUtils.getActiveLineIndex(
-        syncedLines = original.synced,
-        positionMs = (precisePosition.value * 1000).toLong(),
-        offsetMs = current.syncOffsetMs,
-      )
-    lyricsUiState.value =
-      current.copy(
-        isTranslating = false,
-        isTranslationActive = false,
-        lyrics = original,
-        activeLineIndex = activeIndex,
-        errorMessage = null,
-      )
   }
 
   fun setEqualizerVolumeBoost(db: Int) {
@@ -2109,18 +1278,6 @@ class PlayerViewModel(
 
   private fun formatEqualizerNumber(value: Float): String =
     String.format(java.util.Locale.US, "%.2f", value).trimEnd('0').trimEnd('.')
-
-  private val audioVisualizerToggleDebouncer =
-    app.gyrolet.mpvrx.ui.player
-      .ToggleDebouncer()
-
-  fun toggleAudioVisualizer(): Boolean {
-    if (!audioVisualizerToggleDebouncer.tryConsume()) return false
-    val newValue = !showVisualizerInAudioPlayer.value
-    showVisualizerInAudioPlayer.value = newValue
-    audioPreferences.showAudioVisualizer.set(newValue)
-    return true
-  }
 
   suspend fun getAudioPropertiesData(): List<AudioPropertyItem> =
     withContext(Dispatchers.IO) {
@@ -2325,12 +1482,6 @@ class PlayerViewModel(
 
   val sheetShown = MutableStateFlow(Sheets.None)
 
-  /**
-   * Which sheet opened [Sheets.LyricsProvider], so dismissing it can go back to
-   * that sheet instead of closing the panel outright. [Sheets.None] means the
-   * picker was opened from the in-place lyrics, where there is nothing to go back to.
-   */
-  var lyricsProviderSheetOrigin = Sheets.None
   private val _bookmarkDraft = MutableStateFlow<app.gyrolet.mpvrx.database.entities.PlaybackBookmarkEntity?>(null)
   val bookmarkDraft = _bookmarkDraft.asStateFlow()
 
@@ -2342,20 +1493,14 @@ class PlayerViewModel(
     } else {
       val (item, positionMs) = PlaybackSession.bookmarkSnapshot() ?: return false
       if (bookmarkMediaId(item) != mediaId) return false
-      val timelinePosition =
-        item.audiobook?.let { info ->
-          AudiobookPlayback.book.value
-            ?.takeIf { it.book.id == info.bookId }
-            ?.positionInBook(info.trackId, positionMs)
-        } ?: positionMs
-      val chapter = sourceChapters.value.lastOrNull { it.start * 1000 <= timelinePosition }?.name ?: currentMediaTitle
+      val chapter = chapters.value.lastOrNull { it.start * 1000 <= positionMs }?.name ?: currentMediaTitle
       val time =
         android.text.format.DateUtils
-          .formatElapsedTime(timelinePosition / 1000)
+          .formatElapsedTime(positionMs / 1000)
       _bookmarkDraft.value =
         app.gyrolet.mpvrx.database.entities.PlaybackBookmarkEntity(
           mediaId = mediaId,
-          bookTrackId = item.audiobook?.trackId,
+          bookTrackId = null,
           positionMs = positionMs,
           title = "$chapter $time".trim(),
         )
@@ -2364,8 +1509,7 @@ class PlayerViewModel(
   }
 
   fun bookmarkPositionMs(bookmark: app.gyrolet.mpvrx.database.entities.PlaybackBookmarkEntity): Long {
-    val trackId = bookmark.bookTrackId ?: return bookmark.positionMs
-    return AudiobookPlayback.book.value?.positionInBook(trackId, bookmark.positionMs) ?: bookmark.positionMs
+    return bookmark.positionMs
   }
 
   suspend fun savePlaybackBookmark(
@@ -2389,35 +1533,18 @@ class PlayerViewModel(
   fun seekToBookmark(bookmark: app.gyrolet.mpvrx.database.entities.PlaybackBookmarkEntity) {
     if (bookmark.mediaId != bookmarkMediaId(PlaybackSession.state.value.currentItem)) return
     cancelScrubSeeks()
-    if (bookmark.bookTrackId != null) {
-      AudiobookPlayback.seekToBookmark(bookmark.bookTrackId, bookmark.positionMs)
-    } else {
-      PlaybackSession.command("seek", (bookmark.positionMs / 1000.0).toString(), "absolute+exact")
-    }
+    PlaybackSession.command("seek", (bookmark.positionMs / 1000.0).toString(), "absolute+exact")
   }
 
   fun seekToPlaybackChapter(chapter: dev.vivvvek.seeker.Segment) {
     if (!chapter.start.isFinite() || chapter.start < 0) return
     cancelScrubSeeks()
-    if (PlaybackSession.state.value.currentItem
-        ?.audiobook !=
-      null
-    ) {
-      AudiobookPlayback.seekInBook((chapter.start * 1000).toLong())
-    } else {
-      PlaybackSession.command("seek", chapter.start.toString(), "absolute+exact")
-    }
+    PlaybackSession.command("seek", chapter.start.toString(), "absolute+exact")
   }
 
   fun stepPlaybackChapter(direction: Int) {
     if (direction !in setOf(-1, 1)) return
-    val (item, positionMs) = PlaybackSession.bookmarkSnapshot() ?: return
-    val position =
-      item.audiobook?.let { info ->
-        AudiobookPlayback.book.value
-          ?.takeIf { it.book.id == info.bookId }
-          ?.positionInBook(info.trackId, positionMs)
-      } ?: positionMs
+    val (_, position) = PlaybackSession.bookmarkSnapshot() ?: return
     val chapters = playbackChapters.value
     val index = chapters.indexOfLast { it.start * 1000 <= position }
     val current = chapters.getOrNull(index)
@@ -2433,21 +1560,6 @@ class PlayerViewModel(
     target?.let(::seekToPlaybackChapter)
   }
 
-  fun sleepAtCurrentChapterEnd() {
-    val progress = PlaybackSession.audiobookProgress() ?: return
-    val book = AudiobookPlayback.book.value?.takeIf { it.book.id == progress.item.bookId } ?: return
-    val track = book.tracks.firstOrNull { it.id == progress.item.trackId } ?: return
-    val offset = book.positionInBook(track.id, 0)
-    val position = offset + progress.positionMs
-    val nextStart =
-      playbackChapters.value
-        .firstOrNull { it.start * 1000 > position }
-        ?.start
-        ?.times(1000)
-        ?.toLong()
-    val localEnd = nextStart?.minus(offset)?.coerceAtMost(track.durationMs) ?: track.durationMs
-    AudiobookPlayback.setTimer(null, localEnd)
-  }
 
   val isPlaylistSwipeActive = MutableStateFlow(false)
   val playlistSwipeOffset = MutableStateFlow(0f)
@@ -2474,7 +1586,6 @@ class PlayerViewModel(
 
   private val _seekState = MutableStateFlow(SeekState())
   val seekState: StateFlow<SeekState> = _seekState.asStateFlow()
-  private var tvSeekFeedbackJob: Job? = null
 
   // Frame navigation
   private val _currentFrame = MutableStateFlow(0)
@@ -2486,8 +1597,6 @@ class PlayerViewModel(
   private val _isFrameNavigationExpanded = MutableStateFlow(false)
   val isFrameNavigationExpanded: StateFlow<Boolean> = _isFrameNavigationExpanded.asStateFlow()
 
-  private val _isSnapshotLoading = MutableStateFlow(false)
-  val isSnapshotLoading: StateFlow<Boolean> = _isSnapshotLoading.asStateFlow()
 
   // Video zoom
   val videoZoom: StateFlow<Float> = PlaybackSession.videoZoom
@@ -2560,7 +1669,7 @@ class PlayerViewModel(
         if (videoHashGeneration == generation) {
           _videoHash.value = hash
         }
-        Log.d(TAG, "Computed video hash for $uri: ${hash ?: "unavailable"}")
+
       }
   }
 
@@ -2780,103 +1889,10 @@ class PlayerViewModel(
 
   init {
     syncAmbientParamsForStyle(_ambientStyle.value)
-    viewModelScope.launch {
-      audioPreferences.floatingLyricsEnabled.changes().distinctUntilChanged().collectLatest { enabled ->
-        if (!enabled) return@collectLatest
-        try {
-          combine(
-            lyricsUiState,
-            mpvCoreReadyState,
-            isAudioOnly,
-            PlaybackSession.state,
-          ) { lyrics, ready, audio, session ->
-            val item = session.currentItem
-            val path = item?.originalUri
-            if (ready &&
-              audio &&
-              item != null &&
-              item.audiobook == null &&
-              !path.isNullOrBlank() &&
-              session.generation > 0L &&
-              lyricsStateGeneration == session.generation &&
-              lyricsStatePath == path
-            ) {
-              PlaybackLyricsSnapshot(
-                mediaPath = path,
-                generation = session.generation,
-                lyrics = lyrics.lyrics,
-                offsetMs = lyrics.syncOffsetMs,
-                isLoading = lyrics.isLoading,
-                errorMessage = lyrics.errorMessage,
-              )
-            } else {
-              null
-            }
-          }.distinctUntilChanged().collect { snapshot ->
-            if (snapshot == null) {
-              releaseLyricsPublisher()
-            } else {
-              lyricsRepository.publishPlaybackLyrics(lyricsPublisher, snapshot)
-              lyricsPublisherActive = true
-            }
-          }
-        } finally {
-          releaseLyricsPublisher()
-        }
-      }
-    }
     // Clean up any stale ambient shader files left in cacheDir from previous abnormal exits
     appContext.cacheDir
       .listFiles { _, name -> name.startsWith("ambient_") && name.endsWith(".glsl") }
       ?.forEach { runCatching { it.delete() } }
-    // Immediately clear old lyrics when a track changes, even without a foreground Activity.
-    // Allow mpv to finish publishing the next song's tags before the fallback lookup.
-    viewModelScope.launch {
-      PlaybackSession.state
-        .map { it.currentItem?.stableId to it.generation }
-        .distinctUntilChanged()
-        .drop(1)
-        .collectLatest {
-          lyricsLoadJob?.cancel()
-          lyricsTranslateJob?.cancel()
-          lastLyricsLoadRequest = null
-          lyricsStatePath = null
-          lyricsStateGeneration = 0L
-          lyricsUiState.value = LyricsUiState()
-          delay(1_000)
-          syncLyricsWithPlayback()
-        }
-    }
-    // Syncplay keeps one set of player bindings; the in-app sheet must not steal the player's.
-    if (!hostedInBrowser) {
-      syncplayManager.playbackStateProvider = { currentSyncplayPlaybackState() }
-      syncplayManager.fileInfoProvider = { currentSyncplayFileInfo() }
-      syncplayManager.onRemotePause = { shouldPause ->
-        viewModelScope.launch(playbackStateDispatcher) {
-          val currentlyPaused = PlaybackSession.getPropertyBoolean("pause") ?: false
-          if (currentlyPaused != shouldPause) {
-            if (!shouldPause) {
-              val focusGranted = withContext(Dispatchers.Main) { host?.requestAudioFocus() ?: false }
-              if (!focusGranted) return@launch
-            }
-            PlaybackSession.setPropertyBoolean("pause", shouldPause)
-            if (shouldPause) {
-              withContext(Dispatchers.Main) { host?.abandonAudioFocus() }
-            }
-          }
-        }
-      }
-      syncplayManager.onRemoteSeek = { pos ->
-        viewModelScope.launch(Dispatchers.IO) {
-          val currentPos = PlaybackSession.getPropertyDouble("time-pos") ?: 0.0
-          if (kotlin.math.abs(currentPos - pos) > 0.75) {
-            cancelScrubSeeks()
-            PlaybackSession.command("seek", pos.toString(), "absolute+exact")
-          }
-        }
-      }
-    }
-
     viewModelScope.launch(playbackStateDispatcher) {
       combine(
         playerPreferences.autoSkipIntro.changes(),
@@ -2976,7 +1992,6 @@ class PlayerViewModel(
           // the new duration is known.
           refreshChapterDerivedSegments(chapters.value)
           checkPendingIntroLookup()
-          syncplayManager.updateFileInfo(currentSyncplayFileInfo())
 
           // --- AMBIENT FIX: Adapt shader to new file dimensions by @Chinna95P ---
           if (_isAmbientEnabled.value) {
@@ -3143,27 +2158,6 @@ class PlayerViewModel(
         }
       }
     }
-    // FongMi's mpv reports that fallback. Say so once per setting, not on every file of a playlist.
-    if (FongMiMpv.isBuildSupported && !hostedInBrowser) {
-      viewModelScope.launch {
-        var notified = false
-        launch {
-          audioPreferences.audioPassthrough
-            .changes()
-            .drop(1)
-            .collect { notified = false }
-        }
-        PlaybackSession.propBoolean[FongMiMpv.AUDIO_PASSTHROUGH_FAILED]
-          .map { it == true }
-          .distinctUntilChanged()
-          .collect { failed ->
-            if (failed && !notified && audioPreferences.audioPassthrough.get() != AudioPassthrough.Off) {
-              notified = true
-              showToast(appContext.getString(R.string.player_passthrough_failed))
-            }
-          }
-      }
-    }
     viewModelScope.launch(playbackStateDispatcher) {
       audioPreferences.audioOutput.changes().distinctUntilChanged().drop(1).collect { output ->
         // Passthrough keeps AudioTrack; the choice applies once passthrough is off again.
@@ -3260,7 +2254,6 @@ class PlayerViewModel(
     disableAmbientShader()
     mpvCoreReadyState.value = false
     isMpvReadyForCustomButtons = false
-    runCatching { syncplayManager.clearPlayerBindings() }
     mpvStateCollectorsJob?.cancel()
     mpvStateCollectorsJob = null
     androidSystemInfoBridgeJob?.cancel()
@@ -3300,7 +2293,6 @@ class PlayerViewModel(
         launch {
           // The audio-only verdict needs the track list, which can land just after attaching.
           withTimeoutOrNull(2_000L) { isAudioOnly.first { it } }
-          withContext(Dispatchers.Main) { syncLyricsWithPlayback() }
         }
         launch { PlaybackSession.queue.drop(1).collect { refreshPlaylistItems() } }
         launch {
@@ -3331,7 +2323,6 @@ class PlayerViewModel(
                   startedGeneration = generation
                   loadedGeneration = generation
                   refreshPlaylistItems()
-                  withContext(Dispatchers.Main) { syncLyricsWithPlayback() }
                 }
               else -> Unit
             }
@@ -3482,22 +2473,11 @@ class PlayerViewModel(
   }
 
   fun onVideoLoadStarted() {
-    if (tvSeekFeedbackJob != null) {
-      tvSeekFeedbackJob?.cancel()
-      tvSeekFeedbackJob = null
-    }
     _seekState.value = SeekState()
     cancelFrameSeek()
     cancelScrubSeeks()
     isGestureSeeking = false
     lastScrubTarget = Double.NaN
-    lyricsLoadJob?.cancel()
-    lyricsLoadJob = null
-    lyricsTranslateJob?.cancel()
-    lyricsTranslateJob = null
-    lastLyricsLoadRequest = null
-    lyricsStatePath = null
-    lyricsUiState.value = LyricsUiState()
     stopRealtimeSubtitles(showToastMessage = false)
     introLookupJob?.cancel()
     // PlaybackSession is process-wide, while this ViewModel can be recreated. Clear both halves of
@@ -3531,52 +2511,7 @@ class PlayerViewModel(
         current
       }
     }
-    syncplayManager.updateFileInfo(currentSyncplayFileInfo())
     applyEqualizerMpvFilters()
-    if (isAudioOnly.value) loadLyricsForCurrentTrack()
-  }
-
-  private fun currentSyncplayPlaybackState(): SyncplayPlaybackState =
-    SyncplayPlaybackState(
-      position =
-        runCatching { PlaybackSession.getPropertyDouble("time-pos") }.getOrNull()
-          ?: precisePosition.value.toDouble(),
-      paused =
-        runCatching { PlaybackSession.getPropertyBoolean("pause") }.getOrNull()
-          ?: (paused ?: true),
-    )
-
-  private fun currentSyncplayFileInfo(): SyncplayFile? {
-    val name =
-      listOfNotNull(
-        runCatching { PlaybackSession.getPropertyString("filename") }.getOrNull(),
-        currentMediaTitle,
-        runCatching { PlaybackSession.getPropertyString("media-title") }.getOrNull(),
-        runCatching { PlaybackSession.getPropertyString("stream-open-filename") }
-          .getOrNull()
-          ?.substringAfterLast('/'),
-        runCatching { PlaybackSession.getPropertyString("path") }
-          .getOrNull()
-          ?.substringAfterLast('/'),
-      ).map { it.trim() }
-        .firstOrNull { it.isNotBlank() }
-        ?: return null
-
-    val durationSeconds =
-      runCatching { PlaybackSession.getPropertyDouble("duration") }.getOrNull()?.takeIf { it > 0.0 }
-        ?: _preciseDuration.value.toDouble().takeIf { it > 0.0 }
-        ?: 0.0
-    val sizeBytes =
-      listOfNotNull(
-        runCatching { PlaybackSession.getPropertyDouble("file-size")?.toLong() }.getOrNull(),
-        runCatching { PlaybackSession.getPropertyDouble("stream-end")?.toLong() }.getOrNull(),
-      ).firstOrNull { it > 0L } ?: 0L
-
-    return SyncplayFile(
-      duration = durationSeconds,
-      name = name,
-      size = JsonPrimitive(sizeBytes),
-    )
   }
 
   private fun setupCustomButtons() {
@@ -3996,7 +2931,6 @@ class PlayerViewModel(
     val posFloat = time.toFloat()
     if (isScrubHoldingPosition() || _precisePosition.value == posFloat) return
     _precisePosition.value = posFloat
-    updateLyricsActiveLine()
   }
 
   private companion object {
@@ -4038,7 +2972,7 @@ class PlayerViewModel(
         "udp",
         "tcp",
         NetworkPlaybackUri.SCHEME,
-        XtreamPlaybackUri.SCHEME,
+        LEGACY_XTREAM_SCHEME,
       )
     val MPV_ONLY_PSEUDO_PROTOCOLS =
       setOf("fd", "fdclose", "edl", "memory", "null", "av", "lavf", "archive", "slice", "mf", "hex", "bd", "dvd", "dvb")
@@ -4847,7 +3781,6 @@ class PlayerViewModel(
       // Reset subtitle hash when media changes.
       _videoHash.value = null
       scanLocalSubtitles(mediaTitle)
-      syncplayManager.updateFileInfo(currentSyncplayFileInfo())
 
       restoreSavedVideoAspect(showUpdate = false)
       skippedSegments.clear()
@@ -4923,11 +3856,6 @@ class PlayerViewModel(
     val seekTarget = SkipMarkerResolver.seekTarget(segment, currentDurationSeconds())
     cancelScrubSeeks()
     PlaybackSession.setPropertyDouble("time-pos", seekTarget)
-    syncplayManager.updatePlayerState(
-      seekTarget,
-      PlaybackSession.getPropertyBoolean("pause") ?: false,
-      doSeek = true,
-    )
     val label = appContext.getString(segment.type.labelRes)
     showToast(if (auto) appContext.getString(R.string.player_skip_automatic, label) else label)
   }
@@ -5362,7 +4290,10 @@ class PlayerViewModel(
 
   fun searchMedia(query: String) {
     mediaSearchJob?.cancel()
-    if (query.isBlank()) {
+    if (query.isBlank() || framePreferences.offlineModeOnly.get() ||
+      subtitlesPreferences.onlineSubtitleSearchMode.get() !in setOf(OnlineSubtitleSearchMode.WYZIE, OnlineSubtitleSearchMode.HYBRID)
+    ) {
+      _isSearchingMedia.value = false
       _mediaSearchResults.value = emptyList()
       return
     }
@@ -5479,13 +4410,17 @@ class PlayerViewModel(
   private var subtitleSearchJob: Job? = null
 
   fun searchOnlineSubtitles(query: String) {
+    if (framePreferences.offlineModeOnly.get()) {
+      showProviderStatusToast("Offline mode is enabled")
+      return
+    }
     val queryInfo = MediaInfoParser.parse(query)
     val fileInfo = MediaInfoParser.parse(currentMediaTitle)
     val searchTitle = queryInfo.title.ifBlank { query.trim() }.ifBlank { fileInfo.title }
     if (searchTitle.isBlank()) return
 
     val mode = subtitlesPreferences.onlineSubtitleSearchMode.get()
-    if (mode != OnlineSubtitleSearchMode.SUBHUB) {
+    if (mode == OnlineSubtitleSearchMode.WYZIE || mode == OnlineSubtitleSearchMode.HYBRID) {
       searchMedia(searchTitle)
     } else {
       _mediaSearchResults.value = emptyList()
@@ -5505,8 +4440,8 @@ class PlayerViewModel(
     val wyzieRequest = wyziePlan.request ?: OnlineSubtitleSearchRequest(query = searchTitle, year = year)
     searchSubtitles(
       query = wyzieRequest.query,
-      season = wyzieRequest.season,
-      episode = wyzieRequest.episode,
+      season = wyzieRequest.season ?: queryInfo.season ?: fileInfo.season,
+      episode = wyzieRequest.episode ?: queryInfo.episode ?: fileInfo.episode,
       year = wyzieRequest.year,
       tmdbId = wyzieRequest.tmdbId,
       includeWyzie = includeWyzie,
@@ -5524,6 +4459,10 @@ class PlayerViewModel(
     includeSubtitleHub: Boolean = true,
   ) {
     subtitleSearchJob?.cancel()
+    if (framePreferences.offlineModeOnly.get()) {
+      _isSearchingSub.value = false
+      return
+    }
     _onlineSubtitleSearchResults.value = emptyList()
     subtitleSearchJob =
       viewModelScope.launch {
@@ -5542,7 +4481,8 @@ class PlayerViewModel(
             season = season,
             episode = episode,
             year = year,
-            movieHash = _videoHash.value,
+            movieHash = _videoHash.value.takeIf { matchesCurrentLookup },
+            imdbId = lookupHints.imdbId?.takeIf { matchesCurrentLookup && it.matches(Regex("tt[0-9]{7,12}")) },
           )
         val subtitleHubRequest =
           OnlineSubtitleSearchRequest(
@@ -5622,6 +4562,10 @@ class PlayerViewModel(
   }
 
   fun downloadSubtitle(subtitle: OnlineSubtitle) {
+    if (framePreferences.offlineModeOnly.get()) {
+      showProviderStatusToast("Offline mode is enabled")
+      return
+    }
     viewModelScope.launch {
       _isDownloadingSub.value = true
       onlineSubtitleOrchestrator
@@ -5712,18 +4656,9 @@ class PlayerViewModel(
       if (wasPaused) {
         val focusGranted = withContext(Dispatchers.Main) { host?.requestAudioFocus() ?: false }
         if (!focusGranted) return@launch
-        if (PlaybackSession.state.value.currentItem
-            ?.audiobook != null &&
-          PlaybackSession.getPropertyBoolean("eof-reached") == true
-        ) {
-          AudiobookPlayback.resumeAtEnd()
-          return@launch
-        }
         PlaybackSession.setPropertyBoolean("pause", false)
-        syncplayManager.updatePlayerState(precisePosition.value.toDouble(), false, doSeek = false)
       } else {
         PlaybackSession.setPropertyBoolean("pause", true)
-        syncplayManager.updatePlayerState(precisePosition.value.toDouble(), true, doSeek = false)
         withContext(Dispatchers.Main) { host?.abandonAudioFocus() }
       }
     }
@@ -5732,7 +4667,6 @@ class PlayerViewModel(
   fun pause() {
     viewModelScope.launch(playbackStateDispatcher) {
       PlaybackSession.setPropertyBoolean("pause", true)
-      syncplayManager.updatePlayerState(precisePosition.value.toDouble(), true, doSeek = false)
       withContext(Dispatchers.Main) { host?.abandonAudioFocus() }
     }
   }
@@ -5742,7 +4676,6 @@ class PlayerViewModel(
       val focusGranted = withContext(Dispatchers.Main) { host?.requestAudioFocus() ?: false }
       if (!focusGranted) return@launch
       PlaybackSession.setPropertyBoolean("pause", false)
-      syncplayManager.updatePlayerState(precisePosition.value.toDouble(), false, doSeek = false)
     }
   }
 
@@ -5811,12 +4744,6 @@ class PlayerViewModel(
     cancelFrameSeek()
     cancelScrubSeeks()
     if (offset == 0) return
-    if (PlaybackSession.state.value.currentItem
-        ?.audiobook != null
-    ) {
-      AudiobookPlayback.seekBy(offset)
-      return
-    }
     val durationSeconds = PlaybackSession.getPropertyDouble("duration") ?: _preciseDuration.value.toDouble()
     val currentPos = PlaybackSession.getPropertyDouble("time-pos") ?: _precisePosition.value.toDouble()
     val reachesEnd = durationSeconds > 0.0 && currentPos + offset >= durationSeconds
@@ -5826,29 +4753,9 @@ class PlayerViewModel(
     } else {
       PlaybackSession.command("seek", offset.toString(), "relative")
     }
-    syncplayManager.updatePlayerState(
-      if (reachesEnd) durationSeconds else (currentPos + offset).coerceAtLeast(0.0),
-      paused ?: false,
-      doSeek = true,
-    )
   }
 
   /** TV scrubbing never consults the phone's touch/double-tap mappings or saved duration. */
-  fun seekFromTvRemote(offset: Int) {
-    tvSeekFeedbackJob?.cancel()
-    _seekState.update { state ->
-      val sameDirection = state.isForwards == (offset > 0)
-      state.copy(amount = if (sameDirection) state.amount + offset else offset, isForwards = offset > 0, text = null)
-    }
-    // TV does not compose GestureHandler, which owns the phone's feedback reset. Restart on
-    // every remote repeat, including identical steps at a media boundary, then fade out at rest.
-    tvSeekFeedbackJob =
-      viewModelScope.launch {
-        delay(800L)
-        _seekState.value = SeekState()
-      }
-    seekBy(offset)
-  }
 
   /** Keeps a user seek inside the media and inside an active A-B loop. */
   private fun clampSeekTarget(position: Double): Double {
@@ -5875,7 +4782,7 @@ class PlayerViewModel(
    * seeks exactly instead, like [seekBy], so the file ends at once.
    */
   private fun reachesMediaEnd(target: Double): Boolean {
-    if (!target.isFinite() || isLiveMedia.value) return false
+    if (!target.isFinite()) return false
     val loop = _abLoopState.value
     if (loop.a != null && loop.b != null) return false
     val durationSeconds = _preciseDuration.value.toDouble()
@@ -5890,7 +4797,6 @@ class PlayerViewModel(
     lastScrubTarget = Double.NaN
     queueScrubSeek(target, isFinal = true, toEnd = reachesMediaEnd(target))
     _precisePosition.value = target.toFloat()
-    syncplayManager.updatePlayerState(target, paused ?: false, doSeek = true)
   }
 
   /**
@@ -5923,7 +4829,6 @@ class PlayerViewModel(
     }
     lastScrubTarget = Double.NaN
     isGestureSeeking = false
-    if (target != null) syncplayManager.updatePlayerState(target, paused ?: false, doSeek = true)
   }
 
   /** Shows the swipe-seek chip, which follows the swipe's target in [precisePosition] by itself. */
@@ -6078,7 +4983,6 @@ class PlayerViewModel(
     cancelScrubSeeks()
     val target = clampSeekTarget(position.toDouble())
     PlaybackSession.command("seek", target.toString(), if (fast) "absolute+keyframes" else "absolute+exact")
-    syncplayManager.updatePlayerState(target, paused ?: false, doSeek = true)
   }
 
   fun leftSeek() {
@@ -6944,7 +5848,6 @@ class PlayerViewModel(
         if (!PlaybackSession.isCurrentGeneration(generation)) return@launch
         updateFrameInfo()
         val actualPosition = PlaybackSession.getPropertyDouble("time-pos") ?: refinedPosition
-        syncplayManager.updatePlayerState(actualPosition, true, doSeek = true)
       }
   }
 
@@ -7032,43 +5935,6 @@ class PlayerViewModel(
       }
   }
 
-  fun takeSnapshot(context: Context) {
-    viewModelScope.launch(Dispatchers.IO) {
-      _isSnapshotLoading.value = true
-      try {
-        val includeSubtitles = playerPreferences.includeSubtitlesInSnapshot.get()
-        ScreenshotSaver
-          .save(
-            context = context,
-            settings = ScreenshotSettings.fromPreferences(playerPreferences),
-            includeSubtitles = includeSubtitles,
-          ).getOrThrow()
-        withContext(Dispatchers.Main) {
-          Toast
-            .makeText(
-              context,
-              context.getString(R.string.player_sheets_frame_navigation_snapshot_saved),
-              Toast.LENGTH_SHORT,
-            ).show()
-        }
-      } catch (e: Exception) {
-        withContext(Dispatchers.Main) {
-          Toast
-            .makeText(
-              context,
-              context.getString(
-                R.string.toast_failed_to_save_snapshot,
-                e.message ?: context.getString(R.string.generic_unknown_error),
-              ),
-              Toast.LENGTH_LONG,
-            ).show()
-        }
-      } finally {
-        _isSnapshotLoading.value = false
-      }
-    }
-  }
-
   // ==================== Playlist Management ====================
 
   fun hasPlaylistSupport(): Boolean = PlaybackSession.queue.value.isExplicitQueue
@@ -7099,10 +5965,8 @@ class PlayerViewModel(
 
     return queue.items.mapIndexed { index, item ->
       val uri = Uri.parse(item.originalUri)
-      val book = AudiobookPlayback.book.value?.takeIf { it.book.id == item.audiobook?.bookId }
-      val bookTrack = book?.tracks?.firstOrNull { it.id == item.audiobook?.trackId }
       val title =
-        bookTrack?.title?.takeIf(String::isNotBlank) ?: item.title?.takeIf { it.isNotBlank() }
+        item.title?.takeIf { it.isNotBlank() }
           ?: uri.lastPathSegment.orEmpty()
       val resolvedUri =
         if (uri.scheme == "content") {
@@ -7163,7 +6027,7 @@ class PlayerViewModel(
         duration = durationStr,
         resolution = resolutionStr,
         isAudio = isAudio,
-        tvgLogo = book?.book?.coverUri ?: item.artworkUri.orEmpty(),
+        tvgLogo = item.artworkUri.orEmpty(),
         networkConnectionId = item.networkSource?.connectionId,
         networkPath = item.networkSource?.relativePath.orEmpty(),
         queueEntryId = item.queueEntryId,
@@ -7236,52 +6100,6 @@ class PlayerViewModel(
       }
     }
   }
-
-  private suspend fun getVideoMetadata(
-    item: app.gyrolet.mpvrx.ui.player.controls.components.sheets.PlaylistItem,
-  ): Pair<String, String> {
-    val connectionId = item.networkConnectionId
-    if (!item.isAudio && connectionId != null && item.networkPath.isNotBlank()) {
-      return getNetworkVideoMetadata(connectionId, item.networkPath)
-    }
-    return getVideoMetadata(item.uri)
-  }
-
-  private suspend fun getNetworkVideoMetadata(
-    connectionId: Long,
-    path: String,
-  ): Pair<String, String> =
-    withTimeoutOrNull(PLAYLIST_NETWORK_METADATA_TIMEOUT_MS) {
-      runInterruptible(Dispatchers.IO) {
-        val proxy = NetworkStreamingProxy.getInstance()
-        val streamId = "playlist_metadata_${connectionId}_${path.hashCode()}_${System.nanoTime()}"
-        val retriever = android.media.MediaMetadataRetriever()
-        try {
-          val localUrl =
-            proxy.registerStream(
-              streamId = streamId,
-              connectionId = connectionId,
-              filePath = path,
-              mimeType = NetworkMimeTypes.forFileName(path) ?: "application/octet-stream",
-            )
-          retriever.setDataSource(
-            localUrl,
-            mapOf(
-              "User-Agent" to "Mozilla/5.0 (Android) mpvRx",
-              "Accept" to "*/*",
-            ),
-          )
-          retriever.playlistMetadata()
-        } catch (e: Exception) {
-          app.gyrolet.mpvrx.utils.logging.Log
-            .w("PlayerViewModel", "Failed to get network video metadata", e)
-          "" to ""
-        } finally {
-          runCatching { retriever.release() }
-          proxy.unregisterStream(streamId)
-        }
-      }
-    } ?: ("" to "")
 
   private fun android.media.MediaMetadataRetriever.playlistMetadata(): Pair<String, String> {
     val durationStr =
@@ -7479,10 +6297,7 @@ class PlayerViewModel(
 
         _playlistItems.value = updatedItems
 
-        if (forceMetadata &&
-          PlaybackSession.state.value.currentItem
-            ?.audiobook == null
-        ) {
+        if (forceMetadata) {
           // Load metadata only when the playlist sheet is actually in use.
           loadPlaylistMetadataAsync(updatedItems)
         }
@@ -7557,7 +6372,7 @@ class PlayerViewModel(
             val needsResolution = !item.isAudio && item.resolution.isBlank() && cached?.second.isNullOrBlank()
             if (cached == null && (needsDuration || needsResolution)) {
               // Extract metadata
-              val (durationStr, resolutionStr) = getVideoMetadata(item)
+              val (durationStr, resolutionStr) = getVideoMetadata(item.uri)
 
               // Update cache and track update
               val merged =
@@ -8939,9 +7754,8 @@ class PlayerViewModel(
   }
 
   override fun onCleared() {
-    releaseLyricsPublisher()
     if (hostedInBrowser) {
-      // The core, its shaders, subtitle styling and Syncplay bindings belong to the playback owner.
+      // The core, its shaders, subtitle styling belong to the playback owner.
       runCatching { metadataCache.evictAll() }
       super.onCleared()
       return
@@ -8963,7 +7777,6 @@ class PlayerViewModel(
     // here keeps the working set fresh for the next session.
     runCatching { metadataCache.evictAll() }
 
-    runCatching { syncplayManager.clearPlayerBindings() }
     _isAmbientLifecycleActive.value = false
     runCatching { disableAmbientShader() }
     runCatching { clearPostProcessingShaders() }

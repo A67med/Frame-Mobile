@@ -61,12 +61,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.gyrolet.mpvrx.R
-import app.gyrolet.mpvrx.database.repository.SecureFolderRepository
 import app.gyrolet.mpvrx.domain.media.model.Video
 import app.gyrolet.mpvrx.preferences.BrowserPreferences
 import app.gyrolet.mpvrx.preferences.MediaLibraryType
 import app.gyrolet.mpvrx.preferences.PlayerPreferences
-import app.gyrolet.mpvrx.preferences.SecureFolderPreferences
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.presentation.components.captureLiquidGlassBackdrop
 import app.gyrolet.mpvrx.ui.browser.LocalNavigationBarHeight
@@ -80,7 +78,6 @@ import app.gyrolet.mpvrx.ui.browser.dialogs.FileOperationProgressDialog
 import app.gyrolet.mpvrx.ui.browser.dialogs.FolderPickerDialog
 import app.gyrolet.mpvrx.ui.browser.dialogs.FolderTransfer
 import app.gyrolet.mpvrx.ui.browser.dialogs.RenameDialog
-import app.gyrolet.mpvrx.ui.browser.dialogs.VideoCompressorOverlay
 import app.gyrolet.mpvrx.ui.browser.dialogs.VideoSortDialog
 import app.gyrolet.mpvrx.ui.browser.dialogs.rememberBrowserSortDialogOpen
 import app.gyrolet.mpvrx.ui.browser.dialogs.rememberSelectionInfoAction
@@ -101,9 +98,8 @@ import app.gyrolet.mpvrx.ui.player.PlaybackIdentity
 import app.gyrolet.mpvrx.ui.player.PlaybackItem
 import app.gyrolet.mpvrx.ui.player.PlayerActivity
 import app.gyrolet.mpvrx.ui.player.PreparedPlaybackLaunchStore
-import app.gyrolet.mpvrx.ui.securefolder.SecureFolderGateScreen
 import app.gyrolet.mpvrx.ui.theme.AppMotion
-import app.gyrolet.mpvrx.ui.tv.focusableWhen
+import app.gyrolet.mpvrx.ui.components.focusableWhen
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.navigateTo
 import app.gyrolet.mpvrx.utils.history.RecentlyPlayedOps
@@ -120,7 +116,7 @@ import app.gyrolet.mpvrx.ui.utils.NavigationBackHandler as BackHandler
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun MediaLibraryContent(forceAudio: Boolean = false) {
+fun MediaLibraryContent() {
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
   val backstack = LocalBackStack.current
@@ -145,9 +141,7 @@ fun MediaLibraryContent(forceAudio: Boolean = false) {
   val includeAudioBrowser by browserPreferences.includeAudioBrowser.collectAsState()
   val savedMediaType by browserPreferences.mediaLibraryType.collectAsState()
   val mediaType =
-    if (forceAudio) {
-      MediaLibraryType.Audio
-    } else if (includeAudioBrowser) {
+    if (includeAudioBrowser) {
       savedMediaType
     } else {
       MediaLibraryType.Video
@@ -210,7 +204,7 @@ fun MediaLibraryContent(forceAudio: Boolean = false) {
     }
 
   val isRefreshing = remember { mutableStateOf(false) }
-  val sortDialogOpen = rememberBrowserSortDialogOpen(useHomeState = !forceAudio)
+  val sortDialogOpen = rememberBrowserSortDialogOpen(useHomeState = true)
   val deleteDialogOpen = rememberSaveable { mutableStateOf(false) }
   val renameDialogOpen = rememberSaveable { mutableStateOf(false) }
   val addToPlaylistDialogOpen = rememberSaveable { mutableStateOf(false) }
@@ -236,48 +230,12 @@ fun MediaLibraryContent(forceAudio: Boolean = false) {
       }
     }
 
-  val compressorDialogOpen = rememberSaveable { mutableStateOf(false) }
   val folderPickerOpen = rememberSaveable { mutableStateOf(false) }
   val operationType = remember { mutableStateOf<CopyPasteOps.OperationType?>(null) }
   val progressDialogOpen = rememberSaveable { mutableStateOf(false) }
   val operationProgress by CopyPasteOps.operationProgress.collectAsState()
 
-  // Move-to-Secure-Folder state
-  val secureFolderRepository = koinInject<SecureFolderRepository>()
-  val secureFolderPreferences = koinInject<SecureFolderPreferences>()
-  val moveToSecureConfirmOpen = rememberSaveable { mutableStateOf(false) }
-  val moveToSecureProgressOpen = rememberSaveable { mutableStateOf(false) }
-  val secureFolderProgress by secureFolderRepository.progress.collectAsState()
 
-  fun moveSelectedToSecureFolder() {
-    val selectedVideos = selectionManager.getSelectedItems()
-    if (selectedVideos.isEmpty()) return
-    moveToSecureProgressOpen.value = true
-    coroutineScope.launch {
-      val result = secureFolderRepository.moveIn(context, selectedVideos)
-      moveToSecureProgressOpen.value = false
-      if (result.isSuccess) selectionManager.clear()
-      viewModel.refresh()
-      result
-        .onSuccess { batch ->
-          val message =
-            if (batch.failedIds.isEmpty()) {
-              context.getString(R.string.secure_folder_moved_success, batch.succeededIds.size)
-            } else {
-              context.getString(R.string.secure_folder_moved_partial, batch.succeededIds.size, batch.failedIds.size)
-            }
-          Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-        }.onFailure { error ->
-          Toast.error(
-            context,
-            context.getString(
-              R.string.secure_folder_move_failed_details,
-              error.localizedMessage ?: context.getString(R.string.generic_unknown_error),
-            ),
-          )
-        }
-    }
-  }
   val treePickerLauncher =
     rememberLauncherForActivityResult(OpenDocumentTreeContract()) { uri ->
       if (uri == null) {
@@ -322,8 +280,8 @@ fun MediaLibraryContent(forceAudio: Boolean = false) {
     }
   }
 
-  LaunchedEffect(includeAudioBrowser, savedMediaType, forceAudio) {
-    if (!forceAudio && !includeAudioBrowser && savedMediaType != MediaLibraryType.Video) {
+  LaunchedEffect(includeAudioBrowser, savedMediaType) {
+    if (!includeAudioBrowser && savedMediaType != MediaLibraryType.Video) {
       browserPreferences.mediaLibraryType.set(MediaLibraryType.Video)
     }
   }
@@ -476,14 +434,7 @@ fun MediaLibraryContent(forceAudio: Boolean = false) {
           )
         } else {
           BrowserTopBar(
-            title =
-              if (forceAudio) {
-                androidx.compose.ui.res
-                  .stringResource(app.gyrolet.mpvrx.R.string.ui_music)
-              } else {
-                androidx.compose.ui.res
-                  .stringResource(app.gyrolet.mpvrx.R.string.pref_media_library_section)
-              },
+            title = stringResource(R.string.pref_media_library_section),
             isInSelectionMode = selectionManager.isInSelectionMode,
             selectedCount = selectionManager.selectedCount,
             totalCount = filteredVideosWithInfo.size,
@@ -494,8 +445,6 @@ fun MediaLibraryContent(forceAudio: Boolean = false) {
             onSettingsClick = {
               backstack.navigateTo(app.gyrolet.mpvrx.ui.preferences.PreferencesScreen)
             },
-            onTitleDoubleTap = { backstack.navigateTo(SecureFolderGateScreen) },
-            onTitleLongPress = { backstack.navigateTo(SecureFolderGateScreen) },
             isSingleSelection = selectionManager.isSingleSelection,
             onInfoClick = showSelectionInfo,
             onShareClick = { selectionManager.shareSelected() },
@@ -503,15 +452,6 @@ fun MediaLibraryContent(forceAudio: Boolean = false) {
             onSelectAll = { selectionManager.selectAll() },
             onInvertSelection = { selectionManager.invertSelection() },
             onDeselectAll = { selectionManager.clear() },
-            onMoveToSecureClick = {
-              if (!secureFolderPreferences.isPinSet()) {
-                backstack.navigateTo(SecureFolderGateScreen)
-              } else if (secureFolderPreferences.dontAskBeforeMove.get()) {
-                moveSelectedToSecureFolder()
-              } else {
-                moveToSecureConfirmOpen.value = true
-              }
-            },
           )
         }
       },
@@ -639,7 +579,7 @@ fun MediaLibraryContent(forceAudio: Boolean = false) {
               .fillMaxSize()
               .padding(padding),
         ) {
-          if (includeAudioBrowser && !forceAudio) {
+          if (includeAudioBrowser) {
             SingleChoiceSegmentedButtonRow(
               modifier =
                 Modifier
@@ -764,17 +704,11 @@ fun MediaLibraryContent(forceAudio: Boolean = false) {
             treePickerLauncher.launch(null)
           }
         },
-        onDownscaleClick = { compressorDialogOpen.value = true },
         onRenameClick = { renameDialogOpen.value = true },
         onDeleteClick = { deleteDialogOpen.value = true },
         onAddToPlaylistClick = { addToPlaylistDialogOpen.value = true },
         showCopy = true,
         showMove = true,
-        showDownscale =
-          selectionManager.getSelectedItems().let { items ->
-            items.isNotEmpty() &&
-              items.none { it.isAudio }
-          },
         showRename = selectionManager.selectedCount > 0,
         modifier = Modifier.padding(bottom = 0.dp),
       )
@@ -790,7 +724,7 @@ fun MediaLibraryContent(forceAudio: Boolean = false) {
       onSortTypeChange = { browserPreferences.videoSortType.set(it) },
       onSortOrderChange = { browserPreferences.videoSortOrder.set(it) },
       isFolderView = false,
-      enableViewModeOptions = !forceAudio,
+      enableViewModeOptions = true,
       isAudio = mediaType == MediaLibraryType.Audio,
       onMetadataFieldEnabled = viewModel::refresh,
     )
@@ -887,38 +821,6 @@ fun MediaLibraryContent(forceAudio: Boolean = false) {
     )
   }
 
-  if (compressorDialogOpen.value) {
-    val selectedVideos = selectionManager.getSelectedItems()
-    if (selectedVideos.isNotEmpty() && selectedVideos.none { it.isAudio }) {
-      VideoCompressorOverlay(
-        isOpen = true,
-        videos = selectedVideos,
-        onDismiss = {
-          compressorDialogOpen.value = false
-          selectionManager.clear()
-          viewModel.refresh()
-        },
-      )
-    }
-  }
 
-  // Move to Secure Folder — confirm (skippable via "don't ask again"), then progress
-  app.gyrolet.mpvrx.ui.securefolder.SecureConfirmDialog(
-    isOpen = moveToSecureConfirmOpen.value,
-    title = stringResource(R.string.secure_folder_move_items_title, selectionManager.selectedCount),
-    subtitle = stringResource(R.string.secure_folder_move_items_subtitle),
-    dontAskAgain = secureFolderPreferences.dontAskBeforeMove,
-    onConfirm = {
-      moveToSecureConfirmOpen.value = false
-      moveSelectedToSecureFolder()
-    },
-    onDismiss = { moveToSecureConfirmOpen.value = false },
-  )
 
-  app.gyrolet.mpvrx.ui.securefolder.SecureFolderProgressDialog(
-    isOpen = moveToSecureProgressOpen.value,
-    progress = secureFolderProgress,
-    label = stringResource(R.string.secure_folder_moving_progress),
-    onCancel = { secureFolderRepository.cancelOperation() },
-  )
 }

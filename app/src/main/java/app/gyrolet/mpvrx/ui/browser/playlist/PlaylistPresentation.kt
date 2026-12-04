@@ -42,9 +42,7 @@ internal fun playlistSourceLocation(source: String?): String {
 }
 
 internal fun PlaylistVideoItem.displayLocation(): String =
-  listOfNotNull(connectionName?.takeIf(String::isNotBlank), sourcePath?.takeIf(String::isNotBlank))
-    .joinToString(" / ")
-    .ifBlank { playlistSourceLocation(video.path) }
+  sourcePath?.takeIf(String::isNotBlank) ?: playlistSourceLocation(video.path)
 
 internal fun sortPlaylists(
   items: List<PlaylistWithCount>,
@@ -57,7 +55,7 @@ internal fun sortPlaylists(
       PlaylistSortType.Name -> compareBy<PlaylistWithCount, String>(naturalOrder) { it.playlist.name }
       PlaylistSortType.Location ->
         compareBy<PlaylistWithCount, String>(naturalOrder) {
-          playlistSourceLocation(it.playlist.m3uSourceUrl ?: it.playlist.xtreamServerUrl)
+          playlistSourceLocation(it.playlist.m3uSourceUrl)
         }
       PlaylistSortType.DateAdded -> compareBy { item: PlaylistWithCount -> item.playlist.createdAt }
       PlaylistSortType.ItemCount -> compareBy { item: PlaylistWithCount -> item.itemCount }

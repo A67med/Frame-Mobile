@@ -62,7 +62,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
 import app.gyrolet.mpvrx.ui.theme.AppMotion
 import androidx.compose.material3.ExposedDropdownMenuBox as MaterialExposedDropdownMenuBox
 import app.gyrolet.mpvrx.presentation.components.AppTextField as OutlinedTextField
@@ -290,7 +289,7 @@ fun AppComboBoxChipAnchor(
       modifier
         .minimumInteractiveComponentSize()
         .heightIn(min = AppComboBoxDefaults.ChipMinHeight)
-        .tvFocusHighlight(CircleShape, enabled = enabled, focusedScale = 1.04f, clipToShape = false)
+
         .then(
           if (contentDescription != null) {
             Modifier.semantics { this.contentDescription = contentDescription }

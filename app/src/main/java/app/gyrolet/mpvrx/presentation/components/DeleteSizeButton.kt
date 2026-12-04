@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.gyrolet.mpvrx.presentation.components
 
+import androidx.compose.ui.draw.clip
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -31,7 +32,6 @@ import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
 import app.gyrolet.mpvrx.ui.theme.AppConnectedControlShapeTokens
 import app.gyrolet.mpvrx.ui.theme.AppConnectedShapeTokens
 import app.gyrolet.mpvrx.ui.theme.ConnectedLayout
@@ -101,7 +101,7 @@ fun DeleteSizeButton(
     val actionShape = rememberConnectedShape(1, 2, ConnectedLayout.Horizontal, tokens = AppConnectedControlShapeTokens)
     TextButton(
       onClick = onClick,
-      modifier = Modifier.tvFocusHighlight(actionShape, focusedScale = 1.04f),
+      modifier = Modifier.clip(actionShape),
       shape = actionShape,
       colors =
         ButtonDefaults.textButtonColors(

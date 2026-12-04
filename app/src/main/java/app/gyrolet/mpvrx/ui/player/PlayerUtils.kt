@@ -15,7 +15,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import app.gyrolet.mpvrx.domain.network.NetworkPlaybackUri
-import app.gyrolet.mpvrx.domain.network.XtreamPlaybackUri
+import app.gyrolet.mpvrx.domain.network.LEGACY_XTREAM_SCHEME
 import app.gyrolet.mpvrx.ui.player.PlayerActivity.Companion.TAG
 import app.gyrolet.mpvrx.utils.logging.Log
 import `is`.xyz.mpv.MPVNode
@@ -239,7 +239,7 @@ internal fun Uri.resolveUri(
         ?: if (allowFdFallback) null else toString()
     "data" -> "data://$schemeSpecificPart"
     "archive", "magnet", "torrent" -> toString()
-    NetworkPlaybackUri.SCHEME, XtreamPlaybackUri.SCHEME -> toString()
+    NetworkPlaybackUri.SCHEME, LEGACY_XTREAM_SCHEME -> toString()
     in Utils.PROTOCOLS -> toString()
     else -> {
       Log.e(TAG, "Unsupported URI scheme: $scheme")

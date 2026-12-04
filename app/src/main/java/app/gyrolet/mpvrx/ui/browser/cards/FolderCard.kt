@@ -66,13 +66,10 @@ import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.ui.icons.AppIcon
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.player.controls.components.tvContextMenu
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
 import app.gyrolet.mpvrx.ui.theme.AppShapeScale
 import app.gyrolet.mpvrx.ui.theme.ConnectedLayout
 import app.gyrolet.mpvrx.ui.theme.onWallpaper
 import app.gyrolet.mpvrx.ui.theme.rememberConnectedShape
-import app.gyrolet.mpvrx.ui.tv.tvFocusMemory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -326,11 +323,11 @@ fun FolderCard(
       modifier
         .fillMaxWidth()
         .then(if (isGridMode && gridRowMinHeight > 0.dp) Modifier.heightIn(min = gridRowMinHeight) else Modifier)
-        .tvFocusMemory("folder:${folder.bucketId}:${folder.path}")
-        .tvFocusHighlight(cardShape, focusedScale = 1.03f)
+
+        .clip(cardShape)
         .clip(cardShape)
         .semantics { selected = isSelected }
-        .tvContextMenu(onLongClick)
+
         .mediaCardClickable(
           onClick = onClick,
           onLongClick = onLongClick,
@@ -371,7 +368,7 @@ fun FolderCard(
                 .fillMaxWidth()
                 .aspectRatio(aspect)
                 .onSizeChanged { thumbnailSize = it }
-                .tvFocusHighlight(AppShapeScale.medium, focusedScale = 1.03f)
+                .clip(AppShapeScale.medium)
                 .mediaCardClickable(
                   onClick = onThumbClick,
                   onLongClick = onLongClick,
@@ -546,7 +543,7 @@ fun FolderCard(
             modifier =
               Modifier
                 .size(listThumbnailSize)
-                .tvFocusHighlight(AppShapeScale.medium, focusedScale = 1.03f)
+                .clip(AppShapeScale.medium)
                 .mediaCardClickable(
                   onClick = onThumbClick,
                   onLongClick = onLongClick,

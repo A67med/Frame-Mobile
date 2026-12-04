@@ -81,23 +81,17 @@ import app.gyrolet.mpvrx.ui.browser.NavigationBarState
 import app.gyrolet.mpvrx.ui.browser.components.MiniPlayer
 import app.gyrolet.mpvrx.ui.browser.recentlyplayed.RecentlyPlayedScreen
 import app.gyrolet.mpvrx.ui.browser.rememberMiniPlayerShape
-import app.gyrolet.mpvrx.ui.player.InAppMusicPlayerSheet
-import app.gyrolet.mpvrx.ui.player.LocalInAppMusicSheet
 import app.gyrolet.mpvrx.ui.player.PlayerSheetDestination
 import app.gyrolet.mpvrx.ui.player.PlayerSheetTransitionOverlay
 import app.gyrolet.mpvrx.ui.player.PlayerSheetTransitions
-import app.gyrolet.mpvrx.ui.player.coveredByInAppMusicSheet
-import app.gyrolet.mpvrx.ui.player.inAppMusicSheetMiniSource
 import app.gyrolet.mpvrx.ui.player.playerSheetBackdrop
 import app.gyrolet.mpvrx.ui.player.playerSheetMiniPlacement
-import app.gyrolet.mpvrx.ui.player.rememberInAppMusicSheetState
 import app.gyrolet.mpvrx.ui.theme.AppMotion
 import app.gyrolet.mpvrx.ui.theme.AppWallpaperHost
 import app.gyrolet.mpvrx.ui.theme.DarkMode
 import app.gyrolet.mpvrx.ui.theme.MpvrxTheme
 import app.gyrolet.mpvrx.ui.theme.rememberThemeTransitionState
-import app.gyrolet.mpvrx.ui.tv.TvSafeArea
-import app.gyrolet.mpvrx.ui.tv.startForResultOrToast
+import app.gyrolet.mpvrx.utils.device.startForResultOrToast
 import app.gyrolet.mpvrx.ui.update.UpdateSheet
 import app.gyrolet.mpvrx.ui.update.UpdateUiState
 import app.gyrolet.mpvrx.ui.update.UpdateViewModel
@@ -187,11 +181,6 @@ open class MainActivity : AppCompatActivity() {
     openUpdateSheet = intent.getBooleanExtra("open_update_sheet", false)
     intent.removeExtra("open_update_sheet")
 
-    if (DeviceFormFactor.isTelevision(this)) {
-      requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-      onBackPressedDispatcher.addCallback(this, tvExitBackCallback)
-    }
-
     PermissionUtils.setMediaAccessLauncher(mediaAccessLauncher)
 
     applyEdgeToEdge(
@@ -235,10 +224,6 @@ open class MainActivity : AppCompatActivity() {
 
       MpvrxTheme(transitionState = themeTransitionState) {
         AppWallpaperHost {
-          val musicSheet = rememberInAppMusicSheetState()
-          // Reserve the system button area once for every destination and overlay.
-          // Consuming it here lets nested Scaffolds/sheets avoid adding it twice.
-          CompositionLocalProvider(LocalInAppMusicSheet provides musicSheet) {
             Surface(
               modifier =
                 Modifier.fillMaxSize().windowInsetsPadding(
@@ -248,7 +233,6 @@ open class MainActivity : AppCompatActivity() {
             ) {
               Navigator()
             }
-          }
           if (showRendererBuildNotice) {
             val acknowledgeNotice = {
               rendererNoticePreferences.edit().putBoolean(NON_VULKAN_NOTICE_SHOWN, true).apply()
@@ -410,7 +394,6 @@ open class MainActivity : AppCompatActivity() {
     val liquidGlassEnabled by appearancePreferences.liquidGlassEnabled.collectAsState()
     val legacyNavigationBar by appearancePreferences.legacyNavigationBar.collectAsState()
     val connectedMiniPlayerNavigation by appearancePreferences.connectedMiniPlayerNavigation.collectAsState()
-    val musicSheet = LocalInAppMusicSheet.current
 
     // Provide both LocalBackStack and the LazyList/Grid states to all screens
     CompositionLocalProvider(
@@ -449,7 +432,6 @@ open class MainActivity : AppCompatActivity() {
               isNavBarVisible &&
               !legacyNavigationBar &&
               !isDualPane &&
-              !DeviceFormFactor.isTelevision(context) &&
               NavigationBarState.isMiniPlayerVisible &&
               NavigationBarState.miniPlayerConnectionEnabled
           val reducedMotion = AppMotion.shouldReduceMotion()
@@ -494,12 +476,10 @@ open class MainActivity : AppCompatActivity() {
                 modifier =
                   Modifier
                     .fillMaxSize()
-                    .coveredByInAppMusicSheet(musicSheet)
                     .playerSheetBackdrop()
                     .captureLiquidGlassBackdrop(miniPlayerBackdrop, liquidGlassEnabled),
                 backStack = typedBackstack,
                 opaqueFrom = app.gyrolet.mpvrx.ui.preferences.PreferencesScreen,
-                tvSafeArea = true,
                 bottomOverlayClearance = NavigationBarState.miniPlayerClearance,
                 bottomOverlayExempt = setOf(MainScreen, RecentlyPlayedScreen),
                 onBack = {
@@ -569,18 +549,7 @@ open class MainActivity : AppCompatActivity() {
           val endSpacing = standaloneEnd * (1f - dockFraction) + dockEnd * dockFraction
 
           val miniPlayerModifier =
-            if (DeviceFormFactor.isTelevision(context)) {
-              Modifier
-                .align(Alignment.BottomEnd)
-                .padding(
-                  start = TvSafeArea.Horizontal,
-                  end = TvSafeArea.Horizontal,
-                  bottom = TvSafeArea.Vertical,
-                ).widthIn(max = 480.dp)
-                .fillMaxWidth()
-                .offset(y = -miniPlayerLift)
-            } else {
-              Modifier
+            Modifier
                 .align(if (isDualPane) Alignment.BottomEnd else Alignment.BottomStart)
                 .fillMaxWidth(if (isDualPane) 0.6f else 1f)
                 .windowInsetsPadding(
@@ -591,7 +560,6 @@ open class MainActivity : AppCompatActivity() {
                   },
                 ).padding(start = startSpacing, end = endSpacing, bottom = spacing)
                 .offset(y = -miniPlayerLift)
-            }
 
           Box(
             modifier =
@@ -608,7 +576,7 @@ open class MainActivity : AppCompatActivity() {
             enabled = liquidGlassEnabled,
           ) {
             MiniPlayer(
-              modifier = miniPlayerModifier.inAppMusicSheetMiniSource(musicSheet, miniPlayerShape),
+              modifier = miniPlayerModifier,
             )
           }
           PlayerSheetTransitionOverlay(PlayerSheetDestination.MINI, Modifier.matchParentSize())
@@ -624,7 +592,6 @@ open class MainActivity : AppCompatActivity() {
           onDownload = updateViewModel::downloadUpdate,
           onCancelDownload = updateViewModel::cancelDownload,
           onInstall = updateViewModel::installUpdate,
-          onIgnore = updateViewModel::ignoreVersion,
           onRetryCheck = updateViewModel::retryCheck,
         )
       }

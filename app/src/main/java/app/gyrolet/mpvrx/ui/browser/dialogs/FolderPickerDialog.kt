@@ -9,6 +9,7 @@
 
 package app.gyrolet.mpvrx.ui.browser.dialogs
 
+import androidx.compose.ui.draw.clip
 import android.net.Uri
 import android.os.Environment
 import android.provider.DocumentsContract
@@ -55,11 +56,6 @@ import app.gyrolet.mpvrx.presentation.components.AppPickerSheet
 import app.gyrolet.mpvrx.presentation.components.PlayerSheetSearchField
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.player.controls.components.rememberTvInitialFocusRequester
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
-import app.gyrolet.mpvrx.ui.player.controls.components.tvInitialFocus
-import app.gyrolet.mpvrx.ui.tv.canLaunch
-import app.gyrolet.mpvrx.utils.device.DeviceFormFactor
 import app.gyrolet.mpvrx.utils.media.CopyPasteOps
 import app.gyrolet.mpvrx.utils.media.OpenDocumentTreeContract
 import app.gyrolet.mpvrx.utils.media.isPathBasedDocumentAuthority
@@ -89,22 +85,11 @@ fun FolderPickerDialog(
   onDismiss: () -> Unit,
   onFolderSelected: (String) -> Unit,
   allowCurrentFolder: Boolean = false,
-  useSystemPickerOnTv: Boolean = true,
   transfer: FolderTransfer? = null,
 ) {
   if (!isOpen) return
 
   val context = LocalContext.current
-  // TVs choose with the system folder picker; this list is the fallback when they have none.
-  var useSystemPicker by rememberSaveable {
-    mutableStateOf(useSystemPickerOnTv && DeviceFormFactor.isTelevision(context))
-  }
-  if (useSystemPicker) {
-    SystemFolderPicker(onDismiss, onFolderSelected, onUnavailable = { useSystemPicker = false })
-    return
-  }
-  val initialFocusRequester = rememberTvInitialFocusRequester(requestKey = isOpen)
-
   // Get all available storage volumes
   val storageVolumes =
     remember(isOpen) {
@@ -253,7 +238,7 @@ fun FolderPickerDialog(
       }
       FilledTonalIconButton(
         onClick = { selectedPath = storageRoots.singleOrNull() },
-        modifier = Modifier.size(40.dp).tvInitialFocus(initialFocusRequester),
+        modifier = Modifier.size(40.dp),
         colors =
           IconButtonDefaults.filledTonalIconButtonColors(
             containerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -433,7 +418,7 @@ private fun FolderItem(
     modifier =
       modifier
         .fillMaxWidth()
-        .tvFocusHighlight(RoundedCornerShape(12.dp))
+        .clip(RoundedCornerShape(12.dp))
         .clickable(onClick = onClick)
         .padding(horizontal = 12.dp, vertical = 8.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -597,43 +582,3 @@ private data class FolderPickerListing(
   val folders: List<File>,
   val accessible: Boolean,
 )
-
-/** Opens the system folder picker once and hands back the storage path of the chosen folder. */
-@Composable
-private fun SystemFolderPicker(
-  onDismiss: () -> Unit,
-  onFolderSelected: (String) -> Unit,
-  onUnavailable: () -> Unit,
-) {
-  val context = LocalContext.current
-  val picker =
-    rememberLauncherForActivityResult(OpenDocumentTreeContract()) { uri ->
-      if (uri == null) return@rememberLauncherForActivityResult onDismiss()
-      val folder = treeDirectory(uri)
-      // Cloud and virtual roots have no storage path to copy into; mpvRx's list stays available.
-      if (folder != null) onFolderSelected(folder.absolutePath) else onUnavailable()
-    }
-  var launched by rememberSaveable { mutableStateOf(false) }
-  LaunchedEffect(Unit) {
-    if (launched) return@LaunchedEffect
-    launched = true
-    if (picker.canLaunch(context, null)) picker.launch(null) else onUnavailable()
-  }
-}
-
-/** Storage path behind an external-storage tree; null for cloud and virtual roots. */
-private fun treeDirectory(uri: Uri): File? {
-  if (!isPathBasedDocumentAuthority(uri.authority)) return null
-  return runCatching {
-    val documentId = DocumentsContract.getTreeDocumentId(uri)
-    val volume = documentId.substringBefore(':')
-    val root =
-      when {
-        volume == "primary" -> Environment.getExternalStorageDirectory()
-        volume.matches(Regex("[A-Za-z0-9-]+")) -> File("/storage", volume)
-        else -> return@runCatching null
-      }.canonicalFile
-    val folder = File(root, documentId.substringAfter(':', "")).canonicalFile
-    folder.takeIf { it.isDirectory && (it == root || it.path.startsWith(root.path + File.separator)) }
-  }.getOrNull()
-}

@@ -87,7 +87,6 @@ import app.gyrolet.mpvrx.ui.browser.selection.summarizeSelection
 import app.gyrolet.mpvrx.ui.icons.AppIcon
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.mediainfo.MediaInfoActivity
 import app.gyrolet.mpvrx.ui.mediainfo.mediaInfoDetailContainerColor
 import app.gyrolet.mpvrx.ui.theme.AppConnectedControlShapeTokens
 import app.gyrolet.mpvrx.ui.theme.AppConnectedShapeTokens
@@ -115,7 +114,6 @@ private data class SelectionInfoRequest(
 
 /**
  * Keeps a snapshot while the details page is open, even if the browser refreshes its selection underneath it.
- * A single file retains the existing full MediaInfo experience.
  */
 @Composable
 fun rememberSelectionInfoAction(
@@ -138,17 +136,8 @@ fun rememberSelectionInfoAction(
   return {
     val selectedVideos = videos().toList()
     val selectedFolders = folders().distinctBy { it.path }
-    if (selectedFolders.isEmpty() && selectedVideos.size == 1) {
-      context.startActivity(
-        Intent(context, MediaInfoActivity::class.java).apply {
-          action = Intent.ACTION_VIEW
-          data = selectedVideos.single().uri
-        },
-      )
-      onSingleOpened()
-    } else {
-      request = SelectionInfoRequest(selectedVideos, selectedFolders)
-    }
+    request = SelectionInfoRequest(selectedVideos, selectedFolders)
+    if (selectedFolders.isEmpty() && selectedVideos.size == 1) onSingleOpened()
   }
 }
 
@@ -410,7 +399,7 @@ private fun SelectionInfoPage(
                         // Share a report like MediaInfo; a large selection must not fill an Intent's Binder payload.
                         val uri =
                           withContext(Dispatchers.IO) {
-                            val report = File.createTempFile("selection_info_", ".txt", context.cacheDir)
+                            val report = File.createTempFile("selection_info_", ".txt", File(context.cacheDir, "shared_reports").apply { mkdirs() })
                             report.writeText(summaryText())
                             FileProvider.getUriForFile(context, context.packageName + ".provider", report)
                           }
@@ -695,14 +684,6 @@ private fun SelectionInfoPage(
                     ConnectedInfoSurface(
                       index = index,
                       itemCount = summary.videos.size,
-                      onClick = {
-                        context.startActivity(
-                          Intent(context, MediaInfoActivity::class.java).apply {
-                            action = Intent.ACTION_VIEW
-                            data = video.uri
-                          },
-                        )
-                      },
                       modifier = Modifier.fillMaxWidth(),
                     ) {
                       Row(

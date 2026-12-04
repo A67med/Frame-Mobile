@@ -15,8 +15,6 @@ import app.gyrolet.mpvrx.domain.motion.MotionInterpolation
 import app.gyrolet.mpvrx.presentation.Screen
 import app.gyrolet.mpvrx.ui.background.BackgroundType
 import app.gyrolet.mpvrx.ui.background.RandomInterval
-import app.gyrolet.mpvrx.ui.browser.music.MusicTab
-import app.gyrolet.mpvrx.ui.securefolder.SecureFolderSettingsScreen
 import java.text.Normalizer
 import kotlin.math.abs
 import kotlin.math.min
@@ -380,17 +378,6 @@ object SearchablePreferences {
           screen = PlayerPreferencesScreen,
         ),
       )
-      if (app.gyrolet.mpvrx.BuildConfig.MPV_SUPPORTS_FONGMI_EXTENSIONS) {
-        add(
-          SearchablePreference(
-            titleRes = R.string.pref_keep_video_frame_title,
-            summaryRes = R.string.pref_keep_video_frame_summary,
-            keywords = listOf("black", "flash", "frame", "gapless", "next", "transition"),
-            category = "Player",
-            screen = PlayerPreferencesScreen,
-          ),
-        )
-      }
       add(
         SearchablePreference(
           titleRes = R.string.pref_auto_pip_title,
@@ -456,14 +443,6 @@ object SearchablePreferences {
         SearchablePreference(
           titleRes = R.string.pref_player_use_precise_seeking,
           keywords = listOf("precise", "seek", "keyframes", "accurate", "navigation"),
-          category = "Player",
-          screen = PlayerPreferencesScreen,
-        ),
-      )
-      add(
-        SearchablePreference(
-          titleRes = R.string.pref_tv_seek_duration_title,
-          keywords = listOf("seek", "duration", "remote", "dpad", "skip", "seconds", "custom", "tv"),
           category = "Player",
           screen = PlayerPreferencesScreen,
         ),
@@ -604,7 +583,7 @@ object SearchablePreferences {
         SearchablePreference(
           titleRes = R.string.pref_main_page_swipes_title,
           summaryRes = R.string.pref_main_page_swipes_summary,
-          keywords = listOf("swipe", "page", "pages", "navigation", "buttons", "home", "music", "profile"),
+          keywords = listOf("swipe", "page", "pages", "navigation", "buttons", "home", "profile"),
           category = "Gestures",
           screen = GesturePreferencesScreen,
         ),
@@ -612,7 +591,7 @@ object SearchablePreferences {
       add(
         SearchablePreference(
           titleRes = R.string.pref_nested_tab_swipes_title,
-          keywords = listOf("swipe", "nested", "inner", "tabs", "navigation", "music", "network", "recents"),
+          keywords = listOf("swipe", "nested", "inner", "tabs", "navigation", "recents"),
           category = "Gestures",
           screen = GesturePreferencesScreen,
         ),
@@ -621,7 +600,7 @@ object SearchablePreferences {
         SearchablePreference(
           titleRes = R.string.pref_video_swipe_separate_audio,
           summaryRes = R.string.pref_video_swipe_separate_audio_summary,
-          keywords = listOf("swipe", "audio", "video", "music", "separate", "action"),
+          keywords = listOf("swipe", "audio", "video", "separate", "action"),
           category = "Gestures",
           screen = VideoSwipePreferencesScreen,
         ),
@@ -1201,43 +1180,6 @@ object SearchablePreferences {
       )
       add(
         SearchablePreference(
-          titleRes = R.string.pref_audio_visualizer_style_title,
-          keywords =
-            listOf(
-              "music",
-              "audio",
-              "visualizer",
-              "visualiser",
-              "reactive",
-              "blob",
-              "galaxy",
-              "spectrum",
-              "codepen",
-              "zain raza",
-            ),
-          category = "Audio",
-          screen = AudioPreferencesScreen,
-        ),
-      )
-      add(
-        SearchablePreference(
-          titleRes = R.string.pref_audio_orientation_title,
-          keywords = listOf("audio", "music", "orientation", "portrait", "landscape", "auto", "rotate"),
-          category = "Audio",
-          screen = AudioPreferencesScreen,
-        ),
-      )
-      add(
-        SearchablePreference(
-          titleRes = R.string.pref_audio_dual_pane_for_tablet_title,
-          summaryRes = R.string.pref_audio_dual_pane_for_tablet_summary,
-          keywords = listOf("tablet", "music", "player", "layout", "dual pane", "single pane", "sidebar"),
-          category = "Audio",
-          screen = AudioPreferencesScreen,
-        ),
-      )
-      add(
-        SearchablePreference(
           titleRes = R.string.pref_preferred_languages,
           keywords = listOf("language", "preferred", "subtitle", "audio", "locale", "code"),
           category = "Audio",
@@ -1276,15 +1218,6 @@ object SearchablePreferences {
           titleRes = R.string.pref_ignore_audio_focus_title,
           summaryRes = R.string.pref_ignore_audio_focus_summary,
           keywords = listOf("audio", "focus", "ignore", "mix", "simultaneous", "音频焦点", "同时播放"),
-          category = "Audio",
-          screen = AudioPreferencesScreen,
-        ),
-      )
-      add(
-        SearchablePreference(
-          titleRes = R.string.pref_autoplay_next_audio_title,
-          summaryRes = R.string.pref_autoplay_next_audio_summary,
-          keywords = listOf("autoplay", "next", "audio", "music", "advance", "continuous"),
           category = "Audio",
           screen = AudioPreferencesScreen,
         ),
@@ -1725,15 +1658,6 @@ object SearchablePreferences {
       addSearchEntries(
         category = "Appearance",
         screen = AppearancePreferencesScreen,
-        anchorItemIndex = 7,
-        SearchEntrySpec(
-          R.string.pref_tv_double_back_exit_title,
-          listOf("back", "exit", "close", "quit", "twice", "double", "remote", "tv"),
-        ),
-      )
-      addSearchEntries(
-        category = "Appearance",
-        screen = AppearancePreferencesScreen,
         anchorItemIndex = 9,
         SearchEntrySpec(R.string.pref_anim_controls_style_title, listOf("animation", "controls", "fade", "slide")),
         SearchEntrySpec(R.string.pref_anim_video_open_title, listOf("animation", "video", "opening", "launch")),
@@ -1835,7 +1759,6 @@ object SearchablePreferences {
           R.string.pref_playlist_mode_title,
           listOf("playlist", "next", "previous", "navigation", "queue"),
         ),
-        SearchEntrySpec(R.string.ui_show_media_info_in_chooser, listOf("media info", "chooser", "open with", "system")),
       )
       addSearchEntries(
         category = "Player",
@@ -1875,17 +1798,6 @@ object SearchablePreferences {
           R.string.pref_player_safe_area_window_title,
           listOf("safe area", "cutout", "notch", "insets", "window"),
         ),
-      )
-      addSearchEntries(
-        category = "Player",
-        screen = PlayerPreferencesScreen,
-        anchorItemIndex = 7,
-        SearchEntrySpec(R.string.ui_image_format, listOf("screenshot", "image", "format", "png", "jpeg", "webp")),
-        SearchEntrySpec(R.string.ui_include_subtitles_in_screenshots, listOf("screenshot", "subtitle", "capture")),
-        SearchEntrySpec(R.string.ui_filename_template, listOf("screenshot", "filename", "template", "placeholder")),
-        SearchEntrySpec(R.string.ui_jpeg_webp_quality, listOf("screenshot", "jpeg", "webp", "quality", "compression")),
-        SearchEntrySpec(R.string.ui_png_compression, listOf("screenshot", "png", "compression")),
-        SearchEntrySpec(R.string.ui_webp_lossless, listOf("screenshot", "webp", "lossless"), R.string.ui_image_format),
       )
       addSearchEntries(
         category = "Player",
@@ -1993,36 +1905,7 @@ object SearchablePreferences {
         category = "Audio",
         screen = AudioPreferencesScreen,
         anchorItemIndex = 1,
-        SearchEntrySpec(R.string.ui_include_audio_files, listOf("audio", "files", "browser", "folders", "library")),
-        SearchEntrySpec(R.string.ui_minimum_audio_duration, listOf("audio", "minimum", "duration", "short", "filter")),
-        SearchEntrySpec(R.string.pref_music_tabs_title, listOf("music", "library", "tabs", "order", "songs", "albums")),
-      )
-      addSearchEntries(
-        category = "Audio",
-        screen = AudioPreferencesScreen,
-        anchorItemIndex = 3,
-        SearchEntrySpec(R.string.pref_audio_ambient_mode_title, listOf("audio", "ambient", "background", "visualizer")),
-        SearchEntrySpec(
-          R.string.pref_audio_immersive_artwork_title,
-          listOf("audio", "music", "immersive", "artwork", "album", "cover", "background"),
-        ),
-        SearchEntrySpec(
-          R.string.pref_audio_wavy_seekbar_title,
-          listOf("audio", "wavy", "seekbar", "visualizer", "animation", "wave"),
-        ),
-      )
-      addSearchEntries(
-        category = "Audio",
-        screen = AudioPreferencesScreen,
-        anchorItemIndex = 5,
-        SearchEntrySpec(R.string.pref_autoplay_next_audio_title, listOf("autoplay", "next", "audio", "music")),
-        SearchEntrySpec(
-          R.string.pref_audio_drc_title,
-          listOf("audio", "dynamic range", "compression", "drc", "loudness"),
-        ),
-        SearchEntrySpec(R.string.pref_lyrics_auto_translate, listOf("lyrics", "translation", "automatic", "language")),
-        SearchEntrySpec(R.string.pref_lyrics_target_language, listOf("lyrics", "translation", "target", "language")),
-        SearchEntrySpec(R.string.pref_lyrics_display_mode, listOf("lyrics", "translation", "display", "style")),
+        SearchEntrySpec(R.string.pref_audio_drc_title, listOf("audio", "dynamic range", "compression", "loudness")),
       )
 
       addSearchEntries(
@@ -2083,12 +1966,6 @@ object SearchablePreferences {
         ),
       )
 
-      addSearchEntries(
-        category = "Advanced",
-        screen = AdvancedPreferencesScreen,
-        anchorItemIndex = 9,
-        SearchEntrySpec(R.string.pref_app_language_title, listOf("app", "language", "locale", "translation")),
-      )
       addSearchEntries(
         category = "Advanced",
         screen = AdvancedPreferencesScreen,
@@ -2315,28 +2192,6 @@ object SearchablePreferences {
         )
       }
       addSearchEntries(
-        category = "Audio",
-        screen = AudioPreferencesScreen,
-        anchorItemIndex = 1,
-        SearchEntrySpec(
-          R.string.pref_music_player_switch_title,
-          listOf("music", "player", "source", "local", "jellyfin", "navidrome", "audiobooks"),
-        ),
-        SearchEntrySpec(
-          R.string.pref_lyrics_auto_fetch_online,
-          listOf("lyrics", "online", "automatic", "fetch", "local"),
-        ),
-      )
-      addSearchEntries(
-        category = "Audio",
-        screen = AudioPreferencesScreen,
-        anchorItemIndex = 9,
-        SearchEntrySpec(
-          R.string.pref_floating_lyrics_title,
-          listOf("floating", "lyrics", "overlay", "pill", "background"),
-        ),
-      )
-      addSearchEntries(
         category = "AI",
         screen = AiIntegrationScreen,
         anchorItemIndex = 15,
@@ -2387,16 +2242,6 @@ object SearchablePreferences {
         ),
       )
       addSearchEntries(
-        category = "Player",
-        screen = PlayerPreferencesScreen,
-        anchorItemIndex = 7,
-        SearchEntrySpec(
-          R.string.ui_template,
-          listOf("screenshot", "filename", "template"),
-          R.string.ui_filename_template,
-        ),
-      )
-      addSearchEntries(
         category = "Advanced",
         screen = CustomButtonScreen,
         anchorItemIndex = 0,
@@ -2406,17 +2251,6 @@ object SearchablePreferences {
           R.string.pref_custom_lua_title,
         ),
       )
-      MusicTab.entries.forEach { tab ->
-        add(
-          SearchablePreference(
-            titleRes = tab.titleRes,
-            keywords = listOf("music", "tabs", "order", "navigation", "enable"),
-            category = "Audio",
-            screen = AudioPreferencesScreen,
-            anchorItemIndex = 3,
-          ),
-        )
-      }
       addSearchEntries(
         category = "Player",
         screen = PlayerPreferencesScreen,
@@ -2510,24 +2344,6 @@ object SearchablePreferences {
           R.string.pref_hidden_scan_per_mode_title,
         ),
       )
-      addSearchEntries(
-        category = "Folders",
-        screen = SecureFolderSettingsScreen,
-        anchorItemIndex = 0,
-        SearchEntrySpec(R.string.secure_folder_settings_title, listOf("secure", "folder", "private", "vault")),
-        SearchEntrySpec(R.string.secure_folder_biometric_title, listOf("secure", "folder", "biometric", "fingerprint")),
-        SearchEntrySpec(R.string.secure_folder_reset_pin, listOf("secure", "folder", "pin", "password", "change")),
-        SearchEntrySpec(
-          R.string.secure_folder_reset_security_question,
-          listOf("secure", "folder", "security", "question"),
-        ),
-        SearchEntrySpec(
-          R.string.secure_folder_forgot_pin_title,
-          listOf("secure", "folder", "forgot", "pin", "recover"),
-        ),
-        SearchEntrySpec(R.string.secure_folder_hide_settings, listOf("secure", "folder", "hide", "entry")),
-        SearchEntrySpec(R.string.secure_folder_destroy_title, listOf("secure", "folder", "destroy", "delete", "reset")),
-      )
       if (app.gyrolet.mpvrx.BuildConfig.ENABLE_YTDLP) {
         addSearchEntries(
           category = "Network",
@@ -2542,26 +2358,6 @@ object SearchablePreferences {
           SearchEntrySpec(R.string.ytdlp_subtitles_language, listOf("yt-dlp", "subtitles", "language")),
         )
       }
-      if (app.gyrolet.mpvrx.BuildConfig.ENABLE_UPDATE_FEATURE) {
-        addSearchEntries(
-          category = "About",
-          screen = AboutScreen,
-          anchorItemIndex = 0,
-          SearchEntrySpec(R.string.ui_auto_check_for_updates, listOf("update", "automatic", "startup")),
-        )
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-          addSearchEntries(
-            category = "About",
-            screen = AboutScreen,
-            anchorItemIndex = 0,
-            SearchEntrySpec(
-              R.string.update_auto_install,
-              listOf("update", "automatic", "install", "download", "unmetered"),
-            ),
-          )
-        }
-      }
-
       // About
       add(
         SearchablePreference(
@@ -2596,7 +2392,7 @@ object SearchablePreferences {
         keywords =
           listOf(
             "theme dark light system dynamic amoled font names labels thumbnails frame quality position",
-            "navigation home music profile network jellyfin quick play fab auto scroll",
+            "navigation home profile quick play fab auto scroll",
             "grid columns list folder cards video cards chips path extension duration resolution framerate subtitle",
           ),
         category = "Appearance",
@@ -2608,7 +2404,7 @@ object SearchablePreferences {
           listOf(
             "orientation speed background playback mini player close end eof notification media info pip screen unlock",
             "seeking precise buffered chapters brightness volume zoom pan system bars safe area controls timeout clock",
-            "screenshot snapshot format template quality compression subtitles playlist repeat shuffle intro outro skip overlays animations",
+            "subtitles playlist repeat shuffle intro outro skip overlays animations",
           ),
         category = "Player",
         screen = PlayerPreferencesScreen,
@@ -2630,7 +2426,7 @@ object SearchablePreferences {
         keywords =
           listOf(
             "preferred language delay pitch correction channels volume boost normalization drc",
-            "audio player background playback visualizer style blob galaxy cuboid orientation ambient music tabs order minimum duration",
+            "volume equalizer audio tracks output pitch passthrough",
           ),
         category = "Audio",
         screen = AudioPreferencesScreen,
@@ -2732,12 +2528,9 @@ object SearchablePreferences {
       R.string.ui_yt_dlp_manager,
       R.string.ytdlp_subtitles_language,
       R.string.ytdlp_playlist_behavior,
-      R.string.pref_lyrics_auto_translate,
-      R.string.pref_lyrics_target_language,
-      R.string.pref_lyrics_display_mode,
     )
 
-  // Play builds omit AI and lyrics translation, so their settings must not surface.
+  // Play builds omit AI subtitle translation, so their settings must not surface.
   private fun SearchablePreference.isAvailable(): Boolean =
     !app.gyrolet.mpvrx.BuildConfig.IS_PLAY_STORE_BUILD ||
       (screen != AiIntegrationScreen && titleRes?.let(playStoreHiddenTitles::contains) != true)
@@ -2749,8 +2542,6 @@ object SearchablePreferences {
 
   fun search(
     query: String,
-    includeSecureFolder: Boolean = true,
-    television: Boolean = false,
     screens: Set<Screen>? = null,
     getStringRes: (Int) -> String,
   ): List<SettingsSearchResult> {
@@ -2761,23 +2552,12 @@ object SearchablePreferences {
 
     fun available(preference: SearchablePreference): Boolean =
       (screens == null || preference.screen in screens) &&
-        preference.isAvailable() &&
-        (includeSecureFolder || preference.screen != SecureFolderSettingsScreen) &&
-        (
-          if (television) {
-            TvSettingsPolicy.supportsSearch(
-              preference,
-            )
-          } else {
-            TvSettingsPolicy.supportsMobileSearch(preference)
-          }
-        )
+        preference.isAvailable()
 
     val directResults =
       staticPreferences
         .mapIndexedNotNull { index, preference ->
-          val entry = if (television) TvSettingsPolicy.searchEntry(preference) else preference
-          entry.takeIf(::available)?.match(normalizedQuery, getStringRes, index)
+          preference.takeIf(::available)?.match(normalizedQuery, getStringRes, index)
         }.sortedWith(
           compareByDescending<SettingsSearchResult> { it.score }
             .thenBy { it.preference.category }
@@ -2789,8 +2569,7 @@ object SearchablePreferences {
 
     return screenFallbackPreferences
       .mapIndexedNotNull { index, preference ->
-        val entry = if (television) TvSettingsPolicy.searchEntry(preference) else preference
-        entry.takeIf(::available)?.match(normalizedQuery, getStringRes, staticPreferences.size + index)
+        preference.takeIf(::available)?.match(normalizedQuery, getStringRes, staticPreferences.size + index)
       }.sortedByDescending(SettingsSearchResult::score)
   }
 

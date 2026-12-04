@@ -15,9 +15,27 @@ import androidx.documentfile.provider.DocumentFile
 import app.gyrolet.mpvrx.preferences.SubtitlesPreferences
 import app.gyrolet.mpvrx.utils.media.ChecksumUtils
 import app.gyrolet.mpvrx.utils.media.resolveSubtitleStorageDirectory
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import okhttp3.ResponseBody
+import okio.Buffer
+import java.io.IOException
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
+
+/** Read decoded bytes, including chunked and transparently decompressed HTTP bodies. */
+internal suspend fun ResponseBody.readSubtitleBytes(limit: Long = 32L * 1024 * 1024): ByteArray {
+  if (contentLength() > limit) throw IOException("Subtitle download exceeds the size limit")
+  val buffer = Buffer()
+  val input = source()
+  while (buffer.size <= limit) {
+    currentCoroutineContext().ensureActive()
+    val count = input.read(buffer, minOf(8192L, limit + 1 - buffer.size))
+    if (count == -1L) return buffer.readByteArray()
+  }
+  throw IOException("Subtitle download exceeds the size limit")
+}
 
 class OnlineSubtitleFileStore(
   private val context: Context,

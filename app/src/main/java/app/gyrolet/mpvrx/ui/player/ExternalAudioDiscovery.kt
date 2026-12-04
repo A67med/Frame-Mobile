@@ -38,7 +38,7 @@ internal object ExternalAudioDiscovery {
       if (MpvConfigOverridePolicy.isOwnedByMpvConf("audio-file-auto")) return@withContext
       if (!PlaybackSession.isCurrentGeneration(generation)) return@withContext
       val item = PlaybackSession.state.value.currentItem ?: return@withContext
-      if (item.audiobook != null || item.networkSource != null || item.isDefinitelyAudioOnly()) return@withContext
+      if (item.networkSource != null || item.isDefinitelyAudioOnly()) return@withContext
       val hasVideo =
         PlaybackSession.readLoadedMedia(generation) { properties ->
           (0 until (properties.int("track-list/count") ?: 0)).any { index ->

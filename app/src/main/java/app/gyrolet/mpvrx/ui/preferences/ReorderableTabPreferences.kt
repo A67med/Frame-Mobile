@@ -19,8 +19,6 @@ import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.ui.components.IconSwitch
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.tv.TvReorderButtons
-import app.gyrolet.mpvrx.ui.tv.isTelevision
 import sh.calvin.reorderable.ReorderableColumn
 import sh.calvin.reorderable.ReorderableItem
 
@@ -40,7 +38,7 @@ internal fun ReorderableTabPreferences(
   onEnabledChange: (String, Boolean) -> Unit,
   onMove: (String, Int) -> Unit,
 ) {
-  val isTelevision = isTelevision()
+
   ReorderableColumn(
     list = tabs,
     onSettle = { from, to ->
@@ -69,22 +67,12 @@ internal fun ReorderableTabPreferences(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-          if (isTelevision && !tab.required) {
-            // A remote cannot drag: explicit steps, and the moved row keeps focus.
-            TvReorderButtons(
-              canMoveUp = index > 0,
-              canMoveDown = index < tabs.lastIndex,
-              onMoveUp = { onMove(tab.id, index - 1) },
-              onMoveDown = { onMove(tab.id, index + 1) },
-            )
-          } else {
-            Icon(
-              imageVector = Icons.RoundedFilled.DragHandle,
-              contentDescription = if (tab.required) "Fixed tab" else "Drag to reorder ${tab.title}",
-              modifier = Modifier.size(32.dp).then(if (tab.required) Modifier else Modifier.draggableHandle()),
-              tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
+          Icon(
+            imageVector = Icons.RoundedFilled.DragHandle,
+            contentDescription = if (tab.required) "Fixed tab" else "Drag to reorder ${tab.title}",
+            modifier = Modifier.size(32.dp).then(if (tab.required) Modifier else Modifier.draggableHandle()),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
           Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(tab.title, style = MaterialTheme.typography.bodyLarge)
             if (tab.summary.isNotBlank()) {

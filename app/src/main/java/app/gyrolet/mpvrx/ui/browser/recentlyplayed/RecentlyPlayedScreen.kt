@@ -102,7 +102,7 @@ import app.gyrolet.mpvrx.ui.browser.states.EmptyState
 import app.gyrolet.mpvrx.ui.components.themedSegmentedButtonColors
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.tv.focusableWhen
+import app.gyrolet.mpvrx.ui.components.focusableWhen
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.NavigationPager
 import app.gyrolet.mpvrx.ui.utils.navigateTo
@@ -746,15 +746,11 @@ private fun RecentItemsContent(
   val screenWidthDp = (availableWidthDp ?: configuration.screenWidthDp).dp
   val contentHorizontalPadding = 8.dp
   val itemSpacing = 2.dp
-  val isTelevision =
-    app.gyrolet.mpvrx.utils.device.DeviceFormFactor
-      .isTelevision(LocalContext.current)
   val videoGridColumnsPref = if (isLandscape) videoGridColumnsLandscape else videoGridColumnsPortrait
   val computedVideoColumns =
     recentGridColumns(
       screenWidthDp.value.toInt(),
       if (manualGridColumnsEnabled) videoGridColumnsPref else 0,
-      isTelevision,
     )
 
   val isGridMode = mediaLayoutMode == MediaLayoutMode.GRID
@@ -884,7 +880,6 @@ private fun RecentItemsContent(
           recentGridColumns(
             maxWidth.value.toInt(),
             if (manualGridColumnsEnabled) videoGridColumnsPref else 0,
-            isTelevision,
           )
         LazyVerticalGrid(
           columns = GridCells.Fixed(columns),
@@ -1162,9 +1157,8 @@ private fun RecentItemsContent(
 internal fun recentGridColumns(
   availableWidthDp: Int,
   requestedColumns: Int = 0,
-  isTelevision: Boolean = false,
 ): Int {
-  val minimumWidth = if (isTelevision) 240 else 130
+  val minimumWidth = 130
   val maximumColumns = ((availableWidthDp - 16 + 2) / (minimumWidth + 2)).coerceIn(1, 8)
   return if (requestedColumns > 0) requestedColumns.coerceIn(1, maximumColumns) else maximumColumns
 }

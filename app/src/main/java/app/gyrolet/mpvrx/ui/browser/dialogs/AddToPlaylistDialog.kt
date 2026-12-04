@@ -71,7 +71,6 @@ fun AddToPlaylistDialog(
   candidates: List<PlaylistAddCandidate> = emptyList(),
   onDismiss: () -> Unit,
   onSuccess: () -> Unit,
-  isJellyfin: Boolean = false,
   modifier: Modifier = Modifier,
   onItemsAdded: () -> Unit = {},
   videos: List<Video> = emptyList(),
@@ -112,9 +111,9 @@ fun AddToPlaylistDialog(
       compatibleCandidates.size,
     )
 
-  androidx.compose.runtime.LaunchedEffect(isOpen, isAudio, isJellyfin) {
+  androidx.compose.runtime.LaunchedEffect(isOpen, isAudio) {
     if (isOpen) {
-      viewModel.loadPlaylists(isAudio = isAudio, isJellyfin = isJellyfin)
+      viewModel.loadPlaylists(isAudio = isAudio)
     }
   }
 
@@ -128,7 +127,7 @@ fun AddToPlaylistDialog(
         submittingId = "new"
         scope.launch {
           try {
-            viewModel.createAndAdd(name, compatibleCandidates, isJellyfin = isJellyfin).getOrThrow()
+            viewModel.createAndAdd(name, compatibleCandidates).getOrThrow()
             val message =
               context.getString(
                 if (isAudio) R.string.playlist_add_songs_success else R.string.playlist_add_videos_success,
@@ -243,7 +242,7 @@ fun AddToPlaylistDialog(
                   submittingId = option.id
                   scope.launch {
                     try {
-                      viewModel.addToPlaylist(option, compatibleCandidates, isJellyfin = isJellyfin).getOrThrow()
+                      viewModel.addToPlaylist(option, compatibleCandidates).getOrThrow()
                       val message =
                         context.getString(
                           if (isAudio) R.string.playlist_add_songs_success else R.string.playlist_add_videos_success,

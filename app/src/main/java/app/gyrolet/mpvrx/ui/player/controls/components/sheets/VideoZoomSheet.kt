@@ -9,6 +9,7 @@
 
 package app.gyrolet.mpvrx.ui.player.controls.components.sheets
 
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -50,7 +51,6 @@ import app.gyrolet.mpvrx.presentation.components.PlayerSheet
 import app.gyrolet.mpvrx.ui.components.IconSwitch
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
 import app.gyrolet.mpvrx.ui.theme.AppConnectedShapeTokens
 import app.gyrolet.mpvrx.ui.theme.ConnectedLayout
 import app.gyrolet.mpvrx.ui.theme.connectedShape
@@ -207,7 +207,7 @@ private fun ZoomVideoSheet(
             .semantics {
               contentDescription = zoomLabel
               stateDescription = zoomValueText
-            }.tvFocusHighlight(MaterialTheme.shapes.small, enabled = zoomControlEnabled),
+            }.clip(MaterialTheme.shapes.small),
       )
 
       FilledTonalIconButton(
@@ -277,7 +277,7 @@ private fun ZoomOptionSwitch(
       Modifier
         .fillMaxWidth()
         .heightIn(min = 48.dp)
-        .tvFocusHighlight(shape, enabled = enabled, focusedScale = 1.01f)
+        .clip(shape)
         .animatedPlayerSheetBackground(checked, shape)
         .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
         .padding(horizontal = 12.dp, vertical = 8.dp),

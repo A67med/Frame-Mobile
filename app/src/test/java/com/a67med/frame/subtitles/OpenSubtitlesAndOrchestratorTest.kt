@@ -1,5 +1,6 @@
 package com.a67med.frame.subtitles
 
+import app.gyrolet.mpvrx.repository.subtitle.OnlineSubtitleSearchMode
 import android.net.Uri
 import app.gyrolet.mpvrx.repository.subtitle.OnlineSubtitle
 import app.gyrolet.mpvrx.repository.subtitle.OnlineSubtitleOrchestrator
@@ -11,6 +12,36 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OpenSubtitlesAndOrchestratorTest {
+  @Test
+  fun selectedModeDispatchesOnlyItsProvidersAndPreservesEpisodeIdentity() = kotlinx.coroutines.runBlocking {
+    val calls = java.util.concurrent.ConcurrentLinkedQueue<Pair<SubtitleProvider, OnlineSubtitleSearchRequest>>()
+    fun recording(id: SubtitleProvider) = object : OnlineSubtitleProvider {
+      override val provider = id
+      override suspend fun search(request: OnlineSubtitleSearchRequest): Result<List<OnlineSubtitle>> {
+        calls.add(id to request)
+        return Result.success(emptyList())
+      }
+      override suspend fun download(subtitle: OnlineSubtitle, mediaTitle: String): Result<Uri> = error("Unexpected download")
+    }
+    val wyzie = SubtitleProvider.WYZIE
+    val hub = SubtitleProvider.MPVRX_SUBTITLE_HUB
+    val opensubs = SubtitleProvider.OPENSUBTITLES
+    val providers = OnlineSubtitleOrchestrator(recording(wyzie), recording(hub), recording(opensubs))
+    val request = OnlineSubtitleSearchRequest("Fixture", imdbId = "tt1234567", season = 2, episode = 4,
+      movieHash = "0123456789abcdef")
+    for ((mode, expected) in mapOf(
+      OnlineSubtitleSearchMode.WYZIE to setOf(wyzie),
+      OnlineSubtitleSearchMode.SUBHUB to setOf(hub),
+      OnlineSubtitleSearchMode.OPENSUBTITLES to setOf(opensubs),
+      OnlineSubtitleSearchMode.HYBRID to setOf(wyzie, hub, opensubs),
+    )) {
+      calls.clear()
+      providers.search(request, mode).getOrThrow()
+      assertEquals(expected.map { it to request }.toSet(), calls.toSet())
+      assertEquals(expected.size, calls.size)
+    }
+  }
+
   @Test
   fun computesDeterministic16CharHexMovieHash() {
     val zeroHead = ByteArray(65_536)

@@ -76,7 +76,6 @@ import app.gyrolet.mpvrx.ui.background.SeasonalEvent
 import app.gyrolet.mpvrx.ui.background.rememberSeasonalEvent
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
 import app.gyrolet.mpvrx.ui.theme.AppMotion
 import app.gyrolet.mpvrx.ui.theme.DarkMode
 import app.gyrolet.mpvrx.ui.theme.LocalAppWallpaperActive
@@ -90,8 +89,6 @@ import app.gyrolet.mpvrx.presentation.components.AppDropdownMenu as DropdownMenu
 import app.gyrolet.mpvrx.presentation.components.AppDropdownMenuItem as DropdownMenuItem
 import app.gyrolet.mpvrx.ui.components.AppToast as Toast
 
-private fun Modifier.browserTopBarFocus(enabled: Boolean = true): Modifier =
-  tvFocusHighlight(CircleShape, enabled = enabled, focusedScale = 1.06f)
 
 @Composable
 private fun SeasonalTitleIcon(
@@ -110,7 +107,7 @@ private fun SeasonalTitleIcon(
       toast.withIcon(event.icon)
       toast.show()
     },
-    modifier = modifier.size(32.dp).browserTopBarFocus().semantics { contentDescription = greeting },
+    modifier = modifier.size(32.dp).clip(CircleShape).semantics { contentDescription = greeting },
   ) {
     Text(
       text = event.icon,
@@ -135,7 +132,7 @@ fun BrowserTopBarActionButton(
 ) {
   IconButton(
     onClick = onClick,
-    modifier = modifier.padding(horizontal = 2.dp).browserTopBarFocus(),
+    modifier = modifier.padding(horizontal = 2.dp).clip(CircleShape),
   ) {
     Icon(
       icon,
@@ -179,9 +176,7 @@ fun BrowserTopBar(
   titleTrailing: (@Composable RowScope.() -> Unit)? = null,
   onTitleLongPress: (() -> Unit)? = null,
   onTitleDoubleTap: (() -> Unit)? = null,
-  onMoveToSecureClick: (() -> Unit)? = null,
   useRemoveIcon: Boolean = false,
-  onRestoreClick: (() -> Unit)? = null,
   colors: TopAppBarColors? = null,
   forceHeadlineSmall: Boolean = false,
   customTitle: (@Composable () -> Unit)? = null,
@@ -234,8 +229,6 @@ fun BrowserTopBar(
         onSelectAll = onSelectAll,
         onInvertSelection = onInvertSelection,
         onDeselectAll = onDeselectAll,
-        onMoveToSecure = onMoveToSecureClick,
-        onRestore = onRestoreClick,
         modifier = toolbarModifier,
         useRemoveIcon = useRemoveIcon,
         colors = colors,
@@ -434,7 +427,7 @@ private fun NormalTopBar(
       if (onBackClick != null) {
         IconButton(
           onClick = onBackClick,
-          modifier = Modifier.padding(horizontal = 2.dp).browserTopBarFocus(),
+          modifier = Modifier.padding(horizontal = 2.dp).clip(CircleShape),
         ) {
           Icon(
             Icons.RoundedFilled.ArrowBack,
@@ -450,7 +443,7 @@ private fun NormalTopBar(
       if (onSearchClick != null) {
         IconButton(
           onClick = onSearchClick,
-          modifier = Modifier.padding(horizontal = 2.dp).browserTopBarFocus(),
+          modifier = Modifier.padding(horizontal = 2.dp).clip(CircleShape),
         ) {
           Icon(
             Icons.RoundedFilled.Search,
@@ -467,7 +460,7 @@ private fun NormalTopBar(
       if (onSortClick != null) {
         IconButton(
           onClick = onSortClick,
-          modifier = Modifier.padding(horizontal = 2.dp).browserTopBarFocus(),
+          modifier = Modifier.padding(horizontal = 2.dp).clip(CircleShape),
         ) {
           Icon(
             Icons.RoundedFilled.SortByAlpha,
@@ -481,7 +474,7 @@ private fun NormalTopBar(
       if (onSettingsClick != null) {
         IconButton(
           onClick = onSettingsClick,
-          modifier = Modifier.padding(horizontal = 2.dp).browserTopBarFocus(),
+          modifier = Modifier.padding(horizontal = 2.dp).clip(CircleShape),
         ) {
           Icon(
             Icons.RoundedFilled.Settings,
@@ -519,8 +512,6 @@ private fun SelectionTopBar(
   onDeselectAll: (() -> Unit)?,
   modifier: Modifier = Modifier,
   useRemoveIcon: Boolean = false,
-  onMoveToSecure: (() -> Unit)? = null,
-  onRestore: (() -> Unit)? = null,
   colors: TopAppBarColors? = null,
   additionalActions: @Composable RowScope.() -> Unit = { },
 ) {
@@ -559,7 +550,7 @@ private fun SelectionTopBar(
                 1.dp,
                 MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (wallpaperActive) 0.5f else 0.35f),
                 selectionDropdownShape,
-              ).tvFocusHighlight(selectionDropdownShape, focusedScale = 1.02f)
+              ).clip(selectionDropdownShape)
               .clickable { showDropdown = true }
               .padding(horizontal = 10.dp, vertical = 8.dp),
         ) {
@@ -652,24 +643,11 @@ private fun SelectionTopBar(
     },
     actions = {
       additionalActions()
-      if (onRestore != null) {
-        IconButton(
-          onClick = onRestore,
-          modifier = Modifier.padding(horizontal = 1.dp).browserTopBarFocus(),
-        ) {
-          Icon(
-            Icons.RoundedFilled.Restore,
-            contentDescription = stringResource(R.string.secure_folder_restore),
-            modifier = Modifier.size(24.dp),
-            tint = MaterialTheme.colorScheme.secondary.onWallpaper(),
-          )
-        }
-      }
       // Play icon
       if (onPlay != null) {
         IconButton(
           onClick = onPlay,
-          modifier = Modifier.padding(horizontal = 1.dp).browserTopBarFocus(),
+          modifier = Modifier.padding(horizontal = 1.dp).clip(CircleShape),
         ) {
           Icon(
             Icons.RoundedFilled.PlayArrow,
@@ -687,7 +665,7 @@ private fun SelectionTopBar(
         IconButton(
           onClick = onRename,
           enabled = isSingleSelection,
-          modifier = Modifier.padding(horizontal = 1.dp).browserTopBarFocus(enabled = isSingleSelection),
+          modifier = Modifier.padding(horizontal = 1.dp).clip(CircleShape),
         ) {
           Icon(
             Icons.RoundedFilled.DriveFileRenameOutline,
@@ -708,7 +686,7 @@ private fun SelectionTopBar(
         IconButton(
           onClick = onInfo,
           enabled = infoEnabled,
-          modifier = Modifier.padding(horizontal = 1.dp).browserTopBarFocus(enabled = infoEnabled),
+          modifier = Modifier.padding(horizontal = 1.dp).clip(CircleShape),
         ) {
           Icon(
             Icons.RoundedFilled.Info,
@@ -728,7 +706,7 @@ private fun SelectionTopBar(
       if (onShare != null) {
         IconButton(
           onClick = onShare,
-          modifier = Modifier.padding(horizontal = 1.dp).browserTopBarFocus(),
+          modifier = Modifier.padding(horizontal = 1.dp).clip(CircleShape),
         ) {
           Icon(
             Icons.RoundedFilled.Share,
@@ -739,26 +717,12 @@ private fun SelectionTopBar(
         }
       }
 
-      // Move to Secure Folder icon
-      if (onMoveToSecure != null) {
-        IconButton(
-          onClick = onMoveToSecure,
-          modifier = Modifier.padding(horizontal = 1.dp).browserTopBarFocus(),
-        ) {
-          Icon(
-            Icons.RoundedFilled.Lock,
-            contentDescription = stringResource(R.string.secure_folder_move_to),
-            modifier = Modifier.size(24.dp),
-            tint = MaterialTheme.colorScheme.secondary.onWallpaper(),
-          )
-        }
-      }
 
       // Blacklist icon
       if (onBlacklist != null) {
         IconButton(
           onClick = onBlacklist,
-          modifier = Modifier.padding(horizontal = 1.dp).browserTopBarFocus(),
+          modifier = Modifier.padding(horizontal = 1.dp).clip(CircleShape),
         ) {
           Icon(
             Icons.RoundedFilled.Block,
@@ -773,7 +737,7 @@ private fun SelectionTopBar(
       if (onDelete != null) {
         IconButton(
           onClick = onDelete,
-          modifier = Modifier.padding(horizontal = 2.dp).browserTopBarFocus(),
+          modifier = Modifier.padding(horizontal = 2.dp).clip(CircleShape),
         ) {
           Icon(
             imageVector = if (useRemoveIcon) Icons.RoundedFilled.RemoveCircle else Icons.RoundedFilled.Delete,

@@ -9,6 +9,7 @@
 
 package app.gyrolet.mpvrx.ui.player.controls
 
+import androidx.compose.ui.draw.clip
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -70,8 +71,6 @@ import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.player.controls.components.LocalBorderlessPlayerControls
 import app.gyrolet.mpvrx.ui.player.controls.components.panels.DraggablePanel
 import app.gyrolet.mpvrx.ui.player.controls.components.panels.DraggablePanelHeader
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusGroup
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
 import app.gyrolet.mpvrx.ui.theme.AppConnectedControlShapeTokens
 import app.gyrolet.mpvrx.ui.theme.AppMotion
 import app.gyrolet.mpvrx.ui.theme.ConnectedLayout
@@ -326,7 +325,7 @@ private fun PlayerControlPanelContent(
       Modifier
         .fillMaxWidth()
         .padding(start = 16.dp, end = 16.dp, bottom = 20.dp)
-        .tvFocusGroup(),
+        ,
     verticalArrangement = Arrangement.spacedBy(AppConnectedControlShapeTokens.spacing),
   ) {
     buttons.chunked(PANEL_COLUMN_COUNT).forEachIndexed { rowIndex, rowButtons ->
@@ -395,7 +394,7 @@ private fun PlayerControlTile(
   Surface(
     modifier =
       modifier
-        .tvFocusHighlight(shape, focusedScale = 1.02f)
+        .clip(shape)
         .height(tileHeight),
     shape = shape,
     color = containerColor,

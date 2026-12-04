@@ -27,7 +27,6 @@ class FramePreferences(
   val openSubtitlesUsername = preferenceStore.getString("frame_opensubtitles_username", "")
   val openSubtitlesPassword = preferenceStore.getString("frame_opensubtitles_password", "")
   val openSubtitlesToken = preferenceStore.getString("frame_opensubtitles_jwt", "")
-  val openSubtitlesBaseUrl = preferenceStore.getString("frame_opensubtitles_base_url", "https://api.opensubtitles.com/api/v1")
   val enableOpenSubtitlesV3Fallback = preferenceStore.getBoolean("frame_opensubtitles_v3_fallback", true)
 
   // Smart library preferences

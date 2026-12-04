@@ -71,7 +71,6 @@ data class UpdateTaskState(
 object UpdateWork {
   const val DOWNLOAD_WORK = "app-update-download"
   private const val CHECK_WORK = "app-update-check"
-  private const val AUTO_INSTALL_KEY = "auto_install_updates"
   private val json = Json { ignoreUnknownKeys = true }
   private val enqueueMutex = Mutex()
   internal val downloadMutex = Mutex()
@@ -89,7 +88,7 @@ object UpdateWork {
         listOfNotNull(restoredRelease?.channel, restoredRelease?.tagName).any { value ->
           value.startsWith("experimental", ignoreCase = true) || value.startsWith("preview", ignoreCase = true)
         }
-      if (fromRetiredChannel) {
+      if (fromRetiredChannel || mutableState.value.automatic) {
         Log.i("UpdateWork", "Discarding a pending update from a retired update channel")
         mutableState.value = UpdateTaskState()
         check(storage(context).edit().putString("state", json.encodeToString(mutableState.value)).commit())
@@ -116,66 +115,6 @@ object UpdateWork {
     mutableState.value = next
   }
 
-  fun automaticEnabled(context: Context): Boolean =
-    BuildConfig.ENABLE_UPDATE_FEATURE &&
-      context.getSharedPreferences("mpvrx_prefs", Context.MODE_PRIVATE).getBoolean(AUTO_INSTALL_KEY, false)
-
-  fun schedule(context: Context) {
-    if (!BuildConfig.ENABLE_UPDATE_FEATURE) return
-    val workManager = WorkManager.getInstance(context)
-    if (!automaticEnabled(context)) {
-      workManager.cancelUniqueWork(CHECK_WORK)
-      return
-    }
-    val request =
-      PeriodicWorkRequestBuilder<UpdateCheckWorker>(1, TimeUnit.DAYS)
-        .setConstraints(
-          Constraints
-            .Builder()
-            .setRequiredNetworkType(NetworkType.UNMETERED)
-            .setRequiresBatteryNotLow(true)
-            .setRequiresStorageNotLow(true)
-            .build(),
-        ).build()
-    workManager.enqueueUniquePeriodicWork(CHECK_WORK, ExistingPeriodicWorkPolicy.KEEP, request)
-  }
-
-  suspend fun setAutomatic(
-    context: Context,
-    enabled: Boolean,
-  ) = withContext(Dispatchers.IO) {
-    if (!BuildConfig.ENABLE_UPDATE_FEATURE) return@withContext
-    context
-      .getSharedPreferences(
-        "mpvrx_prefs",
-        Context.MODE_PRIVATE,
-      ).edit()
-      .putBoolean(AUTO_INSTALL_KEY, enabled)
-      .commit()
-    if (!enabled) cancelAutomatic(context)
-    schedule(context)
-  }
-
-  suspend fun cancelAutomatic(context: Context) =
-    enqueueMutex.withLock {
-      val current = state(context).value
-      if (current.automatic && current.stage != UpdateStage.INSTALLING && current.stage != UpdateStage.APPROVAL) {
-        WorkManager
-          .getInstance(context)
-          .cancelUniqueWork(DOWNLOAD_WORK)
-          .result
-          .get()
-        val cached = current.release?.let { UpdateManager(context).getApkFile(it) } != null
-        update(context) {
-          it.copy(
-            automatic = false,
-            stage = if (cached) UpdateStage.READY else UpdateStage.FAILED,
-            downloadError = !cached,
-          )
-        }
-      }
-    }
-
   suspend fun cancelDownload(context: Context) =
     withContext(Dispatchers.IO) {
       WorkManager
@@ -188,12 +127,10 @@ object UpdateWork {
   suspend fun enqueue(
     context: Context,
     release: Release,
-    automatic: Boolean = false,
   ): Boolean =
     withContext(Dispatchers.IO) {
       if (!BuildConfig.ENABLE_UPDATE_FEATURE) return@withContext false
       enqueueMutex.withLock {
-        if (automatic && !automaticEnabled(context)) return@withLock false
         val current = state(context).value
         if (current.stage == UpdateStage.INSTALLING || current.stage == UpdateStage.APPROVAL) return@withLock false
         val manager = WorkManager.getInstance(context)
@@ -210,14 +147,13 @@ object UpdateWork {
             .setConstraints(
               Constraints
                 .Builder()
-                .setRequiredNetworkType(if (automatic) NetworkType.UNMETERED else NetworkType.CONNECTED)
+                .setRequiredNetworkType(NetworkType.CONNECTED)
                 .setRequiresStorageNotLow(true)
-                .setRequiresBatteryNotLow(automatic)
                 .build(),
             ).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
         // Work Data is limited to 10 KB: keep release notes in our private record, not in Data.
-        update(context) { UpdateTaskState(release, request.id.toString(), UpdateStage.QUEUED, automatic) }
+        update(context) { UpdateTaskState(release, request.id.toString(), UpdateStage.QUEUED) }
         try {
           manager.enqueueUniqueWork(DOWNLOAD_WORK, ExistingWorkPolicy.KEEP, request).result.get()
           true
@@ -232,7 +168,7 @@ object UpdateWork {
   suspend fun monitor(context: Context) {
     if (!BuildConfig.ENABLE_UPDATE_FEATURE) return
     UpdateInstaller.reconcile(context)
-    schedule(context)
+    WorkManager.getInstance(context).cancelUniqueWork(CHECK_WORK)
     WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(DOWNLOAD_WORK).collect {
       enqueueMutex.withLock {
         val current = state(context).value
@@ -275,31 +211,7 @@ object UpdateWork {
     }
   }
 
-  fun safeToInstallAutomatically(): Boolean = !App.isInForeground && PlaybackSession.state.value.currentItem == null
-
   private fun storage(context: Context) = context.getSharedPreferences("app_update_task", Context.MODE_PRIVATE)
-}
-
-class UpdateCheckWorker(
-  context: Context,
-  params: WorkerParameters,
-) : CoroutineWorker(context, params) {
-  override suspend fun doWork(): Result {
-    val context = applicationContext
-    if (!UpdateWork.automaticEnabled(context) || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return Result.success()
-    if (UpdateWork.state(context).value.busy) return Result.success()
-    return try {
-      val release = UpdateManager(context).checkForUpdate()
-      if (release != null && UpdateWork.automaticEnabled(context)) {
-        UpdateWork.enqueue(context, release, automatic = true)
-      }
-      Result.success()
-    } catch (cancelled: CancellationException) {
-      throw cancelled
-    } catch (_: Exception) {
-      if (runAttemptCount < 3) Result.retry() else Result.failure()
-    }
-  }
 }
 
 class UpdateDownloadWorker(
@@ -319,7 +231,7 @@ class UpdateDownloadWorker(
         ) {
           return@withContext Result.success()
         }
-        if (initial.automatic && !UpdateWork.automaticEnabled(context)) return@withContext Result.success()
+        if (initial.automatic) return@withContext Result.success()
         val manager = UpdateManager(context)
         try {
           if (manager.getApkFile(release) == null) {
@@ -364,23 +276,8 @@ class UpdateDownloadWorker(
             }
           }
           if (UpdateWork.state(context).value.stage != UpdateStage.READY) return@withContext Result.success()
-          if (initial.automatic &&
-            (!UpdateWork.safeToInstallAutomatically() || !UpdateWork.automaticEnabled(context))
-          ) {
-            UpdateNotifications.status(context, UpdateStage.READY)
-            return@withContext if (UpdateWork.automaticEnabled(context)) Result.retry() else Result.success()
-          }
-          UpdateInstaller.install(context, release, automatic = initial.automatic)
-          val afterInstall = UpdateWork.state(context).value
-          if (initial.automatic &&
-            afterInstall.automatic &&
-            afterInstall.stage == UpdateStage.READY &&
-            UpdateWork.automaticEnabled(context)
-          ) {
-            Result.retry()
-          } else {
-            Result.success()
-          }
+          UpdateInstaller.install(context, release)
+          Result.success()
         } catch (cancelled: CancellationException) {
           throw cancelled
         } catch (_: Exception) {

@@ -11,14 +11,10 @@ package app.gyrolet.mpvrx.database.repository
 
 import android.content.Context
 import android.net.Uri
-import app.gyrolet.mpvrx.data.network.XtreamClient
-import app.gyrolet.mpvrx.data.network.credentials.NetworkCredentialCipher
-import app.gyrolet.mpvrx.data.network.credentials.NetworkCredentialStorageException
 import app.gyrolet.mpvrx.database.dao.PlaylistDao
 import app.gyrolet.mpvrx.database.entities.PlaylistEntity
 import app.gyrolet.mpvrx.database.entities.PlaylistItemEntity
 import app.gyrolet.mpvrx.domain.archive.ZipArchiveMedia
-import app.gyrolet.mpvrx.domain.network.XtreamPlaybackUri
 import app.gyrolet.mpvrx.preferences.YtdlPreferences
 import app.gyrolet.mpvrx.ui.player.ytdlp.YtdlpManager
 import app.gyrolet.mpvrx.ui.player.ytdlp.YtdlpPlaylistMetadata
@@ -37,11 +33,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
-import java.net.URLDecoder
-import java.nio.charset.StandardCharsets
-import java.util.UUID
 
 /**
  * One entry to append to a playlist.
@@ -60,8 +52,6 @@ class PlaylistRepository(
   private val httpClient: OkHttpClient,
   private val applicationContext: Context,
   private val ytdlPreferences: YtdlPreferences,
-  private val credentialCipher: NetworkCredentialCipher,
-  private val xtreamClient: XtreamClient,
 ) {
   companion object {
     const val FAVORITES_PLAYLIST_NAME = "Favorites"
@@ -269,7 +259,7 @@ class PlaylistRepository(
   }
 
   fun prioritizeUserPlaylists(playlists: List<PlaylistEntity>): List<PlaylistEntity> =
-    playlists.sortedWith(
+    playlists.filterNot { it.isXtreamPlaylist }.sortedWith(
       compareBy<PlaylistEntity> { isProtectedPlaylist(it) }
         .thenBy { it.name.lowercase() },
     )
@@ -506,75 +496,6 @@ class PlaylistRepository(
       Result.failure(e)
     }
 
-  suspend fun createXtreamPlaylist(
-    serverUrl: String,
-    username: String,
-    password: String,
-  ): Result<Long> =
-    try {
-      val accountUsername = username
-      val catalog =
-        xtreamClient
-          .loadCatalog(serverUrl, accountUsername, password)
-          .getOrElse { error -> return Result.failure(error) }
-      val encryptedPassword = encryptXtreamPassword(password)
-
-      remotePlaylistWriteMutex.withLock {
-        val existing = playlistDao.getXtreamPlaylistByIdentity(catalog.serverUrl, accountUsername)
-        val accountKey = existing?.xtreamAccountKey ?: UUID.randomUUID().toString()
-        val securedPlaylist =
-          secureXtreamPlaylist(
-            parseResult = catalog.playlist,
-            accountKey = accountKey,
-            username = accountUsername,
-            password = password,
-          )
-        val now = System.currentTimeMillis()
-
-        if (existing != null) {
-          replaceRemotePlaylist(
-            playlist =
-              existing.copy(
-                updatedAt = now,
-                isM3uPlaylist = true,
-                isXtreamPlaylist = true,
-                xtreamAccountKey = accountKey,
-                xtreamServerUrl = catalog.serverUrl,
-                xtreamUsername = accountUsername,
-                xtreamEncryptedPassword = encryptedPassword,
-              ),
-            parseResult = securedPlaylist,
-            name = existing.name,
-            userAgent = existing.userAgent,
-          )
-          Result.success(existing.id.toLong())
-        } else {
-          val host = catalog.serverUrl.toHttpUrlOrNull()?.host ?: "Server"
-          val playlist =
-            PlaylistEntity(
-              name = "Xtream – $host",
-              createdAt = now,
-              updatedAt = now,
-              isM3uPlaylist = true,
-              isXtreamPlaylist = true,
-              xtreamAccountKey = accountKey,
-              xtreamServerUrl = catalog.serverUrl,
-              xtreamUsername = accountUsername,
-              xtreamEncryptedPassword = encryptedPassword,
-            )
-          val items =
-            securedPlaylist.items.mapIndexed { index, item ->
-              item.toEntity(playlistId = 0, position = index, now = now)
-            }
-          Result.success(playlistDao.insertPlaylistWithItems(playlist, items))
-        }
-      }
-    } catch (error: CancellationException) {
-      throw error
-    } catch (error: Exception) {
-      Result.failure(error)
-    }
-
   suspend fun discoverLocalPlaylists(force: Boolean = false): Unit =
     withContext(Dispatchers.IO) {
       localPlaylistScanMutex.withLock {
@@ -675,9 +596,6 @@ class PlaylistRepository(
         getPlaylistById(playlistId)
           ?: return Result.failure(Exception("Playlist not found"))
 
-      if (playlist.isXtreamPlaylist) {
-        return refreshXtreamPlaylist(playlist)
-      }
 
       if (!playlist.isM3uPlaylist || playlist.m3uSourceUrl == null) {
         return Result.failure(Exception("Not an M3U playlist or no source URL available"))
@@ -713,131 +631,6 @@ class PlaylistRepository(
       Result.failure(e)
     }
   }
-
-  suspend fun resolveXtreamStream(reference: XtreamPlaybackUri.Reference): Result<String> =
-    try {
-      val playlist =
-        playlistDao.getXtreamPlaylistByAccountKey(reference.accountKey)
-          ?: return Result.failure(IllegalStateException("Xtream account is unavailable"))
-      val serverUrl =
-        playlist.xtreamServerUrl
-          ?: return Result.failure(IllegalStateException("Xtream server is unavailable"))
-      val username =
-        playlist.xtreamUsername
-          ?: return Result.failure(IllegalStateException("Xtream username is unavailable"))
-      val password = decryptXtreamPassword(playlist)
-      Result.success(XtreamPlaybackUri.resolve(reference, serverUrl, username, password))
-    } catch (error: CancellationException) {
-      throw error
-    } catch (error: Exception) {
-      Result.failure(error)
-    }
-
-  private suspend fun refreshXtreamPlaylist(playlist: PlaylistEntity): Result<Unit> {
-    val serverUrl =
-      playlist.xtreamServerUrl
-        ?: return Result.failure(IllegalStateException("Xtream server is unavailable"))
-    val username =
-      playlist.xtreamUsername
-        ?: return Result.failure(IllegalStateException("Xtream username is unavailable"))
-    val accountKey =
-      playlist.xtreamAccountKey
-        ?: return Result.failure(IllegalStateException("Xtream account is unavailable"))
-    val password =
-      runCatching { decryptXtreamPassword(playlist) }
-        .getOrElse { error -> return Result.failure(error) }
-    val catalog =
-      xtreamClient
-        .loadCatalog(serverUrl, username, password)
-        .getOrElse { error -> return Result.failure(error) }
-    val securedPlaylist =
-      runCatching {
-        secureXtreamPlaylist(catalog.playlist, accountKey, username, password)
-      }.getOrElse { error -> return Result.failure(error) }
-
-    return remotePlaylistWriteMutex.withLock {
-      val current =
-        getPlaylistById(playlist.id)
-          ?: return@withLock Result.failure(IllegalStateException("Playlist not found"))
-      if (!current.isXtreamPlaylist || current.xtreamAccountKey != accountKey) {
-        return@withLock Result.failure(IllegalStateException("Xtream account changed; refresh again"))
-      }
-      replaceRemotePlaylist(
-        playlist = current.copy(xtreamServerUrl = catalog.serverUrl),
-        parseResult = securedPlaylist,
-        name = current.name,
-        userAgent = current.userAgent,
-      )
-      Result.success(Unit)
-    }
-  }
-
-  private fun secureXtreamPlaylist(
-    parseResult: M3UParseResult.Success,
-    accountKey: String,
-    username: String,
-    password: String,
-  ): M3UParseResult.Success =
-    parseResult.copy(
-      items =
-        parseResult.items.map { item ->
-          val reference =
-            XtreamPlaybackUri.fromProviderUrl(item.url, accountKey, username, password)
-              ?: throw IllegalArgumentException("Xtream catalog contains an unsupported stream URL")
-          item.copy(
-            url = XtreamPlaybackUri.create(reference),
-            title = scrubXtreamPassword(item.title, password),
-            tvgId = scrubXtreamPassword(item.tvgId, password),
-            tvgName = scrubXtreamPassword(item.tvgName, password),
-            tvgLogo = sanitizeXtreamUrlMetadata(item.tvgLogo, password),
-            groupTitle = scrubXtreamPassword(item.groupTitle, password),
-            licenseType = scrubXtreamPassword(item.licenseType, password),
-            licenseKey = sanitizeXtreamUrlMetadata(item.licenseKey, password),
-            userAgent = scrubXtreamPassword(item.userAgent, password),
-          )
-        },
-    )
-
-  private fun encryptXtreamPassword(password: String): String =
-    try {
-      credentialCipher.encrypt(password)
-    } catch (error: Exception) {
-      throw NetworkCredentialStorageException(error)
-    }
-
-  private fun decryptXtreamPassword(playlist: PlaylistEntity): String {
-    val encrypted =
-      playlist.xtreamEncryptedPassword
-        ?: throw IllegalStateException("Saved Xtream password is unavailable. Add the account again.")
-    return try {
-      credentialCipher.decrypt(encrypted)
-    } catch (_: Exception) {
-      throw IllegalStateException("Saved Xtream password is unavailable. Add the account again.")
-    }
-  }
-
-  private fun sanitizeXtreamUrlMetadata(
-    value: String?,
-    password: String,
-  ): String? =
-    value?.takeUnless { candidate ->
-      containsSecret(candidate, password)
-    }
-
-  private fun containsSecret(
-    value: String,
-    secret: String,
-  ): Boolean {
-    if (secret.isBlank()) return false
-    if (value.contains(secret)) return true
-    val decoded = runCatching { URLDecoder.decode(value, StandardCharsets.UTF_8.name()) }.getOrDefault(value)
-    return decoded.contains(secret)
-  }
-
-  private fun scrubXtreamPassword(
-    value: String?,
-    password: String,
-  ): String? = value?.replace(password, "•••")
 
   private suspend fun persistM3UPlaylist(
     parseResult: M3UParseResult.Success,
@@ -930,11 +723,6 @@ class PlaylistRepository(
       previousItems.values
         .filter { item -> !item.tvgId.isNullOrBlank() }
         .associateBy { item -> item.tvgId }
-    val previousXtreamItems =
-      previousItems.values
-        .mapNotNull { item ->
-          xtreamItemIdentity(item.filePath)?.let { identity -> identity to item }
-        }.toMap()
     val now = System.currentTimeMillis()
     val items =
       parseResult.items.mapIndexed { index, item ->
@@ -945,7 +733,6 @@ class PlaylistRepository(
           now = now,
           previousItem =
             previousItems[normalizedPath]
-              ?: xtreamItemIdentity(normalizedPath)?.let(previousXtreamItems::get)
               ?: item.tvgId?.let(previousItemsByTvgId::get),
         )
       }
@@ -1035,8 +822,3 @@ private fun M3UPlaylistItem.toEntity(
     userAgent = userAgent,
     isFavorite = previousItem?.isFavorite ?: false,
   )
-
-private fun xtreamItemIdentity(uri: String): String? =
-  XtreamPlaybackUri.parse(uri)?.let { reference ->
-    "${reference.accountKey}:${reference.route.wireValue}:${reference.streamId}"
-  }

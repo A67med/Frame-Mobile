@@ -89,8 +89,6 @@ import app.gyrolet.mpvrx.presentation.components.AppDialogTextButton
 import app.gyrolet.mpvrx.ui.icons.AppIcon
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusGroup
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
 import app.gyrolet.mpvrx.ui.preferences.components.SwitchPreference
 import app.gyrolet.mpvrx.ui.preferences.components.WallpaperPresetCard
 import app.gyrolet.mpvrx.ui.theme.CustomThemeDefinition
@@ -328,7 +326,7 @@ data class WallpaperEditorScreen(
       },
     ) { padding ->
       LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(padding).tvFocusGroup(),
+        modifier = Modifier.fillMaxSize().padding(padding),
         contentPadding = settingsContentPadding(PaddingValues(16.dp)),
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
@@ -361,7 +359,7 @@ data class WallpaperEditorScreen(
                       MaterialTheme.colorScheme.surfaceContainerHighest
                     },
                     CircleShape,
-                  ).tvFocusHighlight(CircleShape, focusedScale = 1.05f),
+                  ).clip(CircleShape),
             ) {
               Icon(
                 if (previewLocked) Icons.RoundedFilled.Lock else Icons.RoundedFilled.LockOpen,
@@ -383,7 +381,7 @@ data class WallpaperEditorScreen(
             }
             LazyRow(
               horizontalArrangement = Arrangement.spacedBy(8.dp),
-              modifier = Modifier.tvFocusGroup(),
+              modifier = Modifier,
             ) {
               items(ASPECT_RATIO_PRESETS, key = { it.label }) { preset ->
                 FilterChip(
@@ -398,7 +396,7 @@ data class WallpaperEditorScreen(
                       },
                     )
                   },
-                  modifier = Modifier.tvFocusHighlight(RoundedCornerShape(8.dp)),
+                  modifier = Modifier.clip(RoundedCornerShape(8.dp)),
                 )
               }
             }
@@ -477,7 +475,7 @@ data class WallpaperEditorScreen(
                   .align(Alignment.BottomEnd)
                   .padding(8.dp)
                   .size(48.dp)
-                  .tvFocusHighlight(RoundedCornerShape(24.dp), focusedScale = 1.05f),
+                  .clip(RoundedCornerShape(24.dp)),
             ) {
               Icon(
                 Icons.RoundedFilled.Visibility,
@@ -502,7 +500,7 @@ data class WallpaperEditorScreen(
               modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
             )
             LazyRow(
-              modifier = Modifier.fillMaxWidth().tvFocusGroup(),
+              modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
               item(key = "wallpaper_none") {
@@ -688,7 +686,7 @@ data class WallpaperEditorScreen(
                 alpha = 1f
                 useColors = false
               },
-              modifier = Modifier.tvFocusHighlight(RoundedCornerShape(12.dp), focusedScale = 1.03f),
+              modifier = Modifier.clip(RoundedCornerShape(12.dp)),
             ) {
               Icon(Icons.RoundedFilled.Restore, contentDescription = null)
               Text(
@@ -841,7 +839,7 @@ private fun WallpaperSlider(
         Modifier
           .fillMaxWidth()
           .padding(start = 32.dp)
-          .tvFocusHighlight(RoundedCornerShape(12.dp), focusedScale = 1.01f),
+          .clip(RoundedCornerShape(12.dp)),
     )
   }
   if (!isLast) PreferenceDivider()
@@ -864,7 +862,7 @@ private fun WallpaperScaleModeToggle(
       WallpaperScaleMode.Fill to stringResource(R.string.pref_appearance_custom_wallpaper_fill),
     )
   Row(
-    modifier = modifier.fillMaxWidth().tvFocusGroup(),
+    modifier = modifier.fillMaxWidth(),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     options.forEach { (mode, label) ->
@@ -883,10 +881,10 @@ private fun WallpaperScaleModeToggle(
           Modifier
             .weight(1f)
             .height(48.dp)
-            .tvFocusHighlight(shape, focusedScale = 1.03f)
+            .clip(shape)
             .clip(shape)
             .background(container)
-            .then(if (isSelected) Modifier else Modifier.border(1.dp, colors.outlineVariant, shape))
+            .then(Modifier.border(1.dp, colors.outlineVariant, shape))
             .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(mode) }),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,

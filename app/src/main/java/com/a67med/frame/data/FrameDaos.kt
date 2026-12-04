@@ -157,6 +157,15 @@ interface RadarCacheDao {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun put(entry: RadarCacheEntity)
 
+  @Query("SELECT * FROM frame_radar_cache WHERE substr(cacheKey, 1, length(:prefix)) = :prefix AND updatedAt >= :since ORDER BY updatedAt DESC LIMIT 1")
+  suspend fun latest(prefix: String, since: Long): RadarCacheEntity?
+
+  @Query("DELETE FROM frame_radar_cache WHERE updatedAt < :since")
+  suspend fun prune(since: Long)
+
+  @Query("DELETE FROM frame_radar_cache WHERE cacheKey IN (SELECT cacheKey FROM frame_radar_cache WHERE cacheKey LIKE 'detail:%' ORDER BY updatedAt DESC LIMIT -1 OFFSET 300)")
+  suspend fun trimDetails()
+
   @Query("DELETE FROM frame_radar_cache")
   suspend fun clearAll()
 

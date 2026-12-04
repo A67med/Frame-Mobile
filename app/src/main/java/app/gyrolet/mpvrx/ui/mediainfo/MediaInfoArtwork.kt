@@ -2,6 +2,7 @@
 
 package app.gyrolet.mpvrx.ui.mediainfo
 
+import androidx.compose.ui.draw.clip
 import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -42,7 +43,6 @@ import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
 import app.gyrolet.mpvrx.ui.theme.ConnectedLayout
 import app.gyrolet.mpvrx.ui.theme.rememberConnectedShape
 import app.gyrolet.mpvrx.utils.logging.Log
@@ -145,7 +145,7 @@ internal fun MediaArtworkPanel(
       shape = shape,
       color = MaterialTheme.colorScheme.secondaryContainer,
       contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-      modifier = Modifier.fillMaxWidth().tvFocusHighlight(shape),
+      modifier = Modifier.fillMaxWidth().clip(shape),
     ) {
       Row(
         modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 6.dp),

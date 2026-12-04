@@ -20,7 +20,6 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import app.gyrolet.mpvrx.preferences.GesturePreferences
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
-import app.gyrolet.mpvrx.utils.device.DeviceFormFactor
 import com.wonddak.VibrationPreset
 import com.wonddak.VibratorManager
 import com.wonddak.vibrate
@@ -66,8 +65,7 @@ private object AppVibration {
     type: HapticFeedbackType,
   ): Boolean =
     runCatching {
-      if (DeviceFormFactor.isTelevision(view.context) ||
-        !preferences.hapticFeedbackEnabled.get() ||
+      if (!preferences.hapticFeedbackEnabled.get() ||
         !view.isHapticFeedbackEnabled
       ) {
         cancel()

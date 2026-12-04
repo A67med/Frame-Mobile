@@ -44,7 +44,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.presentation.components.AppAlertDialog
 import app.gyrolet.mpvrx.presentation.components.ResponsiveBottomSheet
-import app.gyrolet.mpvrx.ui.browser.dialogs.AddXtreamPlaylistDialog
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.utils.media.SharedUrlExtractor
@@ -62,14 +61,11 @@ fun PlaylistActionSheet(
   onCreateM3UPlaylistFromFile: suspend (Uri) -> Result<Long>,
   onCreateZipPlaylist: suspend (Uri) -> Result<Long>,
   onCreateM3UPlaylist: suspend (String, String?) -> Result<Long>,
-  onCreateXtreamPlaylist: suspend (String, String, String) -> Result<Long>,
   context: android.content.Context,
   modifier: Modifier = Modifier,
-  savedXtreamServerUrls: List<String> = emptyList(),
 ) {
   var showCreateDialog by remember { mutableStateOf(false) }
   var showM3UDialog by remember { mutableStateOf(false) }
-  var showXtreamDialog by remember { mutableStateOf(false) }
   val zipScope = rememberCoroutineScope()
   var zipImportJob by remember { mutableStateOf<Job?>(null) }
   var isImportingZip by remember { mutableStateOf(false) }
@@ -263,44 +259,6 @@ fun PlaylistActionSheet(
                 androidx.compose.ui.res.stringResource(
                   app.gyrolet.mpvrx.R.string.ui_import_a_playlist_from_a_web_url,
                 ),
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-        }
-      }
-
-      Card(
-        onClick = { showXtreamDialog = true },
-        modifier = Modifier.fillMaxWidth(),
-        colors =
-          CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-          ),
-      ) {
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(16.dp),
-          horizontalArrangement = Arrangement.spacedBy(16.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Icon(
-            imageVector = Icons.RoundedFilled.Tv,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(24.dp),
-          )
-          Column(modifier = Modifier.weight(1f)) {
-            Text(
-              text =
-                androidx.compose.ui.res
-                  .stringResource(app.gyrolet.mpvrx.R.string.playlist_xtream_add_action),
-              style = MaterialTheme.typography.bodyLarge,
-              fontWeight = FontWeight.Medium,
-            )
-            Text(
-              text =
-                androidx.compose.ui.res
-                  .stringResource(app.gyrolet.mpvrx.R.string.playlist_xtream_add_action_description),
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -647,14 +605,4 @@ fun PlaylistActionSheet(
     )
   }
 
-  AddXtreamPlaylistDialog(
-    isOpen = showXtreamDialog,
-    savedServerUrls = savedXtreamServerUrls,
-    onDismiss = { showXtreamDialog = false },
-    onImported = {
-      showXtreamDialog = false
-      onDismiss()
-    },
-    onCreateXtreamPlaylist = onCreateXtreamPlaylist,
-  )
 }

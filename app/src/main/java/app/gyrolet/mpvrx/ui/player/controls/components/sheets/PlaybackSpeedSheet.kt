@@ -9,6 +9,7 @@
 
 package app.gyrolet.mpvrx.ui.player.controls.components.sheets
 
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -44,7 +45,6 @@ import app.gyrolet.mpvrx.presentation.components.RepeatingIconButton
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.player.PlaybackSession
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
 import app.gyrolet.mpvrx.ui.preferences.components.SwitchPreference
 import org.koin.compose.koinInject
 import kotlin.math.pow
@@ -126,7 +126,7 @@ fun PlaybackSpeedSheet(
               modifier =
                 Modifier
                   .weight(1f)
-                  .tvFocusHighlight(MaterialTheme.shapes.small, enabled = speedControlEnabled),
+                  .clip(MaterialTheme.shapes.small),
             )
             RepeatingIconButton(
               onClick = { adjustSpeed((speed + 0.05f).coerceAtMost(4f)) },

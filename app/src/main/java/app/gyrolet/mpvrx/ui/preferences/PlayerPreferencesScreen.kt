@@ -43,8 +43,6 @@ import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.ui.player.PlayerActivity
 import app.gyrolet.mpvrx.ui.player.PlayerOrientation
 import app.gyrolet.mpvrx.ui.player.ResumePlaybackMode
-import app.gyrolet.mpvrx.ui.player.controls.TV_SEEK_DURATION_RANGE
-import app.gyrolet.mpvrx.ui.player.screenshot.ScreenshotFormat
 import app.gyrolet.mpvrx.ui.preferences.components.SwitchPreference
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.currentMpvConfigOverrideOptions
@@ -72,14 +70,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
     val preferences = koinInject<PlayerPreferences>()
     val browserPreferences = koinInject<BrowserPreferences>()
     val configOwnedOptions = currentMpvConfigOverrideOptions()
-    var showTemplateDialog by remember { mutableStateOf(false) }
-    var templateDraft by remember { mutableStateOf("") }
     val gesturePreferences = koinInject<GesturePreferences>()
-    val television =
-      app.gyrolet.mpvrx.ui.tv
-        .isTelevision()
-    var showTvSeekCustomDialog by remember { mutableStateOf(false) }
-    var tvSeekCustomDraft by remember { mutableStateOf("") }
     Scaffold(
       contentWindowInsets = settingsContentWindowInsets(),
       topBar = {
@@ -111,22 +102,20 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
           }
           item {
             PreferenceCard {
-              DevicePreference(R.string.pref_player_orientation) {
-                val orientation by preferences.orientation.collectAsState()
-                ExpressivePreferenceItem {
-                  ListPreference(
-                    modifier = Modifier.settingsSearchTarget(R.string.pref_player_orientation),
-                    value = orientation,
-                    onValueChange = preferences.orientation::set,
-                    values = PlayerOrientation.entries,
-                    valueToText = { AnnotatedString(resources.getString(it.titleRes)) },
-                    title = { Text(stringResource(R.string.pref_player_orientation)) },
-                    summary = { Text(stringResource(orientation.titleRes), color = MaterialTheme.colorScheme.outline) },
-                  )
-                }
-
-                PreferenceDivider()
+              val orientation by preferences.orientation.collectAsState()
+              ExpressivePreferenceItem {
+                ListPreference(
+                  modifier = Modifier.settingsSearchTarget(R.string.pref_player_orientation),
+                  value = orientation,
+                  onValueChange = preferences.orientation::set,
+                  values = PlayerOrientation.entries,
+                  valueToText = { AnnotatedString(resources.getString(it.titleRes)) },
+                  title = { Text(stringResource(R.string.pref_player_orientation)) },
+                  summary = { Text(stringResource(orientation.titleRes), color = MaterialTheme.colorScheme.outline) },
+                )
               }
+
+              PreferenceDivider()
 
               val resumePlaybackMode by preferences.resumePlaybackMode.collectAsState()
               ExpressivePreferenceItem {
@@ -239,45 +228,41 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
 
               PreferenceDivider()
 
-              DevicePreference(R.string.pref_video_background_on_back_title) {
-                val videoBackgroundOnBack by preferences.videoBackgroundOnBack.collectAsState()
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.pref_video_background_on_back_title),
-                  value = videoBackgroundOnBack,
-                  onValueChange = preferences.videoBackgroundOnBack::set,
-                  enabled = videoBackgroundPlayback,
-                  title = { Text(stringResource(R.string.pref_video_background_on_back_title)) },
-                  summary = {
-                    Text(
-                      stringResource(R.string.pref_video_background_on_back_summary),
-                      color = MaterialTheme.colorScheme.outline,
-                    )
-                  },
-                )
+              val videoBackgroundOnBack by preferences.videoBackgroundOnBack.collectAsState()
+              SwitchPreference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_video_background_on_back_title),
+                value = videoBackgroundOnBack,
+                onValueChange = preferences.videoBackgroundOnBack::set,
+                enabled = videoBackgroundPlayback,
+                title = { Text(stringResource(R.string.pref_video_background_on_back_title)) },
+                summary = {
+                  Text(
+                    stringResource(R.string.pref_video_background_on_back_summary),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+              )
 
-                PreferenceDivider()
-              }
+              PreferenceDivider()
 
-              DevicePreference(R.string.pref_player_external_display_projection_title) {
-                val externalDisplayProjection by preferences.externalDisplayProjection.collectAsState()
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.pref_player_external_display_projection_title),
-                  value = externalDisplayProjection,
-                  onValueChange = { enabled ->
-                    preferences.externalDisplayProjection.set(enabled)
-                    (context as? PlayerActivity)?.setExternalDisplayProjectionEnabled(enabled)
-                  },
-                  title = { Text(stringResource(R.string.pref_player_external_display_projection_title)) },
-                  summary = {
-                    Text(
-                      stringResource(R.string.pref_player_external_display_projection_summary),
-                      color = MaterialTheme.colorScheme.outline,
-                    )
-                  },
-                )
+              val externalDisplayProjection by preferences.externalDisplayProjection.collectAsState()
+              SwitchPreference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_player_external_display_projection_title),
+                value = externalDisplayProjection,
+                onValueChange = { enabled ->
+                  preferences.externalDisplayProjection.set(enabled)
+                  (context as? PlayerActivity)?.setExternalDisplayProjectionEnabled(enabled)
+                },
+                title = { Text(stringResource(R.string.pref_player_external_display_projection_title)) },
+                summary = {
+                  Text(
+                    stringResource(R.string.pref_player_external_display_projection_summary),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+              )
 
-                PreferenceDivider()
-              }
+              PreferenceDivider()
 
               val autoplayNextVideo by preferences.autoplayNextVideo.collectAsState()
               SwitchPreference(
@@ -297,22 +282,6 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                 },
               )
 
-              if (app.gyrolet.mpvrx.BuildConfig.MPV_SUPPORTS_FONGMI_EXTENSIONS) {
-                PreferenceDivider()
-                val keepVideoFrame by preferences.keepVideoFrameBetweenFiles.collectAsState()
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.pref_keep_video_frame_title),
-                  value = keepVideoFrame,
-                  onValueChange = preferences.keepVideoFrameBetweenFiles::set,
-                  title = { Text(stringResource(R.string.pref_keep_video_frame_title)) },
-                  summary = {
-                    Text(
-                      stringResource(R.string.pref_keep_video_frame_summary),
-                      color = MaterialTheme.colorScheme.outline,
-                    )
-                  },
-                )
-              }
 
               PreferenceDivider()
 
@@ -336,54 +305,48 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
 
               PreferenceDivider()
 
-              DevicePreference(R.string.pref_player_remember_brightness) {
-                val rememberBrightness by preferences.rememberBrightness.collectAsState()
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.pref_player_remember_brightness),
-                  value = rememberBrightness,
-                  onValueChange = preferences.rememberBrightness::set,
-                  title = { Text(stringResource(R.string.pref_player_remember_brightness)) },
-                )
+              val rememberBrightness by preferences.rememberBrightness.collectAsState()
+              SwitchPreference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_player_remember_brightness),
+                value = rememberBrightness,
+                onValueChange = preferences.rememberBrightness::set,
+                title = { Text(stringResource(R.string.pref_player_remember_brightness)) },
+              )
 
-                PreferenceDivider()
-              }
+              PreferenceDivider()
 
               val autoPiPOnNavigation by preferences.autoPiPOnNavigation.collectAsState()
-              DevicePreference(R.string.pref_auto_pip_title) {
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.pref_auto_pip_title),
-                  value = autoPiPOnNavigation,
-                  onValueChange = preferences.autoPiPOnNavigation::set,
-                  title = { Text(stringResource(R.string.pref_auto_pip_title)) },
-                  summary = {
-                    Text(
-                      stringResource(R.string.pref_auto_pip_summary),
-                      color = MaterialTheme.colorScheme.outline,
-                    )
-                  },
-                )
+              SwitchPreference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_auto_pip_title),
+                value = autoPiPOnNavigation,
+                onValueChange = preferences.autoPiPOnNavigation::set,
+                title = { Text(stringResource(R.string.pref_auto_pip_title)) },
+                summary = {
+                  Text(
+                    stringResource(R.string.pref_auto_pip_summary),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+              )
 
-                PreferenceDivider()
-              }
+              PreferenceDivider()
 
-              DevicePreference(R.string.pref_pip_on_back_title) {
-                val pipOnBack by preferences.pipOnBack.collectAsState()
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.pref_pip_on_back_title),
-                  value = pipOnBack,
-                  onValueChange = preferences.pipOnBack::set,
-                  enabled = autoPiPOnNavigation,
-                  title = { Text(stringResource(R.string.pref_pip_on_back_title)) },
-                  summary = {
-                    Text(
-                      stringResource(R.string.pref_pip_on_back_summary),
-                      color = MaterialTheme.colorScheme.outline,
-                    )
-                  },
-                )
+              val pipOnBack by preferences.pipOnBack.collectAsState()
+              SwitchPreference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_pip_on_back_title),
+                value = pipOnBack,
+                onValueChange = preferences.pipOnBack::set,
+                enabled = autoPiPOnNavigation,
+                title = { Text(stringResource(R.string.pref_pip_on_back_title)) },
+                summary = {
+                  Text(
+                    stringResource(R.string.pref_pip_on_back_summary),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+              )
 
-                PreferenceDivider()
-              }
+              PreferenceDivider()
 
               val keepScreenOnWhenPaused by preferences.keepScreenOnWhenPaused.collectAsState()
               SwitchPreference(
@@ -405,66 +368,25 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
 
               PreferenceDivider()
 
-              DevicePreference(R.string.pref_player_autoplay_after_screen_unlock_title) {
-                val autoplayAfterScreenUnlock by preferences.autoplayAfterScreenUnlock.collectAsState()
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.pref_player_autoplay_after_screen_unlock_title),
-                  value = autoplayAfterScreenUnlock,
-                  onValueChange = preferences.autoplayAfterScreenUnlock::set,
-                  title = { Text(stringResource(R.string.pref_player_autoplay_after_screen_unlock_title)) },
-                  summary = {
-                    Text(
-                      if (autoplayAfterScreenUnlock) {
-                        stringResource(R.string.pref_player_autoplay_after_screen_unlock_summary)
-                      } else {
-                        stringResource(R.string.pref_player_autoplay_after_screen_unlock_summary_disabled)
-                      },
-                      color = MaterialTheme.colorScheme.outline,
-                    )
-                  },
-                )
-
-                PreferenceDivider()
-              }
-
-              val enableMediaInfoIntent by preferences.enableMediaInfoIntent.collectAsState()
+              val autoplayAfterScreenUnlock by preferences.autoplayAfterScreenUnlock.collectAsState()
               SwitchPreference(
-                modifier = Modifier.settingsSearchTarget(R.string.ui_show_media_info_in_chooser),
-                value = enableMediaInfoIntent,
-                onValueChange = { enabled ->
-                  preferences.enableMediaInfoIntent.set(enabled)
-                  val componentName = ComponentName(context, "app.gyrolet.mpvrx.ui.mediainfo.MediaInfoActivityAlias")
-                  val newState =
-                    if (enabled) {
-                      PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                    } else {
-                      PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-                    }
-                  try {
-                    context.packageManager.setComponentEnabledSetting(
-                      componentName,
-                      newState,
-                      PackageManager.DONT_KILL_APP,
-                    )
-                  } catch (e: Exception) {
-                    app.gyrolet.mpvrx.utils.logging.Log
-                      .e("PlayerPreferencesScreen", "Failed to set alias state", e)
-                  }
-                },
-                title = {
-                  Text(
-                    androidx.compose.ui.res
-                      .stringResource(app.gyrolet.mpvrx.R.string.ui_show_media_info_in_chooser),
-                  )
-                },
+                modifier = Modifier.settingsSearchTarget(R.string.pref_player_autoplay_after_screen_unlock_title),
+                value = autoplayAfterScreenUnlock,
+                onValueChange = preferences.autoplayAfterScreenUnlock::set,
+                title = { Text(stringResource(R.string.pref_player_autoplay_after_screen_unlock_title)) },
                 summary = {
                   Text(
-                    androidx.compose.ui.res
-                      .stringResource(app.gyrolet.mpvrx.R.string.ui_show_media_info_in_system),
+                    if (autoplayAfterScreenUnlock) {
+                      stringResource(R.string.pref_player_autoplay_after_screen_unlock_summary)
+                    } else {
+                      stringResource(R.string.pref_player_autoplay_after_screen_unlock_summary_disabled)
+                    },
                     color = MaterialTheme.colorScheme.outline,
                   )
                 },
               )
+
+              PreferenceDivider()
 
               if (app.gyrolet.mpvrx.BuildConfig.ENABLE_YTDLP) {
                 PreferenceDivider()
@@ -515,67 +437,26 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
           }
           item {
             PreferenceCard {
-              if (television) {
-                // The phone's tap seek duration lives on Gestures, which TV does not show.
-                val tvSeekDuration by gesturePreferences.tvSeekDuration.collectAsState()
-                val tvSeekPresets = listOf(3, 5, 10, 15, 20, 25, 30)
-                val tvSeekIsCustom = tvSeekDuration !in tvSeekPresets
-                ExpressivePreferenceItem {
-                  ListPreference(
-                    modifier = Modifier.settingsSearchTarget(R.string.pref_tv_seek_duration_title),
-                    value = if (tvSeekIsCustom) -1 else tvSeekDuration,
-                    onValueChange = { value ->
-                      if (value == -1) {
-                        tvSeekCustomDraft = tvSeekDuration.toString()
-                        showTvSeekCustomDialog = true
-                      } else {
-                        gesturePreferences.tvSeekDuration.set(value)
-                      }
-                    },
-                    values = tvSeekPresets + -1,
-                    valueToText = { value ->
-                      AnnotatedString(
-                        if (value == -1) resources.getString(R.string.pref_gesture_double_tap_custom) else "${value}s",
-                      )
-                    },
-                    title = { Text(stringResource(R.string.pref_tv_seek_duration_title)) },
-                    summary = {
-                      Text(
-                        if (tvSeekIsCustom) {
-                          stringResource(R.string.pref_custom_seek_summary_format, tvSeekDuration)
-                        } else {
-                          "${tvSeekDuration}s"
-                        },
-                        color = MaterialTheme.colorScheme.outline,
-                      )
-                    },
-                  )
-                }
 
-                PreferenceDivider()
-              }
+              val showDoubleTapOvals by preferences.showDoubleTapOvals.collectAsState()
+              SwitchPreference(
+                modifier = Modifier.settingsSearchTarget(R.string.show_splash_ovals_on_double_tap_to_seek),
+                value = showDoubleTapOvals,
+                onValueChange = preferences.showDoubleTapOvals::set,
+                title = { Text(stringResource(R.string.show_splash_ovals_on_double_tap_to_seek)) },
+              )
 
-              DevicePreference(R.string.show_splash_ovals_on_double_tap_to_seek) {
-                val showDoubleTapOvals by preferences.showDoubleTapOvals.collectAsState()
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.show_splash_ovals_on_double_tap_to_seek),
-                  value = showDoubleTapOvals,
-                  onValueChange = preferences.showDoubleTapOvals::set,
-                  title = { Text(stringResource(R.string.show_splash_ovals_on_double_tap_to_seek)) },
-                )
+              PreferenceDivider()
 
-                PreferenceDivider()
+              val showSeekTimeWhileSeeking by preferences.showSeekTimeWhileSeeking.collectAsState()
+              SwitchPreference(
+                modifier = Modifier.settingsSearchTarget(R.string.show_time_on_double_tap_to_seek),
+                value = showSeekTimeWhileSeeking,
+                onValueChange = preferences.showSeekTimeWhileSeeking::set,
+                title = { Text(stringResource(R.string.show_time_on_double_tap_to_seek)) },
+              )
 
-                val showSeekTimeWhileSeeking by preferences.showSeekTimeWhileSeeking.collectAsState()
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.show_time_on_double_tap_to_seek),
-                  value = showSeekTimeWhileSeeking,
-                  onValueChange = preferences.showSeekTimeWhileSeeking::set,
-                  title = { Text(stringResource(R.string.show_time_on_double_tap_to_seek)) },
-                )
-
-                PreferenceDivider()
-              }
+              PreferenceDivider()
 
               val showBufferedRange by preferences.showBufferedRange.collectAsState()
               SwitchPreference(
@@ -846,65 +727,63 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
           }
           item {
             PreferenceCard {
-              DevicePreference(R.string.pref_player_controls_drawer_title) {
-                val showControlsDrawer by preferences.showControlsDrawer.collectAsState()
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.pref_player_controls_drawer_title),
-                  value = showControlsDrawer,
-                  onValueChange = preferences.showControlsDrawer::set,
-                  title = { Text(stringResource(R.string.pref_player_controls_drawer_title)) },
-                  summary = {
-                    Text(
-                      stringResource(R.string.pref_player_controls_drawer_summary),
-                      color = MaterialTheme.colorScheme.outline,
-                    )
-                  },
-                )
+              val showControlsDrawer by preferences.showControlsDrawer.collectAsState()
+              SwitchPreference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_player_controls_drawer_title),
+                value = showControlsDrawer,
+                onValueChange = preferences.showControlsDrawer::set,
+                title = { Text(stringResource(R.string.pref_player_controls_drawer_title)) },
+                summary = {
+                  Text(
+                    stringResource(R.string.pref_player_controls_drawer_summary),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+              )
 
-                PreferenceDivider()
+              PreferenceDivider()
 
-                val showSystemStatusBar by preferences.showSystemStatusBar.collectAsState()
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.pref_player_display_show_status_bar),
-                  value = showSystemStatusBar,
-                  onValueChange = preferences.showSystemStatusBar::set,
-                  title = { Text(stringResource(R.string.pref_player_display_show_status_bar)) },
-                )
+              val showSystemStatusBar by preferences.showSystemStatusBar.collectAsState()
+              SwitchPreference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_player_display_show_status_bar),
+                value = showSystemStatusBar,
+                onValueChange = preferences.showSystemStatusBar::set,
+                title = { Text(stringResource(R.string.pref_player_display_show_status_bar)) },
+              )
 
-                PreferenceDivider()
+              PreferenceDivider()
 
-                val showSystemNavigationBar by preferences.showSystemNavigationBar.collectAsState()
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.pref_nav_bar_title),
-                  value = showSystemNavigationBar,
-                  onValueChange = preferences.showSystemNavigationBar::set,
-                  title = { Text(stringResource(R.string.pref_nav_bar_title)) },
-                  summary = {
-                    Text(
-                      stringResource(R.string.pref_nav_bar_summary),
-                      color = MaterialTheme.colorScheme.outline,
-                    )
-                  },
-                )
+              val showSystemNavigationBar by preferences.showSystemNavigationBar.collectAsState()
+              SwitchPreference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_nav_bar_title),
+                value = showSystemNavigationBar,
+                onValueChange = preferences.showSystemNavigationBar::set,
+                title = { Text(stringResource(R.string.pref_nav_bar_title)) },
+                summary = {
+                  Text(
+                    stringResource(R.string.pref_nav_bar_summary),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+              )
 
-                PreferenceDivider()
+              PreferenceDivider()
 
-                val safeAreaWindow by preferences.safeAreaWindow.collectAsState()
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.pref_player_safe_area_window_title),
-                  value = safeAreaWindow,
-                  onValueChange = preferences.safeAreaWindow::set,
-                  title = { Text(stringResource(R.string.pref_player_safe_area_window_title)) },
-                  summary = {
-                    Text(
-                      stringResource(R.string.pref_player_safe_area_window_summary),
-                      color = MaterialTheme.colorScheme.outline,
-                    )
-                  },
-                )
+              val safeAreaWindow by preferences.safeAreaWindow.collectAsState()
+              SwitchPreference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_player_safe_area_window_title),
+                value = safeAreaWindow,
+                onValueChange = preferences.safeAreaWindow::set,
+                title = { Text(stringResource(R.string.pref_player_safe_area_window_title)) },
+                summary = {
+                  Text(
+                    stringResource(R.string.pref_player_safe_area_window_summary),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+              )
 
-                PreferenceDivider()
-              }
+              PreferenceDivider()
 
               val reduceMotion by preferences.reduceMotion.collectAsState()
               SwitchPreference(
@@ -926,162 +805,23 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
 
               PreferenceDivider()
 
-              DevicePreference(R.string.pref_player_controls_allow_gestures_in_panels) {
-                val allowGesturesInPanels by preferences.allowGesturesInPanels.collectAsState()
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.pref_player_controls_allow_gestures_in_panels),
-                  value = allowGesturesInPanels,
-                  onValueChange = preferences.allowGesturesInPanels::set,
-                  title = { Text(stringResource(R.string.pref_player_controls_allow_gestures_in_panels)) },
-                )
-
-                PreferenceDivider()
-
-                val swapVolumeAndBrightness by preferences.swapVolumeAndBrightness.collectAsState()
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.swap_the_volume_and_brightness_slider),
-                  value = swapVolumeAndBrightness,
-                  onValueChange = preferences.swapVolumeAndBrightness::set,
-                  title = { Text(stringResource(R.string.swap_the_volume_and_brightness_slider)) },
-                )
-              }
-            }
-          }
-
-          // ── Screenshots ─────────────────────────────────────────────────
-          item {
-            PreferenceSectionHeader(
-              position = PreferenceSectionPosition.Middle,
-              title = stringResource(R.string.pref_screenshots_section),
-            )
-          }
-          item {
-            PreferenceCard {
-              val screenshotFormat by preferences.screenshotFormat.collectAsState()
-              ExpressivePreferenceItem {
-                ListPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.ui_image_format),
-                  value = screenshotFormat,
-                  onValueChange = preferences.screenshotFormat::set,
-                  values = ScreenshotFormat.entries,
-                  valueToText = { AnnotatedString(it.title) },
-                  title = {
-                    Text(
-                      androidx.compose.ui.res
-                        .stringResource(app.gyrolet.mpvrx.R.string.ui_image_format),
-                    )
-                  },
-                  summary = {
-                    Text(
-                      "${screenshotFormat.title} .${screenshotFormat.extension}",
-                      color = MaterialTheme.colorScheme.outline,
-                    )
-                  },
-                )
-              }
-
-              PreferenceDivider()
-
-              val includeSubtitles by preferences.includeSubtitlesInSnapshot.collectAsState()
+              val allowGesturesInPanels by preferences.allowGesturesInPanels.collectAsState()
               SwitchPreference(
-                modifier = Modifier.settingsSearchTarget(R.string.ui_include_subtitles_in_screenshots),
-                value = includeSubtitles,
-                onValueChange = preferences.includeSubtitlesInSnapshot::set,
-                title = {
-                  Text(
-                    androidx.compose.ui.res.stringResource(
-                      app.gyrolet.mpvrx.R.string.ui_include_subtitles_in_screenshots,
-                    ),
-                  )
-                },
+                modifier = Modifier.settingsSearchTarget(R.string.pref_player_controls_allow_gestures_in_panels),
+                value = allowGesturesInPanels,
+                onValueChange = preferences.allowGesturesInPanels::set,
+                title = { Text(stringResource(R.string.pref_player_controls_allow_gestures_in_panels)) },
               )
 
               PreferenceDivider()
 
-              val screenshotTemplate by preferences.screenshotTemplate.collectAsState()
-              ExpressivePreferenceItem {
-                Preference(
-                  modifier = Modifier.settingsSearchTarget(R.string.ui_filename_template),
-                  title = {
-                    Text(
-                      androidx.compose.ui.res
-                        .stringResource(app.gyrolet.mpvrx.R.string.ui_filename_template),
-                    )
-                  },
-                  summary = { Text(screenshotTemplate, color = MaterialTheme.colorScheme.outline) },
-                  onClick = {
-                    templateDraft = screenshotTemplate
-                    showTemplateDialog = true
-                  },
-                )
-              }
-
-              PreferenceDivider()
-
-              val screenshotQuality by preferences.screenshotQuality.collectAsState()
-              ExpressivePreferenceItem {
-                SliderPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.ui_jpeg_webp_quality),
-                  value = screenshotQuality.toFloat(),
-                  onValueChange = { preferences.screenshotQuality.set(it.roundToInt().coerceIn(1, 100)) },
-                  title = {
-                    Text(
-                      androidx.compose.ui.res
-                        .stringResource(app.gyrolet.mpvrx.R.string.ui_jpeg_webp_quality),
-                    )
-                  },
-                  valueRange = 1f..100f,
-                  summary = { Text("$screenshotQuality", color = MaterialTheme.colorScheme.outline) },
-                  onSliderValueChange = { preferences.screenshotQuality.set(it.roundToInt().coerceIn(1, 100)) },
-                  sliderValue = screenshotQuality.toFloat(),
-                )
-              }
-
-              PreferenceDivider()
-
-              val pngCompression by preferences.screenshotPngCompression.collectAsState()
-              ExpressivePreferenceItem {
-                SliderPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.ui_png_compression),
-                  value = pngCompression.toFloat(),
-                  onValueChange = { preferences.screenshotPngCompression.set(it.roundToInt().coerceIn(0, 9)) },
-                  title = {
-                    Text(
-                      androidx.compose.ui.res
-                        .stringResource(app.gyrolet.mpvrx.R.string.ui_png_compression),
-                    )
-                  },
-                  valueRange = 0f..9f,
-                  summary = { Text("$pngCompression", color = MaterialTheme.colorScheme.outline) },
-                  onSliderValueChange = { preferences.screenshotPngCompression.set(it.roundToInt().coerceIn(0, 9)) },
-                  sliderValue = pngCompression.toFloat(),
-                )
-              }
-
-              if (screenshotFormat == ScreenshotFormat.WEBP) {
-                PreferenceDivider()
-
-                val webpLossless by preferences.screenshotWebpLossless.collectAsState()
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.ui_webp_lossless),
-                  value = webpLossless,
-                  onValueChange = preferences.screenshotWebpLossless::set,
-                  title = {
-                    Text(
-                      androidx.compose.ui.res
-                        .stringResource(app.gyrolet.mpvrx.R.string.ui_webp_lossless),
-                    )
-                  },
-                  summary = {
-                    Text(
-                      androidx.compose.ui.res.stringResource(
-                        app.gyrolet.mpvrx.R.string.ui_uses_mpv_native_lossless_output_android_fallback_uses_lossless_o,
-                      ),
-                      color = MaterialTheme.colorScheme.outline,
-                    )
-                  },
-                )
-              }
+              val swapVolumeAndBrightness by preferences.swapVolumeAndBrightness.collectAsState()
+              SwitchPreference(
+                modifier = Modifier.settingsSearchTarget(R.string.swap_the_volume_and_brightness_slider),
+                value = swapVolumeAndBrightness,
+                onValueChange = preferences.swapVolumeAndBrightness::set,
+                title = { Text(stringResource(R.string.swap_the_volume_and_brightness_slider)) },
+              )
             }
           }
 
@@ -1124,236 +864,137 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                 },
               )
 
-              DevicePreference(R.string.pref_brightness_overlay_title) {
-                PreferenceDivider()
+              PreferenceDivider()
 
-                val showBrightnessGestureOverlay by preferences.showBrightnessGestureOverlay.collectAsState()
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.pref_brightness_overlay_title),
-                  value = showBrightnessGestureOverlay,
-                  onValueChange = preferences.showBrightnessGestureOverlay::set,
-                  title = { Text(stringResource(R.string.pref_brightness_overlay_title)) },
-                  summary = {
-                    Text(
-                      stringResource(R.string.pref_brightness_overlay_summary),
-                      color = MaterialTheme.colorScheme.outline,
-                    )
-                  },
-                )
+              val showBrightnessGestureOverlay by preferences.showBrightnessGestureOverlay.collectAsState()
+              SwitchPreference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_brightness_overlay_title),
+                value = showBrightnessGestureOverlay,
+                onValueChange = preferences.showBrightnessGestureOverlay::set,
+                title = { Text(stringResource(R.string.pref_brightness_overlay_title)) },
+                summary = {
+                  Text(
+                    stringResource(R.string.pref_brightness_overlay_summary),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+              )
 
-                PreferenceDivider()
+              PreferenceDivider()
 
-                val showHoldSpeedOverlay by preferences.showHoldSpeedOverlay.collectAsState()
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.pref_hold_speed_overlay_pref_title),
-                  value = showHoldSpeedOverlay,
-                  onValueChange = preferences.showHoldSpeedOverlay::set,
-                  title = { Text(stringResource(R.string.pref_hold_speed_overlay_pref_title)) },
-                  summary = {
-                    Text(
-                      stringResource(R.string.pref_hold_speed_overlay_pref_summary),
-                      color = MaterialTheme.colorScheme.outline,
-                    )
-                  },
-                )
+              val showHoldSpeedOverlay by preferences.showHoldSpeedOverlay.collectAsState()
+              SwitchPreference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_hold_speed_overlay_pref_title),
+                value = showHoldSpeedOverlay,
+                onValueChange = preferences.showHoldSpeedOverlay::set,
+                title = { Text(stringResource(R.string.pref_hold_speed_overlay_pref_title)) },
+                summary = {
+                  Text(
+                    stringResource(R.string.pref_hold_speed_overlay_pref_summary),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+              )
 
-                PreferenceDivider()
+              PreferenceDivider()
 
-                val showAspectRatioOverlay by preferences.showAspectRatioOverlay.collectAsState()
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.pref_aspect_ratio_overlay_title),
-                  value = showAspectRatioOverlay,
-                  onValueChange = preferences.showAspectRatioOverlay::set,
-                  title = { Text(stringResource(R.string.pref_aspect_ratio_overlay_title)) },
-                  summary = {
-                    Text(
-                      stringResource(R.string.pref_aspect_ratio_overlay_summary),
-                      color = MaterialTheme.colorScheme.outline,
-                    )
-                  },
-                )
+              val showAspectRatioOverlay by preferences.showAspectRatioOverlay.collectAsState()
+              SwitchPreference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_aspect_ratio_overlay_title),
+                value = showAspectRatioOverlay,
+                onValueChange = preferences.showAspectRatioOverlay::set,
+                title = { Text(stringResource(R.string.pref_aspect_ratio_overlay_title)) },
+                summary = {
+                  Text(
+                    stringResource(R.string.pref_aspect_ratio_overlay_summary),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+              )
 
-                PreferenceDivider()
+              PreferenceDivider()
 
-                val showZoomLevelOverlay by preferences.showZoomLevelOverlay.collectAsState()
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.pref_zoom_overlay_title),
-                  value = showZoomLevelOverlay,
-                  onValueChange = preferences.showZoomLevelOverlay::set,
-                  title = { Text(stringResource(R.string.pref_zoom_overlay_title)) },
-                  summary = {
-                    Text(
-                      stringResource(R.string.pref_zoom_overlay_summary),
-                      color = MaterialTheme.colorScheme.outline,
-                    )
-                  },
-                )
+              val showZoomLevelOverlay by preferences.showZoomLevelOverlay.collectAsState()
+              SwitchPreference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_zoom_overlay_title),
+                value = showZoomLevelOverlay,
+                onValueChange = preferences.showZoomLevelOverlay::set,
+                title = { Text(stringResource(R.string.pref_zoom_overlay_title)) },
+                summary = {
+                  Text(
+                    stringResource(R.string.pref_zoom_overlay_summary),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+              )
 
-                PreferenceDivider()
+              PreferenceDivider()
 
-                val showRepeatShuffleOverlay by preferences.showRepeatShuffleOverlay.collectAsState()
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.pref_repeat_shuffle_overlay_title),
-                  value = showRepeatShuffleOverlay,
-                  onValueChange = preferences.showRepeatShuffleOverlay::set,
-                  title = { Text(stringResource(R.string.pref_repeat_shuffle_overlay_title)) },
-                  summary = {
-                    Text(
-                      stringResource(R.string.pref_repeat_shuffle_overlay_summary),
-                      color = MaterialTheme.colorScheme.outline,
-                    )
-                  },
-                )
+              val showRepeatShuffleOverlay by preferences.showRepeatShuffleOverlay.collectAsState()
+              SwitchPreference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_repeat_shuffle_overlay_title),
+                value = showRepeatShuffleOverlay,
+                onValueChange = preferences.showRepeatShuffleOverlay::set,
+                title = { Text(stringResource(R.string.pref_repeat_shuffle_overlay_title)) },
+                summary = {
+                  Text(
+                    stringResource(R.string.pref_repeat_shuffle_overlay_summary),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+              )
 
-                PreferenceDivider()
+              PreferenceDivider()
 
-                val showActionFeedbackOverlay by preferences.showActionFeedbackOverlay.collectAsState()
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.pref_action_feedback_overlay_title),
-                  value = showActionFeedbackOverlay,
-                  onValueChange = preferences.showActionFeedbackOverlay::set,
-                  title = { Text(stringResource(R.string.pref_action_feedback_overlay_title)) },
-                  summary = {
-                    Text(
-                      stringResource(R.string.pref_action_feedback_overlay_summary),
-                      color = MaterialTheme.colorScheme.outline,
-                    )
-                  },
-                )
+              val showActionFeedbackOverlay by preferences.showActionFeedbackOverlay.collectAsState()
+              SwitchPreference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_action_feedback_overlay_title),
+                value = showActionFeedbackOverlay,
+                onValueChange = preferences.showActionFeedbackOverlay::set,
+                title = { Text(stringResource(R.string.pref_action_feedback_overlay_title)) },
+                summary = {
+                  Text(
+                    stringResource(R.string.pref_action_feedback_overlay_summary),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+              )
 
-                PreferenceDivider()
+              PreferenceDivider()
 
-                val showResumeIndicatorOverlay by preferences.showResumeIndicatorOverlay.collectAsState()
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.pref_resume_indicator_overlay_title),
-                  value = showResumeIndicatorOverlay,
-                  onValueChange = preferences.showResumeIndicatorOverlay::set,
-                  title = { Text(stringResource(R.string.pref_resume_indicator_overlay_title)) },
-                  summary = {
-                    Text(
-                      stringResource(R.string.pref_resume_indicator_overlay_summary),
-                      color = MaterialTheme.colorScheme.outline,
-                    )
-                  },
-                )
+              val showResumeIndicatorOverlay by preferences.showResumeIndicatorOverlay.collectAsState()
+              SwitchPreference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_resume_indicator_overlay_title),
+                value = showResumeIndicatorOverlay,
+                onValueChange = preferences.showResumeIndicatorOverlay::set,
+                title = { Text(stringResource(R.string.pref_resume_indicator_overlay_title)) },
+                summary = {
+                  Text(
+                    stringResource(R.string.pref_resume_indicator_overlay_summary),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+              )
 
-                PreferenceDivider()
+              PreferenceDivider()
 
-                val showProviderStatusOverlay by preferences.showProviderStatusOverlay.collectAsState()
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.pref_provider_status_overlay_title),
-                  value = showProviderStatusOverlay,
-                  onValueChange = preferences.showProviderStatusOverlay::set,
-                  title = { Text(stringResource(R.string.pref_provider_status_overlay_title)) },
-                  summary = {
-                    Text(
-                      stringResource(R.string.pref_provider_status_overlay_summary),
-                      color = MaterialTheme.colorScheme.outline,
-                    )
-                  },
-                )
-              }
+              val showProviderStatusOverlay by preferences.showProviderStatusOverlay.collectAsState()
+              SwitchPreference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_provider_status_overlay_title),
+                value = showProviderStatusOverlay,
+                onValueChange = preferences.showProviderStatusOverlay::set,
+                title = { Text(stringResource(R.string.pref_provider_status_overlay_title)) },
+                summary = {
+                  Text(
+                    stringResource(R.string.pref_provider_status_overlay_summary),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+              )
             }
           }
         }
       }
-    }
-    if (showTvSeekCustomDialog) {
-      AlertDialog(
-        onDismissRequest = { showTvSeekCustomDialog = false },
-        title = { Text(stringResource(R.string.pref_tv_seek_duration_title)) },
-        text = {
-          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.pref_custom_seek_dialog_text))
-            OutlinedTextField(
-              value = tvSeekCustomDraft,
-              onValueChange = { tvSeekCustomDraft = it },
-              label = { Text(stringResource(R.string.pref_custom_seek_label)) },
-              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-              modifier = Modifier.fillMaxWidth(),
-              singleLine = true,
-            )
-          }
-        },
-        confirmButton = {
-          TextButton(
-            onClick = {
-              val seconds = tvSeekCustomDraft.trim().toIntOrNull()
-              if (seconds != null && seconds in TV_SEEK_DURATION_RANGE) {
-                gesturePreferences.tvSeekDuration.set(seconds)
-                showTvSeekCustomDialog = false
-              }
-            },
-          ) {
-            Text(stringResource(R.string.generic_ok))
-          }
-        },
-        dismissButton = {
-          TextButton(onClick = { showTvSeekCustomDialog = false }) {
-            Text(stringResource(R.string.generic_cancel))
-          }
-        },
-      )
-    }
-    if (showTemplateDialog) {
-      AlertDialog(
-        onDismissRequest = { showTemplateDialog = false },
-        title = {
-          Text(
-            androidx.compose.ui.res
-              .stringResource(app.gyrolet.mpvrx.R.string.ui_filename_template),
-          )
-        },
-        text = {
-          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-              value = templateDraft,
-              onValueChange = { templateDraft = it },
-              label = {
-                Text(
-                  androidx.compose.ui.res
-                    .stringResource(app.gyrolet.mpvrx.R.string.ui_template),
-                )
-              },
-              modifier = Modifier.fillMaxWidth(),
-            )
-            Text(
-              text =
-                androidx.compose.ui.res.stringResource(
-                  app.gyrolet.mpvrx.R.string.ui_use_placeholders_to_customize_the_screenshot_filename_n,
-                ) +
-                  "• %f — Video title or filename\n" +
-                  "• %p — Playback position (seconds)\n" +
-                  "• %Y, %m, %d — Year, Month, Day\n" +
-                  "• %H, %M, %S — Hour, Minute, Second\n" +
-                  "• %wH, %wM, %wS, %wT — Wall-clock time (hour, min, sec, ms)",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-        },
-        confirmButton = {
-          TextButton(
-            onClick = {
-              preferences.screenshotTemplate.set(templateDraft)
-              showTemplateDialog = false
-            },
-          ) {
-            Text(
-              androidx.compose.ui.res
-                .stringResource(app.gyrolet.mpvrx.R.string.ui_save),
-            )
-          }
-        },
-        dismissButton = {
-          TextButton(onClick = { showTemplateDialog = false }) {
-            Text(
-              androidx.compose.ui.res
-                .stringResource(app.gyrolet.mpvrx.R.string.generic_cancel),
-            )
-          }
-        },
-      )
     }
   }
 }

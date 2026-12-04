@@ -79,10 +79,6 @@ fun FrameRadarTab(onOpenMetadataSettings: () -> Unit, bottomContentPadding: Dp) 
   var error by remember(query, tmdbKey, offline) { mutableStateOf<String?>(null) }
 
   LaunchedEffect(query, tmdbKey, offline, page, retry) {
-    if (tmdbKey.isBlank()) {
-      loading = false
-      return@LaunchedEffect
-    }
     loading = true
     error = null
     val result = when (category) {
@@ -143,7 +139,7 @@ fun FrameRadarTab(onOpenMetadataSettings: () -> Unit, bottomContentPadding: Dp) 
       FrameFilterChipsRow(RadarCategory.entries.map { it to it.label }, category, { category = it })
       if (loading && titles.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-      } else if (tmdbKey.isBlank()) {
+      } else if (tmdbKey.isBlank() && titles.isEmpty() && !cached) {
         FrameEmptyState(
           title = "Explore Radar",
           message = "Connect TMDB to see trending, digital, and upcoming titles.",

@@ -1,39 +1,5 @@
-import com.android.build.api.instrumentation.AsmClassVisitorFactory
-import com.android.build.api.instrumentation.ClassContext
-import com.android.build.api.instrumentation.ClassData
-import com.android.build.api.instrumentation.InstrumentationParameters
-import com.android.build.api.instrumentation.InstrumentationScope
-import com.android.build.api.variant.FilterConfiguration
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import org.objectweb.asm.ClassVisitor
-import org.objectweb.asm.Opcodes
-import org.objectweb.asm.commons.ClassRemapper
-import org.objectweb.asm.commons.Remapper
 import java.util.Properties
-
-// SMBJ-RPC uses a desktop-only exception for malformed replies. Remap the dependency's
-// references before D8/R8 so decoding failures stay catchable IOExceptions on Android.
-// This fixes the missing runtime type instead of suppressing R8's missing-class diagnostic.
-abstract class SmbRpcExceptionCompatibility : AsmClassVisitorFactory<InstrumentationParameters.None> {
-  override fun isInstrumentable(classData: ClassData): Boolean =
-    classData.className.startsWith("com.rapid7.client.dcerpc.")
-
-  override fun createClassVisitor(
-    classContext: ClassContext,
-    nextClassVisitor: ClassVisitor,
-  ): ClassVisitor =
-    ClassRemapper(
-      nextClassVisitor,
-      object : Remapper(Opcodes.ASM9) {
-        override fun map(internalName: String): String =
-          if (internalName == "java/rmi/UnmarshalException") {
-            "app/gyrolet/mpvrx/data/network/client/SmbRpcDecodeException"
-          } else {
-            internalName
-          }
-      },
-    )
-}
 
 val localProperties =
   Properties().apply {
@@ -79,13 +45,10 @@ val activeAbis =
   } else {
     listOf("arm64-v8a", "armeabi-v7a") + x86Abis
   }
-val universalOnlyDistributions = setOf("noVulkan", "fongmi")
-// Native playback flavors preserved from mpvRx foundation.
-val sideloadDistributions = setOf("standard", "noVulkan", "fongmi")
 // AGP cannot build an app bundle while ABI splits produce multiple APKs (issuetracker 402800800).
 val isBundleBuild =
   gradle.startParameter.taskNames.any { it.substringAfterLast(':').startsWith("bundle") }
-val stableVersionCode = 3
+val stableVersionCode = 4
 
 plugins {
   alias(libs.plugins.android.application)
@@ -96,14 +59,6 @@ plugins {
   alias(libs.plugins.ktlint)
 }
 
-androidComponents {
-  onVariants(selector().all()) { variant ->
-    variant.instrumentation.transformClassesWith(
-      SmbRpcExceptionCompatibility::class.java,
-      InstrumentationScope.ALL,
-    ) {}
-  }
-}
 
 android {
   namespace = "app.gyrolet.mpvrx"
@@ -122,7 +77,7 @@ android {
     minSdk = 26
     targetSdk = 36
     versionCode = stableVersionCode
-    versionName = "0.2.1"
+    versionName = "0.3.0"
 
     vectorDrawables {
       useSupportLibrary = true
@@ -130,7 +85,6 @@ android {
 
     buildConfigField("String", "GIT_SHA", "\"${getCommitSha()}\"")
     buildConfigField("int", "GIT_COUNT", getCommitCount())
-    buildConfigField("boolean", "ALLOW_PUBLIC_RELEASE_CHECKS", "false")
   }
 
   signingConfigs {
@@ -158,35 +112,6 @@ android {
       buildConfigField("boolean", "MPV_SUPPORTS_MOTION_INTERPOLATION", "false")
       buildConfigField("boolean", "MPV_SUPPORTS_DOLBY_VISION_DIRECT", "false")
       buildConfigField("boolean", "MPV_SUPPORTS_IN_PLACE_SURFACE", "false")
-      buildConfigField("boolean", "MPV_SUPPORTS_FONGMI_EXTENSIONS", "false")
-    }
-
-    create("noVulkan") {
-      dimension = "distribution"
-      buildConfigField("boolean", "IS_PLAY_STORE_BUILD", "false")
-      buildConfigField("boolean", "ENABLE_UPDATE_FEATURE", "true")
-      buildConfigField("String", "UPDATE_APK_VARIANT", "\"no-vulkan\"")
-      buildConfigField("boolean", "SCOPED_STORAGE_ONLY", "true")
-      buildConfigField("boolean", "MPV_SUPPORTS_VULKAN", "false")
-      buildConfigField("boolean", "MPV_SUPPORTS_MEDIACODEC_VULKAN", "false")
-      buildConfigField("boolean", "MPV_SUPPORTS_MOTION_INTERPOLATION", "false")
-      buildConfigField("boolean", "MPV_SUPPORTS_DOLBY_VISION_DIRECT", "false")
-      buildConfigField("boolean", "MPV_SUPPORTS_IN_PLACE_SURFACE", "false")
-      buildConfigField("boolean", "MPV_SUPPORTS_FONGMI_EXTENSIONS", "false")
-    }
-
-    create("fongmi") {
-      dimension = "distribution"
-      buildConfigField("boolean", "IS_PLAY_STORE_BUILD", "false")
-      buildConfigField("boolean", "ENABLE_UPDATE_FEATURE", "true")
-      buildConfigField("String", "UPDATE_APK_VARIANT", "\"fongmi\"")
-      buildConfigField("boolean", "SCOPED_STORAGE_ONLY", "true")
-      buildConfigField("boolean", "MPV_SUPPORTS_VULKAN", "true")
-      buildConfigField("boolean", "MPV_SUPPORTS_MEDIACODEC_VULKAN", "true")
-      buildConfigField("boolean", "MPV_SUPPORTS_MOTION_INTERPOLATION", "true")
-      buildConfigField("boolean", "MPV_SUPPORTS_DOLBY_VISION_DIRECT", "true")
-      buildConfigField("boolean", "MPV_SUPPORTS_IN_PLACE_SURFACE", "true")
-      buildConfigField("boolean", "MPV_SUPPORTS_FONGMI_EXTENSIONS", "true")
     }
 
     configureEach {
@@ -258,36 +183,13 @@ android {
     }
   }
 
-  @Suppress("UnstableApiUsage")
   androidResources {
-    generateLocaleConfig = true
+    localeFilters += "en"
   }
 
   lint {
     checkReleaseBuilds = false
     abortOnError = false
-  }
-}
-
-androidComponents {
-  onVariants { variant ->
-    val isUniversalOnly =
-      variant.productFlavors.any { (dimension, flavor) ->
-        dimension == "distribution" && flavor in universalOnlyDistributions
-      }
-
-    variant.outputs.forEach { output ->
-      val abi =
-        output.filters
-          .find { it.filterType == FilterConfiguration.FilterType.ABI }
-          ?.identifier
-
-      if (isUniversalOnly && abi != null) {
-        output.enabled.set(false)
-      }
-
-      output.versionCode.set(stableVersionCode)
-    }
   }
 }
 
@@ -363,8 +265,6 @@ dependencies {
   implementation(libs.androidx.media3.common)
   implementation(libs.androidx.media3.exoplayer.core)
   implementation(libs.androidx.media3.exoplayer.hls)
-  implementation(libs.androidx.media3.effect)
-  implementation(libs.androidx.media3.transformer)
   implementation(libs.androidx.media3.ui)
   implementation(platform(libs.sora.editor.bom))
   implementation(libs.sora.editor)
@@ -375,31 +275,13 @@ dependencies {
   implementation(libs.truetype.parser)
   implementation(libs.fsaf)
   implementation(libs.mediainfo.lib)
-  implementation(libs.google.cast.framework)
 
   "standardImplementation"(variantOf(libs.mpvlib.standard) { artifactType("aar") })
-  "noVulkanImplementation"(variantOf(libs.mpvlib.no.vulkan) { artifactType("aar") })
-  "fongmiImplementation"(variantOf(libs.mpvlib.fongmi) { artifactType("aar") })
 
-  // Network protocol libraries
-  implementation(libs.smbj)
-  implementation(libs.dcerpc) {
-    // Reuse the existing SMBJ/crypto stack and use Android's Guava flavor.
-    exclude(group = "com.hierynomus", module = "smbj")
-    exclude(group = "org.bouncycastle", module = "bcprov-jdk18on")
-    exclude(group = "com.google.guava", module = "guava")
-  }
-  implementation(libs.guava)
-  implementation(libs.commons.net)
-  implementation(libs.jsch)
-  implementation(libs.sardine.android) {
-    exclude(group = "xpp3", module = "xpp3")
-  }
+  constraints { implementation(libs.guava) }
   implementation(libs.libarchive.android)
-  implementation(libs.nanohttpd)
   implementation(libs.reorderable)
   implementation(libs.androidx.biometric)
-  implementation(libs.telephoto.zoomable)
   implementation(libs.haze.blur)
   implementation(libs.kyant.backdrop)
   implementation(libs.kyant.shapes)

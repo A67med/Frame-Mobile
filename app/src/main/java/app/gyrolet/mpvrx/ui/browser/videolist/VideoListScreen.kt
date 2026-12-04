@@ -65,7 +65,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.gyrolet.mpvrx.R
-import app.gyrolet.mpvrx.database.repository.SecureFolderRepository
 import app.gyrolet.mpvrx.domain.archive.ZipArchiveMedia
 import app.gyrolet.mpvrx.domain.media.model.Video
 import app.gyrolet.mpvrx.domain.thumbnail.ThumbnailRepository
@@ -74,7 +73,6 @@ import app.gyrolet.mpvrx.preferences.BrowserPreferences
 import app.gyrolet.mpvrx.preferences.GesturePreferences
 import app.gyrolet.mpvrx.preferences.MediaLayoutMode
 import app.gyrolet.mpvrx.preferences.PlayerPreferences
-import app.gyrolet.mpvrx.preferences.SecureFolderPreferences
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.presentation.Screen
 import app.gyrolet.mpvrx.presentation.components.captureLiquidGlassBackdrop
@@ -98,7 +96,6 @@ import app.gyrolet.mpvrx.ui.browser.dialogs.FolderPickerDialog
 import app.gyrolet.mpvrx.ui.browser.dialogs.FolderTransfer
 import app.gyrolet.mpvrx.ui.browser.dialogs.LoadingDialog
 import app.gyrolet.mpvrx.ui.browser.dialogs.RenameDialog
-import app.gyrolet.mpvrx.ui.browser.dialogs.VideoCompressorOverlay
 import app.gyrolet.mpvrx.ui.browser.dialogs.VideoSortDialog
 import app.gyrolet.mpvrx.ui.browser.dialogs.rememberSelectionInfoAction
 import app.gyrolet.mpvrx.ui.browser.dialogs.toPlaylistCandidates
@@ -111,11 +108,8 @@ import app.gyrolet.mpvrx.ui.browser.states.LoadingState
 import app.gyrolet.mpvrx.ui.components.InlineSearchBar
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.securefolder.SecureConfirmDialog
-import app.gyrolet.mpvrx.ui.securefolder.SecureFolderGateScreen
-import app.gyrolet.mpvrx.ui.securefolder.SecureFolderProgressDialog
 import app.gyrolet.mpvrx.ui.theme.AppMotion
-import app.gyrolet.mpvrx.ui.tv.focusableWhen
+import app.gyrolet.mpvrx.ui.components.focusableWhen
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.navigateTo
 import app.gyrolet.mpvrx.ui.utils.popSafely
@@ -255,7 +249,6 @@ data class VideoListScreen(
     val deleteDialogOpen = rememberSaveable { mutableStateOf(false) }
     val renameDialogOpen = rememberSaveable { mutableStateOf(false) }
     val addToPlaylistDialogOpen = rememberSaveable { mutableStateOf(false) }
-    val compressorDialogOpen = rememberSaveable { mutableStateOf(false) }
 
     // Copy/Move state
     val folderPickerOpen = rememberSaveable { mutableStateOf(false) }
@@ -299,47 +292,8 @@ data class VideoListScreen(
         }
       }
 
-    // Private space state
-    val movingToPrivateSpace = rememberSaveable { mutableStateOf(false) }
-    val showPrivateSpaceCompletionDialog = rememberSaveable { mutableStateOf(false) }
-    val privateSpaceMovedCount = remember { mutableIntStateOf(0) }
 
-    // Move-to-Secure-Folder state
-    val secureFolderRepository = koinInject<SecureFolderRepository>()
-    val secureFolderPreferences = koinInject<SecureFolderPreferences>()
-    val moveToSecureConfirmOpen = rememberSaveable { mutableStateOf(false) }
-    val moveToSecureProgressOpen = rememberSaveable { mutableStateOf(false) }
-    val secureFolderProgress by secureFolderRepository.progress.collectAsState()
 
-    fun moveSelectedToSecureFolder() {
-      val selectedVideos = selectionManager.getSelectedItems()
-      if (selectedVideos.isEmpty()) return
-      moveToSecureProgressOpen.value = true
-      coroutineScope.launch {
-        val result = secureFolderRepository.moveIn(context, selectedVideos)
-        moveToSecureProgressOpen.value = false
-        if (result.isSuccess) selectionManager.clear()
-        viewModel.refresh()
-        result
-          .onSuccess { batch ->
-            val message =
-              if (batch.failedIds.isEmpty()) {
-                context.getString(R.string.secure_folder_moved_success, batch.succeededIds.size)
-              } else {
-                context.getString(R.string.secure_folder_moved_partial, batch.succeededIds.size, batch.failedIds.size)
-              }
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-          }.onFailure { error ->
-            Toast.error(
-              context,
-              context.getString(
-                R.string.secure_folder_move_failed_details,
-                error.localizedMessage ?: context.getString(R.string.generic_unknown_error),
-              ),
-            )
-          }
-      }
-    }
 
     val displayFolderName = videos.firstOrNull()?.bucketDisplayName ?: folderName
 
@@ -435,8 +389,6 @@ data class VideoListScreen(
                 } else {
                   { backstack.navigateTo(app.gyrolet.mpvrx.ui.preferences.PreferencesScreen) }
                 },
-              onTitleDoubleTap = { backstack.navigateTo(SecureFolderGateScreen) },
-              onTitleLongPress = { backstack.navigateTo(SecureFolderGateScreen) },
               isSingleSelection = selectionManager.isSingleSelection,
               onInfoClick = showSelectionInfo,
               onShareClick = { selectionManager.shareSelected() },
@@ -444,15 +396,6 @@ data class VideoListScreen(
               onSelectAll = { selectionManager.selectAll() },
               onInvertSelection = { selectionManager.invertSelection() },
               onDeselectAll = { selectionManager.clear() },
-              onMoveToSecureClick = {
-                if (!secureFolderPreferences.isPinSet()) {
-                  backstack.navigateTo(SecureFolderGateScreen)
-                } else if (secureFolderPreferences.dontAskBeforeMove.get()) {
-                  moveSelectedToSecureFolder()
-                } else {
-                  moveToSecureConfirmOpen.value = true
-                }
-              },
             )
           }
         },
@@ -603,7 +546,6 @@ data class VideoListScreen(
               treePickerLauncher.launch(null)
             }
           },
-          onDownscaleClick = { compressorDialogOpen.value = true },
           onRenameClick = { renameDialogOpen.value = true },
           onDeleteClick = { deleteDialogOpen.value = true },
           onAddToPlaylistClick = { addToPlaylistDialogOpen.value = true },
@@ -614,11 +556,6 @@ data class VideoListScreen(
           unpinSelected = selectedVideos.isNotEmpty() && selectedVideos.all { it.path in pinnedVideoPaths },
           pinLabelRes = R.string.ui_pin_videos,
           unpinLabelRes = R.string.ui_unpin_videos,
-          showDownscale =
-            selectionManager.getSelectedItems().let { items ->
-              items.isNotEmpty() &&
-                items.none { it.isAudio }
-            },
           showRename = selectionManager.selectedCount > 0,
           modifier = Modifier.padding(bottom = 0.dp),
         )
@@ -733,63 +670,6 @@ data class VideoListScreen(
       )
     }
 
-    if (compressorDialogOpen.value) {
-      val selectedVideos = selectionManager.getSelectedItems()
-      if (selectedVideos.isNotEmpty() && selectedVideos.none { it.isAudio }) {
-        VideoCompressorOverlay(
-          isOpen = true,
-          videos = selectedVideos,
-          onDismiss = {
-            compressorDialogOpen.value = false
-            selectionManager.clear()
-            viewModel.refresh()
-          },
-        )
-      } else {
-        LaunchedEffect(Unit) {
-          compressorDialogOpen.value = false
-        }
-      }
-    }
-
-    // Private Space Loading Dialog
-    LoadingDialog(
-      isOpen = movingToPrivateSpace.value,
-      message = "Moving to private space...",
-    )
-
-    // Private Space Completion Dialog
-    if (showPrivateSpaceCompletionDialog.value) {
-      app.gyrolet.mpvrx.presentation.components.AppAlertDialog(
-        onDismissRequest = { showPrivateSpaceCompletionDialog.value = false },
-        title = {
-          Text(
-            text =
-              androidx.compose.ui.res
-                .stringResource(app.gyrolet.mpvrx.R.string.ui_moved_to_private_space),
-            style = MaterialTheme.typography.headlineSmall,
-          )
-        },
-        text = {
-          Text(
-            text =
-              "Successfully moved ${privateSpaceMovedCount.intValue} video(s) to private space.\n\n" +
-                "To access private space, long press on the app name at the top of the main screen.",
-            style = MaterialTheme.typography.bodyMedium,
-          )
-        },
-        confirmButton = {
-          androidx.compose.material3.Button(
-            onClick = { showPrivateSpaceCompletionDialog.value = false },
-          ) {
-            Text(
-              androidx.compose.ui.res
-                .stringResource(app.gyrolet.mpvrx.R.string.ui_close),
-            )
-          }
-        },
-      )
-    }
 
     // Add to Playlist Dialog
     AddToPlaylistDialog(
@@ -802,25 +682,7 @@ data class VideoListScreen(
       },
     )
 
-    // Move to Secure Folder — confirm (skippable via "don't ask again"), then progress
-    SecureConfirmDialog(
-      isOpen = moveToSecureConfirmOpen.value,
-      title = stringResource(R.string.secure_folder_move_items_title, selectionManager.selectedCount),
-      subtitle = stringResource(R.string.secure_folder_move_items_subtitle),
-      dontAskAgain = secureFolderPreferences.dontAskBeforeMove,
-      onConfirm = {
-        moveToSecureConfirmOpen.value = false
-        moveSelectedToSecureFolder()
-      },
-      onDismiss = { moveToSecureConfirmOpen.value = false },
-    )
 
-    SecureFolderProgressDialog(
-      isOpen = moveToSecureProgressOpen.value,
-      progress = secureFolderProgress,
-      label = stringResource(R.string.secure_folder_moving_progress),
-      onCancel = { secureFolderRepository.cancelOperation() },
-    )
   }
 }
 
@@ -967,23 +829,11 @@ internal fun VideoListContent(
         val videoGridColumnsPref = if (isLandscape) videoGridColumnsLandscape else videoGridColumnsPortrait
         // Focused TV cards scale beyond their bounds; keep the border inside each pane.
         val contentHorizontalPadding =
-          if (app.gyrolet.mpvrx.utils.device.DeviceFormFactor
-              .isTelevision(LocalContext.current)
-          ) {
-            20.dp
-          } else {
-            8.dp
-          }
+          8.dp
         val itemSpacing = 2.dp
         val usableWidth = maxWidth - (contentHorizontalPadding * 2) - itemSpacing
         val videoMinWidth =
-          if (app.gyrolet.mpvrx.utils.device.DeviceFormFactor
-              .isTelevision(LocalContext.current)
-          ) {
-            240.dp
-          } else {
-            130.dp
-          }
+          130.dp
         val dynamicVideos = (usableWidth / videoMinWidth).toInt().coerceAtLeast(1)
         val videoGridColumns =
           if (isAudio) {

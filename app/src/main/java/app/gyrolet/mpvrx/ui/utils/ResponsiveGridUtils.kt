@@ -62,11 +62,8 @@ fun calculateResponsiveGridSpans(
   val configuration = androidx.compose.ui.platform.LocalConfiguration.current
   val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
   val usableWidth = maxWidth - (contentHorizontalPadding * 2) - itemSpacing
-  val isTelevision =
-    app.gyrolet.mpvrx.utils.device.DeviceFormFactor
-      .isTelevision(androidx.compose.ui.platform.LocalContext.current)
-  val minimumFolderWidth = if (isTelevision) maxOf(folderMinWidth, 160.dp) else folderMinWidth
-  val minimumVideoWidth = if (isTelevision) maxOf(videoMinWidth, 240.dp) else videoMinWidth
+  val minimumFolderWidth = folderMinWidth
+  val minimumVideoWidth = videoMinWidth
   val dynamicFolders = (usableWidth / minimumFolderWidth).toInt().coerceAtLeast(1)
   val dynamicVideos = (usableWidth / minimumVideoWidth).toInt().coerceAtLeast(1)
 
@@ -76,9 +73,9 @@ fun calculateResponsiveGridSpans(
   if (manualGridColumnsEnabled) {
     // Restored phone column counts must not shrink TV cards below a readable D-pad target.
     val maxSafeFolders =
-      if (isTelevision) dynamicFolders else maxOf(dynamicFolders + 3, (usableWidth / 70.dp).toInt()).coerceAtLeast(1)
+      maxOf(dynamicFolders + 3, (usableWidth / 70.dp).toInt()).coerceAtLeast(1)
     val maxSafeVideos =
-      if (isTelevision) dynamicVideos else maxOf(dynamicVideos + 3, (usableWidth / 90.dp).toInt()).coerceAtLeast(1)
+      maxOf(dynamicVideos + 3, (usableWidth / 90.dp).toInt()).coerceAtLeast(1)
 
     if (isDualPane) {
       val dualFolderPref = if (isLandscape) folderGridColumnsDualPaneLandscape else folderGridColumnsDualPanePortrait

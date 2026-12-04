@@ -55,15 +55,11 @@ import app.gyrolet.mpvrx.presentation.components.PlayerSheetSectionHeader
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.liquidglass.LocalPlayerGlassSurfaceActive
 import app.gyrolet.mpvrx.ui.player.TrackNode
-import app.gyrolet.mpvrx.ui.player.controls.components.rememberTvInitialFocusRequester
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
-import app.gyrolet.mpvrx.ui.player.controls.components.tvInitialFocus
 import app.gyrolet.mpvrx.ui.theme.ConnectedLayout
 import app.gyrolet.mpvrx.ui.theme.appPressFeedback
 import app.gyrolet.mpvrx.ui.theme.rememberConnectedShape
 import app.gyrolet.mpvrx.ui.theme.spacing
 import app.gyrolet.mpvrx.ui.utils.rememberAppHaptics
-import app.gyrolet.mpvrx.utils.device.DeviceFormFactor
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import java.util.Locale
@@ -122,8 +118,7 @@ fun SubtitlesSheet(
   delayControlEnabled: Boolean = true,
   modifier: Modifier = Modifier,
 ) {
-  val isTelevision = DeviceFormFactor.isTelevision(LocalContext.current)
-  val initialFocusRequester = rememberTvInitialFocusRequester()
+
   val items =
     remember(tracks, subtitlesOff) {
       val list = mutableListOf<SubtitleItem>()
@@ -527,8 +522,8 @@ fun SubtitlesSheet(
                 Modifier
                   .fillMaxWidth()
                   .padding(horizontal = 8.dp, vertical = 2.dp)
-                  .tvInitialFocus(initialFocusRequester)
-                  .tvFocusHighlight(shape)
+
+                  .clip(shape)
                   .clip(shape)
                   .selectable(selected = subtitlesOff, role = Role.RadioButton) {
                     onDisableSubtitles()
@@ -552,11 +547,7 @@ fun SubtitlesSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
               ) {
-                if (isTelevision) {
-                  RadioButton(selected = subtitlesOff, onClick = null)
-                } else {
-                  Checkbox(checked = subtitlesOff, onCheckedChange = null)
-                }
+                Checkbox(checked = subtitlesOff, onCheckedChange = null)
                 Text(
                   stringResource(R.string.player_sheets_off),
                   style =
@@ -608,7 +599,7 @@ fun SubtitleTrackRow(
   groupSize: Int? = null,
   modifier: Modifier = Modifier,
 ) {
-  val isTelevision = DeviceFormFactor.isTelevision(LocalContext.current)
+
   val haptics = rememberAppHaptics()
   val interactionSource = remember { MutableInteractionSource() }
   val pressed by interactionSource.collectIsPressedAsState()
@@ -638,7 +629,7 @@ fun SubtitleTrackRow(
       modifier
         .fillMaxWidth()
         .padding(horizontal = 8.dp, vertical = 2.dp)
-        .tvFocusHighlight(shape)
+        .clip(shape)
         .appPressFeedback(interactionSource, pressedScale = 0.985f)
         .clip(shape)
         .toggleable(
@@ -659,11 +650,7 @@ fun SubtitleTrackRow(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      if (isTelevision) {
-        RadioButton(selected = isSelected, onClick = null)
-      } else {
-        Checkbox(checked = isSelected, onCheckedChange = null)
-      }
+      Checkbox(checked = isSelected, onCheckedChange = null)
       Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(
           text = getTrackTitle(track),

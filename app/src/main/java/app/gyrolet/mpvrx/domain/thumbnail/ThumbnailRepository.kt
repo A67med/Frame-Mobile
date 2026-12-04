@@ -19,14 +19,10 @@ import android.os.Build
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.LruCache
-import app.gyrolet.mpvrx.data.network.client.NetworkMimeTypes
-import app.gyrolet.mpvrx.data.network.proxy.NetworkStreamingProxy
 import app.gyrolet.mpvrx.domain.archive.ZipArchiveMedia
 import app.gyrolet.mpvrx.domain.media.model.Video
-import app.gyrolet.mpvrx.domain.network.NetworkConnection
 import app.gyrolet.mpvrx.preferences.ThumbnailGenerator
 import app.gyrolet.mpvrx.preferences.ThumbnailMode
-import app.gyrolet.mpvrx.repository.NetworkRepository
 import app.gyrolet.mpvrx.ui.player.resolveLocalPath
 import app.gyrolet.mpvrx.utils.memory.BitmapMemoryCache
 import `is`.xyz.mpv.FastThumbnails
@@ -99,9 +95,6 @@ class ThumbnailRepository(
       app.gyrolet.mpvrx.preferences.BrowserPreferences::class.java,
     )
   }
-  private val networkRepository by lazy {
-    KoinJavaComponent.get<NetworkRepository>(NetworkRepository::class.java)
-  }
 
   private val memoryCache = BitmapMemoryCache<String>(heapDivisor = 8, maxSizeMiB = 48)
   private val localDiskDir = File(context.filesDir, "thumbnails/local").apply { mkdirs() }
@@ -173,7 +166,7 @@ class ThumbnailRepository(
       val key = thumbnailKey(video, widthPx, heightPx, generator)
       val operationKey = "$key|revision:$revision"
 
-      if (isNetworkUrl(video.path) && !isNetworkThumbnailAllowed(video.path)) {
+      if (isNetworkUrl(video.path) && !appearancePreferences.showNetworkThumbnails.get()) {
         return@withContext null
       }
 
@@ -272,7 +265,7 @@ class ThumbnailRepository(
     withContext(Dispatchers.IO) {
       val revision = diskCacheLock.read { cacheRevision.value }
       workLimits.cachedReads.withPermit {
-        if (isNetworkUrl(video.path) && !isNetworkThumbnailAllowed(video.path)) {
+        if (isNetworkUrl(video.path) && !appearancePreferences.showNetworkThumbnails.get()) {
           return@withPermit null
         }
 
@@ -358,7 +351,7 @@ class ThumbnailRepository(
           .flatMap { identity ->
             artworkTiers.map { tier -> diskCacheKey(identity, generator, tier) }
           }.toMutableList()
-      if (network) diskKeys += networkThumbnailDiskKey(networkThumbnailIdentity(video.path, null))
+      if (network) diskKeys += networkThumbnailDiskKey("direct|${video.path}")
       val bases = identities.map { "${videoBaseKey(it)}|" }
       val suffix = "|${thumbnailModeKey()}|${thumbnailQualityKey()}" + thumbnailGeneratorCacheKey(video, generator)
       val memoryBitmap =
@@ -408,7 +401,7 @@ class ThumbnailRepository(
     widthPx: Int,
     heightPx: Int,
   ): Bitmap? {
-    if (isNetworkUrl(video.path) && !isNetworkThumbnailAllowed(video.path)) {
+    if (isNetworkUrl(video.path) && !appearancePreferences.showNetworkThumbnails.get()) {
       return null
     }
 
@@ -1146,14 +1139,6 @@ class ThumbnailRepository(
     widthPx: Int,
     heightPx: Int,
   ): Bitmap? {
-    val jellyfinImageUrls = extractJellyfinImageUrls(video.path, maxOf(widthPx, heightPx, 400))
-    for (url in jellyfinImageUrls) {
-      val jellyfinBitmap = fetchHttpImage(url)
-      if (jellyfinBitmap != null) {
-        return scaleBitmap(jellyfinBitmap, widthPx, heightPx)
-      }
-    }
-
     if (!appearancePreferences.showNetworkThumbnails.get()) {
       return null
     }
@@ -1173,67 +1158,6 @@ class ThumbnailRepository(
 
     return scaleBitmap(rotated, widthPx, heightPx)
   }
-
-  private fun isNetworkThumbnailAllowed(path: String): Boolean =
-    extractJellyfinImageUrls(path).isNotEmpty() || appearancePreferences.showNetworkThumbnails.get()
-
-  private fun extractJellyfinImageUrls(
-    url: String,
-    maxWidth: Int = 400,
-  ): List<String> =
-    runCatching {
-      val uri = Uri.parse(url)
-      val pathSegments = uri.pathSegments
-      val videosIndex = pathSegments.indexOf("Videos")
-      val itemsIndex = pathSegments.indexOf("Items")
-      val audioIndex = pathSegments.indexOf("Audio")
-      val targetIndex =
-        when {
-          videosIndex != -1 -> videosIndex
-          itemsIndex != -1 -> itemsIndex
-          audioIndex != -1 -> audioIndex
-          else -> -1
-        }
-      if (targetIndex == -1 || targetIndex + 1 >= pathSegments.size) return emptyList()
-      val itemId = pathSegments[targetIndex + 1]
-      val apiKey = uri.getQueryParameter("api_key") ?: uri.getQueryParameter("ApiKey")
-      val scheme = uri.scheme ?: "http"
-      val authority = uri.encodedAuthority ?: return emptyList()
-      val subPathSegments = pathSegments.subList(0, targetIndex)
-      val base =
-        if (subPathSegments.isEmpty()) {
-          "$scheme://$authority"
-        } else {
-          "$scheme://$authority/" + subPathSegments.joinToString("/")
-        }
-      val tokenParam = if (!apiKey.isNullOrBlank()) "&api_key=$apiKey" else ""
-      listOf(
-        "$base/Items/$itemId/Images/Primary?maxWidth=$maxWidth&quality=80$tokenParam",
-        "$base/Items/$itemId/Images/Primary?fallback=true&maxWidth=$maxWidth&quality=80$tokenParam",
-        "$base/Items/$itemId/Images/Thumb?maxWidth=$maxWidth&quality=80$tokenParam",
-        "$base/Items/$itemId/Images/Backdrop/0?maxWidth=$maxWidth&quality=80$tokenParam",
-      )
-    }.getOrDefault(emptyList())
-
-  private suspend fun fetchHttpImage(url: String): Bitmap? =
-    withContext(Dispatchers.IO) {
-      runCatching {
-        val connection =
-          (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
-            connectTimeout = 4000
-            readTimeout = 6000
-            instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "mpvRx/1.0")
-          }
-        if (connection.responseCode in 200..299) {
-          connection.inputStream.use { stream ->
-            BitmapFactory.decodeStream(stream)
-          }
-        } else {
-          null
-        }
-      }.getOrNull()
-    }
 
   private fun extractNetworkVideoFrame(
     url: String,
@@ -1368,44 +1292,24 @@ class ThumbnailRepository(
       "Accept" to "*/*",
     )
 
-  /**
-   * Retrieve a thumbnail for a raw network file path (for use from [NetworkVideoCard]).
-   * For HTTP/HTTPS URLs, uses [MediaMetadataRetriever]'s built-in HTTP streaming.
-   * For other protocols (SMB, FTP, WebDAV), uses [NetworkStreamingProxy] to create
-   * a local HTTP stream and then extracts the frame.
-   * Respects the [showNetworkThumbnails] preference gate.
-   */
+  /** Extract a thumbnail from a direct HTTP(S) URL when network thumbnails are enabled. */
   suspend fun getThumbnailForNetworkPath(
     path: String,
     widthPx: Int,
     heightPx: Int,
-    connection: NetworkConnection? = null,
-    fileSize: Long = -1L,
-    mimeType: String? = null,
   ): Bitmap? =
     withContext(Dispatchers.IO) {
       val revision = diskCacheLock.read { cacheRevision.value }
       if (!appearancePreferences.showNetworkThumbnails.get()) return@withContext null
 
-      val identity = networkThumbnailIdentity(path, connection)
+      val identity = "direct|$path"
       val memKey = networkThumbnailMemoryKey(identity, widthPx, heightPx)
       synchronized(memoryCache) { memoryCache.get(memKey) }?.let { return@withContext it }
       ongoingOperations[memKey]?.let { return@withContext it.await() }
 
       val candidate =
         async(start = CoroutineStart.LAZY) {
-          if (!isHttpUrl(path)) {
-            return@async getNonHttpNetworkThumbnail(
-              path = path,
-              connection = connection,
-              widthPx = widthPx,
-              heightPx = heightPx,
-              identity = identity,
-              fileSize = fileSize,
-              mimeType = mimeType,
-              revision = revision,
-            )
-          }
+          if (!isHttpUrl(path)) return@async null
 
           if (hasRecentNetworkThumbnailFailure(identity)) {
             app.gyrolet.mpvrx.utils.logging.Log.d(
@@ -1471,168 +1375,17 @@ class ThumbnailRepository(
       operation.await()
     }
 
-  suspend fun getThumbnailForNetworkSource(
-    connectionId: Long,
-    path: String,
-    widthPx: Int,
-    heightPx: Int,
-  ): Bitmap? {
-    // Tombstones included: the cache key needs only this connection's identity, and an entry whose
-    // share was deleted must keep showing the frame that is already on disk.
-    val connection = networkRepository.getConnectionIncludingDeleted(connectionId) ?: return null
-    return getThumbnailForNetworkPath(
-      path = path,
-      widthPx = widthPx,
-      heightPx = heightPx,
-      connection = connection,
-    )
-  }
-
-  private suspend fun getNonHttpNetworkThumbnail(
-    path: String,
-    connection: NetworkConnection?,
-    widthPx: Int,
-    heightPx: Int,
-    identity: String,
-    fileSize: Long,
-    mimeType: String?,
-    revision: Long,
-  ): Bitmap? {
-    if (hasRecentNetworkThumbnailFailure(identity)) {
-      app.gyrolet.mpvrx.utils.logging.Log.d(
-        "ThumbnailRepository",
-        "Skipping network thumbnail (previously failed): $path",
-      )
-      return null
-    }
-
-    val memKey = networkThumbnailMemoryKey(identity, widthPx, heightPx)
-    val diskKey = networkThumbnailDiskKey(identity)
-
-    // Memory cache hit
-    synchronized(memoryCache) { memoryCache.get(memKey) }?.let { return it }
-
-    // Disk cache hit
-    readBitmapFromDisk(diskKey, network = true)?.let { bitmap ->
-      val scaled = scaleBitmap(bitmap, widthPx, heightPx)
-      diskCacheLock.read {
-        if (revision != cacheRevision.value) return null
-        synchronized(memoryCache) { memoryCache.put(memKey, scaled) }
-      }
-      return scaled
-    }
-
-    val strategy =
-      browserPreferences.thumbnailMode.get().toThumbnailStrategy(
-        browserPreferences.thumbnailFramePosition.get(),
-      )
-
-    val bitmap =
-      networkGenerationSemaphore.withPermit {
-        (
-          if (connection != null) {
-            extractNetworkVideoFrameViaProxy(
-              path = path,
-              connection = connection,
-              strategy = strategy,
-              targetWidth = widthPx,
-              targetHeight = heightPx,
-              fileSize = fileSize,
-              mimeType = mimeType,
-            )
-          } else {
-            generateFastNetworkThumbnail(path, widthPx, heightPx)
-          }
-        )?.let { scaleBitmap(it, widthPx, heightPx) }
-      }
-
-    if (bitmap == null) {
-      app.gyrolet.mpvrx.utils.logging.Log
-        .w("ThumbnailRepository", "All strategies failed for network path $path")
-      networkThumbnailFailedAt[identity] = SystemClock.elapsedRealtime()
-      return null
-    }
-
-    networkThumbnailFailedAt.remove(identity)
-
-    currentCoroutineContext().ensureActive()
-    writeBitmapToDisk(diskKey, bitmap, network = true, revision = revision)
-    diskCacheLock.read {
-      if (revision != cacheRevision.value) return null
-      synchronized(memoryCache) { memoryCache.put(memKey, bitmap) }
-    }
-    _thumbnailReadyKeys.tryEmit(memKey)
-    return bitmap
-  }
-
-  private suspend fun extractNetworkVideoFrameViaProxy(
-    path: String,
-    connection: NetworkConnection,
-    strategy: ThumbnailStrategy,
-    targetWidth: Int,
-    targetHeight: Int,
-    fileSize: Long,
-    mimeType: String?,
-  ): Bitmap? {
-    val proxy = NetworkStreamingProxy.getInstance()
-    val streamId = "thumb_${path.hashCode()}_${System.nanoTime()}"
-
-    return try {
-      val localUrl =
-        proxy.registerStream(
-          streamId = streamId,
-          connection = connection,
-          filePath = path,
-          fileSize = fileSize.coerceAtLeast(-1L),
-          mimeType = mimeType ?: NetworkMimeTypes.forFileName(path) ?: "application/octet-stream",
-        )
-
-      extractNetworkVideoFrame(
-        url = localUrl,
-        strategy = strategy,
-        targetWidth = targetWidth.takeIf { it > 0 },
-        targetHeight = targetHeight.takeIf { it > 0 },
-      ) ?: generateFastNetworkThumbnail(localUrl, targetWidth, targetHeight)
-    } catch (cancellation: CancellationException) {
-      throw cancellation
-    } catch (_: Exception) {
-      null
-    } finally {
-      proxy.unregisterStream(streamId)
-    }
-  }
-
   /** The memory-cache key used by [getThumbnailForNetworkPath]. */
   fun thumbnailKeyForNetworkPath(
     path: String,
     widthPx: Int,
     heightPx: Int,
-    connection: NetworkConnection? = null,
   ): String =
     networkThumbnailMemoryKey(
-      networkThumbnailIdentity(path, connection),
+      "direct|$path",
       widthPx,
       heightPx,
     )
-
-  /**
-   * Cache identity for a network thumbnail: the share endpoint plus the path, nothing else.
-   *
-   * Size and modification time are deliberately excluded. A playlist entry knows neither, so
-   * folding them in gave one file two different cache entries — one per screen showing it — and
-   * made the second screen download and extract the frame again. The trade-off is that replacing
-   * a file in place keeps serving the previous thumbnail until the cache is cleared.
-   */
-  private fun networkThumbnailIdentity(
-    path: String,
-    connection: NetworkConnection?,
-  ): String {
-    val endpoint =
-      connection?.let {
-        "${it.id}|${it.protocol.name}|${it.host.lowercase()}|${it.port}|${it.path}|${it.useHttps}"
-      } ?: "direct"
-    return "$endpoint|$path"
-  }
 
   private fun networkThumbnailMemoryKey(
     identity: String,

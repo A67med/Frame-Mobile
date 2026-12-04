@@ -13,24 +13,19 @@ import android.app.Activity
 import android.app.ActivityManager
 import android.app.Application
 import android.content.ComponentCallbacks2
-import android.content.ComponentName
-import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import android.os.StrictMode
-import android.os.SystemClock
 import androidx.compose.ui.AndroidComposeUiFlags
 import androidx.compose.ui.ExperimentalComposeUiApi
 import app.gyrolet.mpvrx.database.repository.VideoMetadataCacheRepository
 import app.gyrolet.mpvrx.di.DatabaseModule
 import app.gyrolet.mpvrx.di.FileManagerModule
 import app.gyrolet.mpvrx.di.PreferencesModule
-import app.gyrolet.mpvrx.domain.network.NetworkImageRepository
 import app.gyrolet.mpvrx.preferences.AdvancedPreferences
 import app.gyrolet.mpvrx.preferences.DecoderPreferences
-import app.gyrolet.mpvrx.preferences.PlayerPreferences
 import app.gyrolet.mpvrx.preferences.SettingsRestoreGuard
 import app.gyrolet.mpvrx.presentation.crash.AppLogBuffer
 import app.gyrolet.mpvrx.presentation.crash.AppLogFile
@@ -48,7 +43,6 @@ import `is`.xyz.mpv.FastThumbnails
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,7 +52,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.annotation.KoinExperimentalAPI
 import org.koin.core.context.GlobalContext
@@ -87,15 +80,6 @@ class App :
       .MediaStoreLiveMonitor(this, applicationScope)
   }
 
-  private data class WatchTrackingState(
-    val item: app.gyrolet.mpvrx.ui.player.PlaybackItem?,
-    val generation: Long,
-    val phase: PlaybackPhase,
-    val paused: Boolean,
-    val stalled: Boolean,
-    val resetVersion: Long,
-  )
-
   companion object {
     private val _foregroundState = MutableStateFlow(false)
     val foregroundState = _foregroundState.asStateFlow()
@@ -112,7 +96,6 @@ class App :
     // Was 3 minutes, shorter than a normal folder browse-through. Every open inside that window
     // paid a full core rebuild: initOptions() plus MPVLib.init() (mpv.conf + Lua scripts).
     private const val IDLE_MPV_CORE_GRACE_MS = 20L * 60L * 1000L
-    private const val WATCH_STATS_INTERVAL_MS = 15_000L
   }
 
   override fun attachBaseContext(base: android.content.Context) {
@@ -152,6 +135,19 @@ class App :
       return
     }
 
+    val setup = getSharedPreferences("frame_setup", MODE_PRIVATE)
+    if (!setup.contains("complete")) {
+      val info = packageManager.getPackageInfo(packageName, 0)
+      val existing = hasPreviousFrameInstallation(
+        firstInstallTime = info.firstInstallTime,
+        lastUpdateTime = info.lastUpdateTime,
+        hasLibrary = getDatabasePath("frame_cinema.db").exists() || getDatabasePath("mpvrx.db").exists(),
+        hasFolderGrant = contentResolver.persistedUriPermissions.isNotEmpty(),
+      )
+      setup.edit().putBoolean("complete", existing).apply()
+    }
+    deleteSharedPreferences("syncplay_connection")
+
     // Before anything reads the previous session's log (CrashMonitor.recordPreviousExits).
     AppLogFile.start(this)
     configureDebugStrictMode()
@@ -188,7 +184,7 @@ class App :
         .collect { LogcatTap.setEnabled(it) }
     }
     registerActivityLifecycleCallbacks(this)
-    if (BuildConfig.ENABLE_UPDATE_FEATURE && BuildConfig.ALLOW_PUBLIC_RELEASE_CHECKS) {
+    if (BuildConfig.ENABLE_UPDATE_FEATURE) {
       applicationScope.launch(Dispatchers.IO) {
         delay(1_500L)
         runCatching {
@@ -203,30 +199,6 @@ class App :
     CrashMonitor.ensureInstalled(this)
     CrashMonitor.recordPreviousExits(this)
     startIdleMpvCoreReaper()
-    startWatchStatsTracking()
-    applicationScope.launch {
-      runCatching {
-        val preferences: PlayerPreferences = getKoin().get()
-        val enableMediaInfo = preferences.enableMediaInfoIntent.get()
-        val componentName = ComponentName(this@App, "app.gyrolet.mpvrx.ui.mediainfo.MediaInfoActivityAlias")
-        val newState =
-          if (enableMediaInfo) {
-            PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-          } else {
-            PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-          }
-        if (packageManager.getComponentEnabledSetting(componentName) != newState) {
-          packageManager.setComponentEnabledSetting(
-            componentName,
-            newState,
-            PackageManager.DONT_KILL_APP,
-          )
-        }
-      }.onFailure { error ->
-        Log.e(TAG, "Failed to initialize MediaInfoActivityAlias setting on launch", error)
-      }
-    }
-
     // TextMate grammar/theme assets for the script editor are initialized lazily on first use.
     // Metadata cache maintenance and native thumbnail startup are intentionally kept out of the
     // Application cold-start path so they cannot compete with first composition / first frame.
@@ -253,59 +225,11 @@ class App :
     PlaybackSession.updateStatisticsLanguage(this)
   }
 
-  private fun startWatchStatsTracking() {
-    applicationScope.launch {
-      val repository = getKoin().get<app.gyrolet.mpvrx.repository.WatchStatsRepository>()
-      var lastSessionKey: Triple<Long, Long, String>? = null
-      combine(
-        PlaybackSession.state,
-        PlaybackSession.propBoolean["core-idle"],
-        PlaybackSession.propBoolean["paused-for-cache"],
-        repository.resetVersion,
-      ) { state, coreIdle, pausedForCache, resetVersion ->
-        WatchTrackingState(
-          item = state.currentItem,
-          generation = state.generation,
-          phase = state.phase,
-          paused = state.paused,
-          stalled = coreIdle == true || pausedForCache == true,
-          resetVersion = resetVersion,
-        )
-      }.distinctUntilChanged()
-        .collectLatest { (item, generation, phase, paused, stalled, resetVersion) ->
-          if (item == null || paused || stalled || phase !in setOf(PlaybackPhase.READY, PlaybackPhase.BACKGROUND)) {
-            return@collectLatest
-          }
-          val sessionKey = Triple(resetVersion, generation, item.stableId)
-          if (lastSessionKey != sessionKey) {
-            repository.recordSession(item)
-            lastSessionKey = sessionKey
-          }
-          var recordedAt = SystemClock.elapsedRealtime()
-          try {
-            while (true) {
-              delay(WATCH_STATS_INTERVAL_MS)
-              val now = SystemClock.elapsedRealtime()
-              val elapsedSeconds = (now - recordedAt) / 1_000L
-              recordedAt = now
-              repository.recordPlayback(item, elapsedSeconds)
-            }
-          } finally {
-            val remainder = (SystemClock.elapsedRealtime() - recordedAt) / 1_000L
-            if (remainder > 0) {
-              withContext(NonCancellable) { repository.recordPlayback(item, remainder) }
-            }
-          }
-        }
-    }
-  }
-
   override fun onActivityStarted(activity: Activity) {
     isInForeground = true
     if (activity is PlayerActivity) PlaybackPerformanceTrace.mark("PLAYER_ACTIVITY_STARTED")
     if (startedActivityCount++ == 0) {
       mediaStoreLiveMonitor.start()
-      getKoin().get<app.gyrolet.mpvrx.domain.syncplay.SyncplayManager>().onAppForegrounded()
       scheduleFastThumbnailWarmupOnce()
       scheduleMetadataMaintenanceOnce()
       scheduleImageCacheCleanupOnce()
@@ -319,7 +243,6 @@ class App :
       isInForeground = false
       mediaStoreLiveMonitor.stop()
       pauseVideoWhenBackgroundPlaybackDisabled(activity)
-      getKoin().get<app.gyrolet.mpvrx.domain.syncplay.SyncplayManager>().onAppBackgrounded()
       scheduleSettingsAutoBackup()
     }
   }
@@ -379,7 +302,7 @@ class App :
   }
 
   override fun onActivityResumed(activity: Activity) {
-    if (BuildConfig.ENABLE_UPDATE_FEATURE && BuildConfig.ALLOW_PUBLIC_RELEASE_CHECKS) {
+    if (BuildConfig.ENABLE_UPDATE_FEATURE) {
       applicationScope.launch(Dispatchers.IO) {
         runCatching {
           app.gyrolet.mpvrx.domain.update.UpdateInstaller
@@ -545,8 +468,6 @@ class App :
           PlaybackSession.state.value.currentItem
             ?.originalUri,
         )
-        val imageRepository: NetworkImageRepository = getKoin().get()
-        imageRepository.evictStaleImageCaches()
         app.gyrolet.mpvrx.presentation.components.RemoteImageLoader
           .trimDiskCache(this@App)
         Log.d(TAG, "Network image cache cleanup completed")
@@ -567,3 +488,11 @@ class App :
    */
   private fun getKoin() = GlobalContext.get()
 }
+
+// Android tracks first installation per user and package updates across users.
+internal fun hasPreviousFrameInstallation(
+  firstInstallTime: Long,
+  lastUpdateTime: Long,
+  hasLibrary: Boolean,
+  hasFolderGrant: Boolean,
+): Boolean = lastUpdateTime > firstInstallTime || hasLibrary || hasFolderGrant

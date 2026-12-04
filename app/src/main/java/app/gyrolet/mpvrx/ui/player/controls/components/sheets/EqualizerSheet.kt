@@ -72,10 +72,6 @@ import app.gyrolet.mpvrx.presentation.components.PlayerSheet
 import app.gyrolet.mpvrx.ui.components.IconSwitch
 import app.gyrolet.mpvrx.ui.components.themedSegmentedButtonColors
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.player.controls.components.rememberTvInitialFocusRequester
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusGroup
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
-import app.gyrolet.mpvrx.ui.player.controls.components.tvInitialFocus
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import app.gyrolet.mpvrx.ui.components.AppSlider as Slider
@@ -157,8 +153,6 @@ fun EqualizerSheet(
   onDismissRequest: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val initialFocusRequester =
-    rememberTvInitialFocusRequester(requestKey = state.isEnabled)
   var showAutoEq by rememberSaveable { mutableStateOf(false) }
   var showHeadphonePicker by rememberSaveable { mutableStateOf(false) }
   val scrollState = rememberScrollState()
@@ -169,7 +163,7 @@ fun EqualizerSheet(
   }
   PlayerSheet(
     onDismissRequest = onDismissRequest,
-    modifier = modifier.tvFocusGroup(),
+    modifier = modifier,
     title = stringResource(R.string.btn_label_equalizer),
     leadingIcon = Icons.RoundedFilled.Equalizer,
     actions = {
@@ -178,8 +172,8 @@ fun EqualizerSheet(
         onCheckedChange = onEnabledChanged,
         modifier =
           Modifier
-            .tvInitialFocus(initialFocusRequester)
-            .tvFocusHighlight(RoundedCornerShape(12.dp), focusedScale = 1.04f),
+
+            .clip(RoundedCornerShape(12.dp)),
       )
     },
   ) {
@@ -305,7 +299,7 @@ fun EqualizerSheet(
           modifier =
             Modifier
               .fillMaxWidth()
-              .tvFocusHighlight(MaterialTheme.shapes.small, enabled = state.isEnabled),
+              .clip(MaterialTheme.shapes.small),
         )
 
         Row(
@@ -567,7 +561,7 @@ private fun PresetChip(
     modifier =
       Modifier
         .alpha(if (isEnabled) 1f else 0.38f)
-        .tvFocusHighlight(RoundedCornerShape(50), enabled = isEnabled, focusedScale = 1.03f)
+        .clip(RoundedCornerShape(50))
         .clip(RoundedCornerShape(50))
         .background(
           if (isSelected) {
@@ -645,7 +639,7 @@ private fun BandColumn(
       modifier =
         Modifier
           .weight(1f)
-          .tvFocusHighlight(MaterialTheme.shapes.small, enabled = isEnabled)
+          .clip(MaterialTheme.shapes.small)
           .padding(vertical = 12.dp)
           .layout { measurable, constraints ->
             val placeable =

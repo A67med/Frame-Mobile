@@ -63,7 +63,6 @@ data class PlaybackItem(
   val videoWidth: Int = 0,
   val videoHeight: Int = 0,
   /** File index inside a multi-file torrent; lets a series episode restart its stream. */
-  val audiobook: AudiobookPlaybackInfo? = null,
   /** UI identity for this queue entry; copies and moves retain it even for duplicate media. */
   val queueEntryId: Long = nextPlaybackQueueEntryId.getAndIncrement(),
   val frameLibrary: Boolean = false,
@@ -132,24 +131,6 @@ internal fun PlaybackItem.declaredMediaKind(): DeclaredPlaybackMediaKind {
   }
   return DeclaredPlaybackMediaKind.UNKNOWN
 }
-
-/**
- * A disc image that [loadUri], the URI given to mpv, no longer names, e.g. a content:// file opened
- * as fd://N. Paths that keep the name are left to mpv's own disc probing, which prefers DVD-Audio
- * on hybrid discs.
- */
-internal fun PlaybackItem.isIsoWithoutIsoUri(loadUri: String): Boolean =
-  !loadUri.endsWith(".iso", ignoreCase = true) &&
-    sequenceOf(
-      originalUri,
-      playableUri,
-      title,
-    ).filterNotNull().any { it.fileExtension().equals("iso", ignoreCase = true) }
-
-data class AudiobookPlaybackInfo(
-  val bookId: Long,
-  val trackId: Long,
-)
 
 internal fun PlaybackItem.isDefinitelyAudioOnly(): Boolean = declaredMediaKind() == DeclaredPlaybackMediaKind.AUDIO
 

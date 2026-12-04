@@ -32,10 +32,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.presentation.Screen
-import app.gyrolet.mpvrx.ui.tv.isTelevision
-import app.gyrolet.mpvrx.ui.tv.tryRequestFocus
-import app.gyrolet.mpvrx.ui.tv.tvContentFocus
-import app.gyrolet.mpvrx.ui.tv.tvFocusMemory
 import app.gyrolet.mpvrx.ui.utils.LocalCurrentScreen
 import app.gyrolet.mpvrx.utils.logging.Log
 import kotlinx.coroutines.delay
@@ -129,7 +125,6 @@ private val settingsSearchListAnchors: Map<Screen, List<SettingsSearchListAnchor
         SettingsSearchListAnchor(titleRes = R.string.pref_player_autoplay_after_screen_unlock_title, itemIndex = 1),
         SettingsSearchListAnchor(titleRes = R.string.pref_video_background_playback_title, itemIndex = 1),
         SettingsSearchListAnchor(titleRes = R.string.pref_video_background_on_back_title, itemIndex = 1),
-        SettingsSearchListAnchor(titleRes = R.string.pref_tv_seek_duration_title, itemIndex = 3),
         SettingsSearchListAnchor(titleRes = R.string.show_splash_ovals_on_double_tap_to_seek, itemIndex = 3),
         SettingsSearchListAnchor(titleRes = R.string.show_time_on_double_tap_to_seek, itemIndex = 3),
         SettingsSearchListAnchor(titleRes = R.string.pref_player_use_precise_seeking, itemIndex = 3),
@@ -190,26 +185,16 @@ private val settingsSearchListAnchors: Map<Screen, List<SettingsSearchListAnchor
     AudioPreferencesScreen to
       listOf(
         SettingsSearchListAnchor(titleRes = R.string.pref_audio, itemIndex = 0),
-        SettingsSearchListAnchor(titleRes = R.string.pref_music_tabs_title, itemIndex = 2),
-        SettingsSearchListAnchor(titleRes = R.string.pref_audio_visualizer_style_title, itemIndex = 5),
-        SettingsSearchListAnchor(titleRes = R.string.pref_audio_orientation_title, itemIndex = 5),
-        SettingsSearchListAnchor(titleRes = R.string.pref_audio_dual_pane_for_tablet_title, itemIndex = 5),
-        SettingsSearchListAnchor(titleRes = R.string.pref_audio_ambient_mode_title, itemIndex = 5),
-        SettingsSearchListAnchor(titleRes = R.string.pref_audio_immersive_artwork_title, itemIndex = 5),
-        SettingsSearchListAnchor(titleRes = R.string.pref_audio_wavy_seekbar_title, itemIndex = 5),
-        SettingsSearchListAnchor(titleRes = R.string.pref_preferred_languages, itemIndex = 7),
-        SettingsSearchListAnchor(titleRes = R.string.pref_audio_pitch_correction_title, itemIndex = 7),
-        SettingsSearchListAnchor(titleRes = R.string.pref_audio_volume_normalization_title, itemIndex = 7),
-        SettingsSearchListAnchor(titleRes = R.string.pref_ignore_audio_focus_title, itemIndex = 7),
-        SettingsSearchListAnchor(titleRes = R.string.pref_autoplay_next_audio_title, itemIndex = 7),
-        SettingsSearchListAnchor(titleRes = R.string.pref_audio_drc_title, itemIndex = 7),
-        SettingsSearchListAnchor(titleRes = R.string.pref_audio_channels, itemIndex = 7),
-        SettingsSearchListAnchor(titleRes = R.string.pref_audio_volume_boost_cap, itemIndex = 7),
-        SettingsSearchListAnchor(titleRes = R.string.pref_lyrics_auto_fetch_online, itemIndex = 9),
-        SettingsSearchListAnchor(titleRes = R.string.pref_floating_lyrics_title, itemIndex = 9),
-        SettingsSearchListAnchor(titleRes = R.string.pref_lyrics_auto_translate, itemIndex = 9),
-        SettingsSearchListAnchor(titleRes = R.string.pref_lyrics_target_language, itemIndex = 9),
-        SettingsSearchListAnchor(titleRes = R.string.pref_lyrics_display_mode, itemIndex = 9),
+        SettingsSearchListAnchor(titleRes = R.string.pref_preferred_languages, itemIndex = 1),
+        SettingsSearchListAnchor(titleRes = R.string.pref_audio_pitch_correction_title, itemIndex = 1),
+        SettingsSearchListAnchor(titleRes = R.string.pref_audio_volume_normalization_title, itemIndex = 1),
+        SettingsSearchListAnchor(titleRes = R.string.pref_audio_spatial_title, itemIndex = 1),
+        SettingsSearchListAnchor(titleRes = R.string.pref_audio_drc_title, itemIndex = 1),
+        SettingsSearchListAnchor(titleRes = R.string.pref_ignore_audio_focus_title, itemIndex = 1),
+        SettingsSearchListAnchor(titleRes = R.string.pref_audio_channels, itemIndex = 1),
+        SettingsSearchListAnchor(titleRes = R.string.pref_audio_volume_boost_cap, itemIndex = 1),
+        SettingsSearchListAnchor(titleRes = R.string.pref_audio_output_title, itemIndex = 1),
+        SettingsSearchListAnchor(titleRes = R.string.pref_audio_passthrough_title, itemIndex = 1),
       ),
     SubtitlesPreferencesScreen to
       listOf(
@@ -252,7 +237,6 @@ private val settingsSearchListAnchors: Map<Screen, List<SettingsSearchListAnchor
     AdvancedPreferencesScreen to
       listOf(
         SettingsSearchListAnchor(titleRes = R.string.pref_advanced, itemIndex = 8),
-        SettingsSearchListAnchor(titleRes = R.string.pref_app_language_title, itemIndex = 9),
         SettingsSearchListAnchor(titleRes = R.string.pref_export_settings_title, itemIndex = 1),
         SettingsSearchListAnchor(titleRes = R.string.pref_import_settings_title, itemIndex = 1),
         SettingsSearchListAnchor(titleRes = R.string.pref_advanced_mpv_conf_storage_location, itemIndex = 3),
@@ -332,7 +316,7 @@ fun Modifier.settingsSearchTarget(
         requestedTarget?.screen == currentScreen &&
         (requestedTarget?.key == key || fallback)
     val requester = remember { BringIntoViewRequester() }
-    val television = isTelevision()
+
     val focusRequester = remember { FocusRequester() }
 
     LaunchedEffect(isTarget, requestedTarget) {
@@ -340,15 +324,15 @@ fun Modifier.settingsSearchTarget(
         requestedTarget?.let(SettingsSearchNavigation::located)
         delay(300)
         requester.bringIntoView()
-        if (television) focusRequester.tryRequestFocus()
+
         delay(3200)
         requestedTarget?.let { SettingsSearchNavigation.clear(it) }
       }
     }
 
     this
-      .tvFocusMemory(key)
-      .then(if (television) Modifier.focusRequester(focusRequester) else Modifier)
+
+      .then(Modifier)
       .bringIntoViewRequester(requester)
       .highlightBackground(isTarget)
   }
@@ -446,7 +430,7 @@ fun rememberSettingsSearchList(
     scrollToSettingsSearchTarget(screen, listState, target)
   }
 
-  return listState to Modifier.tvContentFocus()
+  return listState to Modifier
 }
 
 @Composable
@@ -461,5 +445,5 @@ fun rememberSettingsSearchHighlight(
     val target = requestedTarget?.takeIf { it.screen == screen } ?: return@LaunchedEffect
     scrollToSettingsSearchTarget(screen, listState, target)
   }
-  return Modifier.tvContentFocus()
+  return Modifier
 }

@@ -9,6 +9,7 @@
 
 package app.gyrolet.mpvrx.presentation.components
 
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,11 +34,7 @@ import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.player.controls.components.rememberTvInitialFocusRequester
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
-import app.gyrolet.mpvrx.ui.player.controls.components.tvInitialFocus
 import app.gyrolet.mpvrx.ui.theme.spacing
-import app.gyrolet.mpvrx.ui.tv.tvScrollWhenFocusCannotMove
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -51,13 +48,12 @@ fun ConfirmDialog(
   confirmText: String = stringResource(R.string.generic_confirm),
   confirmContent: (@Composable () -> Unit)? = null,
 ) {
-  val initialFocusRequester = rememberTvInitialFocusRequester(requestKey = title)
   val messageScroll = rememberScrollState()
   AppAlertDialog(
     singleRowActions = confirmContent != null,
     onDismissRequest = onCancel,
     // TV: Up/Down scroll a long message once focus has nowhere else to go.
-    modifier = modifier.tvScrollWhenFocusCannotMove(messageScroll),
+    modifier = modifier,
     title = { Text(title) },
     text = {
       Column(
@@ -100,8 +96,8 @@ fun ConfirmDialog(
         onClick = onCancel,
         modifier =
           Modifier
-            .tvInitialFocus(initialFocusRequester)
-            .tvFocusHighlight(MaterialTheme.shapes.extraLarge, focusedScale = 1.04f),
+
+            .clip(MaterialTheme.shapes.extraLarge),
       ) { Text(stringResource(R.string.generic_cancel), fontWeight = FontWeight.Medium) }
     },
     confirmButton = {
@@ -110,7 +106,7 @@ fun ConfirmDialog(
       } else {
         AppDialogTextButton(
           onClick = onConfirm,
-          modifier = Modifier.tvFocusHighlight(MaterialTheme.shapes.extraLarge, focusedScale = 1.04f),
+          modifier = Modifier.clip(MaterialTheme.shapes.extraLarge),
         ) { Text(confirmText, fontWeight = FontWeight.Bold) }
       }
     },

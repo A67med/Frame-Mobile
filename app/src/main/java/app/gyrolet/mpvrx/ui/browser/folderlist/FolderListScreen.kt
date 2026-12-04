@@ -136,9 +136,8 @@ import app.gyrolet.mpvrx.ui.browser.videolist.VideoListScreen
 import app.gyrolet.mpvrx.ui.components.InlineSearchBar
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.securefolder.SecureFolderGateScreen
 import app.gyrolet.mpvrx.ui.theme.AppMotion
-import app.gyrolet.mpvrx.ui.tv.focusableWhen
+import app.gyrolet.mpvrx.ui.components.focusableWhen
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.calculateResponsiveGridSpans
 import app.gyrolet.mpvrx.ui.utils.navigateTo
@@ -198,9 +197,6 @@ object FolderListScreen : Screen {
     searchQuery: String = "",
   ) {
     val context = LocalContext.current
-    val isTelevision =
-      app.gyrolet.mpvrx.utils.device.DeviceFormFactor
-        .isTelevision(context)
     val backstack = LocalBackStack.current
     val coroutineScope = rememberCoroutineScope()
     val folderDeletionMutex = remember { Mutex() }
@@ -265,12 +261,6 @@ object FolderListScreen : Screen {
     var renameDialogOpen by rememberSaveable { mutableStateOf(false) }
     val operationProgress by CopyPasteOps.operationProgress.collectAsState()
 
-    // Move-to-Secure-Folder state (moves every video inside the selected folders)
-    val secureFolderRepository = koinInject<app.gyrolet.mpvrx.database.repository.SecureFolderRepository>()
-    val secureFolderPreferences = koinInject<app.gyrolet.mpvrx.preferences.SecureFolderPreferences>()
-    val moveToSecureConfirmOpen = rememberSaveable { mutableStateOf(false) }
-    val moveToSecureProgressOpen = rememberSaveable { mutableStateOf(false) }
-    val secureFolderProgress by secureFolderRepository.progress.collectAsState()
 
     // Search state
     var internalSearchQuery by rememberSaveable { mutableStateOf("") }
@@ -516,41 +506,6 @@ object FolderListScreen : Screen {
         },
       )
 
-    fun moveSelectedFoldersToSecureFolder() {
-      val selectedIds = selectionManager.getSelectedItems().map { it.bucketId }.toSet()
-      if (selectedIds.isEmpty()) return
-      moveToSecureProgressOpen.value = true
-      coroutineScope.launch {
-        val allVideos =
-          app.gyrolet.mpvrx.repository.MediaFileRepository
-            .getVideosForBuckets(context, selectedIds, includeAudioOverride = if (audioOnly) true else null)
-        if (allVideos.isNotEmpty()) {
-          val result = secureFolderRepository.moveIn(context, allVideos)
-          moveToSecureProgressOpen.value = false
-          result
-            .onSuccess { batch ->
-              val message =
-                if (batch.failedIds.isEmpty()) {
-                  context.getString(R.string.secure_folder_moved_success, batch.succeededIds.size)
-                } else {
-                  context.getString(R.string.secure_folder_moved_partial, batch.succeededIds.size, batch.failedIds.size)
-                }
-              Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-            }.onFailure { error ->
-              Toast.error(
-                context,
-                context.getString(
-                  R.string.secure_folder_move_failed_details,
-                  error.localizedMessage ?: context.getString(R.string.generic_unknown_error),
-                ),
-              )
-            }
-          if (result.isSuccess) selectionManager.clear()
-        }
-        moveToSecureProgressOpen.value = false
-        viewModel.refresh()
-      }
-    }
 
     val treePickerLauncher =
       rememberLauncherForActivityResult(
@@ -767,8 +722,6 @@ object FolderListScreen : Screen {
                 onSettingsClick = {
                   backstack.navigateTo(app.gyrolet.mpvrx.ui.preferences.PreferencesScreen)
                 },
-                onTitleDoubleTap = { backstack.navigateTo(SecureFolderGateScreen) },
-                onTitleLongPress = { backstack.navigateTo(SecureFolderGateScreen) },
                 onRenameClick = null,
                 isSingleSelection = selectionManager.isSingleSelection,
                 onInfoClick = showSelectionInfo,
@@ -824,15 +777,6 @@ object FolderListScreen : Screen {
                 onSelectAll = { selectionManager.selectAll() },
                 onInvertSelection = { selectionManager.invertSelection() },
                 onDeselectAll = { selectionManager.clear() },
-                onMoveToSecureClick = {
-                  if (!secureFolderPreferences.isPinSet()) {
-                    backstack.navigateTo(SecureFolderGateScreen)
-                  } else if (secureFolderPreferences.dontAskBeforeMove.get()) {
-                    moveSelectedFoldersToSecureFolder()
-                  } else {
-                    moveToSecureConfirmOpen.value = true
-                  }
-                },
               )
             }
           },
@@ -1178,7 +1122,6 @@ object FolderListScreen : Screen {
             showMove = true,
             showRename = selectionManager.isSingleSelection && !BuildConfig.SCOPED_STORAGE_ONLY,
             showDelete = !BuildConfig.SCOPED_STORAGE_ONLY,
-            showDownscale = false,
             showAddToPlaylist = false,
             modifier = Modifier.padding(bottom = 0.dp),
           )
@@ -1214,23 +1157,7 @@ object FolderListScreen : Screen {
       }
     }
 
-    if (isTelevision && isDualPaneActive) {
-      Row(modifier = Modifier.fillMaxSize()) {
-        Box(modifier = Modifier.weight(if (selectedFolderBucketId != null) 0.4f else 1f)) {
-          FoldersPane()
-        }
-        if (selectedFolderBucketId != null) {
-          VerticalDivider(
-            modifier = Modifier.fillMaxHeight(),
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-            thickness = 1.dp,
-          )
-          Box(modifier = Modifier.weight(0.6f)) {
-            SelectedFolderContent()
-          }
-        }
-      }
-    } else if (isDualPaneActive && selectedFolderBucketId != null) {
+    if (isDualPaneActive && selectedFolderBucketId != null) {
       // Non-TV tablet split-pane remains unchanged.
       Row(modifier = Modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(0.4f)) {
@@ -1340,25 +1267,7 @@ object FolderListScreen : Screen {
       )
     }
 
-    // Move to Secure Folder — confirm (skippable via "don't ask again"), then progress
-    app.gyrolet.mpvrx.ui.securefolder.SecureConfirmDialog(
-      isOpen = moveToSecureConfirmOpen.value,
-      title = stringResource(R.string.secure_folder_move_folders_title, selectionManager.selectedCount),
-      subtitle = stringResource(R.string.secure_folder_move_folders_subtitle),
-      dontAskAgain = secureFolderPreferences.dontAskBeforeMove,
-      onConfirm = {
-        moveToSecureConfirmOpen.value = false
-        moveSelectedFoldersToSecureFolder()
-      },
-      onDismiss = { moveToSecureConfirmOpen.value = false },
-    )
 
-    app.gyrolet.mpvrx.ui.securefolder.SecureFolderProgressDialog(
-      isOpen = moveToSecureProgressOpen.value,
-      progress = secureFolderProgress,
-      label = stringResource(R.string.secure_folder_moving_progress),
-      onCancel = { secureFolderRepository.cancelOperation() },
-    )
 
     if (renameDialogOpen && selectionManager.isSingleSelection) {
       val folder = selectionManager.getSelectedItems().firstOrNull()
@@ -1627,13 +1536,7 @@ private fun GridContent(
     val isDualPaneActive = isTablet && dualPaneForTablet
     val isDualPane = isDualPaneActive && selectedFolderBucketId != null
     val focusGutter =
-      if (app.gyrolet.mpvrx.utils.device.DeviceFormFactor
-          .isTelevision(LocalContext.current)
-      ) {
-        20.dp
-      } else {
-        8.dp
-      }
+      8.dp
 
     val spansInfo = calculateResponsiveGridSpans(maxWidth = maxWidth, isDualPane = isDualPane)
     val computedColumns = spansInfo.spans / spansInfo.folderSpan
@@ -1764,13 +1667,7 @@ private fun ListContent(
   val dualPaneForTablet by browserPreferences.dualPaneForTablet.collectAsState()
   val isDualPaneActive = isTablet && dualPaneForTablet
   val focusGutter =
-    if (app.gyrolet.mpvrx.utils.device.DeviceFormFactor
-        .isTelevision(LocalContext.current)
-    ) {
-      20.dp
-    } else {
-      8.dp
-    }
+    8.dp
   val newCountByBucketId =
     remember(foldersWithNewCount) {
       foldersWithNewCount.associate { it.folder.bucketId to it.newVideoCount }

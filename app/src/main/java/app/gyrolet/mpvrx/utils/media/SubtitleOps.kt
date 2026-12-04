@@ -9,10 +9,8 @@
 
 package app.gyrolet.mpvrx.utils.media
 
-import app.gyrolet.mpvrx.domain.network.NetworkPath
 import app.gyrolet.mpvrx.preferences.MpvConfigControlledFeatures
 import app.gyrolet.mpvrx.preferences.MpvConfigOverridePolicy
-import app.gyrolet.mpvrx.repository.NetworkRepository
 import app.gyrolet.mpvrx.ui.player.PlaybackSession
 import app.gyrolet.mpvrx.utils.logging.Log
 import kotlinx.coroutines.CancellationException
@@ -21,7 +19,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
@@ -33,13 +30,11 @@ import java.nio.file.attribute.BasicFileAttributes
  */
 object SubtitleOps : KoinComponent {
   private const val TAG = "SubtitleOps"
-  private val networkRepository: NetworkRepository by inject()
   private val directoryCache = SubtitleDirectoryCache()
 
   suspend fun autoloadSubtitles(
     videoFilePath: String,
     videoFileName: String,
-    networkConnectionId: Long = -1L,
     expectedGeneration: Long? = null,
     selectFirst: Boolean = true,
   ) = withContext(Dispatchers.IO) {
@@ -49,195 +44,12 @@ object SubtitleOps : KoinComponent {
       ) {
         return@withContext
       }
-
-      // PlayerActivity is singleTask and its original launch Intent can outlive several queue
-      // selections. For a network queue, PlaybackSession is the authoritative source for the item
-      // that actually reached FILE_LOADED. Prefer that source so next/previous never reuses the
-      // first WebDAV/SMB/FTP item's cached path while discovering external subtitles.
-      val activeNetworkSource =
-        if (networkConnectionId != -1L) {
-          PlaybackSession.queue.value.currentItem
-            ?.networkSource
-        } else {
-          null
-        }
-      val effectiveVideoFilePath = activeNetworkSource?.relativePath ?: videoFilePath
-      val effectiveNetworkConnectionId = activeNetworkSource?.connectionId ?: networkConnectionId
-      if (activeNetworkSource != null &&
-        (effectiveVideoFilePath != videoFilePath || effectiveNetworkConnectionId != networkConnectionId)
-      ) {
-        Log.d(TAG, "Using active queue network source for subtitle discovery: $effectiveVideoFilePath")
-      }
-
-      // Skip file descriptor URIs (these don't have a parent directory concept)
-      if (effectiveVideoFilePath.startsWith("fd://")) return@withContext
-
-      // For content:// URIs, we can't autoload (no access to parent directory)
-      if (effectiveVideoFilePath.startsWith("content://")) return@withContext
-
-      // Check if this is a network file with connection ID (SMB/FTP/WebDAV via proxy)
-      if (effectiveNetworkConnectionId != -1L) {
-        // For network files, scan the directory using network client
-        autoloadNetworkFileSubtitles(
-          effectiveVideoFilePath,
-          videoFileName,
-          effectiveNetworkConnectionId,
-          expectedGeneration,
-          selectFirst,
-        )
-        return@withContext
-      }
-
-      // Check if this is a network stream (http, https, ftp, ftps, smb, webdav, etc.)
-      val isNetworkStream = effectiveVideoFilePath.matches(Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://.*"))
-
-      if (isNetworkStream) {
-        Log.d(TAG, "Skipping direct network subtitle autoload for: $effectiveVideoFilePath")
-        return@withContext
-      } else {
-        // For local files, scan the directory
-        autoloadLocalSubtitles(effectiveVideoFilePath, videoFileName, expectedGeneration, selectFirst)
-      }
+      if (videoFilePath.matches(Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://.*"))) return@withContext
+      autoloadLocalSubtitles(videoFilePath, videoFileName, expectedGeneration, selectFirst)
     } catch (cancellation: CancellationException) {
       throw cancellation
     } catch (e: Exception) {
       Log.e(TAG, "Error loading subtitles", e)
-    }
-  }
-
-  /**
-   * Autoload subtitles for network files (SMB/FTP/WebDAV)
-   * Uses the same bounded discovery rules as local playback, loading matching files via proxy.
-   */
-  private suspend fun autoloadNetworkFileSubtitles(
-    videoFilePath: String,
-    videoFileName: String,
-    networkConnectionId: Long,
-    expectedGeneration: Long?,
-    selectFirst: Boolean,
-  ) {
-    try {
-      Log.d(TAG, "Autoloading subtitles for network file: $videoFilePath")
-
-      // Get the network connection
-      val connection = networkRepository.getConnectionById(networkConnectionId)
-      if (connection == null) {
-        Log.w(TAG, "Network connection not found: $networkConnectionId")
-        return
-      }
-
-      // Get the directory path (parent of the video file)
-      val normalizedVideoPath = NetworkPath.from(videoFilePath)
-      val directoryPath = NetworkPath.from(normalizedVideoPath.segments.dropLast(1).joinToString("/")).value
-
-      Log.d(TAG, "Scanning directory: $directoryPath")
-
-      val subtitles =
-        SubtitleDiscovery.find(
-          directoryPath = directoryPath,
-          videoFileName = normalizedVideoPath.segments.lastOrNull() ?: videoFileName,
-          videoPath = normalizedVideoPath.value,
-          isCurrent = { isGenerationCurrent(expectedGeneration) },
-        ) { path, limit, shouldContinue ->
-          val key = "network:${connection.id}:$path"
-          directoryCache.get(key, null, limit)?.let { return@find it }
-          currentCoroutineContext().ensureActive()
-          if (!shouldContinue()) return@find SubtitleDiscovery.Listing(emptyList(), complete = false)
-          val files =
-            networkRepository.listFiles(connection, path).getOrElse { error ->
-              if (error is CancellationException) throw error
-              Log.w(TAG, "Failed to list subtitle directory: ${error.message}")
-              return@find SubtitleDiscovery.Listing(emptyList(), complete = false)
-            }
-          val parent = NetworkPath.from(path)
-          val entries =
-            files.take(limit).map { file ->
-              currentCoroutineContext().ensureActive()
-              // DLNA paths contain opaque IDs, not display names. Validate containment without
-              // rebuilding the path from the name, which could point at a different remote file.
-              val child =
-                runCatching { NetworkPath.from(file.path) }
-                  .getOrNull()
-                  ?.takeIf { it.segments.dropLast(1) == parent.segments }
-              SubtitleDiscovery.Entry(
-                name = if (child != null) file.name else "",
-                path = child?.value.orEmpty(),
-                isDirectory = child != null && file.isDirectory,
-                size = file.size,
-              )
-            }
-          SubtitleDiscovery
-            .Listing(entries, complete = files.size <= limit)
-            .also { directoryCache.put(key, null, it) }
-        }
-
-      if (subtitles.isEmpty()) {
-        Log.d(TAG, "No matching subtitle files found for: $videoFileName")
-        return
-      }
-
-      Log.d(TAG, "Found ${subtitles.size} subtitle file(s)")
-
-      // Load subtitles via proxy
-      // Dispatch JNI calls to the Main thread to prevent concurrent JNI usage/crashes.
-      withContext(Dispatchers.Main) {
-        subtitles.forEachIndexed { index, subtitle ->
-          var registeredProxyUrl: String? = null
-          try {
-            currentCoroutineContext().ensureActive()
-            if (!isGenerationCurrent(expectedGeneration)) return@forEachIndexed
-            // Extract just the filename without path for display
-            // Handle both forward slashes and backslashes
-            val displayName =
-              subtitle.name
-                .substringAfterLast('/')
-                .substringAfterLast('\\')
-                .takeIf { it.isNotBlank() } ?: subtitle.name
-
-            Log.d(
-              TAG,
-              "Processing subtitle - name: '${subtitle.name}', displayName: '$displayName', path: '${subtitle.path}'",
-            )
-
-            val proxyUrl =
-              PlaybackSession.registerAuxiliaryNetworkStream(
-                connectionId = connection.id,
-                filePath = subtitle.path,
-                fileSize = subtitle.size,
-                mimeType = "text/plain",
-                expectedGeneration = expectedGeneration,
-              ) ?: return@forEachIndexed
-            registeredProxyUrl = proxyUrl
-
-            // Keep tracks available while respecting the user's current subtitle-off state.
-            val flag = if (index == 0 && selectFirst) "select" else "auto"
-            val added =
-              expectedGeneration?.let { generation ->
-                PlaybackSession.commandForGeneration(generation, "sub-add", proxyUrl, flag, displayName)
-              } ?: run {
-                PlaybackSession.command("sub-add", proxyUrl, flag, displayName)
-                true
-              }
-            if (!added) {
-              PlaybackSession.unregisterAuxiliaryNetworkStream(proxyUrl)
-              registeredProxyUrl = null
-              return@forEachIndexed
-            }
-            Log.d(TAG, "Loaded network subtitle: '$displayName' via proxy (flag=$flag)")
-            registeredProxyUrl = null
-          } catch (cancellation: CancellationException) {
-            registeredProxyUrl?.let(PlaybackSession::unregisterAuxiliaryNetworkStream)
-            throw cancellation
-          } catch (e: Exception) {
-            registeredProxyUrl?.let(PlaybackSession::unregisterAuxiliaryNetworkStream)
-            Log.e(TAG, "Failed to load subtitle ${subtitle.name}: ${e.message}", e)
-          }
-        }
-      }
-    } catch (cancellation: CancellationException) {
-      throw cancellation
-    } catch (e: Exception) {
-      Log.e(TAG, "Error autoloading network subtitles", e)
     }
   }
 

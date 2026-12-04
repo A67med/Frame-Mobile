@@ -94,9 +94,6 @@ object AppearancePreferencesScreen : ScrollableSettingsScreen {
     val gesturePreferences = koinInject<GesturePreferences>()
     val playerPreferences = koinInject<PlayerPreferences>()
     val thumbnailRepository = koinInject<ThumbnailRepository>()
-    val television =
-      app.gyrolet.mpvrx.ui.tv
-        .isTelevision()
     val backstack = LocalBackStack.current
     val scope = rememberCoroutineScope()
     val systemDarkTheme = isSystemInDarkTheme()
@@ -769,76 +766,46 @@ object AppearancePreferencesScreen : ScrollableSettingsScreen {
             }
           }
 
-          if (!television) {
-            item {
-              PreferenceSectionHeader(
-                position = PreferenceSectionPosition.Middle,
-                title = stringResource(R.string.pref_nav_actions_section),
-              )
-            }
+          item {
+            PreferenceSectionHeader(
+              position = PreferenceSectionPosition.Middle,
+              title = stringResource(R.string.pref_nav_actions_section),
+            )
+          }
 
-            item {
-              ExpressivePreferenceGroup {
-                val showQuickPlayFab by preferences.showQuickPlayFab.collectAsState()
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.pref_quick_play_fab_title),
-                  value = showQuickPlayFab,
-                  onValueChange = preferences.showQuickPlayFab::set,
-                  title = { Text(text = stringResource(R.string.pref_quick_play_fab_title)) },
-                  summary = {
-                    Text(
-                      text = stringResource(R.string.pref_quick_play_fab_summary),
-                      color = MaterialTheme.colorScheme.outline,
-                    )
-                  },
-                  groupIndex = 0,
-                  groupSize = 2,
-                )
-                val quickPlayFabDirect by preferences.quickPlayFabDirect.collectAsState()
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.pref_quick_play_fab_direct_title),
-                  value = quickPlayFabDirect,
-                  onValueChange = preferences.quickPlayFabDirect::set,
-                  enabled = showQuickPlayFab,
-                  title = { Text(text = stringResource(R.string.pref_quick_play_fab_direct_title)) },
-                  summary = {
-                    Text(
-                      text = stringResource(R.string.pref_quick_play_fab_direct_summary),
-                      color = MaterialTheme.colorScheme.outline,
-                    )
-                  },
-                  groupIndex = 1,
-                  groupSize = 2,
-                )
-              }
-            }
-          } else {
-            // Same item count as the phone block above, so later search anchors still line up.
-            item {
-              PreferenceSectionHeader(
-                position = PreferenceSectionPosition.Middle,
-                title = stringResource(R.string.pref_nav_actions_section),
+          item {
+            ExpressivePreferenceGroup {
+              val showQuickPlayFab by preferences.showQuickPlayFab.collectAsState()
+              SwitchPreference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_quick_play_fab_title),
+                value = showQuickPlayFab,
+                onValueChange = preferences.showQuickPlayFab::set,
+                title = { Text(text = stringResource(R.string.pref_quick_play_fab_title)) },
+                summary = {
+                  Text(
+                    text = stringResource(R.string.pref_quick_play_fab_summary),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+                groupIndex = 0,
+                groupSize = 2,
               )
-            }
-
-            item {
-              ExpressivePreferenceGroup {
-                val confirmBackToExit by gesturePreferences.confirmBackToExit.collectAsState()
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.pref_tv_double_back_exit_title),
-                  value = confirmBackToExit,
-                  onValueChange = gesturePreferences.confirmBackToExit::set,
-                  title = { Text(stringResource(R.string.pref_tv_double_back_exit_title)) },
-                  summary = {
-                    Text(
-                      stringResource(R.string.pref_tv_double_back_exit_summary),
-                      color = MaterialTheme.colorScheme.outline,
-                    )
-                  },
-                  groupIndex = 0,
-                  groupSize = 1,
-                )
-              }
+              val quickPlayFabDirect by preferences.quickPlayFabDirect.collectAsState()
+              SwitchPreference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_quick_play_fab_direct_title),
+                value = quickPlayFabDirect,
+                onValueChange = preferences.quickPlayFabDirect::set,
+                enabled = showQuickPlayFab,
+                title = { Text(text = stringResource(R.string.pref_quick_play_fab_direct_title)) },
+                summary = {
+                  Text(
+                    text = stringResource(R.string.pref_quick_play_fab_direct_summary),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+                groupIndex = 1,
+                groupSize = 2,
+              )
             }
           }
 

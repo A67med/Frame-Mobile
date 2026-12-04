@@ -38,7 +38,6 @@ import app.gyrolet.mpvrx.presentation.components.ExpandableCard
 import app.gyrolet.mpvrx.presentation.components.SliderItem
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.player.FongMiMpv
 import app.gyrolet.mpvrx.ui.player.PlaybackSession
 import app.gyrolet.mpvrx.ui.player.applySubtitleLayout
 import app.gyrolet.mpvrx.ui.player.applySubtitleScales
@@ -65,10 +64,8 @@ fun SubtitlesMiscellaneousCard(
   val scaleOptions = setOf("sub-scale", "secondary-sub-scale")
   val blendOptions = setOf("blend-subtitles")
   val bidiOptions = setOf("sub-vsfilter-bidi-compat")
-  val showShift = FongMiMpv.isBuildSupported
-  val shiftOptions = if (showShift) setOf("sub-offset-y", "secondary-sub-offset-y") else emptySet()
   val miscellaneousOptions =
-    layoutOptions + scaleOptions + blendOptions + bidiOptions + shiftOptions
+    layoutOptions + scaleOptions + blendOptions + bidiOptions
   var isExpanded by remember { mutableStateOf(true) }
   ExpandableCard(
     isExpanded,
@@ -95,7 +92,7 @@ fun SubtitlesMiscellaneousCard(
         val isSecondaryActive =
           (secondarySid ?: PlaybackSession.getPropertyString("secondary-sid")?.toIntOrNull() ?: 0) > 0
         // Scale, position and (FongMi) vertical shift per track, after five switches and before reset.
-        val tilesPerTrack = if (showShift) 3 else 2
+        val tilesPerTrack = 2
         val secondaryFirstIndex = 4 + tilesPerTrack
         val connectedItemCount = secondaryFirstIndex + (if (isSecondaryActive) tilesPerTrack else 0) + 1
         SwitchPreference(
@@ -166,8 +163,6 @@ fun SubtitlesMiscellaneousCard(
         val subPos by PlaybackSession.propInt["sub-pos"].collectAsState()
         val secondarySubScale by preferences.secondarySubScale.collectAsState()
         val secondarySubPos by PlaybackSession.propInt["secondary-sub-pos"].collectAsState()
-        val subShift by preferences.subOffsetY.collectAsState()
-        val secondarySubShift by preferences.secondarySubOffsetY.collectAsState()
         PanelConnectedTile(index = 4, itemCount = connectedItemCount) {
           SliderItem(
             label =
@@ -216,22 +211,6 @@ fun SubtitlesMiscellaneousCard(
             },
           )
         }
-        if (showShift) {
-          PanelConnectedTile(index = 6, itemCount = connectedItemCount) {
-            SubtitleShiftSlider(
-              label =
-                stringResource(
-                  if (isSecondaryActive) R.string.player_sheets_sub_primary_shift else R.string.player_sheets_sub_shift,
-                ),
-              value = subShift,
-              enabled = "sub-offset-y" !in configOwnedOptions,
-              onChange = {
-                preferences.subOffsetY.set(it)
-                PlaybackSession.setPropertyInt("sub-offset-y", it)
-              },
-            )
-          }
-        }
         if (isSecondaryActive) {
           PanelConnectedTile(index = secondaryFirstIndex, itemCount = connectedItemCount) {
             SliderItem(
@@ -265,19 +244,6 @@ fun SubtitlesMiscellaneousCard(
               },
             )
           }
-          if (showShift) {
-            PanelConnectedTile(index = secondaryFirstIndex + 2, itemCount = connectedItemCount) {
-              SubtitleShiftSlider(
-                label = stringResource(R.string.player_sheets_secondary_sub_shift),
-                value = secondarySubShift,
-                enabled = "secondary-sub-offset-y" !in configOwnedOptions,
-                onChange = {
-                  preferences.secondarySubOffsetY.set(it)
-                  PlaybackSession.setPropertyInt("secondary-sub-offset-y", it)
-                },
-              )
-            }
-          }
         }
         PanelConnectedTile(index = connectedItemCount - 1, itemCount = connectedItemCount) {
           Row(
@@ -306,13 +272,6 @@ fun SubtitlesMiscellaneousCard(
                 forceRtlSubtitles = defaultForceRtl
                 PlaybackSession.setPropertyString("sub-vsfilter-bidi-compat", if (defaultForceRtl) "yes" else "no")
                 PlaybackSession.command("sub-reload")
-                if (showShift) {
-                  PlaybackSession.setPropertyInt("sub-offset-y", preferences.subOffsetY.deleteAndGet())
-                  PlaybackSession.setPropertyInt(
-                    "secondary-sub-offset-y",
-                    preferences.secondarySubOffsetY.deleteAndGet(),
-                  )
-                }
               },
             ) {
               Row {
@@ -326,26 +285,3 @@ fun SubtitlesMiscellaneousCard(
     }
   }
 }
-
-/** FongMi's whole-track shift, in percent of the frame height; positive moves up. */
-@Composable
-private fun SubtitleShiftSlider(
-  label: String,
-  value: Int,
-  enabled: Boolean,
-  onChange: (Int) -> Unit,
-) {
-  SliderItem(
-    label = label,
-    value = value,
-    valueText = if (value > 0) "+$value%" else "$value%",
-    onChange = onChange,
-    max = SUBTITLE_SHIFT_LIMIT,
-    min = -SUBTITLE_SHIFT_LIMIT,
-    enabled = enabled,
-    hapticLandmarks = listOf(0),
-    icon = { Icon(Icons.RoundedFilled.SwapVert, null) },
-  )
-}
-
-private const val SUBTITLE_SHIFT_LIMIT = 50

@@ -4,6 +4,7 @@ package com.a67med.frame.theme
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Build
+import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -37,7 +38,10 @@ class FrameBrandingTest {
         mark = ComposeView(activity).apply {
           setContent { MaterialTheme(colorScheme = current.value) { FrameMark(Modifier.fillMaxSize()) } }
         }
-        activity.addContentView(mark, ViewGroup.LayoutParams(100, 100))
+        activity.setContentView(mark, ViewGroup.LayoutParams(100, 100))
+        val exact = MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY)
+        mark.measure(exact, exact)
+        mark.layout(0, 0, 100, 100)
       }
       for (scheme in schemes) {
         scenario.onActivity { current.value = scheme }

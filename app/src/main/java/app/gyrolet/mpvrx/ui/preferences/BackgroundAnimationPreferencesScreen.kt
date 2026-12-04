@@ -67,7 +67,6 @@ import app.gyrolet.mpvrx.ui.background.RandomInterval
 import app.gyrolet.mpvrx.ui.background.drawBackdrop
 import app.gyrolet.mpvrx.ui.background.rememberActiveBackground
 import app.gyrolet.mpvrx.ui.background.rememberBackdropPalette
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
 import app.gyrolet.mpvrx.ui.preferences.components.SwitchPreference
 import app.gyrolet.mpvrx.ui.theme.AppConnectedShapeTokens
 import app.gyrolet.mpvrx.ui.theme.AppMotion
@@ -441,7 +440,7 @@ private fun ChoiceTile(
     modifier =
       modifier
         .height(tileHeight)
-        .tvFocusHighlight(shape, focusedScale = 1.01f)
+        .clip(shape)
         .appPressFeedback(interactions, pressedScale = 0.98f)
         .clip(shape)
         .selectable(

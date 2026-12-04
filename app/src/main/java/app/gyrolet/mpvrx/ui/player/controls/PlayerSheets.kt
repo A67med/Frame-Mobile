@@ -14,8 +14,6 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.ActivityResultLauncher
-import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,7 +31,6 @@ import app.gyrolet.mpvrx.preferences.MpvConfigControlledFeatures
 import app.gyrolet.mpvrx.preferences.MpvConfigOverride
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.repository.subtitle.OnlineSubtitleSearchMode
-import app.gyrolet.mpvrx.ui.browser.dialogs.subtitlePickerExtensions
 import app.gyrolet.mpvrx.ui.mediainfo.PlaybackMediaInfoSheet
 import app.gyrolet.mpvrx.ui.player.Decoder
 import app.gyrolet.mpvrx.ui.player.Panels
@@ -51,7 +48,6 @@ import app.gyrolet.mpvrx.ui.player.controls.components.sheets.ChaptersSheet
 import app.gyrolet.mpvrx.ui.player.controls.components.sheets.DecodersSheet
 import app.gyrolet.mpvrx.ui.player.controls.components.sheets.FrameNavigationSheet
 import app.gyrolet.mpvrx.ui.player.controls.components.sheets.MoreSheet
-import app.gyrolet.mpvrx.ui.player.controls.components.sheets.MusicSleepTimerSheet
 import app.gyrolet.mpvrx.ui.player.controls.components.sheets.OnlineSubtitleSearchSheet
 import app.gyrolet.mpvrx.ui.player.controls.components.sheets.PlaybackBookmarkEditor
 import app.gyrolet.mpvrx.ui.player.controls.components.sheets.PlaybackSpeedSheet
@@ -62,11 +58,7 @@ import app.gyrolet.mpvrx.ui.player.controls.components.sheets.SleepTimerSheet
 import app.gyrolet.mpvrx.ui.player.controls.components.sheets.SubtitlesSheet
 import app.gyrolet.mpvrx.ui.player.controls.components.sheets.VideoQualitySheet
 import app.gyrolet.mpvrx.ui.player.controls.components.sheets.VideoZoomSheet
-import app.gyrolet.mpvrx.ui.player.controls.components.sheets.VisualizerStyleSheet
 import app.gyrolet.mpvrx.ui.player.setTrackSelectionId
-import app.gyrolet.mpvrx.ui.tv.TvDocumentUris
-import app.gyrolet.mpvrx.ui.tv.TvPickerActivity
-import app.gyrolet.mpvrx.utils.device.DeviceFormFactor
 import dev.vivvvek.seeker.Segment
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
@@ -116,7 +108,7 @@ fun PlayerSheets(
   statisticsAvailable: Boolean = true,
 ) {
   val context = LocalContext.current
-  val isTelevision = DeviceFormFactor.isTelevision(context)
+
   val advancedPreferences = koinInject<AdvancedPreferences>()
   val storedConfigOverrides by advancedPreferences.mpvConfOverrides.collectAsState()
   val configOwnedOptions =
@@ -136,21 +128,11 @@ fun PlayerSheets(
 
   when (sheetShown) {
     Sheets.None -> {}
-    Sheets.MusicSleepTimer -> MusicSleepTimerSheet(onDismissRequest)
     Sheets.MediaInfo -> PlaybackMediaInfoSheet(onDismissRequest)
     Sheets.BookmarkEditor -> PlaybackBookmarkEditor(viewModel, { onShowSheet(Sheets.Chapters) }, onDismissRequest)
-    Sheets.AudiobookRewind,
-    Sheets.AudiobookSleepTimer,
-    ->
-      app.gyrolet.mpvrx.ui.player.controls.components.sheets.AudiobookSheet(
-        sheetShown,
-        viewModel::sleepAtCurrentChapterEnd,
-        onDismissRequest,
-      )
     Sheets.SubtitleTracks -> {
       val subtitlesPreferences = koinInject<app.gyrolet.mpvrx.preferences.SubtitlesPreferences>()
-      val savedPickerPath = subtitlesPreferences.pickerPath.get()
-      val subtitlesPicker = rememberTrackFilePicker(onAddSubtitle) { subtitlesPreferences.pickerPath.set(it) }
+      val subtitlesPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(onAddSubtitle) }
       val subtitleMimeTypes =
         arrayOf(
           "text/plain",
@@ -161,41 +143,6 @@ fun PlayerSheets(
           "text/x-ssa",
           "*/*",
         )
-      val openSystemSubtitlePicker = { subtitlesPicker.launch(TrackFileRequest(subtitleMimeTypes)) }
-
-      val currentMediaTitle = viewModel.currentMediaTitle
-      val matchToName =
-        if (currentMediaTitle.isNotBlank()) {
-          // Remove extension if present to improve matching
-          currentMediaTitle.substringBeforeLast(".")
-        } else {
-          null
-        }
-
-      var showFilePicker by remember { mutableStateOf(false) }
-
-      if (showFilePicker) {
-        app.gyrolet.mpvrx.ui.browser.dialogs.FilePickerDialog(
-          isOpen = true,
-          currentPath = savedPickerPath,
-          onDismiss = { showFilePicker = false },
-          onPathChanged = { path ->
-            if (path != null) {
-              subtitlesPreferences.pickerPath.set(path)
-            }
-          },
-          onFileSelected = { path ->
-            showFilePicker = false
-            onAddSubtitle(Uri.parse("file://$path"))
-          },
-          onSystemPickerRequest = {
-            showFilePicker = false
-            openSystemSubtitlePicker()
-          },
-          matchToName = matchToName,
-        )
-      }
-
       val isTranslating by viewModel.isTranslatingSub.composeCollectAsState()
       val translationProgress by viewModel.translationProgress.composeCollectAsState()
       val translationStatus by viewModel.translationStatus.composeCollectAsState()
@@ -218,25 +165,11 @@ fun PlayerSheets(
       SubtitlesSheet(
         tracks = subtitles.toImmutableList(),
         onToggleSubtitle = { id ->
-          if (isTelevision) {
-            viewModel.selectPrimarySubtitle(id)
-            onDismissRequest()
-          } else {
-            onToggleSubtitle(id)
-          }
+          onToggleSubtitle(id)
         },
         isSubtitleSelected = isSubtitleSelected,
         subtitleSelectionIndicator = subtitleSelectionIndicator,
-        onAddSubtitle = {
-          when {
-            isTelevision ->
-              subtitlesPicker.launch(
-                TrackFileRequest(subtitleMimeTypes, subtitlePickerExtensions, savedPickerPath, matchToName),
-              )
-            app.gyrolet.mpvrx.BuildConfig.SCOPED_STORAGE_ONLY -> openSystemSubtitlePicker()
-            else -> showFilePicker = true
-          }
-        },
+        onAddSubtitle = { subtitlesPicker.launch(subtitleMimeTypes) },
         onRemoveSubtitle = onRemoveSubtitle,
         onOpenSubtitleSettings = { onOpenPanel(Panels.SubtitleSettings) },
         onOpenSubtitleDelay = { onOpenPanel(Panels.SubtitleDelay) },
@@ -268,7 +201,7 @@ fun PlayerSheets(
           setTrackSelectionId("sid", null)
           setTrackSelectionId("secondary-sid", null)
           subtitlesPreferences.autoEnableSubtitles.set(false)
-          if (isTelevision) onDismissRequest()
+
         },
       )
     }
@@ -302,7 +235,7 @@ fun PlayerSheets(
         isOnlineSectionExpanded = isOnlineSectionExpanded,
         onToggleOnlineSection = { viewModel.toggleOnlineSection() },
         mediaTitle = viewModel.currentMediaTitle,
-        showWyzieSelection = subtitleSearchMode != OnlineSubtitleSearchMode.SUBHUB,
+        showWyzieSelection = subtitleSearchMode == OnlineSubtitleSearchMode.WYZIE || subtitleSearchMode == OnlineSubtitleSearchMode.HYBRID,
         // Autocomplete & Series Selection
         mediaSearchResults = mediaResults.toImmutableList(),
         isSearchingMedia = isSearchingMedia,
@@ -321,9 +254,7 @@ fun PlayerSheets(
     }
 
     Sheets.AudioTracks -> {
-      val audioPreferences = koinInject<app.gyrolet.mpvrx.preferences.AudioPreferences>()
-      val savedPickerPath = audioPreferences.pickerPath.get()
-      val audioPicker = rememberTrackFilePicker(onAddAudio) { audioPreferences.pickerPath.set(it) }
+      val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(onAddAudio) }
       val audioMimeTypes =
         arrayOf(
           "audio/*",
@@ -333,120 +264,13 @@ fun PlayerSheets(
           "video/*",
           "*/*",
         )
-      val openSystemAudioPicker = { audioPicker.launch(TrackFileRequest(audioMimeTypes)) }
-
-      val currentMediaTitle = viewModel.currentMediaTitle
-      val matchToName =
-        if (currentMediaTitle.isNotBlank()) {
-          currentMediaTitle.substringBeforeLast(".")
-        } else {
-          null
-        }
-
-      var showAudioFilePicker by remember { mutableStateOf(false) }
-
-      val audioAllowedExtensions =
-        remember {
-          listOf(
-            // Common compressed audio
-            "mp3",
-            "m4a",
-            "aac",
-            "ogg",
-            "oga",
-            "opus",
-            "wma",
-            // Lossless audio
-            "flac",
-            "alac",
-            "wav",
-            "wave",
-            "ape",
-            "tta",
-            "tak",
-            "aif",
-            "aiff",
-            "aifc",
-            // Multichannel & surround / cinema formats
-            "ac3",
-            "eac3",
-            "dts",
-            "dtshd",
-            "dts-hd",
-            "thd",
-            "truehd",
-            "mlp",
-            // Audio containers & video files with audio
-            "mka",
-            "mkv",
-            "mp4",
-            "webm",
-            "caf",
-            "weba",
-            // Voice / telephony
-            "amr",
-            "awb",
-            "spx",
-            "3ga",
-            // High-resolution DSD
-            "dsf",
-            "dff",
-            // Legacy / Tracker / Misc
-            "au",
-            "snd",
-            "ra",
-            "mp1",
-            "mp2",
-            "mpa",
-            "mpc",
-            "mid",
-            "midi",
-          )
-        }
-
-      if (showAudioFilePicker) {
-        app.gyrolet.mpvrx.ui.browser.dialogs.FilePickerDialog(
-          isOpen = true,
-          title =
-            androidx.compose.ui.res.stringResource(
-              app.gyrolet.mpvrx.R.string.player_sheets_external_audio_tracks,
-            ),
-          currentPath = savedPickerPath,
-          onDismiss = { showAudioFilePicker = false },
-          onPathChanged = { path ->
-            if (path != null) {
-              audioPreferences.pickerPath.set(path)
-            }
-          },
-          onFileSelected = { path ->
-            showAudioFilePicker = false
-            onAddAudio(Uri.parse("file://$path"))
-          },
-          onSystemPickerRequest = {
-            showAudioFilePicker = false
-            openSystemAudioPicker()
-          },
-          matchToName = matchToName,
-          allowedExtensions = audioAllowedExtensions,
-        )
-      }
-
       AudioTracksSheet(
         tracks = audioTracks,
         onSelect = { track ->
           onSelectAudio(track)
-          if (isTelevision) onDismissRequest()
+
         },
-        onAddAudioTrack = {
-          when {
-            isTelevision ->
-              audioPicker.launch(
-                TrackFileRequest(audioMimeTypes, audioAllowedExtensions, savedPickerPath, matchToName),
-              )
-            app.gyrolet.mpvrx.BuildConfig.SCOPED_STORAGE_ONLY -> openSystemAudioPicker()
-            else -> showAudioFilePicker = true
-          }
-        },
+        onAddAudioTrack = { audioPicker.launch(audioMimeTypes) },
         onOpenDelayPanel = { onOpenPanel(Panels.AudioDelay) },
         onOpenEqualizerSheet = { onShowSheet(Sheets.Equalizer) },
         delayControlEnabled = "audio-delay" !in configOwnedOptions,
@@ -502,7 +326,7 @@ fun PlayerSheets(
         onEnterFiltersPanel = { onOpenPanel(Panels.VideoFilters) },
         onEnterLuaScriptsPanel = { onOpenPanel(Panels.LuaScripts) },
         onEnterSettingsPanel =
-          if (!isTelevision && !isAudioOnly) ({ onOpenPanel(Panels.PlayerSettings) }) else null,
+          if (!isAudioOnly) ({ onOpenPanel(Panels.PlayerSettings) }) else null,
         onEnterEqualizerSheet = { onShowSheet(Sheets.Equalizer) },
         anime4KUiState = anime4KUiState,
         onAnime4KModeSelected = viewModel::selectAnime4KMode,
@@ -612,18 +436,6 @@ fun PlayerSheets(
     }
 
     Sheets.Playlist -> {
-      val playbackState by app.gyrolet.mpvrx.ui.player.PlaybackSession.state
-        .composeCollectAsState()
-      if (playbackState.currentItem?.audiobook != null) {
-        ChaptersSheetWithBookmarks(
-          viewModel = viewModel,
-          chapters = chapters,
-          chapter = chapter,
-          onSeekToChapter = onSeekToChapter,
-          onShowSheet = onShowSheet,
-          onDismissRequest = onDismissRequest,
-        )
-      } else {
         // Observe playlist updates
         val playlist by viewModel.playlistItems.collectAsState()
         val isAudioOnly by viewModel.isAudioOnly.collectAsState()
@@ -651,10 +463,9 @@ fun PlayerSheets(
             isSwipeActive = isPlaylistSwipeActive,
             swipeOffset = playlistSwipeOffset,
             isAudioOnly = isAudioOnly,
-            onOpenSleepTimer = if (isAudioOnly) ({ onShowSheet(Sheets.MusicSleepTimer) }) else null,
+            onOpenSleepTimer = null,
           )
         }
-      }
     }
 
     Sheets.AmbientConfig -> {
@@ -708,11 +519,6 @@ fun PlayerSheets(
       val sampleRate by app.gyrolet.mpvrx.ui.player.PlaybackSession.propInt["audio-params/samplerate"]
         .collectAsState()
       androidx.compose.runtime.key(playback.generation) {
-        val artwork =
-          rememberAudioAlbumArt(
-            pathOrUri = playback.currentItem?.originalUri,
-            artworkUri = playback.currentItem?.artworkUri,
-          )
         val properties by produceState<List<AudioPropertyItem>?>(
           null,
           playback.phase,
@@ -726,57 +532,10 @@ fun PlayerSheets(
           properties = properties.orEmpty(),
           onDismissRequest = onDismissRequest,
           isLoading = properties == null,
-          artwork = artwork,
           mediaTitle = playback.currentItem?.title,
           artistName = playback.currentItem?.artist,
         )
       }
-    }
-
-    Sheets.VisualizerStyle -> {
-      val audioPreferences = koinInject<app.gyrolet.mpvrx.preferences.AudioPreferences>()
-      val audioVisualizerStyle by audioPreferences.audioVisualizerStyle.collectAsState()
-      VisualizerStyleSheet(
-        selectedStyle = audioVisualizerStyle,
-        onSelectStyle = { audioPreferences.audioVisualizerStyle.set(it) },
-        onDismissRequest = onDismissRequest,
-      )
-    }
-
-    Sheets.Lyrics -> {
-      app.gyrolet.mpvrx.ui.player.controls.components.sheets.LyricsSheet(
-        viewModel = viewModel,
-        onDismiss = onDismissRequest,
-        onOpenProviderSheet = {
-          viewModel.lyricsProviderSheetOrigin = Sheets.Lyrics
-          onShowSheet(Sheets.LyricsProvider)
-        },
-      )
-    }
-
-    Sheets.LyricsProvider -> {
-      app.gyrolet.mpvrx.ui.player.controls.components.sheets.LyricsProviderSheet(
-        viewModel = viewModel,
-        onDismissRequest = {
-          val origin = viewModel.lyricsProviderSheetOrigin
-          viewModel.lyricsProviderSheetOrigin = Sheets.None
-          onShowSheet(origin)
-        },
-      )
-    }
-
-    Sheets.LyricsTranslate -> {
-      app.gyrolet.mpvrx.ui.player.controls.components.sheets.LyricsTranslateDialog(
-        viewModel = viewModel,
-        onDismiss = onDismissRequest,
-      )
-    }
-
-    Sheets.LyricsEditor -> {
-      app.gyrolet.mpvrx.ui.player.controls.components.sheets.LyricsEditorSheet(
-        viewModel = viewModel,
-        onDismiss = { onShowSheet(viewModel.finishLyricsEditing()) },
-      )
     }
 
     Sheets.Scopes -> {
@@ -786,64 +545,6 @@ fun PlayerSheets(
         onSelectAudio = onSelectAudio,
         onDismissRequest = onDismissRequest,
       )
-    }
-  }
-}
-
-private class TrackFileRequest(
-  val mimeTypes: Array<String>,
-  val extensions: List<String> = emptyList(),
-  val initialPath: String? = null,
-  val matchToName: String? = null,
-)
-
-private class TrackFileContract : ActivityResultContract<TrackFileRequest, Uri?>() {
-  private val openDocument = ActivityResultContracts.OpenDocument()
-
-  override fun createIntent(
-    context: Context,
-    input: TrackFileRequest,
-  ): Intent =
-    openDocument.createIntent(context, input.mimeTypes).apply {
-      if (input.extensions.isNotEmpty()) {
-        putExtra(TvPickerActivity.EXTRA_EXTENSIONS, input.extensions.toTypedArray())
-        putExtra(TvPickerActivity.EXTRA_INITIAL_PATH, input.initialPath)
-        putExtra(TvPickerActivity.EXTRA_MATCH_TO_NAME, input.matchToName)
-      }
-    }
-
-  override fun parseResult(
-    resultCode: Int,
-    intent: Intent?,
-  ): Uri? = openDocument.parseResult(resultCode, intent)
-}
-
-@Composable
-private fun rememberTrackFilePicker(
-  onPicked: (Uri) -> Unit,
-  onLocalFolderSelected: (String) -> Unit,
-): ActivityResultLauncher<TrackFileRequest> {
-  val context = LocalContext.current
-  val scope = rememberCoroutineScope()
-  val contract = remember { TrackFileContract() }
-  return rememberLauncherForActivityResult(contract) { uri ->
-    if (uri == null) return@rememberLauncherForActivityResult
-    if (uri.authority != TvDocumentUris.authority(context)) {
-      onPicked(uri)
-    } else {
-      scope.launch {
-        val localFile =
-          withContext(Dispatchers.IO) {
-            try {
-              TvDocumentUris.file(context, DocumentsContract.getDocumentId(uri)).takeIf(File::canRead)
-            } catch (_: IOException) {
-              null // Let the player report an unavailable document through its existing URI path.
-            }
-          }
-        localFile?.parent?.let(onLocalFolderSelected)
-        // Keep the real path for mpv formats with sidecar files (e.g. .idx + .sub).
-        onPicked(localFile?.let(Uri::fromFile) ?: uri)
-      }
     }
   }
 }

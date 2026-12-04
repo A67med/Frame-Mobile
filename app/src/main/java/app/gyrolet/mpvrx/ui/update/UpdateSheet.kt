@@ -41,7 +41,6 @@ import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.domain.update.Release
 import app.gyrolet.mpvrx.presentation.components.ResponsiveBottomSheet
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.tv.tvScrollWhenFocusCannotMove
 import com.mikepenz.markdown.m3.Markdown
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -60,7 +59,6 @@ fun UpdateSheet(
   onDownload: () -> Unit,
   onCancelDownload: () -> Unit,
   onInstall: () -> Unit,
-  onIgnore: () -> Unit,
   onRetryCheck: () -> Unit,
 ) {
   val release = state.release
@@ -90,7 +88,7 @@ fun UpdateSheet(
           .navigationBarsPadding()
           .padding(horizontal = 16.dp)
           // TV: Up/Down scroll the release notes once focus has nowhere else to go.
-          .tvScrollWhenFocusCannotMove(notesScroll),
+          ,
     ) {
       Column(
         modifier = Modifier.weight(1f, fill = false).verticalScroll(notesScroll),
@@ -106,8 +104,8 @@ fun UpdateSheet(
             Text(stringResource(R.string.ui_check_for_updates_now), style = MaterialTheme.typography.bodySmall)
           }
         }
-        if (state.checkError) {
-          Text(stringResource(R.string.update_check_failed), color = MaterialTheme.colorScheme.error)
+        state.checkError?.let { error ->
+          Text(error, color = MaterialTheme.colorScheme.error)
           TextButton(onClick = onRetryCheck, enabled = !state.isDownloading) {
             Text(stringResource(R.string.ui_retry))
           }
@@ -172,11 +170,8 @@ fun UpdateSheet(
         if (state.isDownloading) {
           TextButton(onClick = onCancelDownload) { Text(stringResource(R.string.generic_cancel)) }
         }
-        if (!busy && !state.readyToInstall && release != null) {
-          TextButton(onClick = onIgnore, enabled = !state.selecting) { Text(stringResource(R.string.ui_ignore)) }
-        }
         if (!busy) {
-          TextButton(onClick = onDismiss) { Text(stringResource(R.string.generic_cancel)) }
+          TextButton(onClick = onDismiss) { Text(if (release != null) "Later" else "Close") }
           if (release != null && asset != null) {
             Button(
               onClick = if (state.readyToInstall) onInstall else onDownload,

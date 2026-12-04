@@ -12,10 +12,6 @@ package app.gyrolet.mpvrx.preferences
 import app.gyrolet.mpvrx.preferences.preference.Preference
 import app.gyrolet.mpvrx.preferences.preference.PreferenceStore
 import app.gyrolet.mpvrx.preferences.preference.getEnum
-import app.gyrolet.mpvrx.ui.browser.music.MusicSortField
-import app.gyrolet.mpvrx.ui.browser.music.MusicSortOrder
-import app.gyrolet.mpvrx.ui.browser.music.MusicViewMode
-import app.gyrolet.mpvrx.utils.device.DeviceFormFactor
 
 /**
  * Preferences for the video browser (folder and video lists)
@@ -56,7 +52,6 @@ class BrowserPreferences(
   }
 
   // TV boxes decode thumbnails slowly enough to stall D-pad navigation, so TV starts without them.
-  private val television = DeviceFormFactor.isTelevision(context)
 
   // Folder sorting preferences
   val folderSortType = preferenceStore.getEnum("folder_sort_type", FolderSortType.Title)
@@ -120,7 +115,7 @@ class BrowserPreferences(
       defaultLayoutMode = MediaLayoutMode.GRID,
       inheritGlobalLayout = false,
     )
-  val recentView = BrowserPageViewPreferences(preferenceStore, "recent", thumbnailsByDefault = !television)
+  val recentView = BrowserPageViewPreferences(preferenceStore, "recent", thumbnailsByDefault = true)
   val playlistView =
     BrowserPageViewPreferences(
       preferenceStore,
@@ -130,29 +125,7 @@ class BrowserPreferences(
       inheritGlobalThumbnails = false,
     )
   val playlistItemView =
-    BrowserPageViewPreferences(preferenceStore, "playlist_item", thumbnailsByDefault = !television)
-
-  // Music view mode and sorting preferences
-  val musicViewMode = preferenceStore.getEnum("music_view_mode", MusicViewMode.GRID)
-  val musicSortField = preferenceStore.getEnum("music_sort_field", MusicSortField.TITLE)
-  val musicSortOrder = preferenceStore.getEnum("music_sort_order", MusicSortOrder.ASCENDING)
-
-  // Audiobook view mode and sorting preferences
-  val audiobookSortType = preferenceStore.getEnum("audiobook_sort_type", AudiobookSortType.Title)
-  val audiobookSortOrder = preferenceStore.getEnum("audiobook_sort_order", SortOrder.Ascending)
-  val audiobookLayoutMode = preferenceStore.getEnum("audiobook_layout_mode", MediaLayoutMode.LIST)
-
-  // Network sorting preferences
-  val networkSortType = preferenceStore.getEnum("network_sort_type", NetworkSortType.Title)
-  val networkSortOrder = preferenceStore.getEnum("network_sort_order", SortOrder.Ascending)
-  val networkLayoutMode = preferenceStore.getEnum("network_layout_mode", MediaLayoutMode.LIST)
-  val jellyfinLayoutMode = preferenceStore.getEnum("jellyfin_layout_mode", MediaLayoutMode.GRID)
-  val jellyfinMusicViewMode = preferenceStore.getEnum("jellyfin_music_view_mode", MusicViewMode.GRID)
-  val jellyfinMusicSortField = preferenceStore.getEnum("jellyfin_music_sort_field", MusicSortField.TITLE)
-  val jellyfinMusicSortOrder = preferenceStore.getEnum("jellyfin_music_sort_order", MusicSortOrder.ASCENDING)
-  val navidromeViewMode = preferenceStore.getEnum("navidrome_view_mode", MusicViewMode.GRID)
-  val navidromeSortField = preferenceStore.getEnum("navidrome_sort_field", MusicSortField.TITLE)
-  val navidromeSortOrder = preferenceStore.getEnum("navidrome_sort_order", MusicSortOrder.ASCENDING)
+    BrowserPageViewPreferences(preferenceStore, "playlist_item", thumbnailsByDefault = true)
 
   val folderViewMode = preferenceStore.getEnum("folder_view_mode", FolderViewMode.AlbumView)
   val dualPaneForTablet = preferenceStore.getBoolean("dual_pane_for_tablet", true)
@@ -174,7 +147,7 @@ class BrowserPreferences(
   val showDurationField = preferenceStore.getBoolean("show_duration_field", false)
 
   // Visibility preferences for video card chips
-  val showVideoThumbnails = preferenceStore.getBoolean("show_video_thumbnails", !television)
+  val showVideoThumbnails = preferenceStore.getBoolean("show_video_thumbnails", true)
   val thumbnailGenerator = preferenceStore.getEnum("thumbnail_generator", ThumbnailGenerator.Auto)
   val thumbnailMode = preferenceStore.getEnum("thumbnail_mode", ThumbnailMode.Smart)
   val thumbnailFramePosition = preferenceStore.getFloat("thumbnail_frame_position", 33f)
@@ -407,48 +380,6 @@ enum class VideoSortType {
         Duration -> "Duration"
         Date -> "Date"
         Size -> "Size"
-      }
-}
-
-/**
- * Network sorting options
- */
-enum class NetworkSortType {
-  Title,
-  Date,
-  Size,
-  ;
-
-  val displayName: String
-    get() =
-      when (this) {
-        Title -> "Title"
-        Date -> "Date"
-        Size -> "Size"
-      }
-}
-
-/**
- * Audiobook sorting options
- */
-enum class AudiobookSortType {
-  Title,
-  Author,
-  Duration,
-  Progress,
-  LastPlayed,
-  DateAdded,
-  ;
-
-  val displayName: String
-    get() =
-      when (this) {
-        Title -> "Title"
-        Author -> "Author"
-        Duration -> "Duration"
-        Progress -> "Progress"
-        LastPlayed -> "Recent"
-        DateAdded -> "Date Added"
       }
 }
 

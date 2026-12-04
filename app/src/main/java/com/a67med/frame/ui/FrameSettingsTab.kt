@@ -6,6 +6,8 @@
 
 package com.a67med.frame.ui
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.selection.toggleable
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -55,6 +58,7 @@ import app.gyrolet.mpvrx.preferences.SubtitlesPreferences
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.ui.icons.AppIcon
 import app.gyrolet.mpvrx.ui.icons.Icons
+import app.gyrolet.mpvrx.ui.preferences.AiIntegrationScreen
 import app.gyrolet.mpvrx.ui.preferences.AboutScreen
 import app.gyrolet.mpvrx.ui.preferences.AdvancedPreferencesScreen
 import app.gyrolet.mpvrx.ui.preferences.AudioPreferencesScreen
@@ -86,21 +90,21 @@ fun FrameSettingsTab(
   val backStack = LocalBackStack.current
   val scope = rememberCoroutineScope()
   val framePrefs = koinInject<FramePreferences>()
-  val subPrefs = koinInject<SubtitlesPreferences>()
   val radarCacheDao = koinInject<RadarCacheDao>()
 
   val offlineOnly by framePrefs.offlineModeOnly.collectAsState()
   val autoScan by framePrefs.autoScanOnLaunch.collectAsState()
   val tmdbKey by framePrefs.tmdbApiKey.collectAsState()
   val osApiKey by framePrefs.openSubtitlesApiKey.collectAsState()
-  val osV3Fallback by framePrefs.enableOpenSubtitlesV3Fallback.collectAsState()
 
 
-  var showTmdbDialog by remember { mutableStateOf(false) }
-  var showOpenSubtitlesDialog by remember { mutableStateOf(false) }
+  var showTmdbDialog by rememberSaveable { mutableStateOf(false) }
+  var showOpenSubtitlesDialog by rememberSaveable { mutableStateOf(false) }
   var statusToast by remember { mutableStateOf<String?>(null) }
   var artworkSize by remember { mutableStateOf<Long?>(null) }
   var radarSize by remember { mutableStateOf<Long?>(null) }
+  var reset by rememberSaveable { mutableStateOf(false) }
+  val settingsManager = koinInject<app.gyrolet.mpvrx.preferences.SettingsManager>()
   var clearCache by remember { mutableStateOf(false) }
 
   suspend fun updateCacheSize() {
@@ -110,8 +114,20 @@ fun FrameSettingsTab(
   LaunchedEffect(Unit) { updateCacheSize() }
 
   var query by rememberSaveable { mutableStateOf("") }
+  val listState = rememberLazyListState()
   var searching by rememberSaveable { mutableStateOf(false) }
-  val rows = listOf(
+  val recovery = koinInject<app.gyrolet.mpvrx.database.repository.SecureFolderRepository>()
+  LaunchedEffect(searching) { if (searching) listState.scrollToItem(0) }
+  var pendingRecovery by remember { mutableStateOf(0) }
+  var showRecovery by remember { mutableStateOf(false) }
+  LaunchedEffect(recovery) { pendingRecovery = recovery.pending(context) }
+  if (showRecovery) LegacyRecoveryDialog(recovery, pendingRecovery) {
+    showRecovery = false
+    scope.launch { pendingRecovery = recovery.pending(context) }
+  }
+  val rows = listOfNotNull(
+    if (pendingRecovery > 0) Setting("Application", Icons.RoundedFilled.Refresh, "Recover private media",
+      "$pendingRecovery remaining from a previous version") { showRecovery = true } else null,
     Setting("Appearance", Icons.RoundedFilled.Palette, "Theme Studio", "Colors, typography and navigation island") { backStack.navigateTo(FrameThemeStudioScreen) },
     Setting("Library and storage", Icons.RoundedFilled.FolderOpen, "Source and excluded folders", "Choose where Frame looks for videos") { backStack.navigateTo(FrameSourceFoldersScreen) },
     Setting("Library and storage", Icons.RoundedFilled.Refresh, "Automatically refresh library", "Check sources when you return", autoScan) { framePrefs.autoScanOnLaunch.set(!autoScan) },
@@ -121,26 +137,28 @@ fun FrameSettingsTab(
     Setting("Playback", Icons.RoundedFilled.Gesture, "Gestures", "Seek, volume and brightness") { backStack.navigateTo(GesturePreferencesScreen) },
     Setting("Playback", Icons.RoundedFilled.GridView, "Player controls", "Portrait and landscape buttons") { backStack.navigateTo(PlayerControlsPreferencesScreen) },
     Setting("Subtitles", Icons.RoundedFilled.Subtitles, "Subtitle appearance and timing", "Font, language, position and delay") { backStack.navigateTo(SubtitlesPreferencesScreen) },
+    Setting("Subtitles", Icons.RoundedFilled.Subtitles, "AI Subtitles", "Speech recognition and subtitle translation") { backStack.navigateTo(AiIntegrationScreen) },
     Setting("Subtitles", Icons.RoundedFilled.Subtitles, "OpenSubtitles", if (osApiKey.isBlank()) "Add an API key or account" else "Connected") { showOpenSubtitlesDialog = true },
     Setting("Metadata services", Icons.RoundedFilled.Movie, "TMDB", if (tmdbKey.isBlank()) "Connect for metadata and Radar" else "Connected") { showTmdbDialog = true },
     Setting("Metadata services", Icons.RoundedFilled.LinkOff, "Offline mode", "Use cached artwork and metadata", offlineOnly) { framePrefs.offlineModeOnly.set(!offlineOnly) },
     Setting("Application", Icons.RoundedFilled.Delete, "Cache management", artworkSize?.let { "Artwork " + Formatter.formatShortFileSize(context, it) +
-      " · Radar " + Formatter.formatShortFileSize(context, radarSize ?: 0L) } ?: "Measuring cache…") { clearCache = true },
+      " · Metadata and Radar " + Formatter.formatShortFileSize(context, radarSize ?: 0L) } ?: "Measuring cache…") { clearCache = true },
+    Setting("Application", Icons.RoundedFilled.Refresh, "Reset settings", "Restore playback and appearance defaults") { reset = true },
     Setting("Application", Icons.RoundedFilled.Tune, "Advanced settings", "Backup, restore and mpv configuration") { backStack.navigateTo(AdvancedPreferencesScreen) },
     Setting("Application", Icons.RoundedFilled.Info, "About Frame", "Version and licenses") { backStack.navigateTo(AboutScreen) },
   )
   val matches = rows.filter { row -> listOf(row.section, row.title, row.detail).any { it.contains(query.trim(), ignoreCase = true) } }
   val resources = androidx.compose.ui.platform.LocalResources.current
   val details = remember(query, resources) {
-    SearchablePreferences.search(query, includeSecureFolder = false, screens = setOf(
+    SearchablePreferences.search(query, screens = setOf(
       PlayerPreferencesScreen, DecoderPreferencesScreen, AudioPreferencesScreen, GesturePreferencesScreen,
-      PlayerControlsPreferencesScreen, SubtitlesPreferencesScreen, LiquidGlassPreferencesScreen,
+      PlayerControlsPreferencesScreen, SubtitlesPreferencesScreen, AiIntegrationScreen, LiquidGlassPreferencesScreen,
     ), getStringRes = resources::getString)
   }
   Scaffold(containerColor = Color.Transparent, contentWindowInsets = WindowInsets(0), topBar = {
     FrameBrandTopBar(title = "Settings", onSearchClick = { searching = !searching; query = "" })
   }) { padding ->
-    LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomContentPadding + 16.dp),
+    LazyColumn(Modifier.fillMaxSize().padding(padding), state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomContentPadding + 16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp)) {
       if (searching) item {
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Search settings") }, singleLine = true)
@@ -215,11 +233,26 @@ fun FrameSettingsTab(
     }
   }
 
+  if (reset) AlertDialog(
+    onDismissRequest = { reset = false },
+    title = { Text("Reset settings?") },
+    text = { Text("Restore default playback and appearance settings. Your library, history, service credentials and player configuration files are kept.") },
+    dismissButton = { TextButton(onClick = { reset = false }) { Text("Cancel") } },
+    confirmButton = { TextButton(onClick = {
+      reset = false
+      scope.launch {
+        statusToast = withContext(Dispatchers.IO) {
+          runCatching { settingsManager.resetSettings() }.fold({ "Settings reset" }, { "Could not save settings" })
+        }
+      }
+    }) { Text("Reset") } },
+  )
+
   if (clearCache) {
     AlertDialog(
       onDismissRequest = { clearCache = false },
       title = { Text("Clear cache?") },
-      text = { Text("Remove cached artwork and Radar data. Frame can fetch them again when online.") },
+      text = { Text("Remove cached artwork, movie and series details, and Radar pages. Frame can fetch them again when online.") },
       dismissButton = { TextButton(onClick = { clearCache = false }) { Text("Cancel") } },
       confirmButton = {
         TextButton(onClick = {
@@ -237,18 +270,25 @@ fun FrameSettingsTab(
     )
   }
 
-  if (showTmdbDialog) {
-    var keyDraft by remember { mutableStateOf(tmdbKey) }
+  if (showTmdbDialog) TmdbDialog { showTmdbDialog = false }
+  if (showOpenSubtitlesDialog) OpenSubtitlesDialog { showOpenSubtitlesDialog = false }
+}
+
+@Composable
+internal fun TmdbDialog(onClose: () -> Unit) {
+  val framePrefs = koinInject<FramePreferences>()
+    var keyDraft by rememberSaveable { mutableStateOf(framePrefs.tmdbApiKey.get()) }
     AlertDialog(
-      onDismissRequest = { showTmdbDialog = false },
+      onDismissRequest = { onClose() },
       title = { Text("TMDB Metadata Service") },
       text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(
-            "Paste your free TMDB v3 API key or v4 Read Access Token. Stored locally on your device only.",
+            "Enter your TMDB v3 API key or v4 Read Access Token. Stored locally on your device only.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
+          ApiKeyGuide(tmdb = true)
           OutlinedTextField(
             value = keyDraft,
             onValueChange = { keyDraft = it },
@@ -261,31 +301,34 @@ fun FrameSettingsTab(
       confirmButton = {
         Button(onClick = {
           framePrefs.tmdbApiKey.set(keyDraft.trim())
-          statusToast = if (keyDraft.isBlank()) "Cleared TMDB key" else "Saved TMDB credentials"
-          showTmdbDialog = false
+          onClose()
         }) { Text("Save") }
       },
-      dismissButton = { TextButton(onClick = { showTmdbDialog = false }) { Text("Cancel") } },
+      dismissButton = { TextButton(onClick = { onClose() }) { Text("Cancel") } },
     )
   }
 
-  if (showOpenSubtitlesDialog) {
-    var apiKeyDraft by remember { mutableStateOf(framePrefs.openSubtitlesApiKey.get()) }
-    var userDraft by remember { mutableStateOf(framePrefs.openSubtitlesUsername.get()) }
-    var passDraft by remember { mutableStateOf(framePrefs.openSubtitlesPassword.get()) }
-    var langsDraft by remember { mutableStateOf(subPrefs.subtitleSearchLanguages.get().joinToString(",")) }
-    var v3Draft by remember { mutableStateOf(osV3Fallback) }
+@Composable
+internal fun OpenSubtitlesDialog(onClose: () -> Unit) {
+  val framePrefs = koinInject<FramePreferences>()
+  val subPrefs = koinInject<SubtitlesPreferences>()
+    var apiKeyDraft by rememberSaveable { mutableStateOf(framePrefs.openSubtitlesApiKey.get()) }
+    var userDraft by rememberSaveable { mutableStateOf(framePrefs.openSubtitlesUsername.get()) }
+    var passDraft by rememberSaveable { mutableStateOf(framePrefs.openSubtitlesPassword.get()) }
+    var langsDraft by rememberSaveable { mutableStateOf(subPrefs.subtitleSearchLanguages.get().joinToString(",")) }
+    var v3Draft by rememberSaveable { mutableStateOf(framePrefs.enableOpenSubtitlesV3Fallback.get()) }
 
     AlertDialog(
-      onDismissRequest = { showOpenSubtitlesDialog = false },
+      onDismissRequest = { onClose() },
       title = { Text("OpenSubtitles Provider") },
       text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(
-            "Configure your OpenSubtitles.com REST API v1 key (and optional account login for higher daily download quota). Credentials stay local.",
+            "Enter your OpenSubtitles.com API key. You can also sign in with your account.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
+          ApiKeyGuide(tmdb = false)
           OutlinedTextField(
             value = apiKeyDraft,
             onValueChange = { apiKeyDraft = it },
@@ -330,11 +373,40 @@ fun FrameSettingsTab(
           framePrefs.enableOpenSubtitlesV3Fallback.set(v3Draft)
           val langs = langsDraft.split(",").map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet().ifEmpty { setOf("ar", "en") }
           subPrefs.subtitleSearchLanguages.set(langs)
-          statusToast = "Saved OpenSubtitles settings"
-          showOpenSubtitlesDialog = false
+          onClose()
         }) { Text("Save") }
       },
-      dismissButton = { TextButton(onClick = { showOpenSubtitlesDialog = false }) { Text("Cancel") } },
+      dismissButton = { TextButton(onClick = { onClose() }) { Text("Cancel") } },
     )
+  }
+
+@Composable
+private fun ApiKeyGuide(tmdb: Boolean) {
+  var expanded by rememberSaveable { mutableStateOf(false) }
+  TextButton(onClick = { expanded = !expanded }) { Text("How to get an API key?") }
+  if (expanded) {
+    val context = LocalContext.current
+    val links = if (tmdb) listOf(
+      "Create a TMDB account" to "https://www.themoviedb.org/signup",
+      "Open API settings" to "https://www.themoviedb.org/settings/api",
+    ) else listOf(
+      "Create an OpenSubtitles account" to "https://www.opensubtitles.com/en/users/sign_up",
+      "Manage API consumers" to "https://www.opensubtitles.com/en/consumers",
+      "API documentation" to "https://opensubtitles.stoplight.io/docs/opensubtitles-api",
+    )
+    for ((label, url) in links) TextButton(onClick = { context.openFrameLink(url) }) { Text(label) }
+    Text(if (tmdb) "Request API access in your account settings. Copy the v3 API key or v4 Read Access Token here."
+      else "Create an API consumer if needed, then copy its API key here. Username and password are optional account credentials.",
+      style = MaterialTheme.typography.bodySmall)
+  }
+}
+
+internal fun android.content.Context.openFrameLink(url: String) {
+  try {
+    startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+  } catch (_: android.content.ActivityNotFoundException) {
+    android.widget.Toast.makeText(this, "No browser available", android.widget.Toast.LENGTH_SHORT).show()
+  } catch (_: SecurityException) {
+    android.widget.Toast.makeText(this, "Could not open this link", android.widget.Toast.LENGTH_SHORT).show()
   }
 }

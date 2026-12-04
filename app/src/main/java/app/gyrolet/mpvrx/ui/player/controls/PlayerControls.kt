@@ -9,15 +9,8 @@
 
 package app.gyrolet.mpvrx.ui.player.controls
 
-import android.content.Intent
+import app.gyrolet.mpvrx.preferences.preference.minusAssign
 import android.content.res.Configuration.ORIENTATION_PORTRAIT
-import android.database.ContentObserver
-import android.media.AudioManager
-import android.os.Handler
-import android.os.Looper
-import android.provider.Settings
-import android.view.View
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -76,7 +69,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
@@ -87,7 +79,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -132,7 +123,6 @@ import app.gyrolet.mpvrx.preferences.PlayerButton
 import app.gyrolet.mpvrx.preferences.PlayerPreferences
 import app.gyrolet.mpvrx.preferences.allPlayerButtons
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
-import app.gyrolet.mpvrx.preferences.preference.minusAssign
 import app.gyrolet.mpvrx.preferences.preference.plusAssign
 import app.gyrolet.mpvrx.ui.components.SwipeDismissibleToast
 import app.gyrolet.mpvrx.ui.icons.Icon
@@ -142,11 +132,8 @@ import app.gyrolet.mpvrx.ui.liquidglass.LiquidPillButton
 import app.gyrolet.mpvrx.ui.liquidglass.LocalKyantPlayerBackdrop
 import app.gyrolet.mpvrx.ui.liquidglass.LocalPlayerHdrOutputEnabled
 import app.gyrolet.mpvrx.ui.liquidglass.LocalPlayerLiquidGlassActive
-import app.gyrolet.mpvrx.ui.player.DeclaredPlaybackMediaKind
 import app.gyrolet.mpvrx.ui.player.Decoder.Companion.getDecoderFromValue
-import app.gyrolet.mpvrx.ui.player.InAppMusicSheetState
 import app.gyrolet.mpvrx.ui.player.MPVView
-import app.gyrolet.mpvrx.ui.player.MediaPlaybackService
 import app.gyrolet.mpvrx.ui.player.Panels
 import app.gyrolet.mpvrx.ui.player.PlaybackPhase
 import app.gyrolet.mpvrx.ui.player.PlaybackSession
@@ -161,7 +148,6 @@ import app.gyrolet.mpvrx.ui.player.buildControlsExitH
 import app.gyrolet.mpvrx.ui.player.buildControlsExitV
 import app.gyrolet.mpvrx.ui.player.components.VideoGlassBackdropSource
 import app.gyrolet.mpvrx.ui.player.components.rememberVideoGlassSource
-import app.gyrolet.mpvrx.ui.player.components.rememberViewGlassSource
 import app.gyrolet.mpvrx.ui.player.controls.components.AnimatedPlayPauseIcon
 import app.gyrolet.mpvrx.ui.player.controls.components.BrightnessSlider
 import app.gyrolet.mpvrx.ui.player.controls.components.BufferingPhase
@@ -180,19 +166,12 @@ import app.gyrolet.mpvrx.ui.player.controls.components.asPlayerButtonBackground
 import app.gyrolet.mpvrx.ui.player.controls.components.playerButtonColorScheme
 import app.gyrolet.mpvrx.ui.player.controls.components.playerButtonContentColor
 import app.gyrolet.mpvrx.ui.player.controls.components.rememberBufferingState
-import app.gyrolet.mpvrx.ui.player.controls.components.rememberTvInitialFocusRequester
 import app.gyrolet.mpvrx.ui.player.controls.components.sheets.toFixed
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
-import app.gyrolet.mpvrx.ui.player.controls.components.tvInitialFocus
-import app.gyrolet.mpvrx.ui.player.declaredMediaKind
 import app.gyrolet.mpvrx.ui.player.shouldUseTextureRendering
 import app.gyrolet.mpvrx.ui.theme.playerRippleConfiguration
 import app.gyrolet.mpvrx.ui.theme.spacing
-import app.gyrolet.mpvrx.utils.device.DeviceFormFactor
 import app.gyrolet.mpvrx.utils.logging.Log
 import app.gyrolet.mpvrx.utils.storage.FileTypeUtils
-import com.kyant.backdrop.backdrops.LayerBackdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -212,200 +191,6 @@ fun <T> playerControlsExitAnimationSpec(durationMillis: Int = 300): FiniteAnimat
 fun <T> playerControlsEnterAnimationSpec(durationMillis: Int = 100): FiniteAnimationSpec<T> =
   tween(durationMillis = durationMillis, easing = LinearOutSlowInEasing)
 
-/**
- * The full music player with its sheets and panels. PlayerActivity shows it for audio, and the
- * browser's in-app sheet ([inAppSheet]) shows the same screen live while the service keeps playing.
- */
-@Composable
-@Suppress("ViewModelForwarding")
-internal fun AudioPlayerScreen(
-  viewModel: PlayerViewModel,
-  onBackPress: () -> Unit,
-  modifier: Modifier = Modifier,
-  titleForControls: () -> String? = { null },
-  inAppSheet: InAppMusicSheetState? = null,
-) {
-  val playerPreferences = koinInject<PlayerPreferences>()
-  val appearancePreferences = koinInject<AppearancePreferences>()
-  val enableLiquidGlass by appearancePreferences.liquidGlassEnabled.collectAsState()
-  val playbackQueue by PlaybackSession.queue.collectAsStateWithLifecycle()
-  val activity = LocalActivity.current
-  val currentPlaybackItem = playbackQueue.currentItem
-  val chapters by viewModel.playbackChapters.collectAsStateWithLifecycle(persistentListOf())
-  val playbackSpeed by PlaybackSession.propFloat["speed"].collectAsStateWithLifecycle()
-  val configuredDecoder by PlaybackSession.propString["hwdec"].collectAsStateWithLifecycle()
-  val activeDecoder by PlaybackSession.propString["hwdec-current"].collectAsStateWithLifecycle()
-  val decoder =
-    remember(activeDecoder, configuredDecoder) {
-      getDecoderFromValue(activeDecoder?.takeIf { it.isNotBlank() } ?: configuredDecoder ?: "auto")
-    }
-  // Closing a sheet or panel leaves the controls hidden; only a tap brings them back.
-  val onOpenSheet: (Sheets) -> Unit =
-    remember(viewModel) {
-      {
-        viewModel.sheetShown.update { _ -> it }
-        if (it != Sheets.None) {
-          viewModel.hideControls()
-          viewModel.panelShown.update { Panels.None }
-        }
-      }
-    }
-  val onOpenPanel: (Panels) -> Unit =
-    remember(viewModel) {
-      {
-        viewModel.panelShown.update { _ -> it }
-        if (it != Panels.None) {
-          viewModel.hideControls()
-          viewModel.sheetShown.update { Sheets.None }
-        }
-      }
-    }
-
-  val audioBook by app.gyrolet.mpvrx.ui.player.AudiobookPlayback.book
-    .collectAsState()
-  val audioPositionState = viewModel.precisePosition.collectAsStateWithLifecycle()
-  // Only the chapter index is needed here. Reading the position clock directly re-ran this whole
-  // screen every polling tick; a derived index recomposes only when the chapter changes.
-  val audioChapterIndex by remember(chapters, currentPlaybackItem, audioBook) {
-    derivedStateOf {
-      val audioPosition = audioPositionState.value
-      val audioTimelinePosition =
-        currentPlaybackItem?.audiobook?.let { info ->
-          audioBook
-            ?.takeIf {
-              it.book.id == info.bookId
-            }?.positionInBook(info.trackId, (audioPosition * 1000).toLong())
-            ?.div(1000f)
-        } ?: audioPosition
-      chapters.indexOfLast {
-        it.start <= audioTimelinePosition
-      }
-    }
-  }
-  val rawMediaTitle by PlaybackSession.propString["media-title"].collectAsStateWithLifecycle()
-  val queuedTitle =
-    playbackQueue.currentItem?.title?.takeIf { playbackQueue.isExplicitQueue && it.isNotBlank() }
-  val currentTitleForControls by rememberUpdatedState(titleForControls)
-  val isYouTubeSource =
-    app.gyrolet.mpvrx.utils.media.HttpUtils
-      .isYouTubeUrl(currentPlaybackItem?.originalUri)
-  val mediaTitle =
-    remember(queuedTitle, rawMediaTitle, currentPlaybackItem?.title, isYouTubeSource) {
-      sequenceOf(queuedTitle, currentTitleForControls(), rawMediaTitle, currentPlaybackItem?.title)
-        .filterNotNull()
-        .firstOrNull {
-          it.isNotBlank() &&
-            (
-              !isYouTubeSource ||
-                !app.gyrolet.mpvrx.utils.media.HttpUtils
-                  .isLikelyJunkTitle(it)
-            )
-        }
-    }
-
-  val sheetShown by viewModel.sheetShown.collectAsState()
-  val panel by viewModel.panelShown.collectAsState()
-  val subtitles by viewModel.subtitleTracks.collectAsState(persistentListOf())
-  val audioTracks by viewModel.audioTracks.collectAsState(persistentListOf())
-  val speedPresets by playerPreferences.speedPresets.collectAsState()
-  val sortedSpeedPresets = remember(speedPresets) { speedPresets.map { it.toFloat() }.sorted() }
-
-  if (inAppSheet != null) {
-    // PlayerActivity closes sheets and panels from its own back handling; the browser does not.
-    BackHandler(enabled = sheetShown != Sheets.None || panel != Panels.None) {
-      if (panel != Panels.None) onOpenPanel(Panels.None) else onOpenSheet(Sheets.None)
-    }
-  }
-
-  // Statistics exist only in the video layout. The music player turns every page off, including
-  // the one left open there when switching back, and anything mpv opens while it is on screen.
-  val advancedPreferences = koinInject<AdvancedPreferences>()
-  val visibleStatisticsPage by PlaybackSession.visibleStatisticsPage.collectAsStateWithLifecycle()
-  val selectedStatisticsPage by advancedPreferences.enabledStatisticsPage.collectAsState()
-  LaunchedEffect(visibleStatisticsPage, selectedStatisticsPage) {
-    if (visibleStatisticsPage != 0 || selectedStatisticsPage != 0) PlaybackSession.setStatisticsPage(0)
-  }
-
-  // Only sheets and panels sample this layer; the controls would otherwise sample themselves.
-  val audioBackdrop = rememberLayerBackdrop()
-  Box(modifier = modifier.fillMaxSize()) {
-    AudioPlayerControls(
-      viewModel = viewModel,
-      mediaTitle = mediaTitle,
-      onBackPress = onBackPress,
-      onOpenSheet = onOpenSheet,
-      onOpenPanel = onOpenPanel,
-      onSwitchToVideo = {
-        if (inAppSheet != null && activity != null) {
-          val intent = Intent(activity, PlayerActivity::class.java).apply {
-            action = MediaPlaybackService.ACTION_OPEN_PLAYER
-            putExtra("is_audio", true)
-            putExtra("internal_launch", true)
-            putExtra(PlayerActivity.EXTRA_PLAYER_PRESENTATION_VIDEO, true)
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-          }
-          activity.startActivity(intent)
-        } else {
-          viewModel.setAudioPlayerPresentation(false)
-        }
-      },
-      modifier = if (enableLiquidGlass) Modifier.layerBackdrop(audioBackdrop) else Modifier,
-      sheetBackdrop = audioBackdrop.takeIf { enableLiquidGlass },
-      inAppSheet = inAppSheet,
-    )
-
-    CompositionLocalProvider(
-      LocalKyantPlayerBackdrop provides audioBackdrop.takeIf { enableLiquidGlass },
-    ) {
-      PlayerSheets(
-        viewModel = viewModel,
-        sheetShown = sheetShown,
-        subtitles = subtitles.toImmutableList(),
-        onAddSubtitle = viewModel::addSubtitle,
-        onToggleSubtitle = viewModel::toggleSubtitle,
-        isSubtitleSelected = viewModel::isSubtitleSelected,
-        subtitleSelectionIndicator = viewModel::subtitleSelectionIndicator,
-        onRemoveSubtitle = viewModel::removeSubtitle,
-        audioTracks = audioTracks.toImmutableList(),
-        onAddAudio = viewModel::addAudio,
-        onSelectAudio = viewModel::selectAudioTrack,
-        chapter = chapters.getOrNull(audioChapterIndex),
-        chapters = chapters.toImmutableList(),
-        onSeekToChapter = {
-          chapters.getOrNull(it)?.let(viewModel::seekToPlaybackChapter)
-        },
-        decoder = decoder,
-        onUpdateDecoder = { PlaybackSession.setPropertyString("hwdec", it.value) },
-        speed = playbackSpeed ?: playerPreferences.defaultSpeed.get(),
-        onSpeedChange = {
-          if (currentPlaybackItem?.audiobook !=
-            null
-          ) {
-            app.gyrolet.mpvrx.ui.player.AudiobookPlayback
-              .setSpeed(it.toFixed(2))
-          } else {
-            PlaybackSession.setPropertyFloat("speed", it.toFixed(2))
-          }
-        },
-        onAddSpeedPreset = { playerPreferences.speedPresets += it.toFixed(2).toString() },
-        onRemoveSpeedPreset = { playerPreferences.speedPresets -= it.toFixed(2).toString() },
-        speedPresets = sortedSpeedPresets,
-        onStartSleepTimer = viewModel::startTimer,
-        onOpenPanel = onOpenPanel,
-        onShowSheet = onOpenSheet,
-        onDismissRequest = { onOpenSheet(Sheets.None) },
-        statisticsAvailable = false,
-      )
-
-      PlayerPanels(
-        panelShown = panel,
-        viewModel = viewModel,
-        onDismissRequest = { onOpenPanel(Panels.None) },
-      )
-    }
-  }
-}
-
 @OptIn(
   ExperimentalMaterial3Api::class,
   ExperimentalMaterial3ExpressiveApi::class,
@@ -419,11 +204,9 @@ fun PlayerControls(
   onBackPress: () -> Unit,
   videoSurface: MPVView? = null,
   modifier: Modifier = Modifier,
-  artworkView: View? = null,
-  artworkBackdrop: LayerBackdrop? = null,
 ) {
   val spacing = MaterialTheme.spacing
-  val isTelevision = DeviceFormFactor.isTelevision(LocalContext.current)
+
   val advancedPreferences = koinInject<AdvancedPreferences>()
   val appearancePreferences = koinInject<AppearancePreferences>()
   val aiPreferences = koinInject<AiPreferences>()
@@ -461,7 +244,6 @@ fun PlayerControls(
   val showControlsDrawer by playerPreferences.showControlsDrawer.collectAsState()
   val controlsShown by viewModel.controlsShown.collectAsState()
   val controlsInteractionEpoch by viewModel.controlsInteractionEpoch.collectAsState()
-  val tvPlayFocusRequester = rememberTvInitialFocusRequester(enabled = controlsShown)
   val statisticsPage by advancedPreferences.enabledStatisticsPage.collectAsState()
   val areControlsLocked by viewModel.areControlsLocked.collectAsState()
   val seekBarShown by viewModel.seekBarShown.collectAsState()
@@ -589,11 +371,11 @@ fun PlayerControls(
   // Closing a sheet or panel leaves the controls hidden on touch devices; a TV remote needs
   // them back to keep a focus target.
   val onOpenSheet: (Sheets) -> Unit =
-    remember(viewModel, isTelevision) {
+    remember(viewModel, false) {
       {
         viewModel.sheetShown.update { _ -> it }
         if (it == Sheets.None) {
-          if (isTelevision) viewModel.showControls()
+
         } else {
           viewModel.hideControls()
           viewModel.panelShown.update { Panels.None }
@@ -602,11 +384,11 @@ fun PlayerControls(
     }
 
   val onOpenPanel: (Panels) -> Unit =
-    remember(viewModel, isTelevision) {
+    remember(viewModel, false) {
       {
         viewModel.panelShown.update { _ -> it }
         if (it == Panels.None) {
-          if (isTelevision) viewModel.showControls()
+
         } else {
           viewModel.hideControls()
           viewModel.sheetShown.update { Sheets.None }
@@ -615,31 +397,7 @@ fun PlayerControls(
     }
 
   val isAudioOnly by viewModel.isAudioOnly.collectAsState()
-  val activity = LocalActivity.current as? PlayerActivity
-  val currentPlaybackItem = playbackQueue.currentItem
-  val playerPresentation by viewModel.playerPresentation.collectAsState()
-  val defaultAudioPlayer =
-    when (currentPlaybackItem?.declaredMediaKind()) {
-      null -> activity?.isCurrentMediaKnownAudio() == true
-      DeclaredPlaybackMediaKind.VIDEO -> false
-      DeclaredPlaybackMediaKind.AUDIO -> true
-      DeclaredPlaybackMediaKind.UNKNOWN -> isAudioOnly || activity?.isCurrentMediaKnownAudio() == true
-    }
-  val useAudioPlayer = playerPresentation ?: defaultAudioPlayer
-  // The album art layer and the volume feedback follow the layout resolved here.
-  LaunchedEffect(viewModel, defaultAudioPlayer) { viewModel.onDefaultPlayerLayoutResolved(defaultAudioPlayer) }
-  if (useAudioPlayer) {
-    AudioPlayerScreen(
-      viewModel = viewModel,
-      onBackPress = onBackPress,
-      modifier = modifier,
-      titleForControls = { activity?.getTitleForControls() },
-    )
-    return
-  }
-  // Audio here shows album art from its own layer, which glass samples without a video renderer.
-  val enableLiquidGlass = if (defaultAudioPlayer) liquidGlassPreference else videoLiquidGlass
-
+  val enableLiquidGlass = videoLiquidGlass
   val playerActivity = LocalActivity.current as PlayerActivity
   val configuration = LocalConfiguration.current
   var playerBounds by remember { mutableStateOf(IntSize.Zero) }
@@ -754,9 +512,7 @@ fun PlayerControls(
       viewModel.hideControls()
     } else if (!visible && isPlayerDrawerShown) {
       isPlayerDrawerShown = false
-      if (isTelevision && viewModel.sheetShown.value == Sheets.None && viewModel.panelShown.value == Panels.None) {
-        viewModel.showControls()
-      }
+
     }
   }
   val isBrightnessSliderShown by viewModel.isBrightnessSliderShown.collectAsState()
@@ -772,7 +528,7 @@ fun PlayerControls(
     if (hasLoadedVideo) {
       rememberConfiguredVideoTitle(
         playbackGeneration = playbackSessionState.generation,
-        visible = isPlayerDrawerShown || (controlsShown && (isTelevision || (!areControlsLocked && !areSlidersShown))),
+        visible = isPlayerDrawerShown || (controlsShown && ((!areControlsLocked && !areSlidersShown))),
       )
     } else {
       null
@@ -791,8 +547,7 @@ fun PlayerControls(
     isAudioOnly,
     isPlayerDrawerShown,
   ) {
-    if (!isTelevision &&
-      !isAudioOnly &&
+    if (!isAudioOnly &&
       controlsShown &&
       isPlayingForAutoHide &&
       !isSeeking &&
@@ -848,213 +603,14 @@ fun PlayerControls(
     key(glassSource, isHdrOutputEnabled, liquidGlassInHdr) {
       rememberLayerBackdrop(onDraw = { with(glassSource) { drawVideo() } })
     }
-  // Audio has no picture in mpv's output, only the album art layer PlayerActivity shows under the
-  // OSD layer. The glass samples that recording, live, the same way as the video's GPU layer.
-  val artworkGlassSource = rememberViewGlassSource(artworkView, artworkBackdrop)
-  val artworkGlassBackdrop =
-    key(artworkGlassSource) {
-      rememberLayerBackdrop(onDraw = { with(artworkGlassSource) { drawVideo() } })
-    }
-  val activeGlassSource = if (defaultAudioPlayer) artworkGlassSource else glassSource
-  val playerKyantBackdrop =
-    if (defaultAudioPlayer) {
-      artworkGlassBackdrop.takeIf { enableLiquidGlass && artworkGlassSource.scene != null }
-    } else {
-      videoBackdrop.takeIf {
+  val activeGlassSource = glassSource
+  val playerKyantBackdrop = videoBackdrop.takeIf {
         enableLiquidGlass &&
           (!isHdrOutputEnabled || liquidGlassInHdr) &&
           videoSurface?.isTextureSurface == true &&
           videoSurfaceReady &&
           videoFrameReady &&
           glassSource.scene != null
-      }
-    }
-
-  if (isTelevision) {
-    val tvSheetShown by viewModel.sheetShown.collectAsState()
-    val tvPanelShown by viewModel.panelShown.collectAsState()
-    val tvSubtitles by viewModel.subtitleTracks.collectAsState(persistentListOf())
-    val tvAudioTracks by viewModel.audioTracks.collectAsState(persistentListOf())
-    val tvSpeedPresets by playerPreferences.speedPresets.collectAsState()
-    val tvSortedSpeedPresets = remember(tvSpeedPresets) { tvSpeedPresets.map { it.toFloat() }.sorted() }
-    val tvChapterStarts = remember(chapters) { chapters.map { it.start } }
-    val tvVolumeVisible by viewModel.isVolumeSliderShown.collectAsState()
-    val tvShowVolumeOverlay by playerPreferences.showVolumeGestureOverlay.collectAsState()
-    val tvVolumeTimestamp by viewModel.volumeSliderTimestamp.collectAsState()
-    val tvVolume by viewModel.currentVolume.collectAsState()
-    val tvVolumePercent by viewModel.currentVolumePercent.collectAsState()
-    val tvMpvVolume by PlaybackSession.propInt["volume"].collectAsStateWithLifecycle()
-    val tvSwapVolumeAndBrightness by playerPreferences.swapVolumeAndBrightness.collectAsState()
-    val tvControlsAnimStyle by playerPreferences.controlsAnimStyle.collectAsState()
-    val tvVolumeBoostCap by audioPreferences.volumeBoostCap.collectAsState()
-    val tvDisplayVolumeAsPercentage by playerPreferences.displayVolumeAsPercentage.collectAsState()
-    // Some TV remotes send volume keys to Android instead of to this Activity.
-    // Observe actual system-stream changes as well as the handled key events.
-    DisposableEffect(playerActivity, viewModel) {
-      val audio = playerActivity.getSystemService(android.content.Context.AUDIO_SERVICE) as AudioManager
-      var lastVolume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-      val volumeObserver =
-        object : ContentObserver(Handler(Looper.getMainLooper())) {
-          override fun onChange(selfChange: Boolean) {
-            val observedVolume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-            if (observedVolume != lastVolume) {
-              lastVolume = observedVolume
-              if (viewModel.currentVolume.value != observedVolume) {
-                viewModel.syncCurrentVolumeState()
-                viewModel.displayVolumeSlider()
-              }
-            }
-          }
-        }
-      playerActivity.contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, volumeObserver)
-      onDispose { playerActivity.contentResolver.unregisterContentObserver(volumeObserver) }
-    }
-    // The regular volume slider is below the TV-only return; keep its timing identical here.
-    LaunchedEffect(tvVolumeTimestamp) {
-      if (tvVolumeVisible && tvVolumeTimestamp > 0L) {
-        delay(1_000L)
-        viewModel.isVolumeSliderShown.value = false
-      }
-    }
-
-    CompositionLocalProvider(
-      LocalPlayerHdrOutputEnabled provides isHdrOutputEnabled,
-      LocalPlayerLiquidGlassActive provides enableLiquidGlass,
-      LocalForceDarkPlayerButtonsBackground provides forceDarkButtonBackground,
-    ) {
-      PlayerControlsContentTheme {
-        Box(
-          modifier =
-            modifier
-              .fillMaxSize()
-              .clipToBounds()
-              .onSizeChanged { playerBounds = it },
-        ) {
-          if (playerKyantBackdrop != null) {
-            VideoGlassBackdropSource(activeGlassSource, playerKyantBackdrop)
-          }
-          VideoOpenAnimationOverlay(
-            style = videoOpenAnim,
-            speedMultiplier = animSpeed,
-            animationState = videoOpenAnimState,
-          )
-          key(playbackSessionState.generation) {
-            DoubleTapToSeekOvals(
-              amount = doubleTapSeekAmount,
-              showOvals = false,
-              showSeekIcon = true,
-              showSeekTime = true,
-              rippleRequest = null,
-              seekAreaFraction = seekAreaFraction,
-            )
-          }
-          // Status HUD remains visible even after playback controls fade away.
-          PersistentStatusHud(
-            viewModel = viewModel,
-            preferences = playerPreferences,
-            durationSeconds = seekbarDuration,
-            playbackSpeed = playbackSpeed ?: 1f,
-          )
-
-          MediaScopesOverlay(
-            viewModel = viewModel,
-            audioTracks = scopeAudioTracks.toImmutableList(),
-            durationSeconds = seekbarDuration,
-            modifier = Modifier.fillMaxSize(),
-          )
-
-          CompositionLocalProvider(LocalKyantPlayerBackdrop provides playerKyantBackdrop) {
-            TvPlayerControls(
-              viewModel = viewModel,
-              controlsShown = controlsShown,
-              overlayOpen = tvSheetShown != Sheets.None || tvPanelShown != Panels.None,
-              paused = paused == true,
-              mediaTitle = mediaTitle,
-              chapterTitle = currentChapter?.let(chapters::getOrNull)?.name,
-              durationSeconds = seekbarDuration,
-              chapterStarts = if (showChapterIndicators) tvChapterStarts else emptyList(),
-              showBufferedRange = showBufferedRange,
-              hasSubtitles = true,
-              hasAudioTracks = tvAudioTracks.isNotEmpty(),
-              hasChapters = chapters.isNotEmpty(),
-              showQualityButton = showVideoQualitySelector,
-              playbackSpeed = playbackSpeed ?: 1f,
-              decoder = decoder,
-              skipSegmentLabel = currentSkippableSegment?.type?.labelRes?.let { stringResource(it) },
-              showBuffering = showBufferingIndicator,
-              autoHideMillis = playerTimeToDisappear.toLong(),
-              onOpenSheet = onOpenSheet,
-            )
-          }
-
-          PlayerSheets(
-            viewModel = viewModel,
-            sheetShown = tvSheetShown,
-            subtitles = tvSubtitles.toImmutableList(),
-            onAddSubtitle = viewModel::addSubtitle,
-            onToggleSubtitle = viewModel::toggleSubtitle,
-            isSubtitleSelected = viewModel::isSubtitleSelected,
-            subtitleSelectionIndicator = viewModel::subtitleSelectionIndicator,
-            onRemoveSubtitle = viewModel::removeSubtitle,
-            audioTracks = tvAudioTracks.toImmutableList(),
-            onAddAudio = viewModel::addAudio,
-            onSelectAudio = viewModel::selectAudioTrack,
-            chapter = currentChapter?.let(chapters::getOrNull),
-            chapters = chapters.toImmutableList(),
-            onSeekToChapter = {
-              chapters.getOrNull(it)?.let(viewModel::seekToPlaybackChapter)
-            },
-            decoder = decoder,
-            onUpdateDecoder = { PlaybackSession.setPropertyString("hwdec", it.value) },
-            speed = playbackSpeed ?: playerPreferences.defaultSpeed.get(),
-            onSpeedChange = { PlaybackSession.setPropertyFloat("speed", it.toFixed(2)) },
-            onAddSpeedPreset = { playerPreferences.speedPresets += it.toFixed(2).toString() },
-            onRemoveSpeedPreset = { playerPreferences.speedPresets -= it.toFixed(2).toString() },
-            speedPresets = tvSortedSpeedPresets,
-            onStartSleepTimer = viewModel::startTimer,
-            onOpenPanel = onOpenPanel,
-            onShowSheet = onOpenSheet,
-            onDismissRequest = { onOpenSheet(Sheets.None) },
-          )
-          PlayerPanels(
-            panelShown = tvPanelShown,
-            viewModel = viewModel,
-            onDismissRequest = { onOpenPanel(Panels.None) },
-          )
-          AnimatedVisibility(
-            visible = tvVolumeVisible && tvShowVolumeOverlay,
-            enter =
-              buildControlsEnterH(
-                tvControlsAnimStyle,
-                reduceMotion,
-                (155 * animSpeed).toInt().coerceAtLeast(30),
-              ) { if (tvSwapVolumeAndBrightness) it else -it },
-            exit =
-              buildControlsExitH(
-                tvControlsAnimStyle,
-                reduceMotion,
-                (145 * animSpeed).toInt().coerceAtLeast(50),
-              ) { if (tvSwapVolumeAndBrightness) it else -it },
-            modifier =
-              Modifier
-                .align(if (tvSwapVolumeAndBrightness) Alignment.CenterEnd else Alignment.CenterStart)
-                .padding(horizontal = 48.dp),
-          ) {
-            val currentBoost = (tvMpvVolume ?: 100) - 100
-            val showBoost = tvVolumeBoostCap > 0 || currentBoost > 0
-            VolumeSlider(
-              tvVolume,
-              volumePercentage = tvVolumePercent,
-              mpvVolume = tvMpvVolume ?: 100,
-              range = 0..viewModel.maxVolume,
-              boostRange = if (showBoost) 0..maxOf(tvVolumeBoostCap, currentBoost) else null,
-              displayAsPercentage = tvDisplayVolumeAsPercentage,
-            )
-          }
-        }
-      }
-    }
-    return
   }
 
   val renderLandscapeButton: @Composable (PlayerButton) -> Unit = { button ->
@@ -2110,7 +1666,7 @@ fun PlayerControls(
                       modifier =
                         Modifier
                           .size(skipButtonSize)
-                          .tvFocusHighlight(CircleShape, enabled = viewModel.hasPrevious()),
+                          .clip(CircleShape),
                       color =
                         if (viewModel.hasPrevious()) {
                           playerButtonContentColor()
@@ -2143,8 +1699,8 @@ fun PlayerControls(
                       modifier =
                         Modifier
                           .size(playPauseSize)
-                          .tvInitialFocus(tvPlayFocusRequester)
-                          .tvFocusHighlight(CircleShape),
+
+                          .clip(CircleShape),
                       color = playIcon,
                       surfaceColor = playSurface,
                       buttonSize = playPauseSize,
@@ -2170,7 +1726,7 @@ fun PlayerControls(
                       modifier =
                         Modifier
                           .size(skipButtonSize)
-                          .tvFocusHighlight(CircleShape, enabled = viewModel.hasNext()),
+                          .clip(CircleShape),
                       color =
                         if (viewModel.hasNext()) {
                           playerButtonContentColor()
@@ -2204,8 +1760,8 @@ fun PlayerControls(
                     modifier =
                       Modifier
                         .size(playPauseSize)
-                        .tvInitialFocus(tvPlayFocusRequester)
-                        .tvFocusHighlight(CircleShape),
+
+                        .clip(CircleShape),
                     color = playIcon,
                     surfaceColor = playSurface,
                     buttonSize = playPauseSize,
@@ -2332,9 +1888,8 @@ fun PlayerControls(
                   (remaining ?: 0f).takeIf { it > 0f }
                     ?: (seekbarDuration - displayedSeekbarPosition).coerceAtLeast(0f)
 
-                val isLiveMedia by viewModel.isLiveMedia.collectAsState()
                 SeekbarWithTimers(
-                  isLive = isLiveMedia,
+                  isLive = false,
                   position = displayedSeekbarPosition,
                   committedPosition = precisePosition,
                   externalScrubbing = isHorizontalSeekActive,

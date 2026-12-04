@@ -58,16 +58,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.R
-import app.gyrolet.mpvrx.preferences.SecureFolderPreferences
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.ui.components.InlineSearchBar
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
 import app.gyrolet.mpvrx.ui.theme.LocalEmphasizedTypography
-import app.gyrolet.mpvrx.ui.tv.isTelevision
-import app.gyrolet.mpvrx.ui.tv.tvContentFocus
-import app.gyrolet.mpvrx.ui.tv.tvFocusMemory
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.navigateTo
 import app.gyrolet.mpvrx.ui.utils.popSafely
@@ -79,22 +74,18 @@ object SettingsSearchScreen : ScrollableSettingsScreen {
   @Composable
   override fun Content() {
     val resources = LocalResources.current
-    val television = isTelevision()
+
     val backstack = LocalBackStack.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusRequester = remember { FocusRequester() }
     val emphasizedTypography = LocalEmphasizedTypography.current
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    val secureFolderPreferences = org.koin.compose.koinInject<SecureFolderPreferences>()
-    val secureFolderHidden by secureFolderPreferences.isEntryPointHidden.collectAsState()
 
-    val searchResults by remember(searchQuery, resources, secureFolderHidden, television) {
+    val searchResults by remember(searchQuery, resources, false) {
       derivedStateOf {
         SearchablePreferences.search(
           searchQuery,
-          includeSecureFolder = !secureFolderHidden,
-          television = television,
         ) { resId ->
           resources.getString(resId)
         }
@@ -103,7 +94,7 @@ object SettingsSearchScreen : ScrollableSettingsScreen {
 
     // Auto-focus the search field
     LaunchedEffect(Unit) {
-      if (!television) focusRequester.requestFocus()
+      focusRequester.requestFocus()
     }
 
     val preferenceStore = org.koin.compose.koinInject<app.gyrolet.mpvrx.preferences.preference.PreferenceStore>()
@@ -144,7 +135,7 @@ object SettingsSearchScreen : ScrollableSettingsScreen {
         modifier =
           Modifier
             .fillMaxSize()
-            .tvContentFocus()
+
             .padding(padding),
       ) {
         InlineSearchBar(
@@ -152,7 +143,7 @@ object SettingsSearchScreen : ScrollableSettingsScreen {
           onQueryChange = { searchQuery = it },
           onSearch = { keyboardController?.hide() },
           modifier = Modifier.padding(horizontal = 16.dp),
-          inputFieldModifier = Modifier.tvFocusMemory("settings-query").focusRequester(focusRequester),
+          inputFieldModifier = Modifier.focusRequester(focusRequester),
           windowInsets = WindowInsets(0.dp),
           placeholder = {
             Text(
@@ -428,8 +419,8 @@ private fun SearchResultItem(
     modifier =
       modifier
         .fillMaxWidth()
-        .tvFocusMemory(preference.screen to preference.searchTargetKey)
-        .tvFocusHighlight(MaterialTheme.shapes.largeIncreased)
+
+        .clip(MaterialTheme.shapes.largeIncreased)
         .clip(MaterialTheme.shapes.largeIncreased)
         .clickable(onClick = onClick),
     shape = MaterialTheme.shapes.largeIncreased,

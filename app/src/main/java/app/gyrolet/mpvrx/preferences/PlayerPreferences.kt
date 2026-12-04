@@ -20,7 +20,6 @@ import app.gyrolet.mpvrx.ui.player.RepeatMode
 import app.gyrolet.mpvrx.ui.player.ResumePlaybackMode
 import app.gyrolet.mpvrx.ui.player.VideoAspect
 import app.gyrolet.mpvrx.ui.player.VideoOpenAnimation
-import app.gyrolet.mpvrx.ui.player.screenshot.ScreenshotFormat
 
 enum class IntroSegmentProvider(
   val displayName: String,
@@ -129,22 +128,9 @@ class PlayerPreferences(
   val overlaysFollowVideoZoom = preferenceStore.getBoolean("overlays_follow_video_zoom", false)
 
   /** FongMi build: keep the outgoing picture until the next video's first frame. */
-  val keepVideoFrameBetweenFiles = preferenceStore.getBoolean("keep_video_frame_between_files", true)
   val defaultVideoZoom = preferenceStore.getFloat("default_video_zoom", 0f)
   val panAndZoomEnabled = preferenceStore.getBoolean("pan_and_zoom_enabled", false)
 
-  val includeSubtitlesInSnapshot = preferenceStore.getBoolean("include_subtitles_in_snapshot", false)
-
-  /**
-   * The folder the snapshot save dialog pre-selects. [NO_SNAPSHOT_FOLDER] means "none chosen yet",
-   * which the dialog shows as the snapshot root.
-   */
-  val lastSnapshotFolderId = preferenceStore.getLong("last_snapshot_folder_id", NO_SNAPSHOT_FOLDER)
-  val screenshotFormat = preferenceStore.getEnum("screenshot_format", ScreenshotFormat.PNG)
-  val screenshotTemplate = preferenceStore.getString("screenshot_template", "mpv_snapshot_%Y%m%d_%H%M%S")
-  val screenshotQuality = preferenceStore.getInt("screenshot_quality", 90)
-  val screenshotPngCompression = preferenceStore.getInt("screenshot_png_compression", 7)
-  val screenshotWebpLossless = preferenceStore.getBoolean("screenshot_webp_lossless", false)
   val mediaScopeAnalysisResolution = preferenceStore.getInt("media_scope_analysis_resolution", 360)
   val mediaScopeFrameRate = preferenceStore.getInt("media_scope_frame_rate", 5)
 
@@ -193,7 +179,6 @@ class PlayerPreferences(
   val keepScreenOnWhenPaused = preferenceStore.getBoolean("keep_screen_on_when_paused", false)
   val externalDisplayProjection = preferenceStore.getBoolean("external_display_projection", false)
   val autoplayAfterScreenUnlock = preferenceStore.getBoolean("autoplay_after_screen_unlock", false)
-  val enableMediaInfoIntent = preferenceStore.getBoolean("enable_mediainfo_intent", true)
   val enableWebStreamLinkIntents = preferenceStore.getBoolean("enable_web_stream_link_intents", true)
 
   // Custom Buttons - JSON List
@@ -437,7 +422,5 @@ class PlayerPreferences(
   }
 
   companion object {
-    /** Sentinel for `lastSnapshotFolderId`; folder ids start at 1, so it cannot be a real folder. */
-    const val NO_SNAPSHOT_FOLDER = -1L
   }
 }

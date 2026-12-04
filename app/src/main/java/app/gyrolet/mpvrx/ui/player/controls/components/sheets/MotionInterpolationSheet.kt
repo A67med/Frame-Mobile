@@ -9,6 +9,7 @@
 
 package app.gyrolet.mpvrx.ui.player.controls.components.sheets
 
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -49,7 +50,6 @@ import app.gyrolet.mpvrx.ui.components.IconSwitch
 import app.gyrolet.mpvrx.ui.icons.AppIcon
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
 import app.gyrolet.mpvrx.ui.player.motion.MotionInterpolationController
 import app.gyrolet.mpvrx.ui.player.motion.MotionLive
 import app.gyrolet.mpvrx.ui.player.motion.formatFps
@@ -215,7 +215,7 @@ private fun MasterSwitch(
         .fillMaxWidth()
         .padding(horizontal = MaterialTheme.spacing.medium)
         .heightIn(min = 56.dp)
-        .tvFocusHighlight(shape, enabled = toggleEnabled, focusedScale = 1.01f)
+        .clip(shape)
         .animatedPlayerSheetBackground(running, shape)
         .toggleable(value = checked, enabled = toggleEnabled, role = Role.Switch, onValueChange = onCheckedChange)
         .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -297,7 +297,7 @@ private fun FpsTileButton(
     modifier =
       modifier
         .heightIn(min = 76.dp)
-        .tvFocusHighlight(shape, focusedScale = 1.03f)
+        .clip(shape)
         .animatedPlayerSheetBackground(selected, shape)
         .clickable(role = Role.RadioButton, onClick = onClick)
         .padding(vertical = 10.dp),

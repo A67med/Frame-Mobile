@@ -53,7 +53,7 @@ internal object CrashReportStore {
     metadata.delete()
     val reportId = UUID.randomUUID().toString()
     writeAtomically(File(directory, EXCEPTION_FILE)) { writer ->
-      writer.appendLine("mpvRx crash report")
+      writer.appendLine("Frame crash report")
       writer.appendLine("Report ID: $reportId")
       writer.appendLine("Captured: ${SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", Locale.ROOT).format(Date())}")
       writer.appendLine("Process ID: ${Process.myPid()}")
@@ -118,17 +118,17 @@ internal object CrashReportStore {
     val reportId = existing?.reportId ?: UUID.randomUUID().toString()
     writeAtomically(File(directory, EXCEPTION_FILE)) { writer ->
       if (previous != null) {
-        writer.append(previous)
+        writer.append(redactLocations(previous))
         writer.appendLine()
       } else {
-        writer.appendLine("mpvRx crash report")
+        writer.appendLine("Frame crash report")
         writer.appendLine("Report ID: $reportId")
         writer.appendLine("Captured: ${SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", Locale.ROOT).format(Date())}")
         writer.appendLine()
         writer.appendLine(deviceInfo())
         writer.appendLine()
       }
-      writer.append(details)
+      writer.append(redactLocations(details))
     }
     if (existing == null) {
       writeMetadata(
@@ -188,7 +188,7 @@ internal object CrashReportStore {
     pending.addLast("Exception" to throwable)
     while (pending.isNotEmpty()) {
       val (relationship, current) = pending.removeLast()
-      writer.appendLine("$relationship: $current")
+      writer.appendLine(redactLocations("$relationship: $current"))
       if (visited.put(current, true) != null) {
         writer.appendLine("    Circular or previously printed exception reference")
         continue
@@ -211,16 +211,16 @@ internal object CrashReportStore {
         AtomicFile(File(directory, "metadata.json")).openRead().bufferedReader().use { JSONObject(it.readText()) }
       }.getOrNull()
     val reportId = runCatching { UUID.fromString(crashId) }.getOrNull() ?: UUID.randomUUID()
-    val report = File(directory, "mpvrx-crash-$reportId.txt")
+    val report = File(directory, "Frame-crash-$reportId.txt")
     val matchingCapture = crashId.isNotBlank() && metadata?.optString("reportId") == crashId
     if (matchingCapture && metadata.optBoolean("completed") && report.isFile) return report
     val hasFullException = matchingCapture && File(directory, "exception.txt").isFile
     writeAtomically(report) { writer ->
       if (hasFullException) {
-        AtomicFile(File(directory, "exception.txt")).openRead().bufferedReader().use { it.copyTo(writer) }
+        AtomicFile(File(directory, "exception.txt")).openRead().bufferedReader().use { it.forEachLine { line -> writer.appendLine(redactLocations(line)) } }
       } else {
         writer.appendLine("Full on-disk exception capture was unavailable.")
-        writer.appendLine(intent.getStringExtra("exception").orEmpty())
+        writer.appendLine(redactLocations(intent.getStringExtra("exception").orEmpty()))
       }
       writer.appendLine()
       writer.appendLine("=== Recovery metadata ===")
@@ -236,7 +236,7 @@ internal object CrashReportStore {
       try {
         val process = ProcessBuilder(arguments).redirectErrorStream(true).start()
         try {
-          process.inputStream.bufferedReader().use { it.copyTo(writer) }
+          process.inputStream.bufferedReader().use { it.forEachLine { line -> writer.appendLine(redactLocations(line)) } }
           val exitCode = process.waitFor()
           if (exitCode != 0) writer.appendLine("Logcat exited with status $exitCode")
         } finally {
