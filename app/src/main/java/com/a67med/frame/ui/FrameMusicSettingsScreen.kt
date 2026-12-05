@@ -56,6 +56,8 @@ import app.gyrolet.mpvrx.preferences.AudioPreferences
 import app.gyrolet.mpvrx.preferences.MusicAppearanceMode
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.presentation.Screen
+import app.gyrolet.mpvrx.ui.browser.music.MusicLibraryScanner
+import app.gyrolet.mpvrx.ui.browser.music.MusicTab
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.player.MediaPlayerWidget
@@ -88,7 +90,7 @@ object FrameMusicSettingsScreen : Screen {
     val coverArtArchive = koinInject<CoverArtArchiveRepository>()
 
     val musicFolders by audioPrefs.musicSourceFolders.collectAsState()
-    val scanMediaStore by audioPrefs.musicScanMediaStore.collectAsState()
+    val enabledMusicTabs by audioPrefs.enabledMusicTabs.collectAsState()
     val gaplessPlayback by audioPrefs.musicGaplessPlayback.collectAsState()
     val crossfadeSeconds by audioPrefs.musicCrossfadeSeconds.collectAsState()
     val equalizerEnabled by audioPrefs.equalizerEnabled.collectAsState()
@@ -102,18 +104,35 @@ object FrameMusicSettingsScreen : Screen {
     val widgetShowArtwork by audioPrefs.musicWidgetShowArtwork.collectAsState()
     val notificationShowFavorite by audioPrefs.musicNotificationShowFavorite.collectAsState()
 
+    val persistedReadTrees =
+      remember(musicFolders) {
+        runCatching {
+          context.contentResolver.persistedUriPermissions
+            .filter { it.isReadPermission }
+            .map { it.uri.toString() }
+            .toSet()
+        }.getOrDefault(emptySet())
+      }
+
     val addFolderLauncher =
       rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
-          runCatching {
-            context.contentResolver.takePersistableUriPermission(
-              uri,
-              Intent.FLAG_GRANT_READ_URI_PERMISSION,
+          val granted =
+            runCatching {
+              context.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+              )
+              true
+            }.getOrDefault(false)
+          val normalized = MusicLibraryScanner.SourceFolderPolicy.normalizeFolders(musicFolders + uri.toString())
+          audioPrefs.musicSourceFolders.set(normalized)
+          MediaLibraryEvents.notifyChanged()
+          scope.launch {
+            snackbar.showSnackbar(
+              if (granted) "Music folder added — rescanning library" else "Folder added (temporary access)",
             )
           }
-          audioPrefs.musicSourceFolders.set(musicFolders + uri.toString())
-          MediaLibraryEvents.notifyChanged()
-          scope.launch { snackbar.showSnackbar("Music folder added") }
         }
       }
 
@@ -137,11 +156,16 @@ object FrameMusicSettingsScreen : Screen {
       ) {
         // 1. Source Folders & Library Scanning
         item(key = "sources") {
-          MusicSettingsSection("Music folders & scanning") {
+          MusicSettingsSection("Music source folders") {
             Column(
               modifier = Modifier.fillMaxWidth().padding(14.dp),
               verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+              Text(
+                text = "Frame only scans and plays local music from the folders you choose here. Other device audio is never included.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
               Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -156,8 +180,13 @@ object FrameMusicSettingsScreen : Screen {
                 FilledTonalButton(
                   onClick = {
                     MediaLibraryEvents.notifyChanged()
-                    scope.launch { snackbar.showSnackbar("Rescanning music library") }
+                    scope.launch {
+                      snackbar.showSnackbar(
+                        if (musicFolders.isEmpty()) "Add a music folder first" else "Rescanning music folders",
+                      )
+                    }
                   },
+                  enabled = musicFolders.isNotEmpty(),
                 ) {
                   Icon(Icons.RoundedFilled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                   Text(" Rescan")
@@ -165,38 +194,62 @@ object FrameMusicSettingsScreen : Screen {
               }
 
               if (musicFolders.isEmpty()) {
-                Text(
-                  text = "No custom folders selected. Add folders or keep device audio scanning enabled.",
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Surface(
+                  shape = RoundedCornerShape(10.dp),
+                  color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                  Text(
+                    text = "No music folders selected yet. Tap Add folder to include your local music collection.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                  )
+                }
               } else {
-                musicFolders.sorted().forEach { uriStr ->
+                musicFolders.sorted().forEachIndexed { index, uriStr ->
+                  if (index > 0) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                  }
                   val label =
                     remember(uriStr) {
                       runCatching {
                         DocumentFile.fromTreeUri(context, Uri.parse(uriStr))?.name
                       }.getOrNull()
-                        ?: Uri.decode(uriStr.substringAfterLast('/')).substringAfterLast(':')
-                    }.ifBlank { uriStr }
+                        ?.takeIf { it.isNotBlank() }
+                        ?: MusicLibraryScanner.SourceFolderPolicy.fallbackDisplayName(uriStr)
+                    }
+                  val storagePath =
+                    remember(uriStr) {
+                      MusicLibraryScanner.SourceFolderPolicy.readableStoragePath(uriStr)
+                    }
+                  val accessLost = persistedReadTrees.isNotEmpty() && uriStr !in persistedReadTrees
                   Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                   ) {
                     Icon(
                       Icons.RoundedFilled.Folder,
                       contentDescription = null,
-                      tint = MaterialTheme.colorScheme.primary,
+                      tint = if (accessLost) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                       modifier = Modifier.size(20.dp),
                     )
-                    Text(
-                      text = label,
-                      style = MaterialTheme.typography.bodyMedium,
-                      maxLines = 1,
-                      overflow = TextOverflow.Ellipsis,
-                      modifier = Modifier.weight(1f),
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                      Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                      )
+                      Text(
+                        text = if (accessLost) "Folder access expired · remove and add again" else storagePath,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (accessLost) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                      )
+                    }
                     IconButton(
                       onClick = {
                         runCatching {
@@ -207,6 +260,7 @@ object FrameMusicSettingsScreen : Screen {
                         }
                         audioPrefs.musicSourceFolders.set(musicFolders - uriStr)
                         MediaLibraryEvents.notifyChanged()
+                        scope.launch { snackbar.showSnackbar("Removed $label") }
                       },
                     ) {
                       Icon(Icons.RoundedFilled.Delete, contentDescription = "Remove $label", modifier = Modifier.size(20.dp))
@@ -215,16 +269,50 @@ object FrameMusicSettingsScreen : Screen {
                 }
               }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-            MusicSwitchRow(
-              title = "Scan device audio library",
-              subtitle = "Include local music indexed by Android MediaStore",
-              checked = scanMediaStore,
-              onCheckedChange = {
-                audioPrefs.musicScanMediaStore.set(it)
-                MediaLibraryEvents.notifyChanged()
-              },
+          }
+        }
+
+        // 2. Visible Music Sections
+        item(key = "sections") {
+          MusicSettingsSection("Visible Music sections") {
+            Text(
+              text = "Choose which tabs appear on the Music page. Hiding a section keeps all your files and playlists intact.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 6.dp),
             )
+            val sectionSpecs =
+              listOf(
+                Triple(MusicTab.SONGS, "Songs", "All tracks from your selected music folders"),
+                Triple(MusicTab.ALBUMS, "Albums", "Tracks grouped by album artwork and tags"),
+                Triple(MusicTab.ARTISTS, "Artists", "Browse your music collection by artist"),
+                Triple(MusicTab.PLAYLISTS, "Playlists", "Favorites and custom audio playlists"),
+                Triple(MusicTab.FOLDERS, "Folders", "Browse subfolders inside your music sources"),
+              )
+            sectionSpecs.forEachIndexed { index, (tab, title, subtitle) ->
+              if (index > 0) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+              }
+              val isEnabled = tab.name in enabledMusicTabs
+              MusicSwitchRow(
+                title = title,
+                subtitle = subtitle,
+                checked = isEnabled,
+                onCheckedChange = { checked ->
+                  val updated =
+                    if (checked) {
+                      enabledMusicTabs + tab.name
+                    } else {
+                      enabledMusicTabs - tab.name
+                    }
+                  if (updated.isEmpty()) {
+                    scope.launch { snackbar.showSnackbar("Keep at least one Music section visible") }
+                  } else {
+                    audioPrefs.enabledMusicTabs.set(updated)
+                  }
+                },
+              )
+            }
           }
         }
 

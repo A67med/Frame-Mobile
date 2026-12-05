@@ -43,6 +43,9 @@ data class MusicSong(
   val hasAlbumTag: Boolean = true,
   val dateModified: Long = dateAdded,
   val mimeType: String? = null,
+  val folderName: String = "",
+  val folderPath: String = "",
+  val sourceTreeUri: String = "",
 ) {
   val albumKey: Long?
     get() = if (hasAlbumTag) albumId.takeIf { it > 0 } ?: album.hashCode().toLong() else null
@@ -78,6 +81,18 @@ data class MusicArtist(
   val name: String,
   val songCount: Int,
   val albumCount: Int = 0,
+  val artworkSong: MusicSong? = null,
+)
+
+@Immutable
+data class MusicFolderGroup(
+  val id: String,
+  val name: String,
+  val path: String,
+  val sourceTreeUri: String,
+  val songCount: Int,
+  val totalDurationMs: Long = 0L,
+  val artworkSong: MusicSong? = null,
 )
 
 @Immutable

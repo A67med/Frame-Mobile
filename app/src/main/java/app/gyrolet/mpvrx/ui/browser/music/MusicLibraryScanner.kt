@@ -12,6 +12,7 @@ import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.provider.MediaStore
+import androidx.documentfile.provider.DocumentFile
 import app.gyrolet.mpvrx.utils.device.runAtLowThreadPriority
 import app.gyrolet.mpvrx.utils.logging.Log
 import app.gyrolet.mpvrx.utils.storage.FileTypeUtils
@@ -65,33 +66,94 @@ object MusicLibraryScanner {
   )
 
   /**
-   * Scans local audio files from user-selected SAF folders and (optionally) Android MediaStore.
+   * Pure, platform-agnostic policy helpers for controlled local music source folders.
+   */
+  object SourceFolderPolicy {
+    fun normalizeFolders(rawFolders: Set<String>): Set<String> =
+      rawFolders
+        .asSequence()
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .toSet()
+
+    fun isIncludedSourceFolder(
+      sourceTreeUri: String,
+      selectedFolders: Set<String>,
+    ): Boolean {
+      val normalized = normalizeFolders(selectedFolders)
+      if (normalized.isEmpty()) return false
+      return sourceTreeUri.trim() in normalized
+    }
+
+    fun filterSongsToSelectedFolders(
+      songs: List<MusicSong>,
+      selectedFolders: Set<String>,
+    ): List<MusicSong> {
+      val normalized = normalizeFolders(selectedFolders)
+      if (normalized.isEmpty()) return emptyList()
+      return songs.filter { song -> song.sourceTreeUri in normalized }
+    }
+
+    fun fallbackDisplayName(treeUriString: String): String {
+      val decoded = runCatching { java.net.URLDecoder.decode(treeUriString, "UTF-8") }.getOrDefault(treeUriString)
+      val afterTree = decoded.substringAfter("/tree/", decoded)
+      val afterColon = afterTree.substringAfter(':', afterTree)
+      val leaf = afterColon.trimEnd('/').substringAfterLast('/')
+      return leaf.ifBlank { afterColon.ifBlank { treeUriString } }
+    }
+
+    fun readableStoragePath(treeUriString: String): String {
+      val decoded = runCatching { java.net.URLDecoder.decode(treeUriString, "UTF-8") }.getOrDefault(treeUriString)
+      val afterTree = decoded.substringAfter("/tree/", decoded)
+      val volume = afterTree.substringBefore(':', "")
+      val rel = afterTree.substringAfter(':', "").trim('/')
+      val rootName =
+        when {
+          volume.equals("primary", ignoreCase = true) -> "Internal storage"
+          volume.isNotBlank() -> volume
+          else -> ""
+        }
+      return when {
+        rootName.isNotBlank() && rel.isNotBlank() -> "$rootName / $rel"
+        rel.isNotBlank() -> rel
+        rootName.isNotBlank() -> rootName
+        else -> fallbackDisplayName(treeUriString)
+      }
+    }
+
+    fun folderGroupId(
+      sourceTreeUri: String,
+      folderPath: String,
+    ): String = "$sourceTreeUri::$folderPath"
+  }
+
+  /**
+   * Scans local audio files strictly from user-selected SAF folders.
+   * Device-wide MediaStore audio is never scanned by default so only explicitly chosen folders appear.
    * Music indexing is completely isolated from Frame's Movie & TV library.
    */
   suspend fun scanSongs(
     context: Context,
     safFolderUris: Set<String> = emptySet(),
-    includeMediaStore: Boolean = true,
+    @Suppress("UNUSED_PARAMETER") includeMediaStore: Boolean = false,
+    onInaccessibleFolders: ((Set<String>) -> Unit)? = null,
     onSongsIndexed: (suspend (List<MusicSong>) -> Unit)? = null,
   ): List<MusicSong> =
     withContext(Dispatchers.IO) {
-      val safSongs =
-        if (safFolderUris.isNotEmpty()) {
-          scanSafFolders(context, safFolderUris)
-        } else {
-          emptyList()
-        }
+      val normalizedFolders = SourceFolderPolicy.normalizeFolders(safFolderUris)
+      if (normalizedFolders.isEmpty()) {
+        onInaccessibleFolders?.invoke(emptySet())
+        return@withContext emptyList()
+      }
 
-      val mediaStoreSongs =
-        if (includeMediaStore) {
-          scanMediaStoreSongs(context) { indexed ->
-            onSongsIndexed?.invoke(mergeAndDeduplicate(safSongs, indexed))
-          }
-        } else {
-          emptyList()
-        }
-
-      mergeAndDeduplicate(safSongs, mediaStoreSongs)
+      val (safSongs, inaccessible) = scanSafFolders(context, normalizedFolders)
+      onInaccessibleFolders?.invoke(inaccessible)
+      val filtered =
+        SourceFolderPolicy
+          .filterSongsToSelectedFolders(safSongs, normalizedFolders)
+          .sortedBy { it.title.lowercase(Locale.ROOT) }
+      onSongsIndexed?.invoke(filtered)
+      filtered
     }
 
   private fun mergeAndDeduplicate(
@@ -128,13 +190,23 @@ object MusicLibraryScanner {
   private suspend fun scanSafFolders(
     context: Context,
     folderUris: Set<String>,
-  ): List<MusicSong> {
+  ): Pair<List<MusicSong>, Set<String>> {
     ensureSafTagCacheLoaded(context)
     val resolver = context.contentResolver
     val songs = mutableListOf<MusicSong>()
+    val seenSongKeys = HashSet<String>()
     val usedKeys = HashSet<String>()
+    val inaccessibleFolders = LinkedHashSet<String>()
     var dirtyCount = 0
     var allRootsCompleted = true
+
+    val persistedReadableTrees =
+      runCatching {
+        resolver.persistedUriPermissions
+          .filter { it.isReadPermission }
+          .map { it.uri.toString() }
+          .toSet()
+      }.getOrDefault(emptySet())
 
     val projection =
       arrayOf(
@@ -147,11 +219,23 @@ object MusicLibraryScanner {
 
     for (rawTree in folderUris) {
       currentCoroutineContext().ensureActive()
-      val treeUri = runCatching { Uri.parse(rawTree) }.getOrNull() ?: continue
-      val rootId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull() ?: continue
+      val treeUri = runCatching { Uri.parse(rawTree) }.getOrNull()
+      val rootId = treeUri?.let { runCatching { DocumentsContract.getTreeDocumentId(it) }.getOrNull() }
+      if (treeUri == null || rootId == null) {
+        inaccessibleFolders.add(rawTree)
+        allRootsCompleted = false
+        continue
+      }
+      val rootLabel =
+        runCatching { DocumentFile.fromTreeUri(context, treeUri)?.name }
+          .getOrNull()
+          ?.takeIf { it.isNotBlank() }
+          ?: SourceFolderPolicy.fallbackDisplayName(rawTree)
+
       val pending = ArrayDeque<Pair<String, String>>()
       val visited = HashSet<String>()
       pending.add(rootId to "")
+      var rootQueriedAny = false
 
       try {
         while (pending.isNotEmpty()) {
@@ -159,15 +243,24 @@ object MusicLibraryScanner {
           val (dirId, relPath) = pending.removeLast()
           if (!visited.add(dirId)) continue
           val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, dirId)
-          resolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
-            while (cursor.moveToNext()) {
+          val cursor = resolver.query(childrenUri, projection, null, null, null)
+          if (cursor == null) {
+            if (dirId == rootId) {
+              inaccessibleFolders.add(rawTree)
+            }
+            allRootsCompleted = false
+            continue
+          }
+          rootQueriedAny = true
+          cursor.use { c ->
+            while (c.moveToNext()) {
               currentCoroutineContext().ensureActive()
-              val docId = cursor.getString(0) ?: continue
-              val name = cursor.getString(1) ?: continue
+              val docId = c.getString(0) ?: continue
+              val name = c.getString(1) ?: continue
               if (name.startsWith(".")) continue
-              val mime = cursor.getString(2).orEmpty()
-              val size = cursor.getLong(3)
-              val lastModified = cursor.getLong(4)
+              val mime = c.getString(2).orEmpty()
+              val size = c.getLong(3)
+              val lastModified = c.getLong(4)
 
               if (mime == Document.MIME_TYPE_DIR) {
                 pending.add(docId to if (relPath.isEmpty()) name else "$relPath/$name")
@@ -191,9 +284,9 @@ object MusicLibraryScanner {
                     }
                     extracted
                   }
-                val folderPrefix = if (relPath.isNotEmpty()) "$relPath/" else ""
-                val displayPath = "${docUri.toString()}"
-                songs.add(
+                val folderName = if (relPath.isNotEmpty()) relPath.substringAfterLast('/') else rootLabel
+                val folderPath = if (relPath.isNotEmpty()) "$rootLabel/$relPath" else rootLabel
+                val song =
                   MusicSong(
                     id = docUri.toString().hashCode().toLong() and 0x7FFFFFFFL or 0x40000000L,
                     title = tags.title,
@@ -201,7 +294,7 @@ object MusicLibraryScanner {
                     album = tags.album,
                     albumId = 0L,
                     durationMs = tags.durationMs,
-                    path = displayPath,
+                    path = docUri.toString(),
                     uri = docUri,
                     dateAdded = lastModified / 1000L,
                     trackNumber = tags.trackNumber,
@@ -211,16 +304,29 @@ object MusicLibraryScanner {
                     hasAlbumTag = tags.hasAlbumTag,
                     dateModified = lastModified / 1000L,
                     mimeType = mime.ifBlank { "audio/*" },
-                  ),
-                )
+                    folderName = folderName,
+                    folderPath = folderPath,
+                    sourceTreeUri = rawTree,
+                  )
+                if (seenSongKeys.add(dedupKey(song))) {
+                  songs.add(song)
+                }
               }
             }
-          } ?: run { allRootsCompleted = false }
+          }
+        }
+        if (!rootQueriedAny && persistedReadableTrees.isNotEmpty() && rawTree !in persistedReadableTrees) {
+          inaccessibleFolders.add(rawTree)
         }
       } catch (cancelled: CancellationException) {
         throw cancelled
+      } catch (error: SecurityException) {
+        allRootsCompleted = false
+        inaccessibleFolders.add(rawTree)
+        Log.w(TAG, "Lost SAF permission for music folder $rawTree")
       } catch (error: Exception) {
         allRootsCompleted = false
+        inaccessibleFolders.add(rawTree)
         Log.w(TAG, "Error scanning SAF music folder $rawTree: ${error.javaClass.simpleName}")
       }
     }
@@ -235,7 +341,7 @@ object MusicLibraryScanner {
       saveSafTagCache(context)
     }
 
-    return songs
+    return songs to inaccessibleFolders
   }
 
   private fun isSupportedAudioFile(

@@ -63,7 +63,8 @@ class AudioPreferences(
   val musicGaplessPlayback = preferenceStore.getBoolean("music_gapless_playback", true)
   val musicCrossfadeSeconds = preferenceStore.getInt("music_crossfade_seconds", 0)
   val musicSourceFolders = preferenceStore.getStringSet("music_source_folders", emptySet())
-  val musicScanMediaStore = preferenceStore.getBoolean("music_scan_mediastore", true)
+  // Kept for backward preference compatibility; Frame v0.5.0+ scans strictly user-selected music folders.
+  val musicScanMediaStore = preferenceStore.getBoolean("music_scan_mediastore", false)
   val musicMetadataEnrichment = preferenceStore.getBoolean("music_metadata_enrichment", true)
   val musicCoverArtArchive = preferenceStore.getBoolean("music_cover_art_archive", true)
   val musicWidgetShowArtwork = preferenceStore.getBoolean("music_widget_show_artwork", true)

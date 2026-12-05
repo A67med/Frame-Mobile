@@ -55,14 +55,7 @@ class MusicLibraryViewModel :
       audioPreferences.musicTabOrder.changes(),
       audioPreferences.enabledMusicTabs.changes(),
     ) { orderList, enabledSet ->
-      val tabMap = MusicTab.entries.associateBy { it.name }
-      val orderedTabs =
-        (
-          orderList.mapNotNull { tabMap[it] } +
-            (MusicTab.entries - orderList.mapNotNull { tabMap[it] }.toSet())
-        ).distinct()
-      val filtered = orderedTabs.filter { it.name in enabledSet }
-      if (filtered.isEmpty()) listOf(MusicTab.SONGS) else filtered
+      resolveVisibleMusicTabs(orderList, enabledSet)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MusicTab.entries.toList())
 
   // Keep the unfiltered MediaStore result so changing the minimum-duration preference can update
@@ -79,6 +72,12 @@ class MusicLibraryViewModel :
 
   private val _artists = MutableStateFlow<List<MusicArtist>>(emptyList())
   val artists: StateFlow<List<MusicArtist>> = _artists.asStateFlow()
+
+  private val _folders = MutableStateFlow<List<MusicFolderGroup>>(emptyList())
+  val folders: StateFlow<List<MusicFolderGroup>> = _folders.asStateFlow()
+
+  private val _inaccessibleFolders = MutableStateFlow<Set<String>>(emptySet())
+  val inaccessibleFolders: StateFlow<Set<String>> = _inaccessibleFolders.asStateFlow()
 
   private val _selectedTab = MutableStateFlow(MusicTab.SONGS)
   val selectedTab: StateFlow<MusicTab> = _selectedTab.asStateFlow()
@@ -113,6 +112,9 @@ class MusicLibraryViewModel :
   private val _selectedArtist = MutableStateFlow<MusicArtist?>(null)
   val selectedArtist: StateFlow<MusicArtist?> = _selectedArtist.asStateFlow()
 
+  private val _selectedFolder = MutableStateFlow<MusicFolderGroup?>(null)
+  val selectedFolder: StateFlow<MusicFolderGroup?> = _selectedFolder.asStateFlow()
+
   // Starts true: the library is only read once the Music page shows it, and until then that page
   // must show its loading state rather than an empty library.
   private val _isLoading = MutableStateFlow(true)
@@ -145,10 +147,15 @@ class MusicLibraryViewModel :
         .collect { applyFilters() }
     }
     viewModelScope.launch {
-      combine(
-        audioPreferences.musicSourceFolders.changes(),
-        audioPreferences.musicScanMediaStore.changes(),
-      ) { folders, scanMediaStore -> folders to scanMediaStore }
+      visibleTabs.collect { tabs ->
+        if (_selectedTab.value !in tabs && tabs.isNotEmpty()) {
+          _selectedTab.value = tabs.first()
+        }
+      }
+    }
+    viewModelScope.launch {
+      audioPreferences.musicSourceFolders
+        .changes()
         .distinctUntilChanged()
         .collectLatest {
           if (libraryLoadRequested.get()) refreshLibrary(context)
@@ -271,6 +278,25 @@ class MusicLibraryViewModel :
     }.flowOn(Dispatchers.Default)
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+  val filteredFolders: StateFlow<List<MusicFolderGroup>> =
+    combine(
+      _folders,
+      _searchQuery,
+      sortOrder,
+    ) { folderList, query, order ->
+      var result = folderList
+      if (query.isNotBlank()) {
+        val q = query.trim().lowercase()
+        result =
+          result.filter {
+            it.name.lowercase().contains(q) || it.path.lowercase().contains(q)
+          }
+      }
+      val sorted = result.sortedBy { it.name.lowercase() }
+      if (order == MusicSortOrder.DESCENDING) sorted.reversed() else sorted
+    }.flowOn(Dispatchers.Default)
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
   suspend fun refreshLibrary(context: Context) {
     libraryLoadRequested.set(true)
     refreshMutex.withLock { refreshLibraryLocked(context) }
@@ -279,13 +305,20 @@ class MusicLibraryViewModel :
   private suspend fun refreshLibraryLocked(context: Context) {
     _isLoading.value = true
     try {
-      val safFolders = audioPreferences.musicSourceFolders.get()
-      val scanMediaStore = audioPreferences.musicScanMediaStore.get()
+      val safFolders = MusicLibraryScanner.SourceFolderPolicy.normalizeFolders(audioPreferences.musicSourceFolders.get())
+      if (safFolders.isEmpty()) {
+        enrichmentJob?.cancel()
+        _inaccessibleFolders.value = emptySet()
+        allSongsState.value = emptyList()
+        applyFilters()
+        return
+      }
       allSongsState.value =
         MusicLibraryScanner.scanSongs(
           context = context,
           safFolderUris = safFolders,
-          includeMediaStore = scanMediaStore,
+          includeMediaStore = false,
+          onInaccessibleFolders = { missing -> _inaccessibleFolders.value = missing },
         ) { indexedSongs ->
           if (allSongsState.value.isEmpty()) {
             allSongsState.value = applyCachedMusicBrainz(indexedSongs)
@@ -427,7 +460,7 @@ class MusicLibraryViewModel :
       val allSongs = allSongsState.value
       val minimumSeconds = browserPreferences.minimumAudioDurationSeconds.get()
       val blacklist = foldersPreferences.blacklistedAudioFolders.get()
-      val (visibleSongs, albums, artists) =
+      val (visibleSongs, albums, artists, folderGroups) =
         withContext(Dispatchers.Default) {
           val minimumMs = minimumSeconds.coerceAtLeast(0).toLong() * 1000L
           val visible =
@@ -443,16 +476,18 @@ class MusicLibraryViewModel :
                 }
               meetsDuration && isNotBlacklisted
             }
-          Triple(visible, buildAlbums(visible), buildArtists(visible))
+          Quad(visible, buildAlbums(visible), buildArtists(visible), buildFolders(visible))
         }
 
       _songs.value = visibleSongs
       _albums.value = albums
       _artists.value = artists
+      _folders.value = folderGroups
 
-      // Never leave the detail screen pointing at an album/artist that was completely filtered out.
+      // Never leave a detail sheet pointing at an album/artist/folder that was filtered or removed.
       _selectedAlbum.value = _selectedAlbum.value?.takeIf { selected -> _albums.value.any { it.id == selected.id } }
       _selectedArtist.value = _selectedArtist.value?.takeIf { selected -> _artists.value.any { it.id == selected.id } }
+      _selectedFolder.value = _selectedFolder.value?.takeIf { selected -> _folders.value.any { it.id == selected.id } }
     }
 
   private fun buildAlbums(songs: List<MusicSong>): List<MusicAlbum> =
@@ -482,8 +517,12 @@ class MusicLibraryViewModel :
           name = firstSong.artist,
           songCount = artistSongs.size,
           albumCount = artistSongs.mapNotNull { it.albumKey }.distinct().size,
+          artworkSong = artistSongs.firstOrNull { it.albumArtUri != null } ?: firstSong,
         )
       }.sortedBy { it.name.lowercase() }
+
+  private fun buildFolders(songs: List<MusicSong>): List<MusicFolderGroup> =
+    buildMusicFolderGroups(songs)
 
   fun scanLibrary(context: Context? = null) {
     viewModelScope.launch {
@@ -518,6 +557,18 @@ class MusicLibraryViewModel :
   fun selectArtist(artist: MusicArtist?) {
     _selectedArtist.value = artist
   }
+
+  fun selectFolder(folder: MusicFolderGroup?) {
+    _selectedFolder.value = folder
+  }
+
+  fun songsForFolder(folder: MusicFolderGroup): List<MusicSong> =
+    _songs.value.filter { song ->
+      MusicLibraryScanner.SourceFolderPolicy.folderGroupId(
+        sourceTreeUri = song.sourceTreeUri,
+        folderPath = song.folderPath.ifBlank { song.folderName },
+      ) == folder.id
+    }
 
   fun playSong(
     context: Context,
@@ -668,3 +719,68 @@ class MusicLibraryViewModel :
     return result
   }
 }
+
+private data class Quad<A, B, C, D>(
+  val first: A,
+  val second: B,
+  val third: C,
+  val fourth: D,
+)
+
+internal fun resolveVisibleMusicTabs(
+  orderList: List<String>,
+  enabledSet: Set<String>,
+): List<MusicTab> {
+  val tabMap = MusicTab.entries.associateBy { it.name }
+  val orderedFromPref = orderList.mapNotNull { tabMap[it] }
+  val orderedTabs = (orderedFromPref + (MusicTab.entries - orderedFromPref.toSet())).distinct()
+  val filtered = orderedTabs.filter { it.name in enabledSet }
+  return if (filtered.isEmpty()) listOf(MusicTab.SONGS) else filtered
+}
+
+internal data class FolderGroupingEntry(
+  val sourceTreeUri: String,
+  val folderName: String,
+  val folderPath: String,
+  val durationMs: Long,
+)
+
+internal fun groupMusicFolderEntries(entries: List<FolderGroupingEntry>): List<MusicFolderGroup> =
+  entries
+    .groupBy { entry ->
+      val path = entry.folderPath.ifBlank { entry.folderName.ifBlank { "Music" } }
+      MusicLibraryScanner.SourceFolderPolicy.folderGroupId(entry.sourceTreeUri, path)
+    }.map { (groupId, items) ->
+      val first = items.first()
+      val path = first.folderPath.ifBlank { first.folderName.ifBlank { "Music" } }
+      val name = first.folderName.ifBlank { path.substringAfterLast('/') }
+      MusicFolderGroup(
+        id = groupId,
+        name = name,
+        path = path,
+        sourceTreeUri = first.sourceTreeUri,
+        songCount = items.size,
+        totalDurationMs = items.sumOf { it.durationMs.coerceAtLeast(0L) },
+        artworkSong = null,
+      )
+    }.sortedBy { it.name.lowercase() }
+
+internal fun buildMusicFolderGroups(songs: List<MusicSong>): List<MusicFolderGroup> =
+  songs
+    .groupBy { song ->
+      val path = song.folderPath.ifBlank { song.folderName.ifBlank { "Music" } }
+      MusicLibraryScanner.SourceFolderPolicy.folderGroupId(song.sourceTreeUri, path)
+    }.map { (groupId, groupSongs) ->
+      val first = groupSongs.first()
+      val path = first.folderPath.ifBlank { first.folderName.ifBlank { "Music" } }
+      val name = first.folderName.ifBlank { path.substringAfterLast('/') }
+      MusicFolderGroup(
+        id = groupId,
+        name = name,
+        path = path,
+        sourceTreeUri = first.sourceTreeUri,
+        songCount = groupSongs.size,
+        totalDurationMs = groupSongs.sumOf { it.durationMs.coerceAtLeast(0L) },
+        artworkSong = groupSongs.firstOrNull { it.albumArtUri != null } ?: first,
+      )
+    }.sortedBy { it.name.lowercase() }
