@@ -22,13 +22,19 @@ internal fun FrameSearchTransition(content: @Composable () -> Unit) {
 }
 
 @Composable
-internal fun Modifier.searchSurfaceTransition(): Modifier {
+internal fun Modifier.searchSurfaceTransition(): Modifier = namedSearchSurfaceTransition("frame-home-search")
+
+@Composable
+internal fun Modifier.settingsSearchSurfaceTransition(): Modifier = namedSearchSurfaceTransition("frame-settings-search")
+
+@Composable
+private fun Modifier.namedSearchSurfaceTransition(key: String): Modifier {
   val shared = LocalSearchTransition.current ?: return this
   if (AppMotion.shouldReduceMotion()) return this
   val entry = LocalNavAnimatedContentScope.current
   return with(shared) {
-    this@searchSurfaceTransition.sharedBounds(
-      sharedContentState = rememberSharedContentState(key = "frame-home-search"),
+    this@namedSearchSurfaceTransition.sharedBounds(
+      sharedContentState = rememberSharedContentState(key = key),
       animatedVisibilityScope = entry,
       boundsTransform = { _, _ -> tween(210, easing = FastOutSlowInEasing) },
     )
