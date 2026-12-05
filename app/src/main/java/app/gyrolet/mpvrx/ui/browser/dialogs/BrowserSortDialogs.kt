@@ -1610,6 +1610,7 @@ fun MusicSortDialog(
       MusicSortField.DATE_ADDED,
     ),
   trackCountLabel: String = MusicSortField.TRACK_COUNT.displayName,
+  showLayoutOptions: Boolean = true,
 ) {
   val browserPreferences = koinInject<BrowserPreferences>()
   val musicCoverArtSize by browserPreferences.musicCoverArtSize.collectAsState()
@@ -1660,19 +1661,25 @@ fun MusicSortDialog(
       }
     },
     layoutModeSelector =
-      ViewModeSelector(
-        label = "Layout",
-        firstOptionLabel = "List",
-        secondOptionLabel = "Grid",
-        firstOptionIcon = Icons.RoundedFilled.ViewList,
-        secondOptionIcon = Icons.RoundedFilled.GridView,
-        isFirstOptionSelected = viewMode == MusicViewMode.LIST,
-        onViewModeChange = { isList ->
-          onViewModeChange(if (isList) MusicViewMode.LIST else MusicViewMode.GRID)
-        },
-      ),
+      if (showLayoutOptions) {
+        ViewModeSelector(
+          label = "Layout",
+          firstOptionLabel = "List",
+          secondOptionLabel = "Grid",
+          firstOptionIcon = Icons.RoundedFilled.ViewList,
+          secondOptionIcon = Icons.RoundedFilled.GridView,
+          isFirstOptionSelected = viewMode == MusicViewMode.LIST,
+          onViewModeChange = { isList ->
+            onViewModeChange(if (isList) MusicViewMode.LIST else MusicViewMode.GRID)
+          },
+        )
+      } else {
+        null
+      },
     videoGridColumnSelector =
-      if (viewMode == MusicViewMode.LIST) {
+      if (!showLayoutOptions) {
+        null
+      } else if (viewMode == MusicViewMode.LIST) {
         coverArtSizeSelector(musicCoverArtSize, browserPreferences.musicCoverArtSize::set)
       } else {
         GridColumnSelector(

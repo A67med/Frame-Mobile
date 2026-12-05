@@ -123,6 +123,42 @@ internal fun FrameMark(modifier: Modifier = Modifier) {
   }
 }
 
+/**
+ * Music-specific variation of the Frame logo (Variant A — Equalizer Pulse):
+ * keeps the exact original Frame corner brackets and adapts only the center glyph into
+ * three rounded vertical audio pulse bars in the active theme accent color.
+ */
+@Composable
+fun FrameMusicMark(modifier: Modifier = Modifier) {
+  val foreground = MaterialTheme.colorScheme.onSurface
+  val accent = MaterialTheme.colorScheme.primary
+  Canvas(modifier) {
+    scale(size.width / 100f, size.height / 100f, androidx.compose.ui.geometry.Offset.Zero) {
+      drawPath(markPaths[0], foreground)
+      drawPath(markPaths[1], foreground)
+      val barRadius = androidx.compose.ui.geometry.CornerRadius(3.5f, 3.5f)
+      drawRoundRect(
+        color = accent,
+        topLeft = androidx.compose.ui.geometry.Offset(35.5f, 42f),
+        size = androidx.compose.ui.geometry.Size(7f, 16f),
+        cornerRadius = barRadius,
+      )
+      drawRoundRect(
+        color = accent,
+        topLeft = androidx.compose.ui.geometry.Offset(46.5f, 31f),
+        size = androidx.compose.ui.geometry.Size(7f, 38f),
+        cornerRadius = barRadius,
+      )
+      drawRoundRect(
+        color = accent,
+        topLeft = androidx.compose.ui.geometry.Offset(57.5f, 38f),
+        size = androidx.compose.ui.geometry.Size(7f, 24f),
+        cornerRadius = barRadius,
+      )
+    }
+  }
+}
+
 @Composable
 internal fun FrameFeature(title: String, metadata: String, overview: String, imageUrl: String?, localUri: String? = null,
   minHeight: Dp = 248.dp, contentTop: Dp = 78.dp, action: @Composable () -> Unit) {

@@ -9,8 +9,16 @@ package com.a67med.frame.ui
 import android.app.ActivityManager
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -156,11 +164,15 @@ fun FrameMainShell() {
 
   var librarySection by rememberSaveable { mutableIntStateOf(0) }
   val isImeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+  val isSelectionOverlayActive = NavigationBarState.isInSelectionMode || NavigationBarState.shouldHideNavigationBar
+  val showNavIsland = !isImeOpen && !isSelectionOverlayActive
+  val reduceMotion = AppMotion.shouldReduceMotion()
   val material = effectiveMaterial(navigation)
-  val backdrop = if (!isImeOpen && material != IslandMaterial.Solid) rememberHazeState() else null
+  // Keep HazeState stable across IME transitions so NavigationPager never remounts or drops focus.
+  val backdrop = if (material != IslandMaterial.Solid) rememberHazeState() else null
 
   BackHandler(enabled = destination != FrameDestination.HOME) { navigateToDestination(FrameDestination.HOME) }
-  SideEffect { NavigationBarState.isNavBarVisible = !isImeOpen }
+  SideEffect { NavigationBarState.isNavBarVisible = showNavIsland }
   DisposableEffect(Unit) {
     onDispose { NavigationBarState.isNavBarVisible = false }
   }
@@ -168,7 +180,23 @@ fun FrameMainShell() {
   Scaffold(
     containerColor = wallpaperAwareBackgroundColor(),
     bottomBar = {
-      if (!isImeOpen) {
+      AnimatedVisibility(
+        visible = showNavIsland,
+        enter =
+          if (reduceMotion) {
+            EnterTransition.None
+          } else {
+            slideInVertically(animationSpec = tween(220, easing = FastOutSlowInEasing)) { it } +
+              fadeIn(animationSpec = tween(160))
+          },
+        exit =
+          if (reduceMotion) {
+            ExitTransition.None
+          } else {
+            slideOutVertically(animationSpec = tween(180, easing = FastOutSlowInEasing)) { it } +
+              fadeOut(animationSpec = tween(120))
+          },
+      ) {
         FrameNavigationIsland(
           destination = destination,
           onDestinationSelected = ::navigateToDestination,
@@ -255,12 +283,31 @@ internal fun FrameNavigationIsland(
   reportMetrics: Boolean = false,
 ) {
   val floating = style.shape != IslandShape.Edge
-  val radius = when (style.shape) {
-    IslandShape.Capsule -> 999f
+  val dockProgress = if (reportMetrics && floating) NavigationBarState.dockProgress.coerceIn(0f, 1f) else 0f
+  val baseRadius = when (style.shape) {
+    IslandShape.Capsule -> 32f
     IslandShape.Rounded -> style.radius.toFloat()
     IslandShape.Edge -> 0f
   }
-  val shape = if (style.shape == IslandShape.Capsule) CircleShape else RoundedCornerShape(radius.dp)
+  val topRadius = baseRadius * (1f - dockProgress) + 10f * dockProgress
+  val radius = when (style.shape) {
+    IslandShape.Capsule -> if (dockProgress > 0.01f) baseRadius else 999f
+    IslandShape.Rounded -> style.radius.toFloat()
+    IslandShape.Edge -> 0f
+  }
+  val shape =
+    when {
+      style.shape == IslandShape.Edge -> RoundedCornerShape(0.dp)
+      dockProgress > 0.01f ->
+        RoundedCornerShape(
+          topStart = topRadius.dp,
+          topEnd = topRadius.dp,
+          bottomStart = baseRadius.dp,
+          bottomEnd = baseRadius.dp,
+        )
+      style.shape == IslandShape.Capsule -> CircleShape
+      else -> RoundedCornerShape(baseRadius.dp)
+    }
   val colors = MaterialTheme.colorScheme
   val material = effectiveMaterial(style)
   val density = LocalDensity.current
