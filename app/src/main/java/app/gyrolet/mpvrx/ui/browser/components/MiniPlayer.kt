@@ -107,6 +107,7 @@ import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.player.DeclaredPlaybackMediaKind
 import app.gyrolet.mpvrx.ui.player.EmbeddedMotionArtwork
+import app.gyrolet.mpvrx.ui.player.LocalInAppMusicSheet
 import app.gyrolet.mpvrx.ui.player.MediaPlaybackService
 import app.gyrolet.mpvrx.ui.player.MotionArtworkImage
 import app.gyrolet.mpvrx.ui.player.PlaybackPhase
@@ -118,6 +119,7 @@ import app.gyrolet.mpvrx.ui.player.PlayerSheetTransitions
 import app.gyrolet.mpvrx.ui.player.TrackNode
 import app.gyrolet.mpvrx.ui.player.controls.components.AbLoopIcon
 import app.gyrolet.mpvrx.ui.player.declaredMediaKind
+import app.gyrolet.mpvrx.ui.player.inAppMusicSheetDrag
 import app.gyrolet.mpvrx.ui.player.playerSheetAnchor
 import app.gyrolet.mpvrx.ui.player.rememberMotionArtworkDrawable
 import app.gyrolet.mpvrx.ui.player.swipeUpToFullPlayer
@@ -142,6 +144,8 @@ fun MiniPlayer(modifier: Modifier = Modifier) {
   val isServiceRunning by MediaPlaybackService.foregroundActive.collectAsStateWithLifecycle()
   val context = LocalContext.current
   val sessionState by PlaybackSession.state.collectAsStateWithLifecycle()
+  val framePrefs = koinInject<com.a67med.frame.core.FramePreferences>()
+  val showMusicTab by framePrefs.showMusicTab.collectAsState()
 
   val backstack = LocalBackStack.current
   val currentScreen = backstack.lastOrNull()
@@ -181,7 +185,8 @@ fun MiniPlayer(modifier: Modifier = Modifier) {
   }
 
   val hasActiveMedia =
-    (isServiceRunning || collapseHoldId != null || expansionHoldId != null) &&
+    showMusicTab &&
+      (isServiceRunning || collapseHoldId != null || expansionHoldId != null) &&
       currentItem != null &&
       !isSettingsScreen &&
       isAudioOnlyItem &&
@@ -334,7 +339,26 @@ private fun MiniPlayerContent(
       pathOrUri = if (isAudioOnlyItem) coverArtPath else null,
       artworkUri = if (isAudioOnlyItem) effectiveArtworkUri else null,
     )
-  val coverArt = artwork?.bitmap
+  val rawArtistForArt by PlaybackSession.propString["metadata/by-key/artist"].collectAsStateWithLifecycle()
+  val resolvedArtistForArt =
+    currentItem?.artist?.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }
+      ?: rawArtistForArt?.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }
+  val audioPreferences = koinInject<app.gyrolet.mpvrx.preferences.AudioPreferences>()
+  val coverArtArchive = koinInject<com.a67med.frame.music.CoverArtArchiveRepository>()
+  val coverArtArchiveEnabled by audioPreferences.musicCoverArtArchive.collectAsState()
+  val coverArtFallback by androidx.compose.runtime.produceState<Bitmap?>(
+    initialValue = null,
+    key1 = artwork?.bitmap,
+    key2 = title,
+    key3 = resolvedArtistForArt,
+  ) {
+    if (!isAudioOnlyItem || artwork?.bitmap != null || !coverArtArchiveEnabled) {
+      value = null
+      return@produceState
+    }
+    value = coverArtArchive.getOrFetchArtwork(title = title, artist = resolvedArtistForArt, album = null)
+  }
+  val coverArt = artwork?.bitmap ?: coverArtFallback
 
   val coroutineScope = rememberCoroutineScope()
   var dismissOffset by remember { mutableFloatStateOf(0f) }
@@ -361,10 +385,13 @@ private fun MiniPlayerContent(
   val towardCloseButton = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
   val reduceMotion = AppMotion.playerReducedMotion()
   val currentOnDismiss by rememberUpdatedState(onDismiss)
+  val musicSheet = LocalInAppMusicSheet.current
+  val useInAppSheet = isAudioOnlyItem && musicSheet?.isAvailable == true
 
   val launchPlayer =
-    remember(context, isAudioOnlyItem, reduceMotion) {
+    remember(context, isAudioOnlyItem, reduceMotion, musicSheet) {
       launch@{
+        if (isAudioOnlyItem && musicSheet?.isAvailable == true) return@launch musicSheet.expand()
         val mediaId =
           PlaybackSession.state.value.currentItem
             ?.stableId
@@ -519,10 +546,21 @@ private fun MiniPlayerContent(
             Modifier
           },
         ).clip(miniPlayerShape)
-        .swipeUpToFullPlayer(
-          mediaId = currentItem?.stableId,
-          animateSheet = isAudioOnlyItem,
-          onExpand = { !tossed && launchPlayer() },
+        .then(
+          if (useInAppSheet) {
+            Modifier.inAppMusicSheetDrag(
+              state = musicSheet,
+              collapsing = false,
+              enabled = !tossed,
+              onDown = musicSheet::prewarm,
+            )
+          } else {
+            Modifier.swipeUpToFullPlayer(
+              mediaId = currentItem?.stableId,
+              animateSheet = isAudioOnlyItem,
+              onExpand = { !tossed && launchPlayer() },
+            )
+          },
         ).pointerInput(dismissThresholdPx, dismissFlingVelocityPx, reduceMotion) {
 
           val velocityTracker = VelocityTracker()
@@ -646,7 +684,12 @@ private fun MiniPlayerContent(
             modifier = Modifier.basicMarquee(),
           )
         }
-        val statusText = stringResource(if (isPlaying) R.string.notification_playing else R.string.downloads_paused)
+        val rawArtist by PlaybackSession.propString["metadata/by-key/artist"].collectAsStateWithLifecycle()
+        val artist =
+          currentItem?.artist?.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }
+            ?: rawArtist?.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }
+        val stateLabel = stringResource(if (isPlaying) R.string.notification_playing else R.string.downloads_paused)
+        val statusText = if (!artist.isNullOrBlank()) "$artist · $stateLabel" else stateLabel
         Row(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -707,7 +750,7 @@ private fun MiniPlayerContent(
       ) {
         AnimatedIcon(
           imageVector = if (isPlaying) Icons.RoundedFilled.Pause else Icons.RoundedFilled.PlayArrow,
-          contentDescription = stringResource(if (isPlaying) R.string.audiobook_pause else R.string.ui_play),
+          contentDescription = stringResource(if (isPlaying) R.string.ui_pause else R.string.ui_play),
           tint = MaterialTheme.colorScheme.onSurface,
           modifier = Modifier.size(26.dp),
           reduceMotion = reduceMotion,

@@ -56,6 +56,43 @@ class AudioPreferences(
   val equalizerVolumeBoost = preferenceStore.getInt("audio_equalizer_volume_boost", 0)
   val audioOrientation = preferenceStore.getEnum("audio_player_orientation", AudioPlayerOrientation.Auto)
   val dualPaneForTablet = preferenceStore.getBoolean("audio_dual_pane_for_tablet", true)
+  val audioAmbientMode = preferenceStore.getBoolean("audio_ambient_mode", true)
+  val immersiveArtwork = preferenceStore.getBoolean("audio_immersive_artwork", false)
+  val audioWavySeekbar = preferenceStore.getBoolean("audio_wavy_seekbar", true)
+  val musicAppearanceMode = preferenceStore.getEnum("music_appearance_mode", MusicAppearanceMode.FollowFrame)
+  val musicGaplessPlayback = preferenceStore.getBoolean("music_gapless_playback", true)
+  val musicCrossfadeSeconds = preferenceStore.getInt("music_crossfade_seconds", 0)
+  val musicSourceFolders = preferenceStore.getStringSet("music_source_folders", emptySet())
+  val musicScanMediaStore = preferenceStore.getBoolean("music_scan_mediastore", true)
+  val musicMetadataEnrichment = preferenceStore.getBoolean("music_metadata_enrichment", true)
+  val musicCoverArtArchive = preferenceStore.getBoolean("music_cover_art_archive", true)
+  val musicWidgetShowArtwork = preferenceStore.getBoolean("music_widget_show_artwork", true)
+  val musicNotificationShowFavorite = preferenceStore.getBoolean("music_notification_show_favorite", true)
+  val enabledMusicTabs =
+    preferenceStore.getStringSet(
+      "enabled_music_tabs",
+      setOf("SONGS", "ALBUMS", "ARTISTS", "PLAYLISTS", "FOLDERS"),
+    )
+  val musicTabOrder =
+    preferenceStore.getObject(
+      key = "music_tab_order",
+      defaultValue = listOf("SONGS", "ALBUMS", "ARTISTS", "PLAYLISTS", "FOLDERS"),
+      serializer = { list -> list.joinToString(",") },
+      deserializer = { str ->
+        val parsed = str.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val missing = listOf("SONGS", "ALBUMS", "ARTISTS", "PLAYLISTS", "FOLDERS") - parsed.toSet()
+        parsed + missing
+      },
+    )
+
+  /** Fetch from external lyric providers automatically only when local lyrics are absent. */
+  val lyricsAutoFetchOnline = preferenceStore.getBoolean("lyrics_auto_fetch_online", true)
+  val enabledLyricsProviders =
+    preferenceStore.getStringSet(
+      "music_enabled_lyrics_providers",
+      setOf("LRC_RED", "BINI_LYRICS", "LYRICS_PLUS", "UNISON", "KUGOU", "LRCLIB"),
+    )
+
   /** mpv's ao list: AudioTrack while this app's passthrough setting is in effect. */
   fun mpvAudioOutput(): String {
     val passthrough =
@@ -73,6 +110,14 @@ class AudioPreferences(
       preferenceStore.getBoolean("play_audio_after_screen_lock"),
     ).filter { it.isSet() }.forEach { it.delete() }
   }
+}
+
+enum class MusicAppearanceMode(
+  val label: String,
+) {
+  FollowFrame("Follow Frame"),
+  Light("Light"),
+  Dark("Dark"),
 }
 
 enum class AudioPlayerOrientation(

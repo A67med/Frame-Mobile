@@ -55,6 +55,7 @@ data class RadarPageResult(
   val page: Int,
   val totalPages: Int,
   val fromCache: Boolean = false,
+  val isStaleFallback: Boolean = false,
   val coverageNote: String? = null,
 )
 
@@ -465,7 +466,9 @@ class RadarRepository(
     if (forceRefresh) return null
     val entry = cacheDao.get(cacheKey) ?: return null
     if (System.currentTimeMillis() - entry.updatedAt !in 0..900_000L) return null
-    return runCatching { json.decodeFromString<RadarPageResult>(entry.payloadJson).copy(fromCache = true) }.getOrNull()
+    return runCatching {
+      json.decodeFromString<RadarPageResult>(entry.payloadJson).copy(fromCache = true, isStaleFallback = false)
+    }.getOrNull()
   }
 
   private suspend fun cacheOrFallback(
@@ -489,7 +492,7 @@ class RadarRepository(
     } else null
     val cached = (exact ?: previous)?.let { runCatching { json.decodeFromString<RadarPageResult>(it.payloadJson) }.getOrNull() }
     return if (cached != null) {
-      Result.success(cached.copy(fromCache = true))
+      Result.success(cached.copy(fromCache = true, isStaleFallback = true))
     } else {
       result
     }

@@ -651,6 +651,8 @@ class MediaPlaybackService :
       thumbnailRepository.cacheRevision.drop(1).collect {
         replaceOwnedThumbnail(null)
         updateMediaSessionMetadata()
+        MediaPlayerWidget.clearArtworkCache()
+        MediaPlayerWidget.requestUpdate(this@MediaPlaybackService)
         PlaybackSession.queue.value.currentItem
           ?.let(::loadSessionArtwork)
       }
@@ -1199,6 +1201,7 @@ class MediaPlaybackService :
 
   private fun refreshTransportControls() {
     updateMediaSessionPlaybackState()
+    MediaPlayerWidget.requestUpdate(this)
   }
 
   private fun togglePlaybackFromNotification() {
@@ -1215,6 +1218,9 @@ class MediaPlaybackService :
     closeVisiblePlayer: Boolean = true,
   ) {
     if (!force && !canHandleTransportAction()) return
+    if (notificationIsAudio) {
+      com.a67med.frame.music.MusicPlaybackCoordinator.clearSuspendedSession()
+    }
     handingBackToActivity = false
     schedulePlaybackStateSave(force = true)
     PlaybackSession.stop(clearQueue = true)
@@ -1230,6 +1236,7 @@ class MediaPlaybackService :
     backgroundRequested = false
     mediaSession.isActive = false
     leaveForeground("playback was closed")
+    MediaPlayerWidget.requestUpdate(this)
     // A stop while the full player is on screen closes that player too, instead of leaving it on
     // an emptied session.
     if (closeVisiblePlayer && activityForeground) playerActivity?.get()?.onPlaybackClosedFromMediaControls()
@@ -1621,9 +1628,30 @@ class MediaPlaybackService :
       builder.addAction(notificationAction(Icons.Platform.Previous, "Previous", ACTION_NOTIFICATION_PREVIOUS, 1001))
       builder.addAction(playPauseAction)
       builder.addAction(notificationAction(Icons.Platform.Next, "Next", ACTION_NOTIFICATION_NEXT, 1003))
+      if (notificationIsAudio && audioPreferences.musicNotificationShowFavorite.get()) {
+        builder.addAction(
+          notificationAction(
+            R.drawable.media_widget_pill_heart,
+            getString(R.string.notification_add_to_favorites),
+            ACTION_NOTIFICATION_FAVORITE,
+            1004,
+          ),
+        )
+      }
       style.setShowActionsInCompactView(0, 1, 2)
     } else {
       builder.addAction(playPauseAction)
+      if (notificationIsAudio && audioPreferences.musicNotificationShowFavorite.get()) {
+        builder.addAction(
+          notificationAction(
+            R.drawable.media_widget_pill_heart,
+            getString(R.string.notification_add_to_favorites),
+            ACTION_NOTIFICATION_FAVORITE,
+            1004,
+          ),
+        )
+        style.setShowActionsInCompactView(0, 1)
+      }
     }
     return builder.setStyle(style).build()
   }

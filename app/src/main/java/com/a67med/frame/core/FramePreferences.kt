@@ -43,6 +43,10 @@ class FramePreferences(
 
   val navigation = preferenceStore.getObject("frame_navigation_island", NavigationStyle(), NavigationStyle::encode, NavigationStyle::decode)
 
+  // Navigation destination visibility
+  val showMusicTab = preferenceStore.getBoolean("frame_nav_show_music", true)
+  val showRadarTab = preferenceStore.getBoolean("frame_nav_show_radar", true)
+
   // Privacy & network
   val offlineModeOnly = preferenceStore.getBoolean("frame_offline_mode", false)
 }

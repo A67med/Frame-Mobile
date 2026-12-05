@@ -12,6 +12,9 @@ import com.a67med.frame.data.FrameDatabase
 import com.a67med.frame.discovery.RadarRepository
 import com.a67med.frame.library.FramePlaybackSync
 import com.a67med.frame.library.SmartLibraryManager
+import com.a67med.frame.music.CoverArtArchiveRepository
+import com.a67med.frame.music.MusicBrainzClient
+import com.a67med.frame.music.MusicCrossfadeController
 import com.a67med.frame.subtitles.OpenSubtitlesRepository
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
@@ -29,4 +32,7 @@ val FrameModule =
     single { FramePlaybackSync(androidContext(), get(), get(), get(), get()) }
     single { RadarRepository(get(), get()) }
     single { OpenSubtitlesRepository(get(), get(), get(), get()) }
+    single { MusicBrainzClient(androidContext(), get(), get(), get()) }
+    single { CoverArtArchiveRepository(androidContext(), get(), get(), get(), get()) }
+    single { MusicCrossfadeController(get()) }
   }

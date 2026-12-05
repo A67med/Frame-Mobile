@@ -174,6 +174,8 @@ enum class Sheets {
   BookmarkEditor,
   MediaInfo,
   AudioOutput,
+  Lyrics,
+  LyricsProvider,
 }
 
 enum class Panels {

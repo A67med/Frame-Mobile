@@ -776,6 +776,47 @@ class PlaylistRepository(
         Result.failure(webPlaylistError ?: Exception(parseResult.message, parseResult.exception))
     }
   }
+
+  /**
+   * Preserves audio playlists and Favorites across library rescans when a local file has been
+   * moved or switched between MediaStore/SAF paths by matching on normalized filename or title.
+   */
+  suspend fun reconcileAudioPlaylistPaths(
+    currentPaths: Set<String>,
+    byLowerFileName: Map<String, String>,
+    byLowerTitle: Map<String, String>,
+  ) = withContext(Dispatchers.IO) {
+    if (currentPaths.isEmpty()) return@withContext
+    playlistWriteMutex.withLock {
+      val audioPlaylists = playlistDao.getAllPlaylists().filter { it.isAudio && !it.isM3uPlaylist && !it.isZipPlaylist }
+      for (playlist in audioPlaylists) {
+        val items = playlistDao.getPlaylistItems(playlist.id)
+        if (items.isEmpty()) continue
+        var changed = false
+        val updated =
+          items.map { item ->
+            if (item.filePath in currentPaths) {
+              item
+            } else {
+              val candidateByName =
+                item.filePath.substringAfterLast('/').substringAfterLast("%2F").lowercase().let(byLowerFileName::get)
+                  ?: item.fileName.lowercase().let(byLowerFileName::get)
+              val candidateByTitle = item.fileName.substringBeforeLast('.').lowercase().let(byLowerTitle::get)
+              val resolvedPath = candidateByName ?: candidateByTitle
+              if (resolvedPath != null && resolvedPath != item.filePath) {
+                changed = true
+                item.copy(filePath = resolvedPath)
+              } else {
+                item
+              }
+            }
+          }
+        if (changed) {
+          playlistDao.replacePlaylistItems(playlist.copy(updatedAt = System.currentTimeMillis()), updated)
+        }
+      }
+    }
+  }
 }
 
 private data class RemotePlaylist(

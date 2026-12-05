@@ -95,6 +95,8 @@ fun FrameSettingsTab(
 
   val offlineOnly by framePrefs.offlineModeOnly.collectAsState()
   val autoScan by framePrefs.autoScanOnLaunch.collectAsState()
+  val showMusicTab by framePrefs.showMusicTab.collectAsState()
+  val showRadarTab by framePrefs.showRadarTab.collectAsState()
   val tmdbKey by framePrefs.tmdbApiKey.collectAsState()
   val osApiKey by framePrefs.openSubtitlesApiKey.collectAsState()
 
@@ -130,6 +132,9 @@ fun FrameSettingsTab(
     if (pendingRecovery > 0) Setting("Application", Icons.RoundedFilled.Refresh, "Recover private media",
       "$pendingRecovery remaining from a previous version") { showRecovery = true } else null,
     Setting("Appearance", Icons.RoundedFilled.Palette, "Theme Studio", "Colors, typography and navigation island") { backStack.navigateTo(FrameThemeStudioScreen) },
+    Setting("Navigation", Icons.RoundedFilled.Audiotrack, "Show Music tab", "Display Music player in navigation and allow music playback", showMusicTab) { framePrefs.showMusicTab.set(!showMusicTab) },
+    Setting("Navigation", Icons.RoundedFilled.Explore, "Show Radar tab", "Display Radar discovery in navigation", showRadarTab) { framePrefs.showRadarTab.set(!showRadarTab) },
+    Setting("Music", Icons.RoundedFilled.Audiotrack, "Music player & library", "Folders, crossfade, gapless, MusicBrainz, lyrics, theme and widgets") { backStack.navigateTo(FrameMusicSettingsScreen) },
     Setting("Library and storage", Icons.RoundedFilled.FolderOpen, "Source and excluded folders", "Choose where Frame looks for videos") { backStack.navigateTo(FrameSourceFoldersScreen) },
     Setting("Library and storage", Icons.RoundedFilled.Refresh, "Automatically refresh library", "Check sources when you return", autoScan) { framePrefs.autoScanOnLaunch.set(!autoScan) },
     Setting("Playback", Icons.RoundedFilled.Slideshow, "Player behavior", "Resume, next episode, speed and picture-in-picture") { backStack.navigateTo(PlayerPreferencesScreen) },

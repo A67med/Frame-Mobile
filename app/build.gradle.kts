@@ -48,7 +48,7 @@ val activeAbis =
 // AGP cannot build an app bundle while ABI splits produce multiple APKs (issuetracker 402800800).
 val isBundleBuild =
   gradle.startParameter.taskNames.any { it.substringAfterLast(':').startsWith("bundle") }
-val stableVersionCode = 4
+val stableVersionCode = 5
 
 plugins {
   alias(libs.plugins.android.application)
@@ -77,7 +77,7 @@ android {
     minSdk = 26
     targetSdk = 36
     versionCode = stableVersionCode
-    versionName = "0.3.0"
+    versionName = "0.4.0"
 
     vectorDrawables {
       useSupportLibrary = true

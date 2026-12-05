@@ -660,6 +660,14 @@ private fun Modifier.recordPlayerSheet(
     }.drawWithContent {
       val destination = slot.destination
       val hidden = destination != null && PlayerSheetTransitions.isHidden(destination)
+      val activeTransition =
+        PlayerSheetTransitions.motion != null ||
+          PlayerSheetTransitions.expandingMediaId != null ||
+          PlayerSheetTransitions.collapsedMediaId != null
+      if (destination == PlayerSheetDestination.FULL && !hidden && !activeTransition) {
+        this@drawWithContent.drawContent()
+        return@drawWithContent
+      }
       // While hidden the morph draws the last recording; replaying the whole player or browser
       // into it every frame would only add UI-thread work to the animation.
       val holdRecording = hidden && capture.isRecorded && capture.layer.size.toSize() == size

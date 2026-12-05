@@ -7,8 +7,11 @@
 package com.a67med.frame.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -81,6 +84,8 @@ import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.presentation.Screen
 import app.gyrolet.mpvrx.ui.icons.Icons
+import app.gyrolet.mpvrx.ui.theme.AppMotion
+import app.gyrolet.mpvrx.ui.theme.appPressFeedback
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.navigateTo
 import app.gyrolet.mpvrx.ui.utils.popSafely
@@ -222,11 +227,18 @@ data class FrameMovieDetailScreen(
               verticalAlignment = Alignment.Bottom,
               horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+              val posterTransitionKey =
+                (resolvedTmdbId?.takeIf { it > 0 } ?: localMediaId)?.let { "poster-movie-$it" }
               FrameAsyncImage(
                 url = FrameTmdbClient.posterUrl(posterPath, "w342"),
                 localUri = localMedia?.documentUri,
                 contentDescription = title,
-                modifier = Modifier.width(88.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)),
+                modifier =
+                  Modifier
+                    .width(88.dp)
+                    .aspectRatio(2f / 3f)
+                    .posterSharedElement(posterTransitionKey)
+                    .clip(RoundedCornerShape(10.dp)),
               )
               Column(modifier = Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.headlineMedium, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -307,11 +319,26 @@ data class FrameMovieDetailScreen(
               Text(overview, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-              MovieSiteLink("IMDb", app.gyrolet.mpvrx.R.drawable.ic_site_imdb, imdb?.let { "https://www.imdb.com/title/$it/" })
-              MovieSiteLink("Letterboxd", app.gyrolet.mpvrx.R.drawable.ic_site_letterboxd,
-                resolvedTmdbId?.takeIf { it > 0 }?.let { "https://letterboxd.com/tmdb/$it/" })
-              MovieSiteLink("Rotten Tomatoes", app.gyrolet.mpvrx.R.drawable.ic_site_rottentomatoes, tomatoes)
+            val siteLinks =
+              buildList {
+                imdb?.let { add(Triple("IMDb", app.gyrolet.mpvrx.R.drawable.ic_site_imdb, "https://www.imdb.com/title/$it/")) }
+                resolvedTmdbId?.takeIf { it > 0 }?.let {
+                  add(Triple("Letterboxd", app.gyrolet.mpvrx.R.drawable.ic_site_letterboxd, "https://letterboxd.com/tmdb/$it/"))
+                }
+                tomatoes?.takeIf { it.isNotBlank() }?.let {
+                  add(Triple("Rotten Tomatoes", app.gyrolet.mpvrx.R.drawable.ic_site_rottentomatoes, it))
+                }
+              }
+            if (siteLinks.isNotEmpty()) {
+              Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(top = 4.dp),
+              ) {
+                siteLinks.forEach { (name, logo, url) ->
+                  MovieSiteLink(name = name, logo = logo, url = url)
+                }
+              }
             }
 
             if (digitalDates.isNotEmpty()) {
@@ -949,15 +976,42 @@ object FrameSearchScreen : Screen {
 
 
 @Composable
-private fun MovieSiteLink(name: String, logo: Int, url: String?) {
+private fun MovieSiteLink(
+  name: String,
+  logo: Int,
+  url: String,
+) {
   val context = LocalContext.current
-  IconButton(
-    onClick = { url?.let(context::openFrameLink) },
-    enabled = url != null,
-    modifier = Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+  val interactionSource = remember { MutableInteractionSource() }
+  val reduceMotion = AppMotion.shouldReduceMotion()
+  Box(
+    modifier =
+      Modifier
+        .size(48.dp)
+        .appPressFeedback(interactionSource, enabled = true, pressedScale = 0.92f, reduceMotion = reduceMotion)
+        .clip(CircleShape)
+        .clickable(
+          interactionSource = interactionSource,
+          indication = androidx.compose.material3.ripple(bounded = true, radius = 24.dp),
+          onClickLabel = "Open on $name",
+          onClick = { context.openFrameLink(url) },
+        ),
+    contentAlignment = Alignment.Center,
   ) {
-    androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(logo),
-      contentDescription = if (url == null) "$name unavailable" else "Open $name",
-      modifier = Modifier.size(22.dp))
+    Box(
+      modifier =
+        Modifier
+          .size(44.dp)
+          .clip(CircleShape)
+          .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+          .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), CircleShape),
+      contentAlignment = Alignment.Center,
+    ) {
+      Image(
+        painter = androidx.compose.ui.res.painterResource(logo),
+        contentDescription = "Open on $name",
+        modifier = Modifier.size(26.dp),
+      )
+    }
   }
 }

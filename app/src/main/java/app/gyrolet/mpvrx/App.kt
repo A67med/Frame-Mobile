@@ -195,6 +195,7 @@ class App :
     }
     PlaybackSession.addObserver(PlaybackPerformanceTrace)
     startPlaybackPerformanceTracing()
+    getKoin().get<com.a67med.frame.music.MusicCrossfadeController>().start()
     // A library initialized during startup may have replaced the handler; keep ours on top.
     CrashMonitor.ensureInstalled(this)
     CrashMonitor.recordPreviousExits(this)

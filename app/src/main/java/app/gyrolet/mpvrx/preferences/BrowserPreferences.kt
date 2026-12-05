@@ -12,6 +12,9 @@ package app.gyrolet.mpvrx.preferences
 import app.gyrolet.mpvrx.preferences.preference.Preference
 import app.gyrolet.mpvrx.preferences.preference.PreferenceStore
 import app.gyrolet.mpvrx.preferences.preference.getEnum
+import app.gyrolet.mpvrx.ui.browser.music.MusicSortField
+import app.gyrolet.mpvrx.ui.browser.music.MusicSortOrder
+import app.gyrolet.mpvrx.ui.browser.music.MusicViewMode
 
 /**
  * Preferences for the video browser (folder and video lists)
@@ -126,6 +129,11 @@ class BrowserPreferences(
     )
   val playlistItemView =
     BrowserPageViewPreferences(preferenceStore, "playlist_item", thumbnailsByDefault = true)
+
+  // Music view mode and sorting preferences
+  val musicViewMode = preferenceStore.getEnum("music_view_mode", MusicViewMode.GRID)
+  val musicSortField = preferenceStore.getEnum("music_sort_field", MusicSortField.TITLE)
+  val musicSortOrder = preferenceStore.getEnum("music_sort_order", MusicSortOrder.ASCENDING)
 
   val folderViewMode = preferenceStore.getEnum("folder_view_mode", FolderViewMode.AlbumView)
   val dualPaneForTablet = preferenceStore.getBoolean("dual_pane_for_tablet", true)

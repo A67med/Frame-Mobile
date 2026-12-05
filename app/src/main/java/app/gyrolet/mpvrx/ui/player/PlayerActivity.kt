@@ -712,6 +712,9 @@ class PlayerActivity :
     isSecureFolderLaunch = intent.getStringExtra("launch_source") == "secure_folder"
     // Decide whether a live background core is being adopted before native initialization can
     // change session state, then overlap MPVLib.init() with the remaining Android window setup.
+    if (!isKnownAudioLaunch(intent) && intent.action != MediaPlaybackService.ACTION_OPEN_PLAYER) {
+      com.a67med.frame.music.MusicPlaybackCoordinator.onVideoPlaybackStarting()
+    }
     releaseDetachedBackgroundPlaybackBeforeFreshLaunch()
     startMpvCorePreparation()
     if (isKnownAudioLaunch(intent)) coverVideoForAudioLoad()
@@ -1929,8 +1932,9 @@ class PlayerActivity :
             )
         )
 
-    runCatching {
-      externalDisplayManager?.release()
+    val shouldResumeSuspendedMusic =
+      runCatching {
+        externalDisplayManager?.release()
       externalDisplayManager = null
       mediaLoadJob?.cancel()
       cancelPlaybackLoadRecovery()
@@ -1960,20 +1964,30 @@ class PlayerActivity :
       // Otherwise the Activity's focus listener would receive LOSS and pause playback just as
       // the user minimizes into the Mini Player.
       cleanupAudio()
+      val resumeSuspendedMusic =
+        ownsPlaybackSession &&
+          !keepBackgroundPlaybackAlive &&
+          !isChangingConfigurations &&
+          !isCurrentMediaKnownAudio() &&
+          com.a67med.frame.music.MusicPlaybackCoordinator.hasSuspendedMusic()
       if (ownsPlaybackSession && keepBackgroundPlaybackAlive && !isChangingConfigurations) {
         MediaPlaybackService.takeAudioOwnershipForDetachedPlayback()
       }
       cleanupReceivers()
+      resumeSuspendedMusic
     }.onFailure { e ->
       Log.e(TAG, "Error during onDestroy", e)
-    }
+    }.getOrDefault(false)
 
     super.onDestroy()
 
     // The core remains alive throughout Android/ViewModel/window cleanup. Only after super returns
     // do we detach the renderer and enqueue native destruction on the dedicated worker.
-    runCatching { cleanupMPV(keepBackgroundPlaybackAlive, ownsPlaybackSession, pipDismissalCommitted) }
+    runCatching { cleanupMPV(keepBackgroundPlaybackAlive || shouldResumeSuspendedMusic, ownsPlaybackSession, pipDismissalCommitted) }
       .onFailure { e -> Log.e(TAG, "Error during MPV teardown", e) }
+    if (shouldResumeSuspendedMusic) {
+      com.a67med.frame.music.MusicPlaybackCoordinator.onVideoPlaybackFinished(applicationContext)
+    }
     if (viewModelHostAttached) {
       viewModel.detachHost(this)
       viewModelHostAttached = false
@@ -6059,7 +6073,11 @@ class PlayerActivity :
    */
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
-    if (isKnownAudioLaunch(intent)) coverVideoForAudioLoad()
+    if (isKnownAudioLaunch(intent)) {
+      coverVideoForAudioLoad()
+    } else if (intent.action != MediaPlaybackService.ACTION_OPEN_PLAYER) {
+      com.a67med.frame.music.MusicPlaybackCoordinator.onVideoPlaybackStarting()
+    }
     val creation = playerCreationJob
     if (creation?.isActive == true) {
       lifecycleScope.launch {

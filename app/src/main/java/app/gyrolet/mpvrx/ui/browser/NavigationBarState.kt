@@ -94,6 +94,18 @@ object NavigationBarState {
   var miniPlayerHeight: Dp by mutableStateOf(64.dp)
     internal set
 
+  fun updateNavigationMetrics(
+    height: Dp,
+    bottomSpacing: Dp,
+    width: Dp,
+    leftOffset: Dp,
+  ) {
+    navigationPillHeight = height
+    navigationBarBottomSpacing = bottomSpacing
+    navbarWidth = width
+    navbarLeftOffset = leftOffset
+  }
+
   val navigationBarClearance: Dp
     get() = navigationPillHeight + navigationBarBottomSpacing + floatingBarSpacing
 

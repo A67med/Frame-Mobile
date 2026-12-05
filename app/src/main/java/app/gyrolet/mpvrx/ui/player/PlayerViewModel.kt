@@ -34,6 +34,7 @@ import app.gyrolet.mpvrx.domain.hdr.HdrToysManager
 import app.gyrolet.mpvrx.domain.network.NetworkPlaybackUri
 import app.gyrolet.mpvrx.domain.network.LEGACY_XTREAM_SCHEME
 import app.gyrolet.mpvrx.preferences.AdvancedPreferences
+import app.gyrolet.mpvrx.domain.lyrics.LyricsSourceType
 import app.gyrolet.mpvrx.preferences.AudioChannels
 import app.gyrolet.mpvrx.preferences.AudioPassthrough
 import app.gyrolet.mpvrx.preferences.AudioPreferences
@@ -217,6 +218,7 @@ class PlayerViewModel(
   private val wyzieRepository: WyzieSearchRepository by inject()
   private val onlineSubtitleOrchestrator: OnlineSubtitleOrchestrator by inject()
   private val introDbRepository: IntroDbRepository by inject()
+  private val lyricsRepository: app.gyrolet.mpvrx.repository.lyrics.LyricsRepository by inject()
   private val introMarkerCachePrefs by lazy {
     appContext.getSharedPreferences(INTRO_MARKER_CACHE_PREFS, Context.MODE_PRIVATE)
   }
@@ -1041,6 +1043,416 @@ class PlayerViewModel(
         .sortedBy { it.start }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+
+  fun seekAudioTo(positionSeconds: Float) {
+    scrubTo(positionSeconds)
+  }
+
+  data class LyricsUiState(
+    val lyrics: app.gyrolet.mpvrx.domain.lyrics.Lyrics? = null,
+    val originalLyrics: app.gyrolet.mpvrx.domain.lyrics.Lyrics? = null,
+    val embeddedLyrics: app.gyrolet.mpvrx.domain.lyrics.Lyrics? = null,
+    val onlineLyrics: app.gyrolet.mpvrx.domain.lyrics.Lyrics? = null,
+    val selectedSource: LyricsSourceType = LyricsSourceType.EMBEDDED,
+    val availableSources: List<LyricsSourceType> = emptyList(),
+    val onlineProvider: app.gyrolet.mpvrx.domain.lyrics.LyricsProvider? = null,
+    val preferredProvider: app.gyrolet.mpvrx.domain.lyrics.LyricsProvider? = null,
+    val fetchedProviders: Set<app.gyrolet.mpvrx.domain.lyrics.LyricsProvider> = emptySet(),
+    val providerTimings:
+      Map<app.gyrolet.mpvrx.domain.lyrics.LyricsProvider, app.gyrolet.mpvrx.domain.lyrics.LyricsTiming> =
+      emptyMap(),
+    val missingProviders: Set<app.gyrolet.mpvrx.domain.lyrics.LyricsProvider> = emptySet(),
+    val failedProviders: Set<app.gyrolet.mpvrx.domain.lyrics.LyricsProvider> = emptySet(),
+    val onlineEnabled: Boolean = true,
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null,
+    val activeLineIndex: Int = -1,
+    val syncOffsetMs: Int = 0,
+  )
+
+  val lyricsUiState = MutableStateFlow(LyricsUiState())
+  var lyricsProviderSheetOrigin: Sheets = Sheets.None
+
+  private data class LyricsLoadRequest(
+    val path: String,
+    val title: String,
+    val artist: String,
+    val durationSeconds: Int,
+    val allowOnline: Boolean,
+    val autoFetchOnline: Boolean,
+    val album: String?,
+    val isrc: String?,
+  )
+
+  private var lyricsLoadJob: Job? = null
+  private var lastLyricsLoadRequest: LyricsLoadRequest? = null
+  private var lyricsStatePath: String? = null
+  private var lyricsStateGeneration = 0L
+
+  private fun currentLyricsPath(): String? =
+    PlaybackSession.state.value.currentItem
+      ?.originalUri
+      ?.takeIf { it.isNotBlank() }
+      ?: PlaybackSession.getPropertyString("path")?.takeIf { it.isNotBlank() }
+
+  private fun currentLyricsTitle(): String =
+    PlaybackSession.state.value.currentItem
+      ?.title
+      ?.takeIf { it.isNotBlank() }
+      ?: PlaybackSession.getPropertyString("metadata/by-key/Title")?.takeIf { it.isNotBlank() }
+      ?: currentMediaTitle.takeIf { it.isNotBlank() }
+      ?: PlaybackSession.getPropertyString("media-title").orEmpty()
+
+  private fun currentLyricsArtist(): String =
+    PlaybackSession.state.value.currentItem
+      ?.artist
+      ?.takeIf { it.isNotBlank() }
+      ?: PlaybackSession.getPropertyString("metadata/by-key/Artist")
+      ?: PlaybackSession.getPropertyString("metadata/by-key/ARTIST")
+      ?: PlaybackSession.getPropertyString("metadata/by-key/album_artist")
+      ?: ""
+
+  fun syncLyricsWithPlayback() {
+    if (hostedInBrowser && !mpvCoreReadyState.value) return
+    if (!isAudioOnly.value) return
+    val path = currentLyricsPath() ?: return
+    if (path == lyricsStatePath) return
+    lyricsLoadJob?.cancel()
+    lastLyricsLoadRequest = null
+    lyricsUiState.value = LyricsUiState()
+    loadLyricsForCurrentTrack()
+  }
+
+  fun loadLyricsForCurrentTrack(
+    forceRefresh: Boolean = false,
+    titleOverride: String? = null,
+    forceOnline: Boolean = false,
+  ) {
+    val session = PlaybackSession.state.value
+    if (session.phase != PlaybackPhase.READY && session.phase != PlaybackPhase.BACKGROUND) return
+    val allowOnline = !framePreferences.offlineModeOnly.get()
+    val path = currentLyricsPath() ?: return
+    if (path.isBlank()) return
+    if (forceRefresh) lyricsRepository.invalidate(path, allowOnline)
+    val generation = session.generation
+
+    val title = titleOverride ?: currentLyricsTitle()
+    val artist = currentLyricsArtist()
+    val duration =
+      session.currentItem?.durationSeconds?.takeIf { it > 0 }
+        ?: PlaybackSession.getPropertyDouble("duration")?.toInt() ?: 0
+    val album =
+      PlaybackSession.getPropertyString("metadata/by-key/Album")
+        ?: PlaybackSession.getPropertyString("metadata/by-key/album")
+    val isrc = PlaybackSession.getPropertyString("metadata/by-key/isrc")
+    val request =
+      LyricsLoadRequest(
+        path,
+        title,
+        artist,
+        duration,
+        allowOnline,
+        audioPreferences.lyricsAutoFetchOnline.get(),
+        album,
+        isrc,
+      )
+    if (!forceRefresh && !forceOnline && request == lastLyricsLoadRequest) return
+    lastLyricsLoadRequest = request
+    val isNewTrack = lyricsStatePath != path
+    lyricsStatePath = path
+    lyricsStateGeneration = generation
+
+    lyricsUiState.value =
+      if (isNewTrack) {
+        LyricsUiState(isLoading = true, onlineEnabled = allowOnline)
+      } else {
+        lyricsUiState.value.copy(
+          isLoading = true,
+          errorMessage = null,
+          syncOffsetMs = 0,
+          onlineEnabled = allowOnline,
+        )
+      }
+
+    lyricsLoadJob?.cancel()
+    lyricsLoadJob =
+      viewModelScope.launch(Dispatchers.IO) {
+        val result =
+          try {
+            lyricsRepository.loadLyricsForTrack(
+              mediaPath = path,
+              title = title,
+              artist = artist,
+              durationSeconds = duration,
+              forceRefresh = forceRefresh,
+              allowOnline = allowOnline,
+              forceOnline = forceOnline,
+              album = album,
+              isrc = isrc,
+            )
+          } catch (error: java.io.IOException) {
+            Log.e(TAG, "Unable to load lyrics", error)
+            if (PlaybackSession.isCurrentGeneration(generation) && currentLyricsPath() == path) {
+              lyricsUiState.value = lyricsUiState.value.copy(isLoading = false, errorMessage = error.message)
+            }
+            return@launch
+          }
+
+        ensureActive()
+        if (!PlaybackSession.isCurrentGeneration(generation) || currentLyricsPath() != path) return@launch
+
+        val activeIndex =
+          app.gyrolet.mpvrx.utils.media.LyricsUtils.getActiveLineIndex(
+            syncedLines = result.activeLyrics?.synced,
+            positionMs = (precisePosition.value * 1000).toLong(),
+            offsetMs = 0,
+          )
+        lyricsUiState.value =
+          lyricsUiState.value.copy(
+            isLoading = false,
+            lyrics = result.activeLyrics,
+            originalLyrics = result.activeLyrics,
+            embeddedLyrics = result.embeddedLyrics,
+            onlineLyrics = result.onlineLyrics,
+            activeLineIndex = activeIndex,
+            selectedSource = result.selectedSource,
+            availableSources = result.availableSources,
+            onlineProvider = result.onlineProvider,
+            preferredProvider = result.preferredOnlineProvider,
+            fetchedProviders = result.onlineByProvider.keys,
+            providerTimings = result.onlineByProvider.mapValues { it.value.timing() },
+            missingProviders = result.missingProviders,
+            failedProviders = result.failedProviders,
+            onlineEnabled = allowOnline,
+            syncOffsetMs = 0,
+          )
+      }
+  }
+
+  fun searchLyricsOnline() {
+    val path = currentLyricsPath() ?: return
+    loadLyricsForCurrentTrack(forceRefresh = true, titleOverride = trackSearchTitle(path), forceOnline = true)
+  }
+
+  private fun trackSearchTitle(mediaPath: String): String {
+    val fromMetadata = currentLyricsTitle().takeIf { it.isNotBlank() }
+    if (!fromMetadata.isNullOrBlank()) return fromMetadata
+    return mediaPath
+      .substringAfterLast('/')
+      .substringBefore('?')
+      .substringBeforeLast('.')
+      .replace(Regex("""[._]+"""), " ")
+      .trim()
+  }
+
+  fun switchLyricsSource(sourceType: LyricsSourceType) {
+    val allowOnline = !framePreferences.offlineModeOnly.get()
+    if (!allowOnline && sourceType == LyricsSourceType.ONLINE) return
+    val path = currentLyricsPath() ?: return
+    if (path.isBlank() || lyricsStatePath != path) return
+    val current = lyricsUiState.value
+
+    if (sourceType == LyricsSourceType.ONLINE && current.onlineLyrics == null) {
+      lyricsUiState.value = current.copy(isLoading = true)
+      lyricsLoadJob?.cancel()
+      val generation = PlaybackSession.state.value.generation
+      lyricsLoadJob =
+        viewModelScope.launch(Dispatchers.IO) {
+          val title = currentLyricsTitle()
+          val artist = currentLyricsArtist()
+          val duration =
+            PlaybackSession.state.value.currentItem
+              ?.durationSeconds
+              ?.takeIf { it > 0 }
+              ?: PlaybackSession.getPropertyDouble("duration")?.toInt() ?: 0
+          val album =
+            PlaybackSession.getPropertyString("metadata/by-key/Album")
+              ?: PlaybackSession.getPropertyString("metadata/by-key/album")
+
+          val fetched =
+            lyricsRepository.fetchOnlineLyrics(
+              rawTitle = title,
+              rawArtist = artist,
+              durationSeconds = duration,
+              provider = lyricsRepository.preferredProvider,
+              album = album,
+              mediaPath = path,
+            )
+
+          ensureActive()
+          if (!PlaybackSession.isCurrentGeneration(generation) ||
+            currentLyricsPath() != path ||
+            lyricsStatePath != path
+          ) {
+            return@launch
+          }
+
+          val updated = lyricsRepository.mergeOnline(path, fetched, allowOnline)
+          val online = updated?.onlineLyrics ?: fetched.lyrics
+          val updatedSources =
+            if (online != null) (current.availableSources + LyricsSourceType.ONLINE).distinct() else current.availableSources
+          val activeLyrics = online ?: current.embeddedLyrics
+          lyricsUiState.value =
+            current.copy(
+              isLoading = false,
+              onlineLyrics = online,
+              lyrics = activeLyrics,
+              originalLyrics = activeLyrics,
+              selectedSource = if (online != null) LyricsSourceType.ONLINE else current.selectedSource,
+              availableSources = updatedSources,
+              onlineProvider = updated?.onlineProvider ?: fetched.provider,
+              preferredProvider = updated?.preferredOnlineProvider ?: if (fetched.raced) null else fetched.provider,
+              fetchedProviders = (updated?.onlineByProvider ?: fetched.byProvider).keys,
+              providerTimings = (updated?.onlineByProvider ?: fetched.byProvider).mapValues { it.value.timing() },
+              missingProviders = updated?.missingProviders ?: fetched.missing,
+              failedProviders = updated?.failedProviders ?: fetched.failed,
+              activeLineIndex = currentActiveLineIndex(activeLyrics, current.syncOffsetMs),
+            )
+        }
+      return
+    }
+
+    val updatedResult = lyricsRepository.switchSource(path, sourceType, allowOnline)
+    if (updatedResult != null) {
+      val activeLyrics = updatedResult.activeLyrics
+      lyricsUiState.value =
+        current.copy(
+          lyrics = activeLyrics,
+          originalLyrics = activeLyrics,
+          selectedSource = updatedResult.selectedSource,
+          activeLineIndex = currentActiveLineIndex(activeLyrics, current.syncOffsetMs),
+          fetchedProviders = updatedResult.onlineByProvider.keys,
+          providerTimings = updatedResult.onlineByProvider.mapValues { it.value.timing() },
+          missingProviders = updatedResult.missingProviders,
+          failedProviders = updatedResult.failedProviders,
+        )
+    }
+  }
+
+  fun switchLyricsProvider(provider: app.gyrolet.mpvrx.domain.lyrics.LyricsProvider?) {
+    val allowOnline = !framePreferences.offlineModeOnly.get()
+    if (!allowOnline) return
+    val path = currentLyricsPath() ?: return
+    if (path.isBlank() || lyricsStatePath != path) return
+    val generation = PlaybackSession.state.value.generation
+    val current = lyricsUiState.value
+
+    lyricsLoadJob?.cancel()
+    val cached = lyricsRepository.switchProvider(path, provider, allowOnline)
+    if (cached != null && cached.onlineLyrics != null) {
+      val activeLyrics = cached.onlineLyrics
+      lyricsUiState.value =
+        current.copy(
+          isLoading = false,
+          lyrics = activeLyrics,
+          originalLyrics = activeLyrics,
+          onlineLyrics = activeLyrics,
+          selectedSource = LyricsSourceType.ONLINE,
+          onlineProvider = cached.onlineProvider,
+          preferredProvider = cached.preferredOnlineProvider,
+          fetchedProviders = cached.onlineByProvider.keys,
+          providerTimings = cached.onlineByProvider.mapValues { it.value.timing() },
+          missingProviders = cached.missingProviders,
+          failedProviders = cached.failedProviders,
+          activeLineIndex = currentActiveLineIndex(activeLyrics, current.syncOffsetMs),
+          availableSources = (current.availableSources + LyricsSourceType.ONLINE).distinct(),
+          errorMessage = null,
+        )
+      return
+    }
+
+    lyricsUiState.value = current.copy(isLoading = true, errorMessage = null, preferredProvider = provider)
+    lyricsLoadJob =
+      viewModelScope.launch(Dispatchers.IO) {
+        val title = currentLyricsTitle()
+        val artist = currentLyricsArtist()
+        val duration =
+          PlaybackSession.state.value.currentItem
+            ?.durationSeconds
+            ?.takeIf { it > 0 }
+            ?: PlaybackSession.getPropertyDouble("duration")?.toInt() ?: 0
+        val album =
+          PlaybackSession.getPropertyString("metadata/by-key/Album")
+            ?: PlaybackSession.getPropertyString("metadata/by-key/album")
+
+        val fetched =
+          lyricsRepository.fetchOnlineLyrics(
+            rawTitle = title,
+            rawArtist = artist,
+            durationSeconds = duration,
+            provider = provider,
+            album = album,
+            mediaPath = path,
+          )
+
+        ensureActive()
+        if (!PlaybackSession.isCurrentGeneration(generation) || currentLyricsPath() != path) return@launch
+
+        val updated = lyricsRepository.mergeOnline(path, fetched, allowOnline)
+        val online = updated?.onlineLyrics ?: fetched.lyrics
+        val activeLyrics = online ?: current.embeddedLyrics
+        val answeredLyrics = updated?.onlineByProvider ?: fetched.byProvider
+        val answered = answeredLyrics.keys
+        val failed = updated?.failedProviders ?: ((current.failedProviders - answered - fetched.missing) + fetched.failed)
+        val missing = updated?.missingProviders ?: ((current.missingProviders - answered - fetched.failed) + fetched.missing)
+
+        lyricsUiState.value =
+          current.copy(
+            isLoading = false,
+            onlineLyrics = online,
+            lyrics = activeLyrics,
+            originalLyrics = activeLyrics,
+            selectedSource = if (online == null) current.selectedSource else LyricsSourceType.ONLINE,
+            availableSources = if (online == null) current.availableSources else (current.availableSources + LyricsSourceType.ONLINE).distinct(),
+            onlineProvider = updated?.onlineProvider ?: fetched.provider,
+            preferredProvider = updated?.preferredOnlineProvider ?: if (fetched.raced) null else fetched.provider,
+            fetchedProviders = answered,
+            providerTimings = answeredLyrics.mapValues { it.value.timing() },
+            missingProviders = missing,
+            failedProviders = failed,
+            activeLineIndex = currentActiveLineIndex(activeLyrics, current.syncOffsetMs),
+            errorMessage =
+              if (online == null && provider != null) {
+                appContext.getString(R.string.lyrics_provider_not_found, provider.label)
+              } else {
+                null
+              },
+          )
+      }
+  }
+
+  private fun currentActiveLineIndex(
+    lyrics: app.gyrolet.mpvrx.domain.lyrics.Lyrics?,
+    offsetMs: Int,
+  ): Int =
+    app.gyrolet.mpvrx.utils.media.LyricsUtils.getActiveLineIndex(
+      syncedLines = lyrics?.synced,
+      positionMs = (precisePosition.value * 1000).toLong(),
+      offsetMs = offsetMs,
+    )
+
+  fun adjustLyricsSyncOffset(deltaMs: Int) {
+    val newOffset = lyricsUiState.value.syncOffsetMs + deltaMs
+    lyricsUiState.value = lyricsUiState.value.copy(syncOffsetMs = newOffset)
+    updateLyricsActiveLine()
+  }
+
+  fun resetLyricsSyncOffset() {
+    lyricsUiState.value = lyricsUiState.value.copy(syncOffsetMs = 0)
+    updateLyricsActiveLine()
+  }
+
+  fun updateLyricsActiveLine() {
+    val state = lyricsUiState.value
+    val synced = state.lyrics?.synced ?: return
+    val posMs = (precisePosition.value * 1000).toLong()
+    val index =
+      app.gyrolet.mpvrx.utils.media.LyricsUtils
+        .getActiveLineIndex(synced, posMs, state.syncOffsetMs)
+    if (index != state.activeLineIndex) {
+      lyricsUiState.value = state.copy(activeLineIndex = index)
+    }
+  }
 
   private val restoredEqualizerBands = audioPreferences.equalizerBands.get()
   val equalizerState =
@@ -2293,6 +2705,7 @@ class PlayerViewModel(
         launch {
           // The audio-only verdict needs the track list, which can land just after attaching.
           withTimeoutOrNull(2_000L) { isAudioOnly.first { it } }
+          syncLyricsWithPlayback()
         }
         launch { PlaybackSession.queue.drop(1).collect { refreshPlaylistItems() } }
         launch {
@@ -2512,6 +2925,9 @@ class PlayerViewModel(
       }
     }
     applyEqualizerMpvFilters()
+    if (isAudioOnly.value || host?.isCurrentMediaKnownAudio() == true) {
+      loadLyricsForCurrentTrack()
+    }
   }
 
   private fun setupCustomButtons() {
@@ -2931,6 +3347,7 @@ class PlayerViewModel(
     val posFloat = time.toFloat()
     if (isScrubHoldingPosition() || _precisePosition.value == posFloat) return
     _precisePosition.value = posFloat
+    updateLyricsActiveLine()
   }
 
   private companion object {

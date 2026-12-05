@@ -34,6 +34,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -42,7 +44,12 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import app.gyrolet.mpvrx.ui.browser.NavigationGlassSurface
 import app.gyrolet.mpvrx.ui.icons.Icon
+import app.gyrolet.mpvrx.ui.theme.AppMotion
+import app.gyrolet.mpvrx.ui.theme.appPressFeedback
+import com.a67med.frame.theme.IslandMaterial
+import dev.chrisbanes.haze.HazeState
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -221,6 +228,59 @@ fun FrameSectionHeader(
 }
 
 @Composable
+fun FrameAdaptiveGlassSurface(
+  shape: androidx.compose.ui.graphics.Shape,
+  modifier: Modifier = Modifier,
+  backdrop: HazeState? = null,
+  containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+  borderColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+  onDarkBackdrop: Boolean = false,
+  cornerRadiusDp: Float = 999f,
+  content: @Composable () -> Unit,
+) {
+  val navStyle by koinInject<FramePreferences>().navigation.collectAsState()
+  val material = effectiveMaterial(navStyle)
+  val useGlass = material != IslandMaterial.Solid && backdrop != null
+  val effectiveTint =
+    if (onDarkBackdrop) {
+      Color.Black.copy(alpha = if (useGlass) 0.42f else 0.62f)
+    } else {
+      containerColor.copy(alpha = if (useGlass) 0.72f else 0.94f)
+    }
+  val effectiveBorder =
+    if (onDarkBackdrop) {
+      Color.White.copy(alpha = 0.22f)
+    } else {
+      borderColor
+    }
+  Box(
+    modifier =
+      modifier
+        .clip(shape)
+        .border(1.dp, effectiveBorder, shape),
+    contentAlignment = Alignment.Center,
+  ) {
+    if (useGlass) {
+      NavigationGlassSurface(
+        backdrop = backdrop,
+        surfaceColor = effectiveTint,
+        glowStrength = (navStyle.intensity / 100f).coerceIn(0.3f, 1f),
+        modifier = Modifier.matchParentSize(),
+        shape = shape,
+        radius = cornerRadiusDp,
+        opacity = if (onDarkBackdrop) 0.56f else (navStyle.opacity / 100f).coerceIn(0.45f, 0.9f),
+        blur = (navStyle.blur * 0.85f).coerceIn(8f, 24f),
+        highlight = if (onDarkBackdrop) 0.32f else (navStyle.highlight / 100f),
+        refract = material == IslandMaterial.Liquid,
+      )
+    } else {
+      Box(Modifier.matchParentSize().background(effectiveTint))
+    }
+    content()
+  }
+}
+
+@Composable
 fun FramePosterCard(
   title: String,
   subtitle: String,
@@ -229,6 +289,8 @@ fun FramePosterCard(
   localUri: String? = null,
   rating: Double? = null,
   progress: Float? = null,
+  watched: Boolean = false,
+  sharedElementKey: String? = null,
   onLongClick: (() -> Unit)? = null,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
@@ -236,18 +298,26 @@ fun FramePosterCard(
   val shape = RoundedCornerShape(rememberFrameCornerRadius())
   val style by koinInject<FramePreferences>().surfaceStyle.collectAsState()
   val scheme = MaterialTheme.colorScheme
+  val interactionSource = remember { MutableInteractionSource() }
+  val reduceMotion = AppMotion.shouldReduceMotion()
   Column(
-    modifier = modifier.combinedClickable(
-      onClick = onClick,
-      onLongClick = onLongClick,
-      onLongClickLabel = if (onLongClick != null) "Media actions" else null,
-    ),
+    modifier =
+      modifier
+        .appPressFeedback(interactionSource, enabled = true, pressedScale = 0.965f, reduceMotion = reduceMotion)
+        .combinedClickable(
+          interactionSource = interactionSource,
+          indication = null,
+          onClick = onClick,
+          onLongClick = onLongClick,
+          onLongClickLabel = if (onLongClick != null) "Media actions" else null,
+        ),
   ) {
     Box(
       modifier =
         Modifier
           .fillMaxWidth()
           .aspectRatio(2f / 3f)
+          .posterSharedElement(sharedElementKey)
           .clip(shape)
           .background(MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
@@ -280,7 +350,25 @@ fun FramePosterCard(
         }
       }
 
-      if (rating != null && rating > 0.1) {
+      if (watched) {
+        Box(
+          modifier =
+            Modifier
+              .align(Alignment.TopEnd)
+              .padding(6.dp)
+              .size(20.dp)
+              .clip(CircleShape)
+              .background(scheme.primary.copy(alpha = 0.92f)),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = Icons.RoundedFilled.Check,
+            contentDescription = "Watched",
+            tint = scheme.onPrimary,
+            modifier = Modifier.size(13.dp),
+          )
+        }
+      } else if (rating != null && rating > 0.1) {
         Surface(
           shape = RoundedCornerShape(6.dp),
           color = scheme.surface.copy(alpha = 0.9f),
@@ -360,6 +448,8 @@ fun FrameLocalPosterCard(
   subtitle: String = media.releaseDate?.take(4) ?: media.parsedYear?.toString().orEmpty(),
   posterPath: String? = media.posterPath,
   progress: Float? = null,
+  watched: Boolean = false,
+  sharedElementKey: String? = null,
 ) {
   val manager = koinInject<SmartLibraryManager>()
   val context = LocalContext.current
@@ -374,6 +464,8 @@ fun FrameLocalPosterCard(
       posterUrl = FrameTmdbClient.posterUrl(posterPath),
       localUri = media.documentUri,
       progress = progress,
+      watched = watched,
+      sharedElementKey = sharedElementKey,
       onClick = onClick,
       onLongClick = { showMenu = true },
     )

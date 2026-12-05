@@ -34,3 +34,18 @@ internal fun Modifier.searchSurfaceTransition(): Modifier {
     )
   }
 }
+
+@Composable
+internal fun Modifier.posterSharedElement(key: String?): Modifier {
+  if (key.isNullOrBlank()) return this
+  val shared = LocalSearchTransition.current ?: return this
+  if (AppMotion.shouldReduceMotion()) return this
+  val entry = LocalNavAnimatedContentScope.current
+  return with(shared) {
+    this@posterSharedElement.sharedBounds(
+      sharedContentState = rememberSharedContentState(key = key),
+      animatedVisibilityScope = entry,
+      boundsTransform = { _, _ -> tween(260, easing = FastOutSlowInEasing) },
+    )
+  }
+}
