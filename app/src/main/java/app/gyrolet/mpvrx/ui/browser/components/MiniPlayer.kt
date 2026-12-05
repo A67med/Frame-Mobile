@@ -33,6 +33,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -48,6 +49,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -153,7 +155,8 @@ fun MiniPlayer(modifier: Modifier = Modifier) {
     currentScreen != null &&
       (
         currentScreen.javaClass.name.startsWith("app.gyrolet.mpvrx.ui.preferences") ||
-          currentScreen.javaClass.name.startsWith("app.gyrolet.mpvrx.ui.editor")
+          currentScreen.javaClass.name.startsWith("app.gyrolet.mpvrx.ui.editor") ||
+          currentScreen is com.a67med.frame.ui.FrameSettingsSearchScreen
       )
 
   val currentItem = sessionState.currentItem
@@ -594,200 +597,213 @@ private fun MiniPlayerContent(
         ),
     shape = miniPlayerShape,
     style = LiquidGlassStyle.MiniPlayer,
-    glassColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.30f),
+    glassColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.36f),
     fallbackColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
     connectionProgress = NavigationBarState.dockProgress,
   ) {
     val progressColor = MaterialTheme.colorScheme.primary
+    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
 
-    // Audio Mini Player View
-    Row(
+    // Audio Mini Player View with subtle border & slim bottom progress bar
+    Box(
       modifier =
         Modifier
           .fillMaxWidth()
-          .height(64.dp)
+          .height(66.dp)
+          .border(1.dp, borderColor, miniPlayerShape)
           .drawBehind {
+            val barHeight = 2.5.dp.toPx()
+            val y = size.height - barHeight
+            drawRect(
+              color = trackColor,
+              topLeft = Offset(0f, y),
+              size = Size(width = size.width, height = barHeight),
+            )
             val progressFraction = progressFraction()
             if (progressFraction > 0f) {
-              val playedWidth = size.width * progressFraction
               drawRect(
-                color = progressColor.copy(alpha = 0.22f),
-                size =
-                  Size(
-                    width = playedWidth,
-                    height = size.height,
-                  ),
-              )
-              // Blur and vibrancy wash out a flat fill, so mark the played boundary explicitly.
-              val edgeWidth = 2.dp.toPx().coerceAtMost(playedWidth)
-              drawRect(
-                color = progressColor.copy(alpha = 0.85f),
-                topLeft = Offset(x = playedWidth - edgeWidth, y = 0f),
-                size =
-                  Size(
-                    width = edgeWidth,
-                    height = size.height,
-                  ),
+                color = progressColor,
+                topLeft = Offset(0f, y),
+                size = Size(width = size.width * progressFraction, height = barHeight),
               )
             }
-          }.padding(horizontal = 8.dp, vertical = 4.dp),
-      verticalAlignment = Alignment.CenterVertically,
+          },
     ) {
-      // Music Cover Art
-      Box(
+      Row(
         modifier =
           Modifier
-            .size(40.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant),
-        contentAlignment = Alignment.Center,
+            .fillMaxSize()
+            .padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
       ) {
-        val artworkImageBitmap = remember(coverArt) { coverArt?.asImageBitmap() }
-        val animatedDrawable = rememberMotionArtworkDrawable(artwork?.motionArtwork)
-        if (animatedDrawable != null) {
-          MotionArtworkImage(
-            drawable = animatedDrawable,
-            isPlaying = isPlaying,
-            modifier = Modifier.fillMaxSize(),
-          )
-        } else if (artworkImageBitmap != null) {
-          Image(
-            bitmap = artworkImageBitmap,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-          )
-        } else {
-          Icon(
-            imageVector = Icons.RoundedFilled.Audiotrack,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(24.dp),
-          )
-        }
-      }
-
-      Spacer(modifier = Modifier.width(8.dp))
-
-      // Title & Track Status
-      Column(
-        modifier = Modifier.weight(1f),
-        verticalArrangement = Arrangement.Center,
-      ) {
-        key(currentItem?.stableId ?: currentItem?.originalUri) {
-          Text(
-            text = title,
-            style = MaterialTheme.typography.bodyMediumEmphasized,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.basicMarquee(),
-          )
-        }
-        val rawArtist by PlaybackSession.propString["metadata/by-key/artist"].collectAsStateWithLifecycle()
-        val artist =
-          currentItem?.artist?.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }
-            ?: rawArtist?.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }
-        val stateLabel = stringResource(if (isPlaying) R.string.notification_playing else R.string.downloads_paused)
-        val statusText = if (!artist.isNullOrBlank()) "$artist · $stateLabel" else stateLabel
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(4.dp),
+        // Music Cover Art
+        Box(
+          modifier =
+            Modifier
+              .size(44.dp)
+              .clip(RoundedCornerShape(12.dp))
+              .background(MaterialTheme.colorScheme.surfaceVariant)
+              .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f), RoundedCornerShape(12.dp)),
+          contentAlignment = Alignment.Center,
         ) {
-          if (isLoopASet || isLoopBSet) {
-            val loopDescription = stringResource(R.string.btn_label_ab_loop)
-            AbLoopIcon(
-              modifier = Modifier.size(20.dp).semantics { contentDescription = loopDescription },
+          val artworkImageBitmap = remember(coverArt) { coverArt?.asImageBitmap() }
+          val animatedDrawable = rememberMotionArtworkDrawable(artwork?.motionArtwork)
+          if (animatedDrawable != null) {
+            MotionArtworkImage(
+              drawable = animatedDrawable,
+              isPlaying = isPlaying,
+              modifier = Modifier.fillMaxSize(),
+            )
+          } else if (artworkImageBitmap != null) {
+            Image(
+              bitmap = artworkImageBitmap,
+              contentDescription = null,
+              contentScale = ContentScale.Crop,
+              modifier = Modifier.fillMaxSize(),
+            )
+          } else {
+            Icon(
+              imageVector = Icons.RoundedFilled.Audiotrack,
+              contentDescription = null,
               tint = MaterialTheme.colorScheme.primary,
-              isASet = isLoopASet,
-              isBSet = isLoopBSet,
+              modifier = Modifier.size(22.dp),
             )
           }
-          Text(
-            text = statusText,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
+        }
+
+        Spacer(modifier = Modifier.width(10.dp))
+
+        // Title & Track Status
+        Column(
+          modifier = Modifier.weight(1f),
+          verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
+        ) {
+          key(currentItem?.stableId ?: currentItem?.originalUri) {
+            Text(
+              text = title,
+              style = MaterialTheme.typography.bodyMediumEmphasized,
+              color = MaterialTheme.colorScheme.onSurface,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.basicMarquee(),
+            )
+          }
+          val rawArtist by PlaybackSession.propString["metadata/by-key/artist"].collectAsStateWithLifecycle()
+          val artist =
+            currentItem?.artist?.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }
+              ?: rawArtist?.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }
+          val stateLabel = stringResource(if (isPlaying) R.string.notification_playing else R.string.downloads_paused)
+          val statusText = if (!artist.isNullOrBlank()) artist else stateLabel
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            if (isLoopASet || isLoopBSet) {
+              val loopDescription = stringResource(R.string.btn_label_ab_loop)
+              AbLoopIcon(
+                modifier = Modifier.size(16.dp).semantics { contentDescription = loopDescription },
+                tint = MaterialTheme.colorScheme.primary,
+                isASet = isLoopASet,
+                isBSet = isLoopBSet,
+              )
+            }
+            Text(
+              text = statusText,
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.weight(1f),
+            )
+          }
+        }
+
+        Spacer(modifier = Modifier.width(4.dp))
+
+        IconButton(
+          onClick = {
+            actionHaptics.tick()
+            context.startService(
+              Intent(context, MediaPlaybackService::class.java).setAction(
+                MediaPlaybackService.ACTION_NOTIFICATION_PREVIOUS,
+              ),
+            )
+          },
+          enabled = previousAvailable && !tossed,
+          modifier = Modifier.size(38.dp),
+        ) {
+          Icon(
+            imageVector = Icons.RoundedFilled.SkipPrevious,
+            contentDescription = stringResource(R.string.pref_gesture_media_previous),
+            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (previousAvailable) 0.9f else 0.35f),
+            modifier = Modifier.size(22.dp),
           )
         }
-      }
 
-      Spacer(modifier = Modifier.width(4.dp))
+        Box(
+          modifier =
+            Modifier
+              .padding(horizontal = 2.dp)
+              .size(40.dp)
+              .clip(CircleShape)
+              .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f)),
+          contentAlignment = Alignment.Center,
+        ) {
+          IconButton(
+            onClick = {
+              actionHaptics.selection(true)
+              context.startService(
+                Intent(context, MediaPlaybackService::class.java).setAction(
+                  MediaPlaybackService.ACTION_NOTIFICATION_PLAY_PAUSE,
+                ),
+              )
+            },
+            enabled = !tossed,
+            modifier = Modifier.fillMaxSize(),
+          ) {
+            AnimatedIcon(
+              imageVector = if (isPlaying) Icons.RoundedFilled.Pause else Icons.RoundedFilled.PlayArrow,
+              contentDescription = stringResource(if (isPlaying) R.string.ui_pause else R.string.ui_play),
+              tint = MaterialTheme.colorScheme.onPrimaryContainer,
+              modifier = Modifier.size(22.dp),
+              reduceMotion = reduceMotion,
+            )
+          }
+        }
 
-      IconButton(
-        onClick = {
-          actionHaptics.tick()
-          context.startService(
-            Intent(context, MediaPlaybackService::class.java).setAction(
-              MediaPlaybackService.ACTION_NOTIFICATION_PREVIOUS,
-            ),
+        IconButton(
+          onClick = {
+            actionHaptics.tick()
+            context.startService(
+              Intent(context, MediaPlaybackService::class.java).setAction(
+                MediaPlaybackService.ACTION_NOTIFICATION_NEXT,
+              ),
+            )
+          },
+          enabled = nextAvailable && !tossed,
+          modifier = Modifier.size(38.dp),
+        ) {
+          Icon(
+            imageVector = Icons.RoundedFilled.SkipNext,
+            contentDescription = stringResource(R.string.pref_gesture_media_next),
+            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (nextAvailable) 0.9f else 0.35f),
+            modifier = Modifier.size(22.dp),
           )
-        },
-        enabled = previousAvailable && !tossed,
-        modifier = Modifier.size(48.dp),
-      ) {
-        Icon(
-          imageVector = Icons.RoundedFilled.SkipPrevious,
-          contentDescription = stringResource(R.string.pref_gesture_media_previous),
-          tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (previousAvailable) 1f else 0.38f),
-          modifier = Modifier.size(24.dp),
-        )
-      }
+        }
 
-      IconButton(
-        onClick = {
-          actionHaptics.selection(true)
-          context.startService(
-            Intent(context, MediaPlaybackService::class.java).setAction(
-              MediaPlaybackService.ACTION_NOTIFICATION_PLAY_PAUSE,
-            ),
+        // Close Action Button
+        IconButton(
+          onClick = { tossAway(towardCloseButton, velocity = 0f, anticipate = true) },
+          modifier = Modifier.size(34.dp),
+        ) {
+          Icon(
+            imageVector = Icons.RoundedFilled.Close,
+            contentDescription = stringResource(R.string.ui_close),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+            modifier = Modifier.size(16.dp),
           )
-        },
-        enabled = !tossed,
-        modifier = Modifier.size(48.dp),
-      ) {
-        AnimatedIcon(
-          imageVector = if (isPlaying) Icons.RoundedFilled.Pause else Icons.RoundedFilled.PlayArrow,
-          contentDescription = stringResource(if (isPlaying) R.string.ui_pause else R.string.ui_play),
-          tint = MaterialTheme.colorScheme.onSurface,
-          modifier = Modifier.size(26.dp),
-          reduceMotion = reduceMotion,
-        )
-      }
-
-      IconButton(
-        onClick = {
-          actionHaptics.tick()
-          context.startService(
-            Intent(context, MediaPlaybackService::class.java).setAction(
-              MediaPlaybackService.ACTION_NOTIFICATION_NEXT,
-            ),
-          )
-        },
-        enabled = nextAvailable && !tossed,
-        modifier = Modifier.size(48.dp),
-      ) {
-        Icon(
-          imageVector = Icons.RoundedFilled.SkipNext,
-          contentDescription = stringResource(R.string.pref_gesture_media_next),
-          tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (nextAvailable) 1f else 0.38f),
-          modifier = Modifier.size(24.dp),
-        )
-      }
-
-      // Close Action Button
-      IconButton(
-        onClick = { tossAway(towardCloseButton, velocity = 0f, anticipate = true) },
-        modifier = Modifier.size(48.dp),
-      ) {
-        Icon(
-          imageVector = Icons.RoundedFilled.Close,
-          contentDescription = stringResource(R.string.ui_close),
-          tint = MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.size(18.dp),
-        )
+        }
       }
     }
   }

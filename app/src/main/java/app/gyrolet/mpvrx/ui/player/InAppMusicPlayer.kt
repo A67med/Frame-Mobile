@@ -325,8 +325,8 @@ class InAppMusicSheetState internal constructor(
 
 private val SheetSpring =
   spring(
-    dampingRatio = Spring.DampingRatioNoBouncy,
-    stiffness = 420f,
+    dampingRatio = 0.94f,
+    stiffness = 385f,
     visibilityThreshold = 0.001f,
   )
 
@@ -576,7 +576,7 @@ fun InAppMusicPlayerSheet(
           .graphicsLayer {
             val fraction = state.expansion
             val rect = state.sheetRect(fraction, size)
-            val contentAlpha = ((fraction - 0.2f) / 0.6f).coerceIn(0f, 1f)
+            val contentAlpha = ((fraction - 0.14f) / 0.56f).coerceIn(0f, 1f)
             translationX = rect.center.x - size.width / 2f
             translationY = rect.top + slidePx * (1f - contentAlpha)
             alpha = contentAlpha

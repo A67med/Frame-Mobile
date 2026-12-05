@@ -1315,29 +1315,22 @@ fun AudioPlayerControls(
           }
 
           Text(
-            text =
-              if (isCompactLandscape && audioFormatInfo != null) {
-                "${audioFormatInfo.codecLabel} · $qualityLabel"
-              } else {
-                stringResource(R.string.ui_now_playing)
-              },
+            text = stringResource(R.string.ui_now_playing),
             style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
             color =
               if (showImmersiveArtwork) {
                 immersiveHeaderContentColor.copy(alpha = 0.92f)
               } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
               },
-            letterSpacing = 2.sp,
+            letterSpacing = 1.8.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier =
               Modifier
                 .align(Alignment.Center)
-                .padding(horizontal = audioHeaderSize + 4.dp)
-                .clickable(
-                  enabled = isCompactLandscape && audioFormatInfo != null,
-                ) { onOpenSheet(Sheets.AudioProperties) },
+                .padding(horizontal = audioHeaderSize + 4.dp),
           )
 
           Row(
@@ -1345,16 +1338,16 @@ fun AudioPlayerControls(
             verticalAlignment = Alignment.CenterVertically,
           ) {
             ReactiveIconButton(
-              onClick = { onOpenSheet(Sheets.MediaInfo) },
-              onLongClick = if (isShortLandscape) null else ({ onOpenSheet(Sheets.AudioProperties) }),
-              onLongClickLabel = stringResource(R.string.audio_information_title),
+              onClick = { onOpenSheet(if (isAudioOnly) Sheets.AudioProperties else Sheets.MediaInfo) },
+              onLongClick = if (isShortLandscape) null else ({ onOpenSheet(if (isAudioOnly) Sheets.MediaInfo else Sheets.AudioProperties) }),
+              onLongClickLabel = stringResource(if (isAudioOnly) R.string.ui_media_info else R.string.audio_information_title),
               modifier = Modifier.size(audioHeaderSize),
             ) {
               Icon(
                 imageVector = Icons.RoundedFilled.Info,
-                contentDescription = stringResource(R.string.ui_media_info),
+                contentDescription = stringResource(if (isAudioOnly) R.string.audio_information_title else R.string.ui_media_info),
                 tint = if (showImmersiveArtwork) immersiveHeaderContentColor else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(24.dp),
               )
             }
           }
@@ -1394,7 +1387,7 @@ fun AudioPlayerControls(
           } else {
             val coverShape =
               if (isPortrait || useDualPane) {
-                RoundedCornerShape(32.dp)
+                RoundedCornerShape(26.dp)
               } else {
                 androidx.compose.ui.graphics.RectangleShape
               }
@@ -1578,13 +1571,6 @@ fun AudioPlayerControls(
                       modifier = Modifier.artworkHeaderVignette(immersiveSurface, 120.dp),
                     )
                   }
-
-                  if (isAudioOnly && activeCoverOverride == null) {
-                    AudioFormatArtworkBadge(
-                      format = audioFormatInfo,
-                      modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
-                    )
-                  }
                 }
               }
             }
@@ -1607,16 +1593,16 @@ fun AudioPlayerControls(
           Text(
             text = displayTitle,
             style =
-              (if (isCompactLandscape) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium)
+              (if (isCompactLandscape) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall)
                 .copy(
-                  fontWeight = FontWeight.ExtraBold,
+                  fontWeight = FontWeight.Bold,
                   fontSize =
                     if (isShortLandscape) {
                       18.sp
                     } else if (isCompactLandscape) {
-                      22.sp
+                      21.sp
                     } else {
-                      MaterialTheme.typography.headlineMedium.fontSize
+                      24.sp
                     },
                   lineHeight =
                     if (isShortLandscape) {
@@ -1624,7 +1610,7 @@ fun AudioPlayerControls(
                     } else if (isCompactLandscape) {
                       26.sp
                     } else {
-                      MaterialTheme.typography.headlineMedium.lineHeight
+                      30.sp
                     },
                 ),
             fontFamily = fontFamilyForText(displayTitle),
@@ -1634,7 +1620,7 @@ fun AudioPlayerControls(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
           )
-          Spacer(modifier = Modifier.height(2.dp))
+          Spacer(modifier = Modifier.height(3.dp))
 
           // 2. Singer / Artist Name
           Text(
@@ -1649,16 +1635,13 @@ fun AudioPlayerControls(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
           )
-          Spacer(modifier = Modifier.height(2.dp))
+          Spacer(modifier = Modifier.height(8.dp))
 
-          // 3. Track Info | A-B Loop Control
+          // 3. Compact secondary tools & quick actions (Track index, Speed pill, A-B Repeat, Favorite, Playlist)
           val playlistInfo = viewModel.getPlaylistInfo()
-          val trackText =
-            if (playlistInfo != null) {
-              "Track $playlistInfo"
-            } else {
-              "Audio Media"
-            }
+          val currentSpeed = playbackSpeed ?: 1f
+          val isSpeedModified = abs(currentSpeed - 1f) > 0.01f
+          val isLoopActive = abLoopA != null || abLoopB != null
 
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1668,36 +1651,49 @@ fun AudioPlayerControls(
             Row(
               modifier =
                 Modifier
-                  .weight(
-                    1f,
-                  ).horizontalScroll(rememberScrollState()),
+                  .weight(1f)
+                  .horizontalScroll(rememberScrollState()),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-              Text(
-                text = trackText,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier =
-                  Modifier.combinedClickable(
-                    onClick = { onOpenSheet(Sheets.Chapters) },
-                    onLongClick = {
-                      if (viewModel.preparePlaybackBookmark()) onOpenSheet(Sheets.BookmarkEditor)
-                    },
-                  ),
-              )
-              Text(
-                text = "|",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-              )
+              if (playlistInfo != null) {
+                Surface(
+                  shape = CircleShape,
+                  color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
+                  modifier =
+                    Modifier
+                      .height(30.dp)
+                      .clip(CircleShape)
+                      .combinedClickable(
+                        onClick = { onOpenSheet(Sheets.Chapters) },
+                        onLongClick = {
+                          if (viewModel.preparePlaybackBookmark()) onOpenSheet(Sheets.BookmarkEditor)
+                        },
+                      ),
+                ) {
+                  Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(horizontal = 10.dp),
+                  ) {
+                    Text(
+                      text = playlistInfo,
+                      style = MaterialTheme.typography.labelMedium.withTabularDigits(),
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                      maxLines = 1,
+                    )
+                  }
+                }
+              }
 
-              // 4. Playback Speed (left of A-B Loop)
+              // Playback Speed Pill
               Surface(
                 shape = CircleShape,
-                color = Color.Transparent,
+                color =
+                  if (isSpeedModified) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+                  } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f)
+                  },
                 modifier =
                   Modifier
                     .height(30.dp)
@@ -1709,33 +1705,41 @@ fun AudioPlayerControls(
                   horizontalArrangement = Arrangement.spacedBy(4.dp),
                   modifier = Modifier.padding(horizontal = 10.dp),
                 ) {
+                  val speedContentColor =
+                    if (isSpeedModified) {
+                      MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                      MaterialTheme.colorScheme.onSurfaceVariant
+                    }.copy(alpha = if (speedConfigOwned) 0.38f else 1f)
                   Icon(
                     imageVector = Icons.RoundedFilled.Speed,
                     contentDescription = stringResource(R.string.ui_playback_speed),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (speedConfigOwned) 0.38f else 1f),
-                    modifier = Modifier.size(16.dp),
+                    tint = speedContentColor,
+                    modifier = Modifier.size(15.dp),
                   )
-                  val speedText = String.format("%.2fx", playbackSpeed ?: 1f)
+                  val speedText =
+                    if (abs(currentSpeed - currentSpeed.roundToInt()) < 0.01f) {
+                      "${currentSpeed.roundToInt()}x"
+                    } else {
+                      String.format(Locale.US, "%.2fx", currentSpeed).replace("0x", "x")
+                    }
                   Text(
                     text = speedText,
                     style =
-                      MaterialTheme.typography.titleSmall
-                        .copy(fontWeight = FontWeight.Bold)
+                      MaterialTheme.typography.labelMedium
+                        .copy(fontWeight = FontWeight.SemiBold)
                         .withTabularDigits(),
-                    color =
-                      MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                        alpha = if (speedConfigOwned) 0.38f else 1f,
-                      ),
-                    modifier = Modifier.stableNumericWidth(speedText),
+                    color = speedContentColor,
                   )
                 }
               }
 
+              // A-B Loop Pill
               AnimatedContent(
                 targetState = abLoop.isExpanded,
                 transitionSpec = {
-                  (fadeIn(animationSpec = tween(200)) + expandHorizontally(animationSpec = tween(250)))
-                    .togetherWith(fadeOut(animationSpec = tween(200)) + shrinkHorizontally(animationSpec = tween(250)))
+                  (fadeIn(animationSpec = tween(180)) + expandHorizontally(animationSpec = tween(220)))
+                    .togetherWith(fadeOut(animationSpec = tween(160)) + shrinkHorizontally(animationSpec = tween(200)))
                 },
                 label = "AudioABLoopExpand",
               ) { expanded ->
@@ -1747,23 +1751,19 @@ fun AudioPlayerControls(
                     Surface(
                       shape = CircleShape,
                       color =
-                        if (abLoopA !=
-                          null
-                        ) {
+                        if (abLoopA != null) {
                           MaterialTheme.colorScheme.primaryContainer
                         } else {
-                          MaterialTheme.colorScheme.surfaceVariant
+                          MaterialTheme.colorScheme.surfaceContainerHigh
                         },
                       modifier = Modifier.height(30.dp).clip(CircleShape).clickable(onClick = { viewModel.setLoopA() }),
                     ) {
                       Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
                         Text(
                           text = if (abLoopA != null) formatSec(abLoopA.toLong()) else "A",
-                          style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                          style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                           color =
-                            if (abLoopA !=
-                              null
-                            ) {
+                            if (abLoopA != null) {
                               MaterialTheme.colorScheme.onPrimaryContainer
                             } else {
                               MaterialTheme.colorScheme.onSurfaceVariant
@@ -1773,7 +1773,7 @@ fun AudioPlayerControls(
                     }
                     Surface(
                       shape = CircleShape,
-                      color = MaterialTheme.colorScheme.surfaceVariant,
+                      color = MaterialTheme.colorScheme.surfaceContainerHigh,
                       modifier =
                         Modifier.size(30.dp).clip(CircleShape).clickable(onClick = {
                           viewModel.clearABLoop()
@@ -1785,30 +1785,26 @@ fun AudioPlayerControls(
                           imageVector = Icons.RoundedFilled.Close,
                           contentDescription = "Clear A-B Loop",
                           tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                          modifier = Modifier.size(16.dp),
+                          modifier = Modifier.size(15.dp),
                         )
                       }
                     }
                     Surface(
                       shape = CircleShape,
                       color =
-                        if (abLoopB !=
-                          null
-                        ) {
+                        if (abLoopB != null) {
                           MaterialTheme.colorScheme.primaryContainer
                         } else {
-                          MaterialTheme.colorScheme.surfaceVariant
+                          MaterialTheme.colorScheme.surfaceContainerHigh
                         },
                       modifier = Modifier.height(30.dp).clip(CircleShape).clickable(onClick = { viewModel.setLoopB() }),
                     ) {
                       Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
                         Text(
                           text = if (abLoopB != null) formatSec(abLoopB.toLong()) else "B",
-                          style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                          style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                           color =
-                            if (abLoopB !=
-                              null
-                            ) {
+                            if (abLoopB != null) {
                               MaterialTheme.colorScheme.onPrimaryContainer
                             } else {
                               MaterialTheme.colorScheme.onSurfaceVariant
@@ -1820,22 +1816,27 @@ fun AudioPlayerControls(
                 } else {
                   Surface(
                     shape = CircleShape,
-                    color = Color.Transparent,
-                    modifier = Modifier.clip(CircleShape).clickable(onClick = viewModel::toggleABLoopExpanded),
+                    color =
+                      if (isLoopActive) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+                      } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f)
+                      },
+                    modifier = Modifier.height(30.dp).clip(CircleShape).clickable(onClick = viewModel::toggleABLoopExpanded),
                   ) {
-                    AbLoopIcon(
-                      modifier = Modifier.size(30.dp),
-                      tint =
-                        if (abLoopA != null ||
-                          abLoopB != null
-                        ) {
-                          MaterialTheme.colorScheme.primary
-                        } else {
-                          MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                      isASet = abLoopA != null,
-                      isBSet = abLoopB != null,
-                    )
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                      AbLoopIcon(
+                        modifier = Modifier.size(22.dp),
+                        tint =
+                          if (isLoopActive) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                          } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                          },
+                        isASet = abLoopA != null,
+                        isBSet = abLoopB != null,
+                      )
+                    }
                   }
                 }
               }
@@ -1843,18 +1844,20 @@ fun AudioPlayerControls(
 
             Row(
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(4.dp),
+              horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-              ReactiveIconButton(
-                onClick = onSwitchToVideo,
-                modifier = Modifier.size(if (isCompactLandscape) 32.dp else 40.dp),
-              ) {
-                Icon(
-                  imageVector = Icons.RoundedFilled.Movie,
-                  contentDescription = stringResource(R.string.player_switch_to_video),
-                  tint = MaterialTheme.colorScheme.onSurface,
-                  modifier = Modifier.size(24.dp),
-                )
+              if (!isAudioOnly) {
+                ReactiveIconButton(
+                  onClick = onSwitchToVideo,
+                  modifier = Modifier.size(if (isCompactLandscape) 32.dp else 40.dp),
+                ) {
+                  Icon(
+                    imageVector = Icons.RoundedFilled.Movie,
+                    contentDescription = stringResource(R.string.player_switch_to_video),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(22.dp),
+                  )
+                }
               }
               // Favorite Button (right before Add to Playlist)
               ReactiveIconButton(
@@ -2265,41 +2268,7 @@ fun AudioPlayerControls(
             loopEnd = abLoopB?.toFloat(),
             isPortrait = !isCompactLandscape,
             applyHorizontalPadding = false,
-            centerContent = {
-              Box(Modifier.height(28.dp).widthIn(max = 200.dp), contentAlignment = Alignment.Center) {
-                audioFormatInfo?.let { format ->
-                  Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
-                    modifier =
-                      Modifier.combinedClickable(
-                        onClick = { showAudioFormatDetails = !showAudioFormatDetails },
-                        onLongClick = { onOpenSheet(Sheets.AudioProperties) },
-                        onLongClickLabel = stringResource(R.string.audio_information_title),
-                      ),
-                  ) {
-                    Text(
-                      text =
-                        when {
-                          showAudioFormatDetails -> format.details(qualityLabel)
-                          format.quality == AudioQuality.Unknown -> format.codecLabel
-                          else -> "${format.codecLabel} · $qualityLabel"
-                        },
-                      style =
-                        MaterialTheme.typography.labelSmall.copy(
-                          fontWeight = FontWeight.Bold,
-                          fontSize = 10.sp,
-                          letterSpacing = 0.8.sp,
-                        ),
-                      color = MaterialTheme.colorScheme.onSecondaryContainer,
-                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                      maxLines = 1,
-                      overflow = TextOverflow.Ellipsis,
-                    )
-                  }
-                }
-              }
-            },
+            centerContent = {},
             modifier = Modifier.fillMaxWidth(),
           )
         }
@@ -2311,19 +2280,19 @@ fun AudioPlayerControls(
         val sideSize =
           when {
             isShortLandscape -> 42.dp
-            isCompactLandscape -> 48.dp
-            isPortrait || useDualPane -> 64.dp
-            else -> 56.dp
+            isCompactLandscape -> 46.dp
+            isPortrait || useDualPane -> 58.dp
+            else -> 54.dp
           }
         val playHeight =
           when {
             isShortLandscape -> 44.dp
-            isCompactLandscape -> 52.dp
-            isPortrait || useDualPane -> 72.dp
-            else -> 60.dp
+            isCompactLandscape -> 50.dp
+            isPortrait || useDualPane -> 66.dp
+            else -> 58.dp
           }
-        val sideIconSize = if (isCompactLandscape) 24.dp else 28.dp
-        val controlSpacing = if (isCompactLandscape) 10.dp else 18.dp
+        val sideIconSize = if (isCompactLandscape) 24.dp else 26.dp
+        val controlSpacing = if (isCompactLandscape) 10.dp else 16.dp
         val controlPadding = if (isPortrait || useDualPane) 8.dp else 0.dp
         val halfWidth = !isPortrait
         Row(
