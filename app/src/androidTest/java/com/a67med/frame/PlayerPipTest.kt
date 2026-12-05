@@ -12,6 +12,8 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import org.koin.core.context.GlobalContext
+import app.gyrolet.mpvrx.preferences.PlayerPreferences
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.ui.player.PlaybackPhase
 import app.gyrolet.mpvrx.ui.player.PlaybackSession
@@ -40,7 +42,10 @@ class PlayerPipTest {
     assumeTrue(context.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE))
     val folder = File(context.cacheDir, "shared_reports").apply { mkdirs() }
     val clip = File.createTempFile("pip-test-", ".mp4", folder)
+    val timeout = GlobalContext.get().get<PlayerPreferences>().playerTimeToDisappear
+    val previousTimeout = if (timeout.isSet()) timeout.get() else null
     try {
+      timeout.set(120000)
       runner.context.assets.open("pip-test.mp4").use { input -> clip.outputStream().use(input::copyTo) }
       val uri = FileProvider.getUriForFile(context, context.packageName + ".provider", clip)
       val intent = Intent(context, PlayerActivity::class.java).setAction(Intent.ACTION_VIEW)
@@ -68,6 +73,7 @@ class PlayerPipTest {
         assertTrue(PlaybackSession.getPropertyString("aid") !in listOf(null, "no"))
       }
     } finally {
+      if (previousTimeout == null) timeout.delete() else timeout.set(previousTimeout)
       clip.delete()
     }
   }

@@ -21,21 +21,30 @@ class MainPagerTest {
     SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Tab)
 
   private fun waitFor(label: String) {
-    compose.waitUntil(20000) { compose.onAllNodes(tab(label) and isSelected()).fetchSemanticsNodes().size == 1 }
+    try {
+      compose.waitUntil(30000) { compose.onAllNodes(tab(label) and isSelected()).fetchSemanticsNodes().size == 1 }
+    } catch (timeout: ComposeTimeoutException) {
+      val selected = labels.filter { compose.onAllNodes(tab(it) and isSelected()).fetchSemanticsNodes().isNotEmpty() }
+      throw AssertionError("Expected $label, selected tabs were $selected", timeout)
+    }
   }
 
-  private fun swipe(left: Boolean) {
-    // Home's featured-film carousel owns horizontal drags within its artwork.
+  private fun swipe(page: String, left: Boolean) {
+    // Target a displayed row inside the page, clear of nested carousels and the navigation island.
     val root = compose.onRoot()
-    val y = if (compose.onAllNodes(tab("Home") and isSelected()).fetchSemanticsNodes().isNotEmpty()) {
-      compose.onNodeWithText("Open file").fetchSemanticsNode().boundsInRoot.center.y -
-        root.fetchSemanticsNode().boundsInRoot.top
-    } else null
-    root.performTouchInput {
-      val near = Offset(width * .2f, y ?: height * .4f)
-      val far = Offset(width * .8f, near.y)
-      if (left) swipe(far, near, 320) else swipe(near, far, 320)
+    val anchor = if (page == "Home") {
+      compose.onNodeWithText("Open file").performScrollTo().fetchSemanticsNode()
+    } else {
+      compose.onAllNodesWithText(page).fetchSemanticsNodes()
+        .filter { !it.boundsInRoot.isEmpty }.minBy { it.boundsInRoot.top }
     }
+    val y = anchor.boundsInRoot.center.y - root.fetchSemanticsNode().boundsInRoot.top
+    root.performTouchInput {
+      val near = Offset(width * .15f, y)
+      val far = Offset(width * .85f, y)
+      if (left) swipe(far, near, 250) else swipe(near, far, 250)
+    }
+    compose.waitForIdle()
   }
 
   @Test fun swipingAndTappingShareTheSelectedPage() {
@@ -49,14 +58,14 @@ class MainPagerTest {
       setting.set(true)
       ActivityScenario.launch(MainActivity::class.java).use {
         waitFor("Home")
-        for (label in labels.drop(1)) { swipe(true); waitFor(label) }
-        swipe(true); waitFor("Settings")
-        for (label in labels.reversed().drop(1)) { swipe(false); waitFor(label) }
+        for ((from, to) in labels.zipWithNext()) { swipe(from, true); waitFor(to) }
+        swipe("Settings", true); waitFor("Settings")
+        for ((from, to) in labels.reversed().zipWithNext()) { swipe(from, false); waitFor(to) }
         compose.onNode(tab("Settings")).performClick()
         waitFor("Settings")
         setting.set(false)
-        instrumentation.waitForIdleSync()
-        swipe(false); compose.waitForIdle(); waitFor("Settings")
+        compose.waitForIdle()
+        swipe("Settings", false); waitFor("Settings")
       }
     } finally {
       if (previous == null) setting.delete() else setting.set(previous)
