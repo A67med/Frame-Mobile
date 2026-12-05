@@ -1,77 +1,84 @@
-<p align="center"><img src="docs/assets/frame-logo.png" width="96" alt="Frame logo"></p>
+# Frame Mobile
 
-# Frame for Android
+**A local-first Android library and player for movies, TV and music.** Organize the folders you already have, pick up where you left off, and play video and audio with libmpv.
 
-Frame brings your local movie, TV, and music libraries together in one Android app. It groups episodes by show, remembers where you stopped, plays video and audio directly with `libmpv`, and pairs offline-first local libraries with optional TMDB, MusicBrainz, Cover Art Archive, and lyrics enrichment.
+**[Download for Android][latest]** · [Release notes][releases]
 
-<p align="center">
-  <img src="docs/assets/readme/home.webp" width="180" alt="Frame Home with featured films and Continue Watching">
-  <img src="docs/assets/readme/library.webp" width="180" alt="Movie library with category filters and Quick Resume">
-  <img src="docs/assets/readme/radar.webp" width="180" alt="Radar with the featured carousel and trending films">
-  <img src="docs/assets/readme/movie-details.webp" width="180" alt="Movie details with an overview, external links, cast and recommendations">
-</p>
+![Frame Mobile showing Home with Continue Watching and the Library with movie posters and Quick Resume](docs/assets/readme/showcase/home-library.webp)
 
-## Install and set up
+## Get started
 
-Frame requires Android 8.0 (API 26) or later. Download the signed Standard APK for your device architecture. Most recent Android phones use `arm64-v8a`. Android may ask you to allow installations from the app opening the download. [Frame Mobile releases](https://github.com/A67med/Frame-Mobile/releases)
+1. Download the signed **ARM64 Standard APK** from the [latest release][latest]. Frame requires Android 8.0 or later and an ARM64 device.
+2. From **Home**, use **Open file** to play a local video or **Stream URL** when you have a direct video link.
+3. To build a library, grant access to your movie and TV folders during setup or in **Settings → Video library → Video source folders**. Add audio folders separately under **Settings → Music library & player**.
 
-1. On a fresh installation, tap **Continue**, choose a movie or TV folder, then grant read access in Android’s folder picker. You can skip setup and configure these options later.
-2. To fetch film details, open **Settings → Subtitles & metadata → TMDB**. Enter your TMDB v3 API key or v4 Read Access Token. Expand **How to get an API key?** for the official account and API links.
-3. For online subtitle search, open **Settings → Subtitles & metadata → OpenSubtitles**. Enter your consumer API key. You can also enter an OpenSubtitles.com username and password. Choose your preferred subtitle languages in Settings.
-4. Add or exclude movie and TV folders in **Settings → Video library → Video source folders**. Names such as `Film (2024).mkv` and `Series.S01E02.mp4` give the scanner a title, year or episode number to match. Unmatched files remain playable.
+Frame keeps your library, history and playback progress on the device. Playback from local files works offline. Online discovery, metadata, subtitles and lyrics use their respective services when available.
 
-## Browse, watch, listen and resume
+## Watch
 
-- **Home** stays dedicated to movies and TV shows, featuring Continue Watching, search, **Open file**, and **Stream URL**.
-- **Music** plays audio from the folders you select in **Settings → Music library & player**. Browse Songs, Albums, Artists, Folders, Playlists and Favorites, and choose which sections appear. Follow synchronized lyrics in the full-screen player and control playback from any tab with the Mini-Player. Playback options include gapless playback, crossfade and an equalizer. Music can use MusicBrainz for metadata and Cover Art Archive for missing artwork. Starting video pauses active music and resumes it when you exit the video player.
-- **Library** uses a headerless layout with scroll-aware floating pills (`Movies`, `TV Shows`, `History`), a compact Library Management sheet (folders, rescan, unmatched filter), watched indicators, and a cinematic **Quick Resume** capsule coordinated with the Navigation Island and Mini-Player.
-- **Radar** presents an edge-to-edge swipeable featured carousel behind the status bar with Adaptive Glass category pills (`Trending`, `Digital`, `Upcoming`) and filters. Movie details include full-color circular IMDb, Letterboxd, and Rotten Tomatoes links below the overview.
-- The navigation island lets you switch between Home, Music, Library, Radar and Settings. Use **Settings → Navigation** to show or hide Music and Radar independently.
+Home puts unfinished titles within reach. Library groups episodes by show and separates movies, TV and history. Filter by category, sort your collection, or jump back into a title with Quick Resume.
 
-<p align="center">
-  <img src="docs/assets/readme/music.webp" width="240" alt="Music library with songs, albums and playlists">
-  <img src="docs/assets/readme/music-player.webp" width="240" alt="Full-screen music player with album artwork and playback controls">
-  <img src="docs/assets/readme/music-player-lyrics.webp" width="240" alt="Music player showing synchronized lyrics">
-</p>
+![Frame's landscape libmpv video player with a seek bar, track controls, subtitles and picture-in-picture](docs/assets/readme/showcase/video-playback.webp)
 
-The video player supports hardware and software decoding, HDR on compatible displays, shaders, audio track selection, equalization, picture-in-picture and background playback. The timeline expands while you scrub. Use the information panel for codecs, resolution and track details. Embedded and external subtitles support styling and timing adjustments. Online subtitle search and AI subtitles are available from the player. Configure speech recognition and translation in **Settings → Subtitles & metadata → AI subtitles**.
+Choose audio and subtitle tracks, adjust subtitle styling and timing, or keep video playing in picture-in-picture. The player supports hardware decoding, HDR on compatible displays, and configurable shaders. It can use embedded subtitles, local subtitle files, and online subtitle search.
 
-<p align="center">
-  <img src="docs/assets/readme/video-player.webp" width="720" alt="Landscape video player with timeline and playback controls">
-</p>
+## Listen
 
-## Appearance, updates and recovery
+Browse the music folders you select by song, album, artist or folder. Choose which sections appear, save playlists and favorites, and follow synchronized lyrics in the full-screen player. Use the Mini-Player across tabs, or configure gapless playback, crossfade and the equalizer.
 
-**Settings** groups options by feature. Use the search button to find a setting and jump straight to it. **Theme Studio** controls colors, typography, spacing, corners and backgrounds. Choose Default, La La Land, Dracula, Arctic Bloom or Verdant Atelier, or enable Material You. You can switch between light, dark and AMOLED modes and adjust the navigation island’s shape, labels and glass effects.
+![Frame's local music library, full-screen Now Playing controls, and synchronized lyrics view](docs/assets/readme/showcase/music.webp)
 
-<p align="center">
-  <img src="docs/assets/readme/settings.webp" width="240" alt="Settings with search, Theme Studio, and navigation, music and video library options">
-</p>
+MusicBrainz and Cover Art Archive can enrich track information and fill in missing album art. Starting a video pauses active music and restores the queue and position when you leave the video player.
 
-Frame checks for stable releases on launch. You can also check in **Settings → About Frame**. When a compatible update is available, Frame shows its release notes. Choose **Later** to dismiss it for the session, or **Update** to download the matching Standard APK. Frame verifies the package, version and signing identity before Android asks you to approve installation.
+## Explore
 
-**Reset settings** restores playback and appearance defaults. Library folders, saved matches, watch history, credentials and user-authored player configuration stay on the device. Settings backups contain portable preferences. After upgrading an installation with old Secure Folder items, open **Settings → Recover private media**, unlock the recovery dialog and select a destination. Frame verifies each copy before removing its private original.
+Radar surfaces trending films, digital releases and upcoming titles. Matched library titles can open details with a synopsis, credits and recommendations, with links to IMDb, Letterboxd and Rotten Tomatoes where available.
+
+![Radar's featured film carousel beside a movie detail screen with cast and external links](docs/assets/readme/showcase/radar-details.webp)
+
+### Connect optional services
+
+- **TMDB** adds video metadata, artwork and Radar browsing. In **Settings → Subtitles & metadata → TMDB**, enter a v3 API key or a v4 Read Access Token. [TMDB API settings](https://www.themoviedb.org/settings/api)
+- **OpenSubtitles** adds online subtitle search. In **Settings → Subtitles & metadata → OpenSubtitles**, enter your consumer API key. You can also add your OpenSubtitles.com account for authenticated searches. [Manage OpenSubtitles API consumers](https://www.opensubtitles.com/en/consumers)
+
+## Personalize
+
+**Theme Studio** offers built-in palettes, Material You, light, dark and AMOLED modes, and controls for typography, spacing and the navigation island. Use Settings Search to jump to a specific control. The Music and Radar tabs can each be hidden.
+
+![Frame Settings with a search button, a Theme Studio card and grouped navigation, music and video library controls](docs/assets/readme/showcase/settings.webp)
+
+The showcase uses [device captures](docs/assets/readme/captures/) from [Frame Mobile v0.5.0][showcase-release]. Check for compatible updates in **Settings → About Frame**.
 
 ## Build from source
 
-Use JDK 21 and an Android SDK with platform `android-37.2` and build tools `36.0.0`. Point `ANDROID_HOME` or `sdk.dir` in `local.properties` at the SDK. Run the Gradle wrapper from the project root. On Windows, use `gradlew.bat`.
+Use **JDK 21**, Android SDK platform **37.2** and build tools **36.0.0**. Set `ANDROID_HOME` or `sdk.dir` in `local.properties`. Run the Gradle wrapper from the repository root. On Windows, use `gradlew.bat`.
 
 ```sh
-./gradlew :app:testStandardDebugUnitTest :app:lintStandardDebug
 ./gradlew :app:assembleStandardDebug -PtargetAbi=arm64-v8a
+./gradlew :app:testStandardDebugUnitTest :app:lintStandardRelease
+```
+
+<details>
+<summary>Device tests and release builds</summary>
+
+Run `:app:connectedStandardDebugAndroidTest` with a connected device or emulator. Use `-PtargetAbi=x86_64` for an x86_64 emulator.
+
+For a signed build, configure `storeFile`, `storePassword`, `keyAlias` and `keyPassword` in local `keystore.properties`, or set `FRAME_KEYSTORE_PATH`, `FRAME_KEYSTORE_PASSWORD`, `FRAME_KEY_ALIAS` and `FRAME_KEY_PASSWORD`.
+
+```sh
 ./gradlew :app:assembleStandardRelease -PtargetAbi=arm64-v8a
 ```
 
-Run `:app:connectedStandardDebugAndroidTest` with a connected Android device or emulator. For an x86_64 emulator, pass `-PtargetAbi=x86_64`.
+APKs are written under `app/build/outputs/apk/standard/`. The in-app updater matches signed assets named `Frame-v<version>-<abi>.apk` to the corresponding stable GitHub tag.
 
-APKs are written under `app/build/outputs/apk/standard/`. For signed release builds, configure `storeFile`, `storePassword`, `keyAlias` and `keyPassword` in a local `keystore.properties`, or set `FRAME_KEYSTORE_PATH`, `FRAME_KEYSTORE_PASSWORD`, `FRAME_KEY_ALIAS` and `FRAME_KEY_PASSWORD` in the build environment.
+</details>
 
-For GitHub Releases, the updater recognizes signed files named `Frame-v<version>-<abi>.apk` on the matching stable tag. For example, rename the arm64 Standard release output to `Frame-v0.5.0-arm64-v8a.apk` when preparing that release. GitHub supplies the asset size and SHA-256 digest used during verification.
+## License and credits
 
-## Credits and licensing
-
-Frame is built with Kotlin, Jetpack Compose, Room and libmpv. It derives from [mpvRx](https://github.com/Riteshp2001/mpvRx), building on mpvKt and mpv-android. Frame is distributed under the [GNU Affero General Public License v3.0 or later](LICENSE). Upstream copyright notices and third-party component licenses are collected in [NOTICE.md](NOTICE.md).
-
-Screenshots show Frame 0.5.0 on Android.
+Frame Mobile is built with Kotlin, Jetpack Compose, Room and libmpv. It is derived from [mpvRx](https://github.com/Riteshp2001/mpvRx) and distributed under the [GNU Affero General Public License v3.0 or later](LICENSE). See [third-party and upstream notices](NOTICE.md).
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+[latest]: https://github.com/A67med/Frame-Mobile/releases/latest
+[releases]: https://github.com/A67med/Frame-Mobile/releases
+[showcase-release]: https://github.com/A67med/Frame-Mobile/releases/tag/v0.5.0
