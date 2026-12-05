@@ -110,13 +110,6 @@ object GesturePreferencesScreen : ScrollableSettingsScreen {
               )
               PreferenceDivider()
 
-              app.gyrolet.mpvrx.ui.preferences.components.AppPreference(
-                title = { Text(stringResource(R.string.pref_video_swipe_title)) },
-                onClick = { backstack.add(VideoSwipePreferencesScreen) },
-                modifier = Modifier.settingsSearchTarget(R.string.pref_video_swipe_title),
-              )
-              PreferenceDivider()
-
               val mainPageSwipesEnabled by preferences.mainPageSwipesEnabled.collectAsState()
               SwitchPreference(
                 modifier = Modifier.settingsSearchTarget(R.string.pref_main_page_swipes_title),
@@ -124,16 +117,6 @@ object GesturePreferencesScreen : ScrollableSettingsScreen {
                 onValueChange = preferences.mainPageSwipesEnabled::set,
                 title = { Text(stringResource(R.string.pref_main_page_swipes_title)) },
                 summary = { Text(stringResource(R.string.pref_main_page_swipes_summary)) },
-              )
-              PreferenceDivider()
-
-              val nestedTabSwipesEnabled by preferences.nestedTabSwipesEnabled.collectAsState()
-              SwitchPreference(
-                modifier = Modifier.settingsSearchTarget(R.string.pref_nested_tab_swipes_title),
-                value = nestedTabSwipesEnabled,
-                onValueChange = preferences.nestedTabSwipesEnabled::set,
-                title = { Text(stringResource(R.string.pref_nested_tab_swipes_title)) },
-                summary = { Text(stringResource(R.string.pref_nested_tab_swipes_summary)) },
               )
               PreferenceDivider()
 

@@ -31,7 +31,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,18 +41,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.R
-import app.gyrolet.mpvrx.domain.thumbnail.ThumbnailRepository
 import app.gyrolet.mpvrx.preferences.AppearancePreferences
-import app.gyrolet.mpvrx.preferences.BrowserPreferences
-import app.gyrolet.mpvrx.preferences.GesturePreferences
-import app.gyrolet.mpvrx.preferences.MultiChoiceSegmentedButton
 import app.gyrolet.mpvrx.preferences.PlayerPreferences
-import app.gyrolet.mpvrx.preferences.ThumbnailGenerator
-import app.gyrolet.mpvrx.preferences.ThumbnailMode
-import app.gyrolet.mpvrx.preferences.TreeFlattenDepth
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
-import app.gyrolet.mpvrx.presentation.components.ConfirmDialog
-import app.gyrolet.mpvrx.ui.components.AppToastType
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.player.ControlsAnimationStyle
@@ -61,24 +51,14 @@ import app.gyrolet.mpvrx.ui.player.NavigationAnimStyle
 import app.gyrolet.mpvrx.ui.player.VideoOpenAnimation
 import app.gyrolet.mpvrx.ui.preferences.components.PreferenceAction
 import app.gyrolet.mpvrx.ui.preferences.components.RestartRequiredDialog
-import app.gyrolet.mpvrx.ui.preferences.components.SwitchPreference
 import app.gyrolet.mpvrx.ui.theme.CustomThemeDefinition
-import app.gyrolet.mpvrx.ui.theme.DarkMode
-import app.gyrolet.mpvrx.ui.theme.LocalThemeTransitionState
 import app.gyrolet.mpvrx.ui.theme.WALLPAPER_DERIVED_THEME_NAME
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.navigateTo
 import app.gyrolet.mpvrx.ui.utils.popSafely
-import kotlinx.collections.immutable.persistentListOf
-import kotlinx.collections.immutable.toImmutableList
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import org.koin.compose.koinInject
 import kotlin.math.roundToInt
-import app.gyrolet.mpvrx.ui.components.AppToast as Toast
 import app.gyrolet.mpvrx.ui.preferences.components.AppListPreference as ListPreference
 import app.gyrolet.mpvrx.ui.preferences.components.AppPreference as Preference
 import app.gyrolet.mpvrx.ui.preferences.components.AppSliderPreference as SliderPreference
@@ -90,20 +70,14 @@ object AppearancePreferencesScreen : ScrollableSettingsScreen {
   override fun Content() {
     val context = LocalContext.current
     val preferences = koinInject<AppearancePreferences>()
-    val browserPreferences = koinInject<BrowserPreferences>()
-    val gesturePreferences = koinInject<GesturePreferences>()
     val playerPreferences = koinInject<PlayerPreferences>()
-    val thumbnailRepository = koinInject<ThumbnailRepository>()
     val backstack = LocalBackStack.current
-    val scope = rememberCoroutineScope()
 
     val darkMode by preferences.darkMode.collectAsState()
     val appTheme by preferences.appTheme.collectAsState()
     val customTheme by preferences.customTheme.collectAsState()
     val selectedCustomThemeName by preferences.selectedCustomThemeName.collectAsState()
     val customWallpaperUri by preferences.customWallpaperUri.collectAsState()
-    var changingThumbnailGenerator by remember { mutableStateOf(false) }
-    var pendingThumbnailMode by remember { mutableStateOf<ThumbnailMode?>(null) }
     var pendingAppUiScale by remember { mutableStateOf<Float?>(null) }
     var isThemeSectionExpanded by rememberSaveable { mutableStateOf(true) }
     val searchTarget by SettingsSearchNavigation.target.collectAsState()
@@ -112,14 +86,6 @@ object AppearancePreferencesScreen : ScrollableSettingsScreen {
     }
     var isAppFontSheetOpen by rememberSaveable { mutableStateOf(false) }
     val backgroundType by preferences.backgroundType.collectAsState()
-    val storedThumbnailMode by browserPreferences.thumbnailMode.collectAsState()
-    val thumbnailGenerator by browserPreferences.thumbnailGenerator.collectAsState()
-    val thumbnailFramePosition by browserPreferences.thumbnailFramePosition.collectAsState()
-    val dualPaneForTablet by browserPreferences.dualPaneForTablet.collectAsState()
-    val treeFlattenDepth by browserPreferences.treeFlattenDepth.collectAsState()
-    val thumbnailCacheClearedMessage = stringResource(R.string.pref_thumbnail_cache_cleared)
-
-    val thumbnailMode = storedThumbnailMode
     val customThemes = remember(customTheme) { CustomThemeDefinition.parseCollection(customTheme) }
     val selectedCustomTheme = customThemes.firstOrNull { it.name == selectedCustomThemeName }
     // The wallpaper-derived theme is managed from the wallpaper editor, so it's hidden from the picker.
@@ -129,46 +95,6 @@ object AppearancePreferencesScreen : ScrollableSettingsScreen {
       } else {
         selectedCustomTheme?.name ?: stringResource(appTheme.titleRes)
       }
-
-    if (pendingThumbnailMode != null) {
-      ConfirmDialog(
-        title = stringResource(R.string.pref_appearance_thumbnail_generation_change_title),
-        subtitle = stringResource(R.string.pref_appearance_thumbnail_generation_change_summary),
-        onConfirm = {
-          val selectedMode = pendingThumbnailMode
-          pendingThumbnailMode = null
-          if (selectedMode != null) {
-            browserPreferences.thumbnailMode.set(selectedMode)
-            scope.launch {
-              val result =
-                withContext(Dispatchers.IO) {
-                  runCatching { thumbnailRepository.clearThumbnailCache() }
-                }
-              result
-                .onSuccess {
-                  Toast
-                    .makeText(
-                      context,
-                      thumbnailCacheClearedMessage,
-                      Toast.LENGTH_SHORT,
-                    ).show()
-                }.onFailure { error ->
-                  Toast
-                    .makeText(
-                      context,
-                      context.resources.getString(
-                        R.string.pref_thumbnail_cache_clear_failed,
-                        error.message ?: "Unknown error",
-                      ),
-                      Toast.LENGTH_LONG,
-                    ).show()
-                }
-            }
-          }
-        },
-        onCancel = { pendingThumbnailMode = null },
-      )
-    }
 
     pendingAppUiScale?.let { scale ->
       RestartRequiredDialog(
@@ -344,399 +270,6 @@ object AppearancePreferencesScreen : ScrollableSettingsScreen {
                   }
                 }
               }
-            }
-          }
-
-          item {
-            PreferenceSectionHeader(
-              position = PreferenceSectionPosition.Middle,
-              title = stringResource(id = R.string.pref_appearance_category_file_browser),
-            )
-          }
-
-          item {
-            ExpressivePreferenceGroup {
-              // Scoped storage (the Play Store build) never deletes folders, so it has no folder-delete mode.
-              val showDeleteFolderMode = !app.gyrolet.mpvrx.BuildConfig.SCOPED_STORAGE_ONLY
-              val itemCount = if (showDeleteFolderMode) 6 else 5
-              val showUnplayedOldVideoLabel by preferences.showUnplayedOldVideoLabel.collectAsState()
-              SwitchPreference(
-                modifier = Modifier.settingsSearchTarget(R.string.pref_appearance_show_unplayed_old_video_label_title),
-                value = showUnplayedOldVideoLabel,
-                onValueChange = { preferences.showUnplayedOldVideoLabel.set(it) },
-                title = {
-                  Text(
-                    text =
-                      stringResource(
-                        id = R.string.pref_appearance_show_unplayed_old_video_label_title,
-                      ),
-                  )
-                },
-                summary = {
-                  Text(
-                    text =
-                      stringResource(
-                        id = R.string.pref_appearance_show_unplayed_old_video_label_summary,
-                      ),
-                    color = MaterialTheme.colorScheme.outline,
-                  )
-                },
-                groupIndex = 0,
-                groupSize = itemCount,
-              )
-
-              val unplayedOldVideoDays by preferences.unplayedOldVideoDays.collectAsState()
-              ExpressivePreferenceTile(index = 1, itemCount = itemCount) {
-                SliderPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.pref_appearance_unplayed_old_video_days_title),
-                  value = unplayedOldVideoDays.toFloat(),
-                  onValueChange = { preferences.unplayedOldVideoDays.set(it.roundToInt()) },
-                  title = {
-                    Text(
-                      text = stringResource(id = R.string.pref_appearance_unplayed_old_video_days_title),
-                    )
-                  },
-                  valueRange = 0f..30f,
-                  valueSteps = 29,
-                  summary = {
-                    Text(
-                      text =
-                        if (unplayedOldVideoDays == 0) {
-                          "Unlimited — NEW stays until the watched threshold is reached"
-                        } else {
-                          stringResource(
-                            id = R.string.pref_appearance_unplayed_old_video_days_summary,
-                            unplayedOldVideoDays,
-                          )
-                        },
-                      color = MaterialTheme.colorScheme.outline,
-                    )
-                  },
-                  onSliderValueChange = { preferences.unplayedOldVideoDays.set(it.roundToInt()) },
-                  sliderValue = unplayedOldVideoDays.toFloat(),
-                  enabled = showUnplayedOldVideoLabel,
-                )
-              }
-
-              val autoScrollToLastPlayed by browserPreferences.autoScrollToLastPlayed.collectAsState()
-              SwitchPreference(
-                modifier = Modifier.settingsSearchTarget(R.string.pref_appearance_auto_scroll_title),
-                value = autoScrollToLastPlayed,
-                onValueChange = { browserPreferences.autoScrollToLastPlayed.set(it) },
-                title = {
-                  Text(text = stringResource(R.string.pref_appearance_auto_scroll_title))
-                },
-                summary = {
-                  Text(
-                    text = stringResource(R.string.pref_appearance_auto_scroll_summary),
-                    color = MaterialTheme.colorScheme.outline,
-                  )
-                },
-                groupIndex = 2,
-                groupSize = itemCount,
-              )
-
-              ExpressivePreferenceTile(index = 3, itemCount = itemCount) {
-                ListPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.pref_tree_flatten_depth_title),
-                  value = treeFlattenDepth,
-                  onValueChange = browserPreferences.treeFlattenDepth::set,
-                  values = TreeFlattenDepth.entries,
-                  valueToText = { AnnotatedString(it.displayName) },
-                  title = { Text(stringResource(R.string.pref_tree_flatten_depth_title)) },
-                  summary = {
-                    Text(
-                      stringResource(
-                        R.string.pref_tree_flatten_depth_summary,
-                        treeFlattenDepth.displayName,
-                      ),
-                      color = MaterialTheme.colorScheme.outline,
-                    )
-                  },
-                )
-              }
-
-              SwitchPreference(
-                modifier = Modifier.settingsSearchTarget(R.string.ui_dual_pane_view),
-                value = dualPaneForTablet,
-                onValueChange = { browserPreferences.dualPaneForTablet.set(it) },
-                title = {
-                  Text(
-                    text =
-                      androidx.compose.ui.res.stringResource(
-                        app.gyrolet.mpvrx.R.string.ui_dual_pane_view,
-                      ),
-                  )
-                },
-                summary = {
-                  Text(
-                    text =
-                      androidx.compose.ui.res.stringResource(
-                        app.gyrolet.mpvrx.R.string.ui_enable_dual_pane_layout_on_tablets_in_folder_view,
-                      ),
-                    color = MaterialTheme.colorScheme.outline,
-                  )
-                },
-                groupIndex = 4,
-                groupSize = itemCount,
-              )
-
-              if (showDeleteFolderMode) {
-                val deleteFolderAllContents by browserPreferences.deleteFolderAllContents.collectAsState()
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.ui_delete_folder_all_contents),
-                  value = deleteFolderAllContents,
-                  onValueChange = { browserPreferences.deleteFolderAllContents.set(it) },
-                  title = {
-                    Text(
-                      androidx.compose.ui.res.stringResource(
-                        app.gyrolet.mpvrx.R.string.ui_delete_folder_all_contents,
-                      ),
-                    )
-                  },
-                  summary = {
-                    Text(
-                      text =
-                        if (deleteFolderAllContents) {
-                          "Deletes entire folder (all files)"
-                        } else {
-                          "Only media files (audio/video) are deleted"
-                        },
-                      color = MaterialTheme.colorScheme.outline,
-                    )
-                  },
-                  groupIndex = 5,
-                  groupSize = itemCount,
-                )
-              }
-            }
-          }
-
-          item {
-            PreferenceSectionHeader(
-              position = PreferenceSectionPosition.Middle,
-              title = stringResource(id = R.string.pref_appearance_category_thumbnails),
-            )
-          }
-
-          item {
-            ExpressivePreferenceGroup {
-              val showFramePosition =
-                thumbnailGenerator != ThumbnailGenerator.MediaStore && thumbnailMode == ThumbnailMode.FrameAtPosition
-              val itemCount = if (showFramePosition) 5 else 4
-              val showVideoThumbnails by browserPreferences.showVideoThumbnails.collectAsState()
-              SwitchPreference(
-                modifier = Modifier.settingsSearchTarget(R.string.pref_appearance_show_video_thumbnails_title),
-                value = showVideoThumbnails,
-                onValueChange = { browserPreferences.showVideoThumbnails.set(it) },
-                title = {
-                  Text(
-                    text = stringResource(id = R.string.pref_appearance_show_video_thumbnails_title),
-                  )
-                },
-                summary = {
-                  Text(
-                    text =
-                      stringResource(
-                        id = R.string.pref_appearance_show_video_thumbnails_summary,
-                      ),
-                    color = MaterialTheme.colorScheme.outline,
-                  )
-                },
-                groupIndex = 0,
-                groupSize = itemCount,
-              )
-
-              ExpressivePreferenceTile(index = 1, itemCount = itemCount) {
-                ListPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.pref_appearance_thumbnail_generator_title),
-                  value = thumbnailGenerator,
-                  onValueChange = { selected ->
-                    if (!changingThumbnailGenerator && selected != thumbnailGenerator) {
-                      changingThumbnailGenerator = true
-                      val progressToast =
-                        Toast.loading(
-                          context,
-                          context.getString(R.string.toast_updating_thumbnail_generator),
-                        )
-                      scope.launch {
-                        try {
-                          thumbnailRepository.setThumbnailGenerator(selected)
-                          progressToast.update(thumbnailCacheClearedMessage, AppToastType.Success)
-                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                          progressToast.cancel()
-                          throw cancelled
-                        } catch (error: Exception) {
-                          progressToast.update(
-                            context.getString(
-                              R.string.pref_thumbnail_cache_clear_failed,
-                              error.message ?: "Unknown error",
-                            ),
-                            AppToastType.Error,
-                          )
-                        } finally {
-                          changingThumbnailGenerator = false
-                        }
-                      }
-                    }
-                  },
-                  values = ThumbnailGenerator.entries,
-                  valueToText = {
-                    AnnotatedString(
-                      context.getString(
-                        when (it) {
-                          ThumbnailGenerator.Auto -> R.string.pref_thumbnail_generator_auto
-                          ThumbnailGenerator.Native -> R.string.pref_thumbnail_generator_native
-                          ThumbnailGenerator.MediaStore -> R.string.pref_thumbnail_generator_mediastore
-                        },
-                      ),
-                    )
-                  },
-                  title = { Text(stringResource(R.string.pref_appearance_thumbnail_generator_title)) },
-                  summary = {
-                    Text(
-                      text =
-                        stringResource(
-                          when (thumbnailGenerator) {
-                            ThumbnailGenerator.Auto -> R.string.pref_thumbnail_generator_auto_summary
-                            ThumbnailGenerator.Native -> R.string.pref_thumbnail_generator_native_summary
-                            ThumbnailGenerator.MediaStore -> R.string.pref_thumbnail_generator_mediastore_summary
-                          },
-                        ),
-                      color = MaterialTheme.colorScheme.outline,
-                    )
-                  },
-                  enabled = !changingThumbnailGenerator,
-                )
-              }
-
-              ExpressivePreferenceTile(index = 2, itemCount = itemCount) {
-                ListPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.pref_appearance_thumbnail_generation_title),
-                  value = thumbnailMode,
-                  onValueChange = { newMode ->
-                    if (newMode != thumbnailMode) {
-                      pendingThumbnailMode = newMode
-                    }
-                  },
-                  values = ThumbnailMode.entries,
-                  valueToText = { AnnotatedString(it.displayName) },
-                  title = {
-                    Text(
-                      text = stringResource(id = R.string.pref_appearance_thumbnail_generation_title),
-                    )
-                  },
-                  summary = {
-                    Text(
-                      text =
-                        when (thumbnailMode) {
-                          ThumbnailMode.FrameAtPosition ->
-                            "${thumbnailMode.displayName} (${thumbnailFramePosition.roundToInt()}%)"
-                          else -> thumbnailMode.displayName
-                        },
-                      color = MaterialTheme.colorScheme.outline,
-                    )
-                  },
-                  enabled = showVideoThumbnails && thumbnailGenerator != ThumbnailGenerator.MediaStore,
-                )
-              }
-
-              if (showFramePosition) {
-                ExpressivePreferenceTile(index = 3, itemCount = itemCount) {
-                  SliderPreference(
-                    value = thumbnailFramePosition,
-                    onValueChange = { browserPreferences.thumbnailFramePosition.set(it) },
-                    sliderValue = thumbnailFramePosition,
-                    onSliderValueChange = { browserPreferences.thumbnailFramePosition.set(it) },
-                    title = {
-                      Text(
-                        text = stringResource(id = R.string.pref_appearance_thumbnail_position_title),
-                      )
-                    },
-                    valueRange = 0f..100f,
-                    valueSteps = 99,
-                    summary = {
-                      Text(
-                        text =
-                          stringResource(
-                            id = R.string.pref_appearance_thumbnail_position_summary,
-                            thumbnailFramePosition.roundToInt(),
-                          ),
-                        color = MaterialTheme.colorScheme.outline,
-                      )
-                    },
-                    enabled = showVideoThumbnails,
-                  )
-                }
-              }
-
-              val tapThumbnailToSelect by gesturePreferences.tapThumbnailToSelect.collectAsState()
-              SwitchPreference(
-                modifier = Modifier.settingsSearchTarget(R.string.pref_gesture_tap_thumbnail_to_select_title),
-                value = tapThumbnailToSelect,
-                onValueChange = { gesturePreferences.tapThumbnailToSelect.set(it) },
-                title = {
-                  Text(
-                    text = stringResource(id = R.string.pref_gesture_tap_thumbnail_to_select_title),
-                  )
-                },
-                summary = {
-                  Text(
-                    text =
-                      stringResource(
-                        id = R.string.pref_gesture_tap_thumbnail_to_select_summary,
-                      ),
-                    color = MaterialTheme.colorScheme.outline,
-                  )
-                },
-                enabled = showVideoThumbnails,
-                groupIndex = if (showFramePosition) 4 else 3,
-                groupSize = itemCount,
-              )
-
-            }
-          }
-
-          item {
-            PreferenceSectionHeader(
-              position = PreferenceSectionPosition.Middle,
-              title = stringResource(R.string.pref_nav_actions_section),
-            )
-          }
-
-          item {
-            ExpressivePreferenceGroup {
-              val showQuickPlayFab by preferences.showQuickPlayFab.collectAsState()
-              SwitchPreference(
-                modifier = Modifier.settingsSearchTarget(R.string.pref_quick_play_fab_title),
-                value = showQuickPlayFab,
-                onValueChange = preferences.showQuickPlayFab::set,
-                title = { Text(text = stringResource(R.string.pref_quick_play_fab_title)) },
-                summary = {
-                  Text(
-                    text = stringResource(R.string.pref_quick_play_fab_summary),
-                    color = MaterialTheme.colorScheme.outline,
-                  )
-                },
-                groupIndex = 0,
-                groupSize = 2,
-              )
-              val quickPlayFabDirect by preferences.quickPlayFabDirect.collectAsState()
-              SwitchPreference(
-                modifier = Modifier.settingsSearchTarget(R.string.pref_quick_play_fab_direct_title),
-                value = quickPlayFabDirect,
-                onValueChange = preferences.quickPlayFabDirect::set,
-                enabled = showQuickPlayFab,
-                title = { Text(text = stringResource(R.string.pref_quick_play_fab_direct_title)) },
-                summary = {
-                  Text(
-                    text = stringResource(R.string.pref_quick_play_fab_direct_summary),
-                    color = MaterialTheme.colorScheme.outline,
-                  )
-                },
-                groupIndex = 1,
-                groupSize = 2,
-              )
             }
           }
 

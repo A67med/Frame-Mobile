@@ -6867,7 +6867,7 @@ class PlayerActivity :
   fun supportsManualPip(): Boolean =
     app.gyrolet.mpvrx.utils.device.DeviceFormFactor.supportsPlaybackPictureInPicture(this) &&
       !isFinishing && !isDestroyed && !isInPictureInPictureMode &&
-      getSystemService(android.app.AppOpsManager::class.java).checkOpNoThrow(
+      getSystemService(android.app.AppOpsManager::class.java)?.checkOpNoThrow(
         android.app.AppOpsManager.OPSTR_PICTURE_IN_PICTURE, applicationInfo.uid, packageName,
       ) == android.app.AppOpsManager.MODE_ALLOWED
 

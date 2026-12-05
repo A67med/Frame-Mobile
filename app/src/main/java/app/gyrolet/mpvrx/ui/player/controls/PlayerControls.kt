@@ -456,8 +456,21 @@ fun PlayerControls(
     }
   val hasPlaylistSupport = viewModel.hasPlaylistSupport()
 
-  val pipAvailable = !isAudioOnly && playbackSessionState.phase == PlaybackPhase.READY &&
-    playerActivity.supportsManualPip()
+  val lifecycleOwner = LocalLifecycleOwner.current
+  var pipCheckEpoch by remember(playerActivity) { mutableIntStateOf(0) }
+  androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+    val observer =
+      androidx.lifecycle.LifecycleEventObserver { _, event ->
+        if (event == Lifecycle.Event.ON_RESUME) pipCheckEpoch++
+      }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+  }
+  val manualPipSupported =
+    remember(playerActivity, controlsShown, playbackSessionState.phase, pipCheckEpoch) {
+      playerActivity.supportsManualPip()
+    }
+  val pipAvailable = !isAudioOnly && playbackSessionState.phase == PlaybackPhase.READY && manualPipSupported
   val pipButton = if (pipAvailable) listOf(PlayerButton.PICTURE_IN_PICTURE) else emptyList()
 
   fun visibleLayoutButtons(

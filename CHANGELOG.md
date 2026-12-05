@@ -1,12 +1,12 @@
 # Changelog
 
-## 0.3.0 (unreleased)
+## 0.3.0
 
 - Swipe between Home, Library, Radar and Settings or select a tab from the navigation island. The player includes a dedicated picture-in-picture action on supported devices.
 - Theme Studio includes Default, La La Land, Dracula, Arctic Bloom and Verdant Atelier. Retired presets fall back to Default while preserving other appearance preferences.
 - First-run setup can add a local media folder and configure TMDB and OpenSubtitles. Both service dialogs include links to the official API setup pages.
 - Movie details can link to IMDb, Letterboxd and Rotten Tomatoes using known identifiers. Radar retains complete cached results when a refresh fails, and movie, series and season details can be reopened from cache.
-- Settings can restore playback and appearance defaults while preserving library access, history, credentials and player configuration. Portable backups filter sensitive and device-specific settings on both export and restore.
+- Settings reorganize Frame preferences and search, remove unused file-browser and legacy swipe controls, and can restore playback and appearance defaults while preserving library access, history, credentials and player configuration. Portable backups filter sensitive and device-specific settings on both export and restore.
 - Legacy private media can be unlocked and recovered to a user-selected folder. Frame reads back each exported file before removing the corresponding private copy.
 - Stable updates come from the Frame Mobile GitHub repository. The updater selects a compatible Standard APK, displays the published notes and requests Android installation approval.
 - Removed Cast, Syncplay, remote-server browsers and playback proxies, the dedicated music player, lyrics, visualizer, audiobook playback, clip export, frame capture, the standalone media information screen, dedicated Android TV controls and the old Watch Statistics collector. Standard is the sole build flavor. The application UI uses English and retains subtitle language selection.

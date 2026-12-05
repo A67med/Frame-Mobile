@@ -217,7 +217,7 @@ object FrameThemeStudioScreen : Screen {
           StudioSlider("Headings", (state.heading * 100).roundToInt(), 85..120, "%") { n,r -> apply(state.copy(heading = n / 100f), r) }
           StudioSlider("Backdrop dimming", (state.dim * 100).roundToInt(), 0..85, "%") { n,r -> apply(state.copy(dim = n / 100f), r) }
           StudioChoice("Poster surface", state.surface, listOf("solid", "glass", "gradient"), { it.replaceFirstChar(Char::uppercase) }) { apply(state.copy(surface = it)) }
-          TextButton(onClick = { back.navigateTo(AppearancePreferencesScreen) }) { Text("Typography and app fonts") }
+          TextButton(onClick = { back.navigateTo(AppearancePreferencesScreen) }) { Text("Fonts, wallpaper and animations") }
         }
       }
     }

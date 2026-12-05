@@ -155,92 +155,6 @@ object SearchablePreferences {
           screen = AppearancePreferencesScreen,
         ),
       )
-      add(
-        SearchablePreference(
-          titleRes = R.string.pref_appearance_show_unplayed_old_video_label_title,
-          summaryRes = R.string.pref_appearance_show_unplayed_old_video_label_summary,
-          keywords = listOf("unplayed", "old", "label", "video", "new", "indicator"),
-          category = "Appearance",
-          screen = AppearancePreferencesScreen,
-        ),
-      )
-      add(
-        SearchablePreference(
-          titleRes = R.string.pref_appearance_unplayed_old_video_days_title,
-          keywords = listOf("days", "old", "video", "threshold", "time"),
-          category = "Appearance",
-          screen = AppearancePreferencesScreen,
-        ),
-      )
-      add(
-        SearchablePreference(
-          titleRes = R.string.pref_appearance_auto_scroll_title,
-          summaryRes = R.string.pref_appearance_auto_scroll_summary,
-          keywords = listOf("scroll", "auto", "last played", "resume", "position"),
-          category = "Appearance",
-          screen = AppearancePreferencesScreen,
-        ),
-      )
-      add(
-        SearchablePreference(
-          titleRes = R.string.pref_appearance_show_video_thumbnails_title,
-          summaryRes = R.string.pref_appearance_show_video_thumbnails_summary,
-          keywords = listOf("thumbnail", "thumbnails", "preview", "poster", "video"),
-          category = "Appearance",
-          screen = AppearancePreferencesScreen,
-        ),
-      )
-      add(
-        SearchablePreference(
-          titleRes = R.string.pref_appearance_thumbnail_generator_title,
-          summaryRes = R.string.pref_appearance_thumbnail_generator_summary,
-          keywords =
-            listOf(
-              "thumbnail",
-              "generator",
-              "auto",
-              "default",
-              "fallback",
-              "native",
-              "mediastore",
-              "android",
-              "system",
-              "preview",
-              "hidden",
-            ),
-          category = "Appearance",
-          screen = AppearancePreferencesScreen,
-        ),
-      )
-      add(
-        SearchablePreference(
-          titleRes = R.string.pref_appearance_thumbnail_generation_title,
-          summaryRes = R.string.pref_appearance_thumbnail_generation_summary,
-          keywords =
-            listOf(
-              "thumbnail",
-              "generation",
-              "frame",
-              "hybrid",
-              "first frame",
-              "embedded",
-              "slider",
-              "percentage",
-              "preview",
-            ),
-          category = "Appearance",
-          screen = AppearancePreferencesScreen,
-        ),
-      )
-      add(
-        SearchablePreference(
-          titleRes = R.string.pref_gesture_tap_thumbnail_to_select_title,
-          summaryRes = R.string.pref_gesture_tap_thumbnail_to_select_summary,
-          keywords = listOf("thumbnail", "selection", "select", "tap", "gesture"),
-          category = "Appearance",
-          screen = AppearancePreferencesScreen,
-        ),
-      )
       // Layout preferences
       add(
         SearchablePreference(
@@ -555,52 +469,11 @@ object SearchablePreferences {
       )
       add(
         SearchablePreference(
-          titleRes = R.string.pref_video_swipe_title,
-          keywords = listOf("swipe", "left", "right", "video", "folder", "watched", "queue", "delete"),
-          category = "Gestures",
-          screen = GesturePreferencesScreen,
-        ),
-      )
-      add(
-        SearchablePreference(
           titleRes = R.string.pref_main_page_swipes_title,
           summaryRes = R.string.pref_main_page_swipes_summary,
           keywords = listOf("swipe", "page", "pages", "navigation", "home", "library", "radar", "settings"),
           category = "Gestures",
           screen = GesturePreferencesScreen,
-        ),
-      )
-      add(
-        SearchablePreference(
-          titleRes = R.string.pref_nested_tab_swipes_title,
-          keywords = listOf("swipe", "nested", "inner", "tabs", "navigation", "recents"),
-          category = "Gestures",
-          screen = GesturePreferencesScreen,
-        ),
-      )
-      add(
-        SearchablePreference(
-          titleRes = R.string.pref_video_swipe_separate_audio,
-          summaryRes = R.string.pref_video_swipe_separate_audio_summary,
-          keywords = listOf("swipe", "audio", "video", "separate", "action"),
-          category = "Gestures",
-          screen = VideoSwipePreferencesScreen,
-        ),
-      )
-      add(
-        SearchablePreference(
-          titleRes = R.string.pref_video_swipe_right,
-          keywords = listOf("swipe", "video", "folder", "action", "zone", "width", "edge", "percentage"),
-          category = "Gestures",
-          screen = VideoSwipePreferencesScreen,
-        ),
-      )
-      add(
-        SearchablePreference(
-          titleRes = R.string.pref_video_swipe_left,
-          keywords = listOf("swipe", "video", "folder", "action", "zone", "width", "edge", "percentage"),
-          category = "Gestures",
-          screen = VideoSwipePreferencesScreen,
         ),
       )
       add(
@@ -1603,44 +1476,6 @@ object SearchablePreferences {
         category = "Appearance",
         screen = AppearancePreferencesScreen,
         anchorItemIndex = 3,
-        SearchEntrySpec(
-          R.string.pref_tree_flatten_depth_title,
-          listOf("tree", "folder", "path", "flatten", "compression"),
-        ),
-        SearchEntrySpec(R.string.ui_dual_pane_view, listOf("tablet", "two pane", "split", "folder")),
-      )
-      if (!app.gyrolet.mpvrx.BuildConfig.SCOPED_STORAGE_ONLY) {
-        addSearchEntries(
-          category = "Appearance",
-          screen = AppearancePreferencesScreen,
-          anchorItemIndex = 3,
-          SearchEntrySpec(
-            R.string.ui_delete_folder_all_contents,
-            listOf("delete", "folder", "all files", "media only"),
-          ),
-        )
-      }
-      addSearchEntries(
-        category = "Appearance",
-        screen = AppearancePreferencesScreen,
-        anchorItemIndex = 5,
-        SearchEntrySpec(
-          R.string.pref_appearance_thumbnail_position_title,
-          listOf("thumbnail", "frame", "position", "percent", "preview"),
-          R.string.pref_appearance_thumbnail_generation_title,
-        ),
-      )
-      addSearchEntries(
-        category = "Appearance",
-        screen = AppearancePreferencesScreen,
-        anchorItemIndex = 7,
-        SearchEntrySpec(R.string.pref_quick_play_fab_title, listOf("quick play", "fab", "floating button", "random")),
-        SearchEntrySpec(R.string.pref_quick_play_fab_direct_title, listOf("quick play", "direct", "random", "chooser")),
-      )
-      addSearchEntries(
-        category = "Appearance",
-        screen = AppearancePreferencesScreen,
-        anchorItemIndex = 9,
         SearchEntrySpec(R.string.pref_anim_controls_style_title, listOf("animation", "controls", "fade", "slide")),
         SearchEntrySpec(R.string.pref_anim_video_open_title, listOf("animation", "video", "opening", "launch")),
         SearchEntrySpec(
