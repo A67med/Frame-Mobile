@@ -96,8 +96,6 @@ object AppearancePreferencesScreen : ScrollableSettingsScreen {
     val thumbnailRepository = koinInject<ThumbnailRepository>()
     val backstack = LocalBackStack.current
     val scope = rememberCoroutineScope()
-    val systemDarkTheme = isSystemInDarkTheme()
-    val themeTransition = LocalThemeTransitionState.current
 
     val darkMode by preferences.darkMode.collectAsState()
     val appTheme by preferences.appTheme.collectAsState()
@@ -114,7 +112,6 @@ object AppearancePreferencesScreen : ScrollableSettingsScreen {
     }
     var isAppFontSheetOpen by rememberSaveable { mutableStateOf(false) }
     val backgroundType by preferences.backgroundType.collectAsState()
-    val amoledMode by preferences.amoledMode.collectAsState()
     val storedThumbnailMode by browserPreferences.thumbnailMode.collectAsState()
     val thumbnailGenerator by browserPreferences.thumbnailGenerator.collectAsState()
     val thumbnailFramePosition by browserPreferences.thumbnailFramePosition.collectAsState()
@@ -131,14 +128,6 @@ object AppearancePreferencesScreen : ScrollableSettingsScreen {
         stringResource(R.string.pref_appearance_custom_wallpaper_title)
       } else {
         selectedCustomTheme?.name ?: stringResource(appTheme.titleRes)
-      }
-
-    // Determine if we're in dark mode for theme preview
-    val isDarkMode =
-      when (darkMode) {
-        DarkMode.Dark -> true
-        DarkMode.Light -> false
-        DarkMode.System -> systemDarkTheme
       }
 
     if (pendingThumbnailMode != null) {
@@ -280,31 +269,6 @@ object AppearancePreferencesScreen : ScrollableSettingsScreen {
                 Column {
                   PreferenceDivider()
 
-                  Column(modifier = Modifier.padding(vertical = 8.dp)) {
-                    MultiChoiceSegmentedButton(
-                      choices =
-                        DarkMode.entries
-                          .map {
-                            stringResource(
-                              it.titleRes,
-                            )
-                          }.toImmutableList(),
-                      selectedIndices = persistentListOf(DarkMode.entries.indexOf(darkMode)),
-                      onClick = { index, position ->
-                        if (themeTransition?.isAnimating != true) {
-                          themeTransition?.startTransition(position)
-                          scope.launch {
-                            delay(50)
-                            preferences.darkMode.set(DarkMode.entries[index])
-                          }
-                        }
-                      },
-                    )
-                  }
-
-                  PreferenceDivider()
-
-
                   WallpaperPreferenceCard(
                     modifier = Modifier.settingsSearchTarget(R.string.pref_appearance_custom_wallpaper_title),
                     wallpaperUri = customWallpaperUri,
@@ -325,39 +289,6 @@ object AppearancePreferencesScreen : ScrollableSettingsScreen {
                         onClick = { backstack.navigateTo(BackgroundAnimationPreferencesScreen) },
                       )
                     }
-
-                    PreferenceDivider()
-
-                    SwitchPreference(
-                      modifier = Modifier.settingsSearchTarget(R.string.pref_appearance_amoled_mode_title),
-                      value = amoledMode,
-                      onValueChange = { newValue ->
-                        if (themeTransition?.isAnimating != true) {
-                          themeTransition?.startTransition(
-                            androidx.compose.ui.geometry.Offset.Zero,
-                          )
-                          scope.launch {
-                            delay(50)
-                            preferences.amoledMode.set(newValue)
-                          }
-                        }
-                      },
-                      title = {
-                        Text(
-                          text = stringResource(id = R.string.pref_appearance_amoled_mode_title),
-                        )
-                      },
-                      summary = {
-                        Text(
-                          text =
-                            stringResource(
-                              id = R.string.pref_appearance_amoled_mode_summary,
-                            ),
-                          color = MaterialTheme.colorScheme.outline,
-                        )
-                      },
-                      enabled = darkMode != DarkMode.Light,
-                    )
 
                     PreferenceDivider()
 

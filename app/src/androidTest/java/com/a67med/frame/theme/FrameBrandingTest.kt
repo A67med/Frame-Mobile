@@ -28,7 +28,7 @@ class FrameBrandingTest {
     val schemes = buildList {
       add(resolveAppColorScheme(context, AppTheme.Frame, null, false, false))
       add(resolveAppColorScheme(context, AppTheme.Frame, null, true, false))
-      add(resolveAppColorScheme(context, AppTheme.Dune, null, true, true))
+      add(resolveAppColorScheme(context, AppTheme.VerdantAtelier, null, true, true))
       if (Build.VERSION.SDK_INT >= 31) add(resolveAppColorScheme(context, AppTheme.Dynamic, null, true, false))
     }
     val current = mutableStateOf(schemes.first())

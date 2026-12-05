@@ -39,3 +39,5 @@ Earlier versions included SMBJ, DCERPC, JSch, Sardine-Android, Apache Commons Ne
 
 - **TMDB**: Metadata, imagery, discovery, and release information may be fetched from The Movie Database (TMDB). Frame is not endorsed or certified by TMDB.
 - **OpenSubtitles / Wyzie / Subtitle Hub**: Optional online subtitle search providers used at the user's request with user-configurable credentials where required.
+
+Frame’s Dracula preset adapts the [Dracula Theme palette](https://draculatheme.com/contribute) by Zeno Rocha and the Dracula contributors. [Original project and MIT license](https://github.com/dracula/dracula-theme/blob/main/LICENSE).

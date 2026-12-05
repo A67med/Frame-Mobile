@@ -2,6 +2,8 @@
 
 ## 0.3.0 (unreleased)
 
+- Swipe between Home, Library, Radar and Settings or select a tab from the navigation island. The player includes a dedicated picture-in-picture action on supported devices.
+- Theme Studio includes Default, La La Land, Dracula, Arctic Bloom and Verdant Atelier. Retired presets fall back to Default while preserving other appearance preferences.
 - First-run setup can add a local media folder and configure TMDB and OpenSubtitles. Both service dialogs include links to the official API setup pages.
 - Movie details can link to IMDb, Letterboxd and Rotten Tomatoes using known identifiers. Radar retains complete cached results when a refresh fails, and movie, series and season details can be reopened from cache.
 - Settings can restore playback and appearance defaults while preserving library access, history, credentials and player configuration. Portable backups filter sensitive and device-specific settings on both export and restore.

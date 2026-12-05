@@ -6864,7 +6864,15 @@ class PlayerActivity :
   /**
    * Enters Picture-in-Picture mode and hides all overlay controls.
    */
+  fun supportsManualPip(): Boolean =
+    app.gyrolet.mpvrx.utils.device.DeviceFormFactor.supportsPlaybackPictureInPicture(this) &&
+      !isFinishing && !isDestroyed && !isInPictureInPictureMode &&
+      getSystemService(android.app.AppOpsManager::class.java).checkOpNoThrow(
+        android.app.AppOpsManager.OPSTR_PICTURE_IN_PICTURE, applicationInfo.uid, packageName,
+      ) == android.app.AppOpsManager.MODE_ALLOWED
+
   fun enterPipModeHidingOverlay() {
+    if (!supportsManualPip()) return
     if (viewModel.isAudioOnly.value || isCurrentMediaKnownAudio() || isAudioLayoutShown()) return
     runCatching {
       enterPipUIMode()

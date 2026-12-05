@@ -96,7 +96,7 @@ internal fun NavigationPager(
   val ownsHorizontalSwipes =
     userScrollEnabled &&
       (!isMainNavigation || mainPageSwipesEnabled) &&
-      (!isNestedPager || (allowNestedSwipes && nestedTabSwipesEnabled))
+      (!isNestedPager || allowNestedSwipes) && (!allowNestedSwipes || nestedTabSwipesEnabled)
   val nestedScrollConnection =
     if (ownsHorizontalSwipes) {
       PagerDefaults.pageNestedScrollConnection(state, Orientation.Horizontal)

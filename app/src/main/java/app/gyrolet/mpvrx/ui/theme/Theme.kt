@@ -144,6 +144,11 @@ class ThemeTransitionState {
 val LocalThemeTransitionState = staticCompositionLocalOf<ThemeTransitionState?> { null }
 
 /** Dark counterpart of the selected app palette, even while the app itself is using light mode. */
+internal data class MediaStatusColors(val watched: Color, val inProgress: Color, val cached: Color)
+internal val LocalMediaStatusColors = staticCompositionLocalOf<MediaStatusColors?> { null }
+private val DraculaDarkStatus = MediaStatusColors(Color(0xFF50FA7B), Color(0xFFFFB86C), Color(0xFFF1FA8C))
+private val DraculaLightStatus = MediaStatusColors(Color(0xFF14643B), Color(0xFF7B4805), Color(0xFF585813))
+
 internal val LocalDarkAppColorScheme = staticCompositionLocalOf<ColorScheme?> { null }
 
 @Composable
@@ -366,6 +371,9 @@ fun MpvrxTheme(
     LocalAppFontFamily provides resolvedFontFamily,
     LocalEmphasizedTypography provides emphasizedTypography,
     LocalDarkAppColorScheme provides darkColorScheme,
+    LocalMediaStatusColors provides if (appTheme == AppTheme.ClassicDracula && customThemeDefinition == null) {
+      if (useDarkTheme) DraculaDarkStatus else DraculaLightStatus
+    } else null,
   ) {
     ThemeTransitionContent {
       MaterialExpressiveTheme(

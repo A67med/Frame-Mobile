@@ -199,6 +199,10 @@ class AppearancePreferences(
       liquidGlassEnabled.set(false)
     }
 
+    val storedTheme = preferenceStore.getString("app_theme", AppTheme.Frame.name)
+    if (storedTheme.isSet() && AppTheme.entries.none { it.name == storedTheme.get() }) appTheme.set(AppTheme.Frame)
+    preferenceStore.getString("frame_theme_active_id", "").delete()
+
     // An explicitly empty selection means the user has returned to a preset or Material You.
     if (!selectedCustomThemeName.isSet() && !appTheme.get().isDynamic) {
       CustomThemeDefinition.parse(customTheme.get())?.let { legacyTheme ->

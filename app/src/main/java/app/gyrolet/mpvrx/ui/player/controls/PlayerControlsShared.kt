@@ -492,6 +492,7 @@ fun RenderPlayerButton(
         if (!isAudioOnly) {
           ControlsButton(
             Icons.RoundedFilled.PictureInPictureAlt,
+            title = stringResource(R.string.btn_label_pip),
             onClick = { activity.enterPipModeHidingOverlay() },
             color = if (borderless) controlColor else buttonContentColor,
             modifier = Modifier.size(buttonSize),

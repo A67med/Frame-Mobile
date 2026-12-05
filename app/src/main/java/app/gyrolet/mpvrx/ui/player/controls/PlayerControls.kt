@@ -456,6 +456,10 @@ fun PlayerControls(
     }
   val hasPlaylistSupport = viewModel.hasPlaylistSupport()
 
+  val pipAvailable = !isAudioOnly && playbackSessionState.phase == PlaybackPhase.READY &&
+    playerActivity.supportsManualPip()
+  val pipButton = if (pipAvailable) listOf(PlayerButton.PICTURE_IN_PICTURE) else emptyList()
+
   fun visibleLayoutButtons(
     buttons: List<PlayerButton>,
     portrait: Boolean,
@@ -463,15 +467,15 @@ fun PlayerControls(
     when (button) {
       PlayerButton.VIDEO_QUALITY -> showVideoQualitySelector
       PlayerButton.CURRENT_CHAPTER -> portrait || chapters.isNotEmpty()
-      PlayerButton.PICTURE_IN_PICTURE -> !isAudioOnly
+      PlayerButton.PICTURE_IN_PICTURE -> false
       PlayerButton.SHUFFLE -> hasPlaylistSupport
       else -> true
     }
   }
   val topRightButtons = visibleLayoutButtons(configuredTopRightButtons, false)
-  val bottomRightButtons = visibleLayoutButtons(configuredBottomRightButtons, false)
+  val bottomRightButtons = visibleLayoutButtons(configuredBottomRightButtons, false) + pipButton
   val bottomLeftButtons = visibleLayoutButtons(configuredBottomLeftButtons, false)
-  val portraitBottomButtons = visibleLayoutButtons(configuredPortraitBottomButtons, true)
+  val portraitBottomButtons = visibleLayoutButtons(configuredPortraitBottomButtons, true) + pipButton
   val landscapeHasConfiguredQualityButton =
     remember(topRightButtons, bottomRightButtons, bottomLeftButtons) {
       PlayerButton.VIDEO_QUALITY in topRightButtons ||
@@ -483,12 +487,12 @@ fun PlayerControls(
     remember(
       showVideoQualitySelector,
       chapters,
-      isAudioOnly,
+      pipAvailable,
       hasPlaylistSupport,
     ) {
-      allPlayerButtons.filter { button ->
+      (allPlayerButtons + pipButton).filter { button ->
         when (button) {
-          PlayerButton.PICTURE_IN_PICTURE -> !isAudioOnly
+          PlayerButton.PICTURE_IN_PICTURE -> pipAvailable
           PlayerButton.VIDEO_QUALITY -> showVideoQualitySelector
           PlayerButton.SHUFFLE -> hasPlaylistSupport
           else -> true

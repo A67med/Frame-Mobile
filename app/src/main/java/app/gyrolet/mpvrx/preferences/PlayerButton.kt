@@ -65,6 +65,7 @@ enum class PlayerButton(
 val allPlayerButtons =
   PlayerButton.values().filter {
     it != PlayerButton.NONE &&
+      it != PlayerButton.PICTURE_IN_PICTURE &&
       it != PlayerButton.BACK_ARROW &&
       it != PlayerButton.VIDEO_TITLE &&
       (it != PlayerButton.MOTION_INTERPOLATION || MotionInterpolation.isBuildSupported)

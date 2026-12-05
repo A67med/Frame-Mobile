@@ -156,59 +156,63 @@ fun BottomPlayerControlsPortrait(
   PlayerButtonTheme {
     val enableLiquidGlass = liquidGlassActive()
     // fillMaxWidth hands the scroll content a minimum width, so a short row still centers.
-    Row(
-      modifier =
-        modifier
-          .fillMaxWidth()
-          .fadingHorizontalScroll(
-            rememberScrollState(),
-            shadowRoom = if (enableLiquidGlass) PortraitActionShadowRoom else 0.dp,
-          ).padding(horizontal = if (enableLiquidGlass) 8.dp else 0.dp),
-      horizontalArrangement =
-        if (alignToEnd) {
-          Arrangement.spacedBy(MaterialTheme.spacing.small, Alignment.End)
-        } else {
-          horizontalArrangement
-        },
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      buttons.forEach { button ->
-        val renderButton: @Composable () -> Unit = {
-          RenderPlayerButton(
-            button = button,
-            chapters = chapters,
-            currentChapter = currentChapter,
-            isPortrait = true,
-            isSpeedNonOne = isSpeedNonOne,
-            currentZoom = currentZoom,
-            aspect = aspect,
-            mediaTitle = mediaTitle,
-            onBackPress = onBackPress,
-            onOpenSheet = onOpenSheet,
-            onOpenPanel = onOpenPanel,
-            viewModel = viewModel,
-            activity = activity,
-            decoder = decoder,
-            playbackSpeed = playbackSpeed,
-            buttonSize = 48.dp,
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+      Row(
+        modifier = Modifier.weight(1f)
+            .fadingHorizontalScroll(
+              rememberScrollState(),
+              shadowRoom = if (enableLiquidGlass) PortraitActionShadowRoom else 0.dp,
+            ).padding(horizontal = if (enableLiquidGlass) 8.dp else 0.dp),
+        horizontalArrangement =
+          if (alignToEnd) {
+            Arrangement.spacedBy(MaterialTheme.spacing.small, Alignment.End)
+          } else {
+            horizontalArrangement
+          },
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        buttons.filterNot { it == PlayerButton.PICTURE_IN_PICTURE }.forEach { button ->
+          val renderButton: @Composable () -> Unit = {
+            RenderPlayerButton(
+              button = button,
+              chapters = chapters,
+              currentChapter = currentChapter,
+              isPortrait = true,
+              isSpeedNonOne = isSpeedNonOne,
+              currentZoom = currentZoom,
+              aspect = aspect,
+              mediaTitle = mediaTitle,
+              onBackPress = onBackPress,
+              onOpenSheet = onOpenSheet,
+              onOpenPanel = onOpenPanel,
+              viewModel = viewModel,
+              activity = activity,
+              decoder = decoder,
+              playbackSpeed = playbackSpeed,
+              buttonSize = 48.dp,
+            )
+          }
+          // Unbounded scroll width would stretch a long title pill across the whole row.
+          if (button ==
+            PlayerButton.VIDEO_TITLE
+          ) {
+            Box(Modifier.widthIn(max = 220.dp)) { renderButton() }
+          } else {
+            renderButton()
+          }
+        }
+        if (showVideoQualitySelector) {
+          ControlsButton(
+            icon = Icons.RoundedFilled.Hd,
+            onClick = { onOpenSheet(Sheets.VideoQuality) },
+            title = stringResource(R.string.player_video_quality_button),
+            modifier = Modifier.size(48.dp),
           )
         }
-        // Unbounded scroll width would stretch a long title pill across the whole row.
-        if (button ==
-          PlayerButton.VIDEO_TITLE
-        ) {
-          Box(Modifier.widthIn(max = 220.dp)) { renderButton() }
-        } else {
-          renderButton()
-        }
       }
-      if (showVideoQualitySelector) {
-        ControlsButton(
-          icon = Icons.RoundedFilled.Hd,
-          onClick = { onOpenSheet(Sheets.VideoQuality) },
-          title = stringResource(R.string.player_video_quality_button),
-          modifier = Modifier.size(48.dp),
-        )
+      if (PlayerButton.PICTURE_IN_PICTURE in buttons) {
+        ControlsButton(icon = Icons.RoundedFilled.PictureInPictureAlt, onClick = activity::enterPipModeHidingOverlay,
+          title = stringResource(R.string.btn_label_pip), modifier = Modifier.size(48.dp))
       }
     }
   }

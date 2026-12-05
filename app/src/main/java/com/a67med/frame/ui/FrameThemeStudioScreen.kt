@@ -74,7 +74,6 @@ import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.navigateTo
 import app.gyrolet.mpvrx.ui.utils.popSafely
 import com.a67med.frame.core.FramePreferences
-import com.a67med.frame.theme.FrameThemes
 import com.a67med.frame.theme.toCssHex6
 import com.a67med.frame.theme.parseHexColor
 import kotlinx.serialization.Serializable
@@ -82,7 +81,7 @@ import org.koin.compose.koinInject
 
 private data class StudioState(
   val theme: AppTheme, val mode: DarkMode, val amoled: Boolean, val darkControls: Boolean,
-  val custom: String, val selected: String, val presetId: String,
+  val custom: String, val selected: String,
   val radius: Int, val spacing: Float, val heading: Float, val surface: String, val dim: Float,
   val navigation: NavigationStyle,
 )
@@ -98,7 +97,7 @@ object FrameThemeStudioScreen : Screen {
       appearance.appTheme.collectAsState().value, appearance.darkMode.collectAsState().value,
       appearance.amoledMode.collectAsState().value, appearance.forceDarkPlayerButtonsBackground.collectAsState().value,
       appearance.customTheme.collectAsState().value, appearance.selectedCustomThemeName.collectAsState().value,
-      prefs.activeFrameThemeId.collectAsState().value, prefs.cornerRadiusDp.collectAsState().value,
+      prefs.cornerRadiusDp.collectAsState().value,
       prefs.spacingScale.collectAsState().value, prefs.headingScale.collectAsState().value,
       prefs.surfaceStyle.collectAsState().value, prefs.backgroundDim.collectAsState().value,
       prefs.navigation.collectAsState().value,
@@ -118,7 +117,6 @@ object FrameThemeStudioScreen : Screen {
       if (state.darkControls != next.darkControls) appearance.forceDarkPlayerButtonsBackground.set(next.darkControls)
       if (state.custom != next.custom) appearance.customTheme.set(next.custom)
       if (state.selected != next.selected) appearance.selectedCustomThemeName.set(next.selected)
-      if (state.presetId != next.presetId) prefs.activeFrameThemeId.set(next.presetId)
       if (state.radius != next.radius) prefs.cornerRadiusDp.set(next.radius)
       if (state.spacing != next.spacing) prefs.spacingScale.set(next.spacing)
       if (state.heading != next.heading) prefs.headingScale.set(next.heading)
@@ -126,6 +124,8 @@ object FrameThemeStudioScreen : Screen {
       if (state.surface != next.surface) prefs.surfaceStyle.set(next.surface)
       if (state.navigation != next.navigation) prefs.navigation.set(next.navigation.normalized())
     }
+    val presets = remember { AppTheme.entries.filterNot { it.isDynamic } }
+    val darkPreview = state.mode == DarkMode.Dark || (state.mode == DarkMode.System && androidx.compose.foundation.isSystemInDarkTheme())
     val scheme = MaterialTheme.colorScheme
     val palettes = remember(state.custom) { CustomThemeDefinition.parseCollection(state.custom) }
     val current = palettes.firstOrNull { it.name == state.selected }
@@ -133,11 +133,14 @@ object FrameThemeStudioScreen : Screen {
     val canvas = current?.backgroundDark?.toCssHex6() ?: scheme.background.toCssHex6()
     val surface = current?.darkOverrides?.get(ThemeColorRole.Surface)?.toCssHex6() ?: scheme.surfaceContainer.toCssHex6()
     fun palette(a: String = accent, c: String = canvas, s: String = surface) {
-      val custom = FrameThemes.defaultTheme().copy(name = "Studio Custom", accentHex = a, canvasHex = c, surfaceHex = s).toCustomThemeDefinition()
+      val base = current ?: state.theme.toCustomTheme("Studio Custom")
+      val newSurface = parseHexColor(s) ?: return
+      val custom = base.copy(name = "Studio Custom", primaryDark = parseHexColor(a) ?: return,
+        backgroundDark = parseHexColor(c) ?: return, darkOverrides = base.darkOverrides + mapOf(
+          ThemeColorRole.Surface to newSurface, ThemeColorRole.SurfaceContainer to newSurface,
+          ThemeColorRole.SurfaceContainerLow to newSurface))
       apply(state.copy(selected = custom.name, custom = CustomThemeDefinition.serializeCollection(palettes.filterNot { it.name == custom.name } + custom)))
     }
-    val movies = mapOf("frame" to AppTheme.Frame, "project-hail-mary" to AppTheme.ProjectHailMary, "la-la-land" to AppTheme.LaLaLand,
-      "dune" to AppTheme.Dune, "doomsday" to AppTheme.Doomsday, "zodiac" to AppTheme.Zodiac)
     Scaffold(topBar = {
       TopAppBar(title = { Text("Theme Studio") }, navigationIcon = {
         IconButton(onClick = { back.popSafely() }) { Icon(Icons.RoundedFilled.ArrowBack, "Back") }
@@ -149,7 +152,7 @@ object FrameThemeStudioScreen : Screen {
           Icon(Icons.RoundedFilled.Refresh, "Redo")
         }
         TextButton(onClick = {
-          apply(state.copy(theme = AppTheme.Frame, mode = DarkMode.Dark, amoled = false, selected = "", presetId = "frame",
+          apply(state.copy(theme = AppTheme.Frame, mode = DarkMode.Dark, amoled = false, selected = "",
             radius = 12, spacing = 1f, heading = 1f, surface = "solid", dim = 0.35f, navigation = NavigationStyle(),
             darkControls = appearance.forceDarkPlayerButtonsBackground.defaultValue()))
         }) { Text("Reset") }
@@ -186,22 +189,26 @@ object FrameThemeStudioScreen : Screen {
         item {
           Text("Cinematic themes", style = MaterialTheme.typography.titleLarge)
           Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FrameThemes.BUILT_IN_PRESETS.forEach { preset ->
-              val theme = movies.getValue(preset.id)
-              FilterChip(selected = state.theme == theme && state.selected.isBlank(), label = { Text(preset.name) },
-                leadingIcon = { Box(Modifier.size(12.dp).background(parseHexColor(preset.accentHex) ?: scheme.primary, CircleShape)) },
-                onClick = { apply(state.copy(theme = theme, selected = "", presetId = preset.id, radius = preset.design.radius,
-                  spacing = preset.design.density, heading = preset.design.headingScale, surface = preset.design.surface, dim = preset.backgroundDim)) })
+            presets.forEach { theme ->
+              val preview = remember(theme, darkPreview, state.amoled) {
+                if (darkPreview) theme.toCustomTheme(theme.name).darkColorScheme(state.amoled) else theme.getLightColorScheme()
+              }
+              FilterChip(selected = state.theme == theme && state.selected.isBlank(), label = { Text(stringResource(theme.titleRes)) },
+                leadingIcon = {
+                  Row(Modifier.clip(CircleShape)) {
+                    listOf(preview.surfaceContainerHigh, preview.primary, preview.secondary, preview.tertiary).forEach { color ->
+                      Box(Modifier.size(7.dp, 16.dp).background(color))
+                    }
+                  }
+                }, onClick = { apply(state.copy(theme = theme, selected = "")) })
             }
           }
-          StudioChoice("Theme collection", state.theme, AppTheme.entries.filter { it != AppTheme.Dynamic || Build.VERSION.SDK_INT >= 31 },
-            { stringResource(it.titleRes) }) { apply(state.copy(theme = it, selected = "")) }
         }
         item {
           Text("Palette", style = MaterialTheme.typography.titleLarge)
-          Swatches("Accent", accent, listOf("#f3ae69", "#f4d66e", "#dfb378", "#9cc9cf", "#e06c75", "#7ea8ff", "#7bd88f", "#c99bff")) { palette(a = it) }
-          Swatches("Dark background", canvas, listOf("#0c1217", "#100f26", "#171410", "#080e0b", "#080f13", "#121216", "#000000")) { palette(c = it) }
-          Swatches("Dark surfaces", surface, listOf("#151f27", "#212239", "#30271d", "#172923", "#181819", "#000000")) { palette(s = it) }
+          Swatches("Accent", accent, presets.map { it.primaryDark.toCssHex6() }) { palette(a = it) }
+          Swatches("Dark background", canvas, presets.map { it.backgroundDark.toCssHex6() } + "#000000") { palette(c = it) }
+          Swatches("Dark surfaces", surface, presets.map { it.getDarkColorScheme().surfaceContainer.toCssHex6() } + "#000000") { palette(s = it) }
         }
         item {
           Text("Layout and type", style = MaterialTheme.typography.titleLarge)

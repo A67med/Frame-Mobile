@@ -63,7 +63,6 @@ private val settingsSearchListAnchors: Map<Screen, List<SettingsSearchListAnchor
     AppearancePreferencesScreen to
       listOf(
         SettingsSearchListAnchor(titleRes = R.string.pref_appearance_title, itemIndex = 0),
-        SettingsSearchListAnchor(titleRes = R.string.pref_appearance_amoled_mode_title, itemIndex = 1),
         SettingsSearchListAnchor(titleRes = R.string.pref_appearance_system_font_title, itemIndex = 1),
         SettingsSearchListAnchor(
           titleRes = R.string.pref_appearance_show_unplayed_old_video_label_title,
@@ -75,7 +74,6 @@ private val settingsSearchListAnchors: Map<Screen, List<SettingsSearchListAnchor
         SettingsSearchListAnchor(titleRes = R.string.pref_appearance_thumbnail_generator_title, itemIndex = 5),
         SettingsSearchListAnchor(titleRes = R.string.pref_appearance_thumbnail_generation_title, itemIndex = 5),
         SettingsSearchListAnchor(titleRes = R.string.pref_gesture_tap_thumbnail_to_select_title, itemIndex = 5),
-        SettingsSearchListAnchor(titleRes = R.string.pref_appearance_show_network_thumbnails_title, itemIndex = 5),
       ),
     LiquidGlassPreferencesScreen to
       listOf(

@@ -22,8 +22,9 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import org.koin.compose.koinInject
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.pager.rememberPagerState
+import app.gyrolet.mpvrx.ui.utils.NavigationPager
+import app.gyrolet.mpvrx.ui.utils.rememberTabNavigation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,13 +50,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -89,16 +89,16 @@ fun FrameMainShell() {
     }
     return
   }
-  var destination by rememberSaveable { mutableStateOf(FrameDestination.HOME) }
+  val pager = rememberPagerState { FrameDestination.entries.size }
+  val navigate = rememberTabNavigation(pager)
+  val destination = FrameDestination.entries[pager.currentPage]
   var librarySection by rememberSaveable { mutableIntStateOf(0) }
   val isImeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
   val navigation by koinInject<FramePreferences>().navigation.collectAsState()
   val material = effectiveMaterial(navigation)
   val backdrop = if (!isImeOpen && material != IslandMaterial.Solid) rememberHazeState() else null
-  val reduceMotion = app.gyrolet.mpvrx.ui.theme.AppMotion.shouldReduceMotion()
-  val states = rememberSaveableStateHolder()
 
-  BackHandler(enabled = destination != FrameDestination.HOME) { destination = FrameDestination.HOME }
+  BackHandler(enabled = destination != FrameDestination.HOME) { navigate(FrameDestination.HOME.ordinal) }
   SideEffect { NavigationBarState.isNavBarVisible = !isImeOpen }
   DisposableEffect(Unit) {
     onDispose { NavigationBarState.isNavBarVisible = false }
@@ -108,33 +108,38 @@ fun FrameMainShell() {
     containerColor = wallpaperAwareBackgroundColor(),
     bottomBar = {
       if (!isImeOpen) {
-        FrameNavigationIsland(destination, { destination = it }, style = navigation, backdrop = backdrop)
+        FrameNavigationIsland(destination, { navigate(it.ordinal) }, style = navigation, backdrop = backdrop)
       }
     },
   ) { padding ->
-    Crossfade(destination, modifier = Modifier.fillMaxSize().imePadding().then(if (backdrop == null) Modifier else Modifier.hazeSource(backdrop)), animationSpec = tween(if (reduceMotion) 0 else 145), label = "Frame tabs") { tab ->
-      states.SaveableStateProvider(tab.name) {
-        val bottom = padding.calculateBottomPadding()
-        when (tab) {
-          FrameDestination.HOME -> FrameHomeTab(
-            onNavigateToLibrary = {
-              librarySection = it
-              destination = FrameDestination.LIBRARY
-            },
-            onNavigateToRadar = { destination = FrameDestination.RADAR },
-            bottomContentPadding = bottom,
-          )
-          FrameDestination.LIBRARY -> FrameLibraryTab(
-            selectedSection = librarySection,
-            onSectionSelected = { librarySection = it },
-            bottomContentPadding = bottom,
-          )
-          FrameDestination.RADAR -> FrameRadarTab(
-            onOpenMetadataSettings = { destination = FrameDestination.SETTINGS },
-            bottomContentPadding = bottom,
-          )
-          FrameDestination.SETTINGS -> FrameSettingsTab(bottomContentPadding = bottom)
-        }
+    NavigationPager(
+      state = pager,
+      isMainNavigation = true,
+      beyondViewportPageCount = 0,
+      key = { FrameDestination.entries[it].name },
+      modifier = Modifier.fillMaxSize().imePadding().then(if (backdrop == null) Modifier else Modifier.hazeSource(backdrop)),
+    ) { page ->
+      val tab = FrameDestination.entries[page]
+      val bottom = padding.calculateBottomPadding()
+      when (tab) {
+        FrameDestination.HOME -> FrameHomeTab(
+          onNavigateToLibrary = {
+            librarySection = it
+            navigate(FrameDestination.LIBRARY.ordinal)
+          },
+          onNavigateToRadar = { navigate(FrameDestination.RADAR.ordinal) },
+          bottomContentPadding = bottom,
+        )
+        FrameDestination.LIBRARY -> FrameLibraryTab(
+          selectedSection = librarySection,
+          onSectionSelected = { librarySection = it },
+          bottomContentPadding = bottom,
+        )
+        FrameDestination.RADAR -> FrameRadarTab(
+          onOpenMetadataSettings = { navigate(FrameDestination.SETTINGS.ordinal) },
+          bottomContentPadding = bottom,
+        )
+        FrameDestination.SETTINGS -> FrameSettingsTab(bottomContentPadding = bottom)
       }
     }
   }

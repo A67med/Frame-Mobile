@@ -34,13 +34,38 @@ class SystemPaletteTest {
     return ParcelFileDescriptor.AutoCloseInputStream(fd).bufferedReader().use { Color.parseColor(it.readText().trim()) }
   }
 
+  @Test fun builtInPresetSelectionSurvivesRestartAndRetiredNamesFallBackToDefault() {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val name = "frame-preset-test"
+    val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+    val store = AndroidPreferenceStore(context, prefs)
+    try {
+      val presets = AppTheme.entries.filterNot { it.isDynamic }
+      assertEquals(listOf("Default", "La La Land", "Dracula", "Arctic Bloom", "Verdant Atelier"),
+        presets.map { context.getString(it.titleRes) })
+      for (obsolete in listOf("Dune", "LaLaLand", "Dracula", "Lavender", "Zodiac", "unknown")) {
+        prefs.edit().putString("app_theme", obsolete).putInt("frame_theme_corner_radius_dp", 19).commit()
+        assertEquals(AppTheme.Frame, AppearancePreferences(store, context).appTheme.get())
+        assertEquals("Frame", prefs.getString("app_theme", null))
+        assertEquals(19, prefs.getInt("frame_theme_corner_radius_dp", 0))
+      }
+      for (preset in presets) {
+        AppearancePreferences(store, context).appTheme.set(preset)
+        assertEquals(preset, AppearancePreferences(AndroidPreferenceStore(context, prefs), context).appTheme.get())
+      }
+    } finally {
+      prefs.edit().clear().commit()
+      context.deleteSharedPreferences(name)
+    }
+  }
+
   @Test fun clearingALegacyThemeSurvivesReopeningPreferences() {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val name = "palette-migration-test-" + System.nanoTime()
     val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
     val store = AndroidPreferenceStore(context, prefs)
     try {
-      val legacy = AppTheme.Dune.toCustomTheme("Legacy")
+      val legacy = AppTheme.VerdantAtelier.toCustomTheme("Legacy")
       store.getString("custom_theme", "").set(legacy.serialize())
       val migrated = AppearancePreferences(store, context)
       assertEquals(legacy.name, migrated.selectedCustomThemeName.get())

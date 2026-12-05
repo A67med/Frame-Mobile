@@ -12,7 +12,7 @@ Frame requires Android 8.0 (API 26) or later. Download the signed Standard APK f
 
 1. On a fresh installation, tap **Continue**, choose a movie or TV folder, then grant read access in Android’s folder picker. You can skip setup and configure these options later.
 2. To fetch film details, open **Settings → Metadata services → TMDB**. Enter your TMDB v3 API key or v4 Read Access Token. Expand **How to get an API key?** for the official account and API links.
-3. For online subtitle search, open **Settings → Subtitles → OpenSubtitles**. Enter your consumer API key. You can also enter an OpenSubtitles.com username and password. Choose your preferred subtitle languages in Settings.
+3. For online subtitle search, open **Settings → Metadata services → OpenSubtitles**. Enter your consumer API key. You can also enter an OpenSubtitles.com username and password. Choose your preferred subtitle languages in Settings.
 4. Add or exclude folders in **Settings → Library and storage → Source and excluded folders**. Names such as `Film (2024).mkv` and `Series.S01E02.mp4` give the scanner a title, year or episode number to match. Unmatched files remain playable.
 
 ## Browse, watch and resume
@@ -24,11 +24,11 @@ Frame requires Android 8.0 (API 26) or later. Download the signed Standard APK f
 
 ![Frame video player](docs/assets/readme/player.webp)
 
-The player supports hardware and software decoding, HDR on compatible displays, shaders, audio track selection, equalization, picture-in-picture and background playback. The timeline expands while you scrub. Use the information panel for codecs, resolution and track details. Embedded and external subtitles support styling and timing adjustments. Online subtitle search and AI Subtitles are available from the player. Configure speech recognition and translation in **Settings → Subtitles → AI Subtitles**.
+The player supports hardware and software decoding, HDR on compatible displays, shaders, audio track selection, equalization, picture-in-picture and background playback. On supported devices, the picture-in-picture button at the lower right keeps the video playing in a floating window. The timeline expands while you scrub. Use the information panel for codecs, resolution and track details. Embedded and external subtitles support styling and timing adjustments. Online subtitle search and AI Subtitles are available from the player. Configure speech recognition and translation in **Settings → Subtitles → AI Subtitles**.
 
 ## Appearance, updates and recovery
 
-**Settings → Theme Studio** controls colors, typography, spacing, corners and backgrounds. Choose a cinematic preset or Material You, switch between light, dark and AMOLED modes, and adjust the navigation island’s shape, labels and glass effects.
+**Settings → Theme Studio** controls colors, typography, spacing, corners and backgrounds. Choose Default, La La Land, Dracula, Arctic Bloom or Verdant Atelier, or enable Material You. You can switch between light, dark and AMOLED modes and adjust the navigation island’s shape, labels and glass effects.
 
 ![Settings and the Theme Studio navigation controls](docs/assets/readme/settings-theme.webp)
 

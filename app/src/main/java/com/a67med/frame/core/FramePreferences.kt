@@ -40,7 +40,6 @@ class FramePreferences(
   val headingScale = preferenceStore.getFloat("frame_theme_heading_scale", 1.0f)
   val surfaceStyle = preferenceStore.getString("frame_theme_surface_style", "solid")
   val backgroundDim = preferenceStore.getFloat("frame_theme_bg_dim", 0.35f)
-  val activeFrameThemeId = preferenceStore.getString("frame_theme_active_id", "frame")
 
   val navigation = preferenceStore.getObject("frame_navigation_island", NavigationStyle(), NavigationStyle::encode, NavigationStyle::decode)
 

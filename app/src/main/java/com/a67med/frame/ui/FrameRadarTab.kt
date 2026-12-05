@@ -26,6 +26,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import app.gyrolet.mpvrx.ui.theme.LocalMediaStatusColors
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -171,7 +172,7 @@ fun FrameRadarTab(onOpenMetadataSettings: () -> Unit, bottomContentPadding: Dp) 
             }
           }
           if (cached) item(span = { GridItemSpan(maxLineSpan) }) {
-            Text("Cached results", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+            Text("Cached results", color = LocalMediaStatusColors.current?.cached ?: MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
           }
           items(titles.filterNot { it.uniqueKey == feature.uniqueKey }, key = RadarTitleItem::uniqueKey) { title ->
             FramePosterCard(

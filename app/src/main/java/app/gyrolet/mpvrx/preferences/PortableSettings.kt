@@ -155,7 +155,7 @@ internal val portableSettings = setOf(
   "frame_tmdb_language", "frame_opensubtitles_v3_fallback", "frame_library_auto_scan",
   "frame_library_auto_match_tmdb", "frame_theme_corner_radius_dp", "frame_theme_spacing_scale",
   "frame_theme_heading_scale", "frame_theme_surface_style", "frame_theme_bg_dim",
-  "frame_theme_active_id", "frame_navigation_island", "frame_offline_mode",
+  "frame_navigation_island", "frame_offline_mode",
 )
 
 internal val localResetSettings = setOf(

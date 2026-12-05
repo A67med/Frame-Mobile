@@ -59,6 +59,7 @@ import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.ui.icons.AppIcon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.preferences.AiIntegrationScreen
+import app.gyrolet.mpvrx.ui.preferences.AppearancePreferencesScreen
 import app.gyrolet.mpvrx.ui.preferences.AboutScreen
 import app.gyrolet.mpvrx.ui.preferences.AdvancedPreferencesScreen
 import app.gyrolet.mpvrx.ui.preferences.AudioPreferencesScreen
@@ -134,25 +135,27 @@ fun FrameSettingsTab(
     Setting("Playback", Icons.RoundedFilled.Slideshow, "Player behavior", "Resume, next episode, speed and picture-in-picture") { backStack.navigateTo(PlayerPreferencesScreen) },
     Setting("Playback", Icons.RoundedFilled.DeveloperBoard, "Video and decoding", "Hardware decoding, HDR and shaders") { backStack.navigateTo(DecoderPreferencesScreen) },
     Setting("Playback", Icons.RoundedFilled.VolumeUp, "Audio", "Track languages, output and equalizer") { backStack.navigateTo(AudioPreferencesScreen) },
-    Setting("Playback", Icons.RoundedFilled.Gesture, "Gestures", "Seek, volume and brightness") { backStack.navigateTo(GesturePreferencesScreen) },
-    Setting("Playback", Icons.RoundedFilled.GridView, "Player controls", "Portrait and landscape buttons") { backStack.navigateTo(PlayerControlsPreferencesScreen) },
+    Setting("Gestures and controls", Icons.RoundedFilled.Gesture, "Gestures", "Page swiping, seeking, volume and brightness") { backStack.navigateTo(GesturePreferencesScreen) },
+    Setting("Gestures and controls", Icons.RoundedFilled.GridView, "Player controls", "Portrait and landscape buttons") { backStack.navigateTo(PlayerControlsPreferencesScreen) },
     Setting("Subtitles", Icons.RoundedFilled.Subtitles, "Subtitle appearance and timing", "Font, language, position and delay") { backStack.navigateTo(SubtitlesPreferencesScreen) },
     Setting("Subtitles", Icons.RoundedFilled.Subtitles, "AI Subtitles", "Speech recognition and subtitle translation") { backStack.navigateTo(AiIntegrationScreen) },
-    Setting("Subtitles", Icons.RoundedFilled.Subtitles, "OpenSubtitles", if (osApiKey.isBlank()) "Add an API key or account" else "Connected") { showOpenSubtitlesDialog = true },
-    Setting("Metadata services", Icons.RoundedFilled.Movie, "TMDB", if (tmdbKey.isBlank()) "Connect for metadata and Radar" else "Connected") { showTmdbDialog = true },
+    Setting("Metadata services", Icons.RoundedFilled.Subtitles, "OpenSubtitles", if (osApiKey.isBlank()) "Add an API key or account" else "API key saved") { showOpenSubtitlesDialog = true },
+    Setting("Metadata services", Icons.RoundedFilled.Movie, "TMDB", if (tmdbKey.isBlank()) "Connect for metadata and Radar" else "API key saved") { showTmdbDialog = true },
     Setting("Metadata services", Icons.RoundedFilled.LinkOff, "Offline mode", "Use cached artwork and metadata", offlineOnly) { framePrefs.offlineModeOnly.set(!offlineOnly) },
     Setting("Application", Icons.RoundedFilled.Delete, "Cache management", artworkSize?.let { "Artwork " + Formatter.formatShortFileSize(context, it) +
       " · Metadata and Radar " + Formatter.formatShortFileSize(context, radarSize ?: 0L) } ?: "Measuring cache…") { clearCache = true },
     Setting("Application", Icons.RoundedFilled.Refresh, "Reset settings", "Restore playback and appearance defaults") { reset = true },
-    Setting("Application", Icons.RoundedFilled.Tune, "Advanced settings", "Backup, restore and mpv configuration") { backStack.navigateTo(AdvancedPreferencesScreen) },
-    Setting("Application", Icons.RoundedFilled.Info, "About Frame", "Version and licenses") { backStack.navigateTo(AboutScreen) },
+    Setting("Advanced player", Icons.RoundedFilled.Tune, "Configuration and backup", "Backup, restore and mpv configuration") { backStack.navigateTo(AdvancedPreferencesScreen) },
+    Setting("About and updates", Icons.RoundedFilled.Info, "About Frame", "Version, software updates and licenses") { backStack.navigateTo(AboutScreen) },
   )
-  val matches = rows.filter { row -> listOf(row.section, row.title, row.detail).any { it.contains(query.trim(), ignoreCase = true) } }
+  val matches = rows.filter { row -> listOf(row.section, row.title, row.detail,
+    if (row.title == "Theme Studio") "presets Material You light dark AMOLED accent corners spacing" else "",
+  ).any { it.contains(query.trim(), ignoreCase = true) } }
   val resources = androidx.compose.ui.platform.LocalResources.current
   val details = remember(query, resources) {
-    SearchablePreferences.search(query, screens = setOf(
+    if (query.isBlank()) emptyList() else SearchablePreferences.search(query, screens = setOf(
       PlayerPreferencesScreen, DecoderPreferencesScreen, AudioPreferencesScreen, GesturePreferencesScreen,
-      PlayerControlsPreferencesScreen, SubtitlesPreferencesScreen, AiIntegrationScreen, LiquidGlassPreferencesScreen,
+      PlayerControlsPreferencesScreen, SubtitlesPreferencesScreen, AiIntegrationScreen, LiquidGlassPreferencesScreen, AppearancePreferencesScreen, AdvancedPreferencesScreen,
     ), getStringRes = resources::getString)
   }
   Scaffold(containerColor = Color.Transparent, contentWindowInsets = WindowInsets(0), topBar = {

@@ -107,10 +107,6 @@
   <string name="pref_appearance_thumbnail_generation_change_summary">Clear cached thumbnails and regenerate them as you browse?</string>
   <string name="pref_appearance_thumbnail_position_title">Thumbnail frame position</string>
   <string name="pref_appearance_thumbnail_position_summary">Capture the frame at %1$d%% of the video</string>
-  <string name="pref_appearance_show_network_thumbnails_title">Show network thumbnails (Experimental)</string>
-  <string name="pref_appearance_show_network_thumbnails_summary">Generate thumbnails for network streams (May increase data usage on mobile networks)</string>
-  <string name="pref_nav_network_title">Show Network tab</string>
-  <string name="pref_nav_network_summary">Show or hide Network in the bottom navigation bar</string>
   <string name="pref_quick_play_fab_title">Quick Play FAB</string>
   <string name="pref_quick_play_fab_summary">Show the quick play floating action button in browser screens</string>
   <string name="pref_quick_play_fab_direct_title">Direct Quick Play</string>
@@ -130,44 +126,13 @@
   <string name="video_action_mark_watched">Mark watched</string>
   <string name="video_action_mark_unwatched">Mark unwatched</string>
   <!-- Theme names -->
-  <string name="theme_frame">Frame</string>
-  <string name="theme_project_hail_mary">Project Hail Mary</string>
+  <string name="theme_frame">Default</string>
   <string name="theme_la_la_land">La La Land</string>
-  <string name="theme_dune">Dune</string>
-  <string name="theme_doomsday">Doomsday</string>
-  <string name="theme_zodiac">Zodiac</string>
-  <string name="theme_default">Lavender</string>
-  <string name="theme_classic">Classic</string>
+  <string name="theme_default">Default</string>
   <string name="theme_dynamic">Dynamic</string>
-  <string name="theme_aurora">Aurora</string>
-  <string name="theme_cloudflare">Cloudflare</string>
-  <string name="theme_cotton_candy">Cotton Candy</string>
-  <string name="theme_doom">Doom</string>
-  <string name="theme_green_apple">Green Apple</string>
-  <string name="theme_midnight">Midnight</string>
-  <string name="theme_mocha">Mocha</string>
-  <string name="theme_strawberry">Strawberry</string>
-  <string name="theme_tidal">Tidal</string>
-  <string name="theme_nord">Nord</string>
-  <string name="theme_tako_green">Tako</string>
-  <string name="theme_yin_yang">Yin Yang</string>
-  <string name="theme_yotsuba">Yotsuba</string>
-  <string name="theme_sapphire">Sapphire</string>
-  <string name="theme_sunset">Sunset</string>
-  <string name="theme_ocean">Ocean</string>
-  <string name="theme_forest">Forest</string>
-  <string name="theme_rose_gold">Rose Gold</string>
-  <string name="theme_violet">Violet</string>
-  <string name="theme_amber">Amber</string>
-  <string name="theme_coral">Coral</string>
-  <string name="theme_slate">Slate</string>
+  <string name="theme_arctic_bloom">Arctic Bloom</string>
+  <string name="theme_verdant_atelier">Verdant Atelier</string>
   <string name="theme_dracula">Dracula</string>
-  <string name="theme_monochrome">Monochrome</string>
-  <string name="theme_catppuccin">Catppuccin</string>
-  <string name="theme_gruvbox">Gruvbox</string>
-  <string name="theme_tokyo_night">Tokyo Night</string>
-  <string name="theme_kanagawa">Kanagawa</string>
-  <string name="theme_rose_pine">Rosé Pine</string>
   <!-- Settings Search -->
   <string name="settings_search_hint">Search settings…</string>
   <string name="settings_search_no_results">No settings found</string>
@@ -1090,7 +1055,7 @@
   <string name="motion_status_waiting">Waiting for requirements</string>
   <string name="motion_rate_unknown">–</string>
   <string name="motion_rates">%1$s → %2$s fps · %3$s Hz</string>
-  <string name="motion_status_unsupported_build">FongMi build only</string>
+  <string name="motion_status_unsupported_build">Unavailable with the current playback engine</string>
   <string name="motion_status_unsupported_device">Needs Vulkan 1.2 (Android 10+)</string>
   <string name="motion_status_needs_renderer">Needs GPU Next + Vulkan</string>
   <string name="motion_status_unsupported_libmpv">Not in this mpv build. Update Frame.</string>
@@ -1339,7 +1304,7 @@
   <string name="btn_label_rotation">Screen Rotation</string>
   <string name="btn_label_frame_nav">Frame Navigation</string>
   <string name="btn_label_zoom">Video Zoom</string>
-  <string name="btn_label_pip">Picture-in-Picture</string>
+  <string name="btn_label_pip">Picture-in-picture</string>
   <string name="btn_label_aspect">Aspect Ratio</string>
   <string name="btn_label_lock">Lock Controls</string>
   <string name="btn_label_audio">Audio Track</string>
@@ -1954,7 +1919,7 @@
   <string name="oss_libarchive_android_description">Android libarchive bindings used to extract subtitle archives.</string>
   <string name="oss_markdown_renderer_description">Renders Markdown as native Material 3 Compose content.</string>
   <string name="oss_mpv_description">Native media playback engine for audio, video, and subtitles.</string>
-  <string name="oss_mpvlib_android_description">Android libmpv wrapper used by the Standard, No-Vulkan, and FongMi builds.</string>
+  <string name="oss_mpvlib_android_description">Android libmpv wrapper used by Frame.</string>
   <string name="oss_quickjs_ng_description">Embedded JavaScript engine used by yt-dlp challenge solving.</string>
   <string name="filter_preset_none">None</string>
   <string name="filter_preset_vivid">Vivid</string>
@@ -2137,9 +2102,9 @@
   <string name="pref_haptic_feedback_title">Haptic feedback</string>
   <string name="pref_haptic_feedback_summary">Feedback for selections, dragging and adjustments. Follows system settings.</string>
   <string name="pref_main_page_swipes_title">Swipe between pages</string>
-  <string name="pref_main_page_swipes_summary">Swipe between main pages like Home, Music and Profile. Turn off to switch pages only with the navigation buttons.</string>
+  <string name="pref_main_page_swipes_summary">Swipe between Home, Library, Radar and Settings.</string>
   <string name="pref_nested_tab_swipes_title">Swipe between inner tabs</string>
-  <string name="pref_nested_tab_swipes_summary">Swipe between sub-tabs in Music, Network and Recents.</string>
+  <string name="pref_nested_tab_swipes_summary">Swipe between categories in playlists and recently played videos.</string>
 
   <!-- Post-Processing Effects -->
   <string name="btn_label_post_processing">Post-Processing</string>
@@ -2389,7 +2354,6 @@
   <string name="network_server_scan">Find nearby servers</string>
   <string name="network_server_scanning">Looking for nearby servers…</string>
   <string name="network_server_scan_unavailable">Discovery is unavailable or incomplete. Choose a saved address or type one.</string>
-  <string name="network_server_discovery_hint">Finds SMB, FTP, SFTP, WebDAV and DLNA servers on your network. Device addresses are shortcuts; enter credentials below.</string>
   <string name="player_zoom_overlays_follow">Zoom player OSD &amp; subtitles with video</string>
   <string name="player_zoom_overlays_follow_summary">Subtitles and statistics pages 1–7 scale with video zoom. Off keeps them at a fixed size.</string>
   <string name="pref_app_icon_title">App icon</string>

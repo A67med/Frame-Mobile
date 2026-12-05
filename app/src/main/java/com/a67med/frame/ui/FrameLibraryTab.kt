@@ -6,7 +6,8 @@
 
 package com.a67med.frame.ui
 
-import androidx.activity.compose.BackHandler
+import app.gyrolet.mpvrx.ui.theme.LocalMediaStatusColors
+import app.gyrolet.mpvrx.ui.utils.NavigationBackHandler
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -123,7 +124,7 @@ fun FrameLibraryTab(
   val selecting = selectedSection == 2 && selected.isNotEmpty()
   val showResume = !selecting && resumable.isNotEmpty() && WindowInsets.ime.getBottom(LocalDensity.current) == 0
   val listBottom = bottomContentPadding + if (showResume) 84.dp else 16.dp
-  BackHandler(selecting) { selected = emptyList() }
+  NavigationBackHandler(selecting) { selected = emptyList() }
 
   fun toggle(key: String) {
     selected = if (key in selected) selected - key else selected + key
@@ -380,7 +381,8 @@ fun FrameLibraryTab(
                       Text(
                         if (entry.watched) "Watched" else entry.subtitle.ifBlank { "In progress" },
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (entry.watched) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (entry.watched) LocalMediaStatusColors.current?.watched ?: MaterialTheme.colorScheme.primary
+                        else LocalMediaStatusColors.current?.inProgress ?: MaterialTheme.colorScheme.onSurfaceVariant,
                       )
                     }
                     if (selecting) Checkbox(entry.mediaKey in selected, onCheckedChange = null)

@@ -286,6 +286,8 @@ dependencies {
   implementation(libs.kyant.backdrop)
   implementation(libs.kyant.shapes)
 
+  androidTestImplementation(platform(libs.androidx.compose.bom))
+  androidTestImplementation("androidx.compose.ui:ui-test-junit4")
   androidTestImplementation(libs.android.test.runner)
   androidTestImplementation(libs.android.test.ext.junit)
   testImplementation(libs.junit)

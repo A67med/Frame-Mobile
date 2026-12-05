@@ -85,15 +85,6 @@ object SearchablePreferences {
       )
       add(
         SearchablePreference(
-          titleRes = R.string.pref_appearance_amoled_mode_title,
-          summaryRes = R.string.pref_appearance_amoled_mode_summary,
-          keywords = listOf("amoled", "black", "dark", "oled", "pure black"),
-          category = "Appearance",
-          screen = AppearancePreferencesScreen,
-        ),
-      )
-      add(
-        SearchablePreference(
           titleRes = R.string.pref_appearance_liquid_glass_title,
           summaryRes = R.string.pref_appearance_liquid_glass_summary,
           keywords = listOf("liquid glass", "glass", "blur", "translucent", "navigation", "seekbar", "switch"),
@@ -246,15 +237,6 @@ object SearchablePreferences {
           titleRes = R.string.pref_gesture_tap_thumbnail_to_select_title,
           summaryRes = R.string.pref_gesture_tap_thumbnail_to_select_summary,
           keywords = listOf("thumbnail", "selection", "select", "tap", "gesture"),
-          category = "Appearance",
-          screen = AppearancePreferencesScreen,
-        ),
-      )
-      add(
-        SearchablePreference(
-          titleRes = R.string.pref_appearance_show_network_thumbnails_title,
-          summaryRes = R.string.pref_appearance_show_network_thumbnails_summary,
-          keywords = listOf("network", "thumbnail", "stream", "preview", "images"),
           category = "Appearance",
           screen = AppearancePreferencesScreen,
         ),
@@ -583,7 +565,7 @@ object SearchablePreferences {
         SearchablePreference(
           titleRes = R.string.pref_main_page_swipes_title,
           summaryRes = R.string.pref_main_page_swipes_summary,
-          keywords = listOf("swipe", "page", "pages", "navigation", "buttons", "home", "profile"),
+          keywords = listOf("swipe", "page", "pages", "navigation", "home", "library", "radar", "settings"),
           category = "Gestures",
           screen = GesturePreferencesScreen,
         ),
