@@ -170,14 +170,32 @@ fun FrameHomeTab(
       }
     }
     item {
+      val frameColors = com.a67med.frame.theme.FrameTheme.colors
       Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         for (file in listOf(true, false)) {
-          Surface(onClick = { if (file) filePicker.launch(arrayOf("video/*")) else streamDialog = true },
-            modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-            Row(Modifier.padding(horizontal = 12.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              Icon(if (file) Icons.RoundedFilled.FolderOpen else Icons.RoundedFilled.Link, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-              Text(if (file) "Open file" else "Stream URL", style = MaterialTheme.typography.labelLarge)
+          Surface(
+            onClick = { if (file) filePicker.launch(arrayOf("video/*")) else streamDialog = true },
+            modifier = Modifier.weight(1f),
+            shape = com.a67med.frame.theme.FrameRadius.CardShape,
+            color = frameColors.surfacePanel,
+            border = androidx.compose.foundation.BorderStroke(1.dp, frameColors.borderSubtle),
+          ) {
+            Row(
+              Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              Icon(
+                if (file) Icons.RoundedFilled.FolderOpen else Icons.RoundedFilled.Link,
+                null,
+                Modifier.size(18.dp),
+                tint = frameColors.iconPrimary,
+              )
+              Text(
+                if (file) "Open file" else "Stream URL",
+                style = MaterialTheme.typography.labelLarge,
+                color = frameColors.textPrimary,
+              )
             }
           }
         }

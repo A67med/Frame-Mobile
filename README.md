@@ -1,67 +1,77 @@
 # Frame Mobile
 
-**A local-first Android library and player for movies, TV and music.** Organize the folders you already have, pick up where you left off, and play video and audio with libmpv in a minimal, AMOLED-first Frame interface.
+**A local-first Android cinema and music player built on libmpv.** Organize the folders you already have, pick up right where you left off, and enjoy movies, TV shows, and local music inside a minimal, AMOLED-first Frame interface.
 
 **[Download for Android][latest]** · [Release notes][releases]
 
-![Frame Mobile showing Home with Continue Watching and the Library with movie posters and Quick Resume](docs/assets/readme/showcase/home-library.webp)
+![Frame Mobile overview showing Home, Library, and Radar in Frame Black](docs/assets/readme/showcase/hero-overview.webp)
+
+## Design language
+
+Frame Mobile uses a custom **Frame Black** design system built for AMOLED displays (`#000000` background, restrained neutral charcoal panels, white primary text and icons) paired with **Inter** typography (with automatic Arabic and non-Latin fallback) and a unified **Lucide** icon system across every screen, dialog, player, notification, and widget.
+
+- **Appearance modes:** **Frame Black** by default, plus optional **Material You** dynamic system accents that preserve the AMOLED black canvas and neutral dark surfaces.
+- **Navigation styles:** Minimal icon-only **Navigation Bar** (`Home → Music → Library → Radar → Settings`) with a sliding active capsule and outline-to-filled icon transitions, an optional opaque floating **Navigation Island**, and optional **Scroll-aware navigation**.
 
 ## Get started
 
 1. Download the signed **ARM64 Standard APK** from the [latest release][latest]. Frame requires Android 8.0 or later and an ARM64 device.
-2. From **Home**, use **Open file** to play a local video or **Stream URL** when you have a direct video link.
-3. To build a library, grant access to your movie and TV folders during setup or in **Settings → Library → Video source folders**. Add audio folders separately under **Settings → Music → Source folders**.
+2. From **Home**, use **Open file** to play a local video immediately or **Stream URL** for a direct link.
+3. Grant access to your movie and TV folders during setup or in **Settings → Library → Video source folders**. Add local audio folders separately in **Settings → Music → Source folders**.
 
-Frame keeps your library, history and playback progress on the device. Playback from local files works offline. Online discovery, metadata, subtitles, AI subtitle translation and lyrics use their respective services when configured and available.
+Your library, watch history, playlists, and playback progress stay on your device. Local playback works completely offline; optional online services are used only when configured and available.
 
 ## Watch
 
-Home puts unfinished titles within reach. Library groups episodes by show and separates movies, TV and history. Filter by category, sort your collection, or jump back into a title with Quick Resume.
+Home surfaces unfinished titles and recently added media. Library groups TV episodes by show, separates Movies, TV Shows, and History, and provides a compact **Quick Resume** action.
 
-![Frame's landscape libmpv video player with a minimal seekbar, Lucide controls, and MX-style right-edge side panels](docs/assets/readme/showcase/video-playback.webp)
+![Frame Mobile landscape video player with minimal controls, thin seekbar, and MX-style right-edge AI Subtitle Translation side panel](docs/assets/readme/showcase/video-player.webp)
 
-In landscape playback, **Audio**, **Subtitles**, and **More** open as clean right-edge side panels without pausing playback. Choose tracks, adjust subtitle styling and timing, translate subtitles directly via **AI Subtitle Translation**, or keep video playing in picture-in-picture. The player supports hardware decoding, HDR on compatible displays, and configurable shaders.
+- **MX-style side panels:** In landscape playback, **Audio**, **Subtitles**, and **More** slide open as opaque right-edge panels without pausing playback (adapting cleanly to dark bottom drawers in portrait).
+- **AI Subtitle Translation:** Translate subtitle tracks directly inside the video player's **Subtitles** side panel with source track selection, target language picker, cached translation reuse, and direct Settings configuration when unconfigured.
+- **libmpv playback engine:** Hardware decoding, HDR support on compatible displays, configurable shaders (Anime4K, HDR Toys), dual subtitles, gestures, and picture-in-picture.
 
 ## Listen
 
-Browse the music folders you select by song, album, artist, playlist or folder. Choose which sections appear, save playlists and favorites, and follow synchronized lyrics in the full-screen player. Now Playing pairs a minimal AMOLED canvas (with optional dynamic album colors) with an interactive sculpted progress bar, clean transport controls, a Mini-Player adapted to your navigation style, gapless playback, crossfade and an equalizer.
+Browse your selected music folders by Songs, Albums, Artists, Playlists, or Folders—each section toggleable independently.
 
-![Frame's local music library, full-screen Now Playing controls, and synchronized lyrics view](docs/assets/readme/showcase/music.webp)
+![Frame Mobile local Music Library and redesigned AMOLED Now Playing screen with Arabic metadata and interactive progress bar](docs/assets/readme/showcase/music-experience.webp)
 
-MusicBrainz and Cover Art Archive can enrich track information and fill in missing album art. Starting a video pauses active music and restores the queue and position when you leave the video player.
+- **Redesigned Now Playing:** Minimal AMOLED layout (with optional dark **Dynamic album colors**), crisp square artwork, Arabic and RTL metadata support, an interactive sculpted progress bar, clean transport controls, synchronized and plain lyrics with manual-scroll yield, and drag-to-reorder Queue.
+- **Adaptive Mini-Player & coordinated audio:** Integrates with both the Navigation Bar and Navigation Island. Starting a video pauses active music and restores the track, queue, and position after leaving the video player. Includes gapless playback, configurable crossfade (0–12s), equalizer, MusicBrainz enrichment, and Cover Art Archive fallback.
 
 ## Home-screen widgets
 
-Frame provides four dedicated Android home-screen video widgets alongside its independent music widgets:
+Frame ships four Android home-screen video widgets alongside its independent music widgets, all following your Frame Black or Material You appearance:
 
-- **Continue Watching (4×2):** Resume your latest unfinished movie or episode directly at its saved position.
-- **Continue Watching Collection (4×2):** Quick access to up to three unfinished titles at once.
-- **Next Episode (2×2):** Jump into the next locally available episode of your current series.
+- **Continue Watching (4×2):** Resume your latest unfinished movie or episode directly at its saved timestamp.
+- **Continue Watching Collection (4×2):** Quick access to up to three unfinished local titles.
+- **Next Episode (2×2):** Jump straight into the next locally available episode of your current series.
 - **Surprise Me (2×2):** Pick an unwatched local movie with one-tap shuffle and play.
 
 ## Explore
 
-Radar surfaces trending films, digital releases and upcoming titles. Matched library titles open details with a synopsis, credits and recommendations, with links to IMDb, Letterboxd and Rotten Tomatoes where available.
+Radar surfaces trending films, worldwide digital releases, and upcoming titles. Title detail screens present overview metadata, cast and credits, recommendations, and direct links to IMDb, Letterboxd, and Rotten Tomatoes.
 
-![Radar's featured film carousel beside a movie detail screen with cast and external links](docs/assets/readme/showcase/radar-details.webp)
+![Frame Mobile Radar discovery feed and Movie Details screen with cast and external links](docs/assets/readme/showcase/radar-details.webp)
 
-### Connect optional services
+### Optional integrations
 
-- **TMDB** adds video metadata, artwork and Radar browsing. In **Settings → Integrations → TMDB**, enter a v3 API key or a v4 Read Access Token. [TMDB API settings](https://www.themoviedb.org/settings/api)
-- **OpenSubtitles** adds online subtitle search. In **Settings → Integrations → OpenSubtitles**, enter your consumer API key. You can also add your OpenSubtitles.com account for authenticated searches. [Manage OpenSubtitles API consumers](https://www.opensubtitles.com/en/consumers)
-- **AI Subtitle Translation** configures your preferred AI provider and model in **Settings → Subtitles → AI subtitle translation** and lets you translate subtitle tracks directly inside the video player.
+- **TMDB:** Adds video metadata, posters, backdrops, and Radar browsing via **Settings → Integrations → TMDB** (v3 API key or v4 Read Access Token). [TMDB API settings](https://www.themoviedb.org/settings/api)
+- **OpenSubtitles:** Adds online subtitle search via **Settings → Integrations → OpenSubtitles** (consumer API key and optional account login). [Manage OpenSubtitles API consumers](https://www.opensubtitles.com/en/consumers)
+- **AI Subtitle Translation:** Configure your AI provider and model in **Settings → Subtitles → AI subtitle translation**.
 
-## Personalize
+## Settings & personalization
 
-In **Settings → General → Appearance & navigation**, switch between **Frame Black** (true AMOLED black default) and **Material You** (dynamic system accents on AMOLED black), choose between the standard icon-only **Navigation Bar** and the floating **Navigation Island** with a live interactive preview, or enable optional **Scroll-aware navigation**. Use **Settings Search** to jump directly to any option. The Music and Radar tabs can each be shown or hidden independently.
+Settings are organized into eight focused categories—**General**, **Library**, **Video Player**, **Subtitles**, **Music**, **Integrations**, **Storage & Data**, and **About Frame**—with section-specific resets (preserving media, library, watch history, and API credentials) and fast **Settings Search**.
 
-![Frame Settings with 8-category architecture, General live appearance and navigation previews, and Settings Search](docs/assets/readme/showcase/settings.webp)
+![Frame Mobile 8-category Settings and General screen comparing Frame Black Navigation Bar with Material You Navigation Island live previews](docs/assets/readme/showcase/settings-themes.webp)
 
-Check for compatible updates in **Settings → About Frame**.
+In **Settings → General → Appearance & navigation**, switch between **Frame Black** and **Material You**, preview **Navigation Bar** vs **Navigation Island** interactively with the live component, toggle **Scroll-aware navigation**, adjust interface scale, or hide the Music and Radar tabs independently.
 
 ## Build from source
 
-Use **JDK 21**, Android SDK platform **37.2** and build tools **36.0.0**. Set `ANDROID_HOME` or `sdk.dir` in `local.properties`. Run the Gradle wrapper from the repository root. On Windows, use `gradlew.bat`.
+Use **JDK 21**, Android SDK platform **37.2**, and build tools **36.0.0**. Set `ANDROID_HOME` or `sdk.dir` in `local.properties` and run the Gradle wrapper from the repository root (`gradlew.bat` on Windows).
 
 ```sh
 ./gradlew :app:assembleStandardDebug -PtargetAbi=arm64-v8a
@@ -71,15 +81,15 @@ Use **JDK 21**, Android SDK platform **37.2** and build tools **36.0.0**. Set `A
 <details>
 <summary>Device tests and release builds</summary>
 
-Run `:app:connectedStandardDebugAndroidTest` with a connected device or emulator. Use `-PtargetAbi=x86_64` for an x86_64 emulator.
+Run `:app:connectedStandardDebugAndroidTest` with a connected device or emulator (`-PtargetAbi=x86_64` for x86_64 emulators).
 
-For a signed build, configure `storeFile`, `storePassword`, `keyAlias` and `keyPassword` in local `keystore.properties`, or set `FRAME_KEYSTORE_PATH`, `FRAME_KEYSTORE_PASSWORD`, `FRAME_KEY_ALIAS` and `FRAME_KEY_PASSWORD`.
+For a signed release build, configure `storeFile`, `storePassword`, `keyAlias`, and `keyPassword` in local `keystore.properties`, or set `FRAME_KEYSTORE_PATH`, `FRAME_KEYSTORE_PASSWORD`, `FRAME_KEY_ALIAS`, and `FRAME_KEY_PASSWORD`:
 
 ```sh
 ./gradlew :app:assembleStandardRelease -PtargetAbi=arm64-v8a
 ```
 
-APKs are written under `app/build/outputs/apk/standard/`. The in-app updater matches signed assets named `Frame-v<version>-<abi>.apk` to the corresponding stable GitHub tag.
+APKs are written under `app/build/outputs/apk/standard/`. The in-app updater in **Settings → About Frame** matches signed `Frame-v<version>-<abi>.apk` assets to stable GitHub tags.
 
 </details>
 

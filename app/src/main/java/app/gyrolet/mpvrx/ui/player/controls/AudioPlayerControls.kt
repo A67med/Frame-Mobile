@@ -1836,12 +1836,12 @@ fun AudioPlayerControls(
                 Text(
                   text = loadingLine,
                   style =
-                    MaterialTheme.typography.titleMedium.copy(
-                      fontSize = 18.sp,
-                      fontWeight = FontWeight.Bold,
+                    MaterialTheme.typography.bodyMedium.copy(
+                      fontSize = 14.sp,
+                      fontWeight = FontWeight.Medium,
                       fontFamily = fontFamilyForText(loadingLine),
                     ),
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  color = FrameTheme.colors.textSecondary,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
                   textAlign = TextAlign.Start,
@@ -1856,8 +1856,8 @@ fun AudioPlayerControls(
                   Icon(
                     imageVector = Icons.RoundedFilled.Audiotrack,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp),
+                    tint = FrameTheme.colors.textSecondary,
+                    modifier = Modifier.size(15.dp),
                   )
                   Spacer(Modifier.width(6.dp))
                   // Before the first line it is the intro, which deserves more than a label.
@@ -1872,12 +1872,12 @@ fun AudioPlayerControls(
                   Text(
                     text = gapLabel,
                     style =
-                      MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 18.sp,
+                      MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
                         fontFamily = fontFamilyForText(gapLabel),
                       ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = FrameTheme.colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Start,
@@ -1979,7 +1979,7 @@ fun AudioPlayerControls(
                         positionMs = smoothPositionMs,
                         activeColor = activeColor,
                         inactiveColor = inactiveColor,
-                        fontSize = 19.sp,
+                        fontSize = 15.sp,
                         textAlign = TextAlign.Start,
                         modifier =
                           Modifier
@@ -1995,12 +1995,12 @@ fun AudioPlayerControls(
                       text = text,
                       modifier = Modifier.fillMaxWidth().horizontalScroll(scrollState, enabled = false),
                       style =
-                        MaterialTheme.typography.titleMedium.copy(
-                          fontSize = 19.sp,
-                          fontWeight = FontWeight.ExtraBold,
+                        MaterialTheme.typography.bodyMedium.copy(
+                          fontSize = 15.sp,
+                          fontWeight = FontWeight.SemiBold,
                           fontFamily = fontFamilyForText(text),
                         ),
-                      color = MaterialTheme.colorScheme.onSurface,
+                      color = FrameTheme.colors.textPrimary,
                       maxLines = 1,
                       softWrap = false,
                       overflow = TextOverflow.Clip,
@@ -2017,19 +2017,19 @@ fun AudioPlayerControls(
                 Icon(
                   imageVector = Icons.RoundedFilled.Audiotrack,
                   contentDescription = null,
-                  tint = MaterialTheme.colorScheme.primary,
-                  modifier = Modifier.size(18.dp),
+                  tint = FrameTheme.colors.textSecondary,
+                  modifier = Modifier.size(15.dp),
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
                   text = stringResource(R.string.player_lyrics_title),
                   style =
-                    MaterialTheme.typography.titleMedium.copy(
-                      fontSize = 18.sp,
-                      fontWeight = FontWeight.Bold,
+                    MaterialTheme.typography.bodyMedium.copy(
+                      fontSize = 14.sp,
+                      fontWeight = FontWeight.Medium,
                       fontFamily = fontFamilyForText(stringResource(R.string.player_lyrics_title)),
                     ),
-                  color = MaterialTheme.colorScheme.onSurface,
+                  color = FrameTheme.colors.textSecondary,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
                   textAlign = TextAlign.Start,
@@ -2043,8 +2043,8 @@ fun AudioPlayerControls(
                 Icon(
                   imageVector = Icons.RoundedFilled.Lyrics,
                   contentDescription = null,
-                  tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                  modifier = Modifier.size(18.dp),
+                  tint = FrameTheme.colors.textSecondary.copy(alpha = 0.7f),
+                  modifier = Modifier.size(15.dp),
                 )
                 Spacer(Modifier.width(6.dp))
                 val emptyLine =
@@ -2054,12 +2054,12 @@ fun AudioPlayerControls(
                 Text(
                   text = emptyLine,
                   style =
-                    MaterialTheme.typography.titleMedium.copy(
-                      fontSize = 18.sp,
+                    MaterialTheme.typography.bodyMedium.copy(
+                      fontSize = 14.sp,
                       fontWeight = FontWeight.Normal,
                       fontFamily = fontFamilyForText(emptyLine),
                     ),
-                  color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                  color = FrameTheme.colors.textSecondary.copy(alpha = 0.75f),
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
                   textAlign = TextAlign.Start,

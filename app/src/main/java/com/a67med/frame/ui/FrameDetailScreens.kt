@@ -367,7 +367,7 @@ data class FrameMovieDetailScreen(
 
         if (cast.isNotEmpty()) {
           item {
-            FrameSectionHeader(title = "Cast", eyebrow = "Credits")
+            FrameSectionHeader(title = "Cast")
             LazyRow(
               contentPadding = PaddingValues(horizontal = 16.dp),
               horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -609,7 +609,7 @@ data class FrameSeriesDetailScreen(
         if (cast.isNotEmpty()) {
           item {
             Spacer(Modifier.height(12.dp))
-            FrameSectionHeader(title = "Series Cast", eyebrow = "Credits")
+            FrameSectionHeader(title = "Series Cast")
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
               items(cast, key = { it.id }) { member ->
                 Column(

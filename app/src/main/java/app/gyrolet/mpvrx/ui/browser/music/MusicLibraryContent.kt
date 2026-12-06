@@ -26,6 +26,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -620,9 +621,15 @@ private fun MusicLibraryContentBody(
                 musicViewModel.playAllSongs(context, songs, shuffle = true)
               }
             },
+            modifier =
+              Modifier.border(
+                1.dp,
+                com.a67med.frame.theme.FrameTheme.colors.borderSubtle,
+                CircleShape,
+              ),
             shape = CircleShape,
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            containerColor = com.a67med.frame.theme.FrameTheme.colors.surfacePanel,
+            contentColor = com.a67med.frame.theme.FrameTheme.colors.textPrimary,
             icon = {
               Icon(
                 imageVector = if (isPlaylistsTab) Icons.RoundedFilled.Add else Icons.RoundedFilled.Shuffle,
@@ -3127,6 +3134,7 @@ private fun MusicSectionTabsRow(
   onTabSelected: (MusicTab) -> Unit,
 ) {
   val colors = MaterialTheme.colorScheme
+  val frameColors = com.a67med.frame.theme.FrameTheme.colors
   val reduceMotion = AppMotion.shouldReduceMotion()
   LazyRow(
     modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
@@ -3137,12 +3145,12 @@ private fun MusicSectionTabsRow(
     itemsIndexed(tabs, key = { _, tab -> tab.name }) { index, tab ->
       val active = index == selectedIndex
       val containerColor by animateColorAsState(
-        targetValue = if (active) colors.primaryContainer else colors.surfaceContainerLow,
+        targetValue = if (active) colors.primary else frameColors.surfacePanel,
         animationSpec = tween(if (reduceMotion) 0 else 160),
         label = "music_tab_bg",
       )
       val textColor by animateColorAsState(
-        targetValue = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant,
+        targetValue = if (active) colors.onPrimary else frameColors.textPrimary,
         animationSpec = tween(if (reduceMotion) 0 else 160),
         label = "music_tab_fg",
       )
@@ -3150,6 +3158,12 @@ private fun MusicSectionTabsRow(
         onClick = { onTabSelected(tab) },
         shape = CircleShape,
         color = containerColor,
+        border =
+          if (active) {
+            null
+          } else {
+            androidx.compose.foundation.BorderStroke(1.dp, frameColors.borderSubtle)
+          },
       ) {
         Text(
           text = stringResource(tab.titleRes),

@@ -216,12 +216,13 @@ fun FrameSectionHeader(
   modifier: Modifier = Modifier,
 ) {
   val headingScale by koinInject<FramePreferences>().headingScale.collectAsState()
+  val frameColors = com.a67med.frame.theme.FrameTheme.colors
   Row(
     modifier =
       modifier
         .fillMaxWidth()
-        .padding(horizontal = 16.dp, vertical = 6.dp),
-    verticalAlignment = Alignment.Bottom,
+        .padding(horizontal = 16.dp, vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.SpaceBetween,
   ) {
     Column(modifier = Modifier.weight(1f)) {
@@ -230,24 +231,32 @@ fun FrameSectionHeader(
           text = eyebrow.uppercase(Locale.US),
           style = MaterialTheme.typography.labelSmall,
           fontWeight = FontWeight.SemiBold,
-          color = MaterialTheme.colorScheme.primary,
-          letterSpacing = MaterialTheme.typography.labelSmall.letterSpacing * 1.4f,
+          color = frameColors.textSecondary,
+          letterSpacing = MaterialTheme.typography.labelSmall.letterSpacing * 1.2f,
         )
       }
       Text(
         text = title,
         style = MaterialTheme.typography.titleMedium.let { it.copy(fontSize = it.fontSize * headingScale) },
         fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onBackground,
+        color = frameColors.textPrimary,
         modifier = Modifier.semantics { heading() },
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
     }
     if (!actionLabel.isNullOrBlank() && onActionClick != null) {
-      TextButton(onClick = onActionClick, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
-        Text(text = actionLabel, style = MaterialTheme.typography.labelLarge)
-      }
+      Text(
+        text = actionLabel,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Medium,
+        color = frameColors.textSecondary,
+        modifier =
+          Modifier
+            .clip(CircleShape)
+            .clickable(onClick = onActionClick)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+      )
     }
   }
 }
