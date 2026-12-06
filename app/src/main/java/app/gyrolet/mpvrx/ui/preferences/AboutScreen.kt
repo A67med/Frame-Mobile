@@ -21,6 +21,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -111,20 +112,8 @@ object AboutScreen : ScrollableSettingsScreen {
         )
       },
     ) { paddingValues ->
+      val frameColors = com.a67med.frame.theme.FrameTheme.colors
       val cs = MaterialTheme.colorScheme
-      val colorPrimary = cs.primaryContainer
-      val colorTertiary = cs.tertiaryContainer
-      val transition = rememberInfiniteTransition()
-      val fraction by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec =
-          infiniteRepeatable(
-            animation = tween(durationMillis = 5000),
-            repeatMode = RepeatMode.Reverse,
-          ),
-      )
-      val cornerRadius = 28.dp
 
       Column(
         modifier =
@@ -137,28 +126,10 @@ object AboutScreen : ScrollableSettingsScreen {
           Box(
             modifier =
               Modifier
-                .drawWithCache {
-                  val cx = size.width - size.width * fraction
-                  val cy = size.height * fraction
-
-                  val gradient =
-                    Brush.radialGradient(
-                      colors = listOf(colorPrimary, colorTertiary),
-                      center = Offset(cx, cy),
-                      radius = 800f,
-                    )
-
-                  onDrawBehind {
-                    drawRoundRect(
-                      brush = gradient,
-                      cornerRadius =
-                        CornerRadius(
-                          cornerRadius.toPx(),
-                          cornerRadius.toPx(),
-                        ),
-                    )
-                  }
-                }.padding(16.dp),
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(frameColors.surfacePanel)
+                .padding(16.dp),
           ) {
             Column {
               Row(verticalAlignment = Alignment.CenterVertically) {
@@ -792,18 +763,18 @@ internal val OPEN_SOURCE_LIBRARIES =
       url = "https://github.com/Riteshp2001/mpvlibAndroid",
     ),
     OpenSourceLibrary(
-      name = "Haze",
-      artifact = "dev.chrisbanes.haze:haze-blur",
-      descriptionRes = R.string.oss_haze_description,
-      license = "Apache-2.0",
-      url = "https://github.com/chrisbanes/haze",
+      name = "Lucide Icons",
+      artifact = "com.composables:icons-lucide-android",
+      descriptionRes = R.string.oss_lucide_description,
+      license = "ISC",
+      url = "https://lucide.dev",
     ),
     OpenSourceLibrary(
-      name = "Backdrop",
-      artifact = "io.github.kyant0:backdrop",
-      descriptionRes = R.string.oss_backdrop_description,
-      license = "Apache-2.0",
-      url = "https://github.com/Kyant0/AndroidLiquidGlass",
+      name = "Inter Typeface",
+      artifact = "Inter Variable (OFL 1.1)",
+      descriptionRes = R.string.oss_inter_description,
+      license = "SIL Open Font License 1.1",
+      url = "https://rsms.me/inter/",
     ),
     OpenSourceLibrary(
       name = "AndroidX Lifecycle",

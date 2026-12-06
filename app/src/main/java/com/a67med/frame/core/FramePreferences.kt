@@ -6,8 +6,10 @@
 
 package com.a67med.frame.core
 
+import com.a67med.frame.theme.FrameNavBarStyle
 import com.a67med.frame.theme.NavigationStyle
 import app.gyrolet.mpvrx.preferences.preference.PreferenceStore
+import app.gyrolet.mpvrx.preferences.preference.getEnum
 
 /**
  * Persistent Frame-specific preferences (metadata credentials, OpenSubtitles credentials,
@@ -34,8 +36,13 @@ class FramePreferences(
   val autoScanOnLaunch = preferenceStore.getBoolean("frame_library_auto_scan", true)
   val autoMatchWithTmdb = preferenceStore.getBoolean("frame_library_auto_match_tmdb", true)
 
-  // Frame Theme Studio tokens (bounded mobile-native extensions over mpvRx AppearancePreferences)
-  val cornerRadiusDp = preferenceStore.getInt("frame_theme_corner_radius_dp", 12)
+  // Frame Design System & Navigation preferences
+  val navBarStyle = preferenceStore.getEnum("frame_nav_bar_style", FrameNavBarStyle.STANDARD_BAR)
+  val scrollAwareNavigation = preferenceStore.getBoolean("frame_scroll_aware_navigation", false)
+  val musicDynamicAlbumColors = preferenceStore.getBoolean("frame_music_dynamic_album_colors", false)
+
+  // Legacy Theme Studio tokens retained only as safe read-only fallbacks during migration
+  val cornerRadiusDp = preferenceStore.getInt("frame_theme_corner_radius_dp", 10)
   val spacingScale = preferenceStore.getFloat("frame_theme_spacing_scale", 1.0f)
   val headingScale = preferenceStore.getFloat("frame_theme_heading_scale", 1.0f)
   val surfaceStyle = preferenceStore.getString("frame_theme_surface_style", "solid")

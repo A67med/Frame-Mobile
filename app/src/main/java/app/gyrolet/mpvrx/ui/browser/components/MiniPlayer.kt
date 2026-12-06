@@ -597,23 +597,37 @@ private fun MiniPlayerContent(
         ),
     shape = miniPlayerShape,
     style = LiquidGlassStyle.MiniPlayer,
-    glassColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.36f),
-    fallbackColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
-    connectionProgress = NavigationBarState.dockProgress,
+    glassColor = com.a67med.frame.theme.FrameTheme.colors.surfaceSecondary,
+    fallbackColor = com.a67med.frame.theme.FrameTheme.colors.surfaceSecondary,
+    connectionProgress = 0f,
   ) {
-    val progressColor = MaterialTheme.colorScheme.primary
-    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
-    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+    val frameColors = com.a67med.frame.theme.FrameTheme.colors
+    val isStandardDocked = NavigationBarState.isStandardNavBar && NavigationBarState.isNavBarVisible
+    val progressColor = frameColors.progressActive
+    val trackColor = frameColors.progressTrack
 
-    // Audio Mini Player View with subtle border & slim bottom progress bar
+    // Adaptive Frame Mini-Player: opaque dark surface seamlessly integrated with Bar or Island.
     Box(
       modifier =
         Modifier
           .fillMaxWidth()
-          .height(66.dp)
-          .border(1.dp, borderColor, miniPlayerShape)
+          .height(60.dp)
+          .then(
+            if (isStandardDocked) {
+              Modifier.drawBehind {
+                drawLine(
+                  color = frameColors.divider,
+                  start = Offset(0f, 0f),
+                  end = Offset(size.width, 0f),
+                  strokeWidth = 0.75.dp.toPx(),
+                )
+              }
+            } else {
+              Modifier.border(1.dp, frameColors.borderSubtle, miniPlayerShape)
+            },
+          )
           .drawBehind {
-            val barHeight = 2.5.dp.toPx()
+            val barHeight = 2.dp.toPx()
             val y = size.height - barHeight
             drawRect(
               color = trackColor,
@@ -634,17 +648,17 @@ private fun MiniPlayerContent(
         modifier =
           Modifier
             .fillMaxSize()
-            .padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 6.dp),
+            .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         // Music Cover Art
         Box(
           modifier =
             Modifier
-              .size(44.dp)
-              .clip(RoundedCornerShape(12.dp))
-              .background(MaterialTheme.colorScheme.surfaceVariant)
-              .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f), RoundedCornerShape(12.dp)),
+              .size(40.dp)
+              .clip(RoundedCornerShape(8.dp))
+              .background(frameColors.surfacePanel)
+              .border(0.5.dp, frameColors.borderSubtle, RoundedCornerShape(8.dp)),
           contentAlignment = Alignment.Center,
         ) {
           val artworkImageBitmap = remember(coverArt) { coverArt?.asImageBitmap() }
@@ -666,15 +680,15 @@ private fun MiniPlayerContent(
             Icon(
               imageVector = Icons.RoundedFilled.Audiotrack,
               contentDescription = null,
-              tint = MaterialTheme.colorScheme.primary,
-              modifier = Modifier.size(22.dp),
+              tint = frameColors.iconPrimary,
+              modifier = Modifier.size(18.dp),
             )
           }
         }
 
         Spacer(modifier = Modifier.width(10.dp))
 
-        // Title & Track Status
+        // Title & Artist
         Column(
           modifier = Modifier.weight(1f),
           verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
@@ -682,8 +696,11 @@ private fun MiniPlayerContent(
           key(currentItem?.stableId ?: currentItem?.originalUri) {
             Text(
               text = title,
-              style = MaterialTheme.typography.bodyMediumEmphasized,
-              color = MaterialTheme.colorScheme.onSurface,
+              style = MaterialTheme.typography.bodyMedium.copy(
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                fontFamily = app.gyrolet.mpvrx.ui.theme.fontFamilyForText(title),
+              ),
+              color = frameColors.textPrimary,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
               modifier = Modifier.basicMarquee(),
@@ -702,16 +719,18 @@ private fun MiniPlayerContent(
             if (isLoopASet || isLoopBSet) {
               val loopDescription = stringResource(R.string.btn_label_ab_loop)
               AbLoopIcon(
-                modifier = Modifier.size(16.dp).semantics { contentDescription = loopDescription },
-                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(14.dp).semantics { contentDescription = loopDescription },
+                tint = frameColors.accent,
                 isASet = isLoopASet,
                 isBSet = isLoopBSet,
               )
             }
             Text(
               text = statusText,
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              style = MaterialTheme.typography.bodySmall.copy(
+                fontFamily = app.gyrolet.mpvrx.ui.theme.fontFamilyForText(statusText),
+              ),
+              color = frameColors.textSecondary,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
               modifier = Modifier.weight(1f),
@@ -721,33 +740,13 @@ private fun MiniPlayerContent(
 
         Spacer(modifier = Modifier.width(4.dp))
 
-        IconButton(
-          onClick = {
-            actionHaptics.tick()
-            context.startService(
-              Intent(context, MediaPlaybackService::class.java).setAction(
-                MediaPlaybackService.ACTION_NOTIFICATION_PREVIOUS,
-              ),
-            )
-          },
-          enabled = previousAvailable && !tossed,
-          modifier = Modifier.size(38.dp),
-        ) {
-          Icon(
-            imageVector = Icons.RoundedFilled.SkipPrevious,
-            contentDescription = stringResource(R.string.pref_gesture_media_previous),
-            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (previousAvailable) 0.9f else 0.35f),
-            modifier = Modifier.size(22.dp),
-          )
-        }
-
         Box(
           modifier =
             Modifier
               .padding(horizontal = 2.dp)
-              .size(40.dp)
+              .size(38.dp)
               .clip(CircleShape)
-              .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f)),
+              .background(frameColors.selectedCapsule),
           contentAlignment = Alignment.Center,
         ) {
           IconButton(
@@ -763,10 +762,10 @@ private fun MiniPlayerContent(
             modifier = Modifier.fillMaxSize(),
           ) {
             AnimatedIcon(
-              imageVector = if (isPlaying) Icons.RoundedFilled.Pause else Icons.RoundedFilled.PlayArrow,
+              imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.Play,
               contentDescription = stringResource(if (isPlaying) R.string.ui_pause else R.string.ui_play),
-              tint = MaterialTheme.colorScheme.onPrimaryContainer,
-              modifier = Modifier.size(22.dp),
+              tint = frameColors.iconActive,
+              modifier = Modifier.size(18.dp),
               reduceMotion = reduceMotion,
             )
           }
@@ -782,25 +781,24 @@ private fun MiniPlayerContent(
             )
           },
           enabled = nextAvailable && !tossed,
-          modifier = Modifier.size(38.dp),
+          modifier = Modifier.size(36.dp),
         ) {
           Icon(
             imageVector = Icons.RoundedFilled.SkipNext,
             contentDescription = stringResource(R.string.pref_gesture_media_next),
-            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (nextAvailable) 0.9f else 0.35f),
-            modifier = Modifier.size(22.dp),
+            tint = frameColors.iconPrimary.copy(alpha = if (nextAvailable) 0.92f else 0.35f),
+            modifier = Modifier.size(20.dp),
           )
         }
 
-        // Close Action Button
         IconButton(
           onClick = { tossAway(towardCloseButton, velocity = 0f, anticipate = true) },
-          modifier = Modifier.size(34.dp),
+          modifier = Modifier.size(32.dp),
         ) {
           Icon(
             imageVector = Icons.RoundedFilled.Close,
             contentDescription = stringResource(R.string.ui_close),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+            tint = frameColors.textSecondary,
             modifier = Modifier.size(16.dp),
           )
         }

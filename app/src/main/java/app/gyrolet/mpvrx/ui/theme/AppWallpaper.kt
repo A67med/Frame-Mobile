@@ -86,124 +86,20 @@ enum class WallpaperScaleMode {
 
 @Composable
 fun AppWallpaperHost(content: @Composable () -> Unit) {
-  val context = LocalContext.current
-  val preferences = koinInject<AppearancePreferences>()
-  val wallpaperUri by preferences.customWallpaperUri.collectAsState()
-  val wallpaperZoom by preferences.customWallpaperZoom.collectAsState()
-  val wallpaperOffsetX by preferences.customWallpaperOffsetX.collectAsState()
-  val wallpaperOffsetY by preferences.customWallpaperOffsetY.collectAsState()
-  val wallpaperScaleMode by preferences.customWallpaperScaleMode.collectAsState()
-  val wallpaperBlur by preferences.customWallpaperBlur.collectAsState()
-  val wallpaperAlpha by preferences.customWallpaperAlpha.collectAsState()
-  val liquidGlassEnabled by preferences.liquidGlassEnabled.collectAsState()
-  // The navigation pill, mini player and selection bars all refract this background, so it is
-  // captured whenever glass is on, the legacy navigation bar included.
-  val backgroundBackdrop = if (liquidGlassEnabled) rememberLayerBackdrop() else null
-  // Hold the UI back until the first wallpaper load finishes, so the app doesn't flash a plain
-  // background and then pop the wallpaper in on launch.
-  var initialWallpaperResolved by remember { mutableStateOf(wallpaperUri.isBlank()) }
-  val wallpaper =
-    produceState<Bitmap?>(initialValue = null, wallpaperUri) {
-      val loadedWallpaper =
-        if (wallpaperUri.isBlank()) {
-          null
-        } else {
-          try {
-            withContext(Dispatchers.IO) { loadWallpaperBitmap(context, wallpaperUri) }
-          } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
-            null
-          }
-        }
-      value = loadedWallpaper
-      initialWallpaperResolved = true
-    }.value
-  val contentAlpha by animateFloatAsState(
-    targetValue = if (initialWallpaperResolved) 1f else 0f,
-    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
-    label = "wallpaperContentAlpha",
-  )
-  DisposableEffect(wallpaper) {
-    val displayedWallpaper = wallpaper
-    onDispose {
-      if (displayedWallpaper != null) {
-        Handler(Looper.getMainLooper()).postDelayed(
-          { if (!displayedWallpaper.isRecycled) displayedWallpaper.recycle() },
-          WALLPAPER_RECYCLE_DELAY_MS,
-        )
-      }
-    }
-  }
-  val wallpaperActive = wallpaper != null
-  // Animated backdrop: drawn over the wallpaper only when the user allows it, and screens go
-  // transparent for it exactly as they do for a wallpaper.
-  val activeBackground = rememberActiveBackground()
-  val animationShown =
-    activeBackground.type != BackgroundType.NONE && (!wallpaperActive || activeBackground.overWallpaper)
-  val isLightTheme = MaterialTheme.colorScheme.background.luminance() >= 0.5f
-  val wallpaperLuminance =
-    produceState(initialValue = 0.4f, wallpaper) {
-      value = if (wallpaper == null) 0.4f else withContext(Dispatchers.Default) { wallpaper.estimateLuminance() }
-    }.value
-  // Light theme + dark wallpaper: show the wallpaper untouched and turn text drawn on it light.
-  val lightTextOnWallpaper = wallpaperActive && isLightTheme && wallpaperLuminance < LIGHT_TEXT_LUMINANCE_THRESHOLD
-
+  val bg = MaterialTheme.colorScheme.background
   Box(
-    modifier = Modifier.fillMaxSize(),
+    modifier =
+      Modifier
+        .fillMaxSize()
+        .playerSheetWallpaper(bg)
+        .background(bg),
   ) {
-    Box(
-      modifier =
-        Modifier
-          .matchParentSize()
-          .playerSheetWallpaper(MaterialTheme.colorScheme.background)
-          .then(if (backgroundBackdrop != null) Modifier.layerBackdrop(backgroundBackdrop) else Modifier)
-          .background(MaterialTheme.colorScheme.background),
-    ) {
-      // Fade the wallpaper in together with the content so the launch hands off from the splash
-      // as one crossfade instead of the wallpaper hard-cutting in before the content. Saving a new
-      // wallpaper crossfades old -> new instead of popping when the new bitmap finishes decoding.
-      Crossfade(
-        targetState = wallpaper,
-        modifier = Modifier.fillMaxSize(),
-        animationSpec = tween(durationMillis = WALLPAPER_CROSSFADE_MS, easing = FastOutSlowInEasing),
-        label = "wallpaperCrossfade",
-      ) { bitmap ->
-        if (bitmap != null) {
-          Box(modifier = Modifier.fillMaxSize().graphicsLayer { alpha = contentAlpha }) {
-            WallpaperImage(
-              bitmap = bitmap,
-              zoom = wallpaperZoom,
-              offsetX = wallpaperOffsetX,
-              offsetY = wallpaperOffsetY,
-              scaleMode = wallpaperScaleMode,
-              blurRadius = wallpaperBlur,
-              imageAlpha = wallpaperAlpha,
-              modifier = Modifier.fillMaxSize(),
-            )
-            Box(
-              modifier = Modifier.fillMaxSize().background(rememberWallpaperScrimColor(bitmap)),
-            )
-          }
-        }
-      }
-      if (animationShown) {
-        Box(modifier = Modifier.fillMaxSize().graphicsLayer { alpha = contentAlpha }) {
-          AnimatedBackground(
-            type = activeBackground.type,
-            parallax = activeBackground.parallax,
-            paused = BackdropGate.covers > 0,
-          )
-        }
-      }
-    }
     CompositionLocalProvider(
-      LocalAppWallpaperActive provides (wallpaperActive || animationShown),
-      LocalAppBackgroundBackdrop provides backgroundBackdrop,
-      LocalLightTextOnWallpaper provides lightTextOnWallpaper,
+      LocalAppWallpaperActive provides false,
+      LocalAppBackgroundBackdrop provides null,
+      LocalLightTextOnWallpaper provides false,
     ) {
-      Box(modifier = Modifier.fillMaxSize().graphicsLayer { alpha = contentAlpha }) {
-        content()
-      }
+      content()
     }
   }
 }

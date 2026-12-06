@@ -133,6 +133,7 @@ open class MainActivity : AppCompatActivity() {
   private val gesturePreferences by inject<GesturePreferences>()
   private var appliedEdgeToEdgeDarkMode: Boolean? = null
   private var openUpdateSheet by mutableStateOf(false)
+  private var openSettingsDestination by mutableStateOf<String?>(null)
   private var mediaDiscoveryJob: Job? = null
   private var lastExitBackPressAt = 0L
 
@@ -185,6 +186,8 @@ open class MainActivity : AppCompatActivity() {
     super.onCreate(savedInstanceState)
     openUpdateSheet = intent.getBooleanExtra("open_update_sheet", false)
     intent.removeExtra("open_update_sheet")
+    openSettingsDestination = intent.getStringExtra(EXTRA_OPEN_SETTINGS_SCREEN)
+    intent.removeExtra(EXTRA_OPEN_SETTINGS_SCREEN)
 
     PermissionUtils.setMediaAccessLauncher(mediaAccessLauncher)
 
@@ -360,10 +363,11 @@ open class MainActivity : AppCompatActivity() {
     appliedEdgeToEdgeDarkMode = isDarkMode
   }
 
-  private companion object {
-    const val SYSTEM_BAR_THEME_SWITCH_PROGRESS = 0.55f
-    const val TV_EXIT_BACK_WINDOW_MS = 2_000L
-
+  companion object {
+    const val EXTRA_OPEN_SETTINGS_SCREEN = "frame_open_settings_screen"
+    const val SETTINGS_DEST_AI = "ai_integration"
+    private const val SYSTEM_BAR_THEME_SWITCH_PROGRESS = 0.55f
+    private const val TV_EXIT_BACK_WINDOW_MS = 2_000L
   }
 
 
@@ -372,6 +376,10 @@ open class MainActivity : AppCompatActivity() {
     if (intent.getBooleanExtra("open_update_sheet", false)) {
       openUpdateSheet = true
       intent.removeExtra("open_update_sheet")
+    }
+    intent.getStringExtra(EXTRA_OPEN_SETTINGS_SCREEN)?.let { dest ->
+      openSettingsDestination = dest
+      intent.removeExtra(EXTRA_OPEN_SETTINGS_SCREEN)
     }
   }
 
@@ -417,6 +425,18 @@ open class MainActivity : AppCompatActivity() {
       LaunchedEffect(hasNavEntries) {
         if (!hasNavEntries) {
           typedBackstack.add(MainScreen)
+        }
+      }
+
+      LaunchedEffect(openSettingsDestination) {
+        when (openSettingsDestination) {
+          SETTINGS_DEST_AI -> {
+            if (typedBackstack.lastOrNull() != app.gyrolet.mpvrx.ui.preferences.AiIntegrationScreen) {
+              typedBackstack.add(app.gyrolet.mpvrx.ui.preferences.AiIntegrationScreen)
+            }
+            openSettingsDestination = null
+          }
+          else -> Unit
         }
       }
 
@@ -517,26 +537,28 @@ open class MainActivity : AppCompatActivity() {
                 easing = FastOutSlowInEasing,
               )
             }
+          val isStandardNav = isNavBarVisible && NavigationBarState.isStandardNavBar
+          val isScrollHidden = NavigationBarState.isScrollHidden
           val targetLift =
             when {
+              isScrollHidden -> -(NavigationBarState.miniPlayerHeight + 32.dp)
               NavigationBarState.isInSelectionMode -> NavigationBarState.selectionBarClearance - spacing
+              isStandardNav -> NavigationBarState.navigationPillHeight
               isNavBarVisible && !besideNavigation && !isDualPane ->
-                NavigationBarState.navigationBarClearance - spacing -
-                  (spacing - NavigationBarState.connectedDockSpacing) * dockFraction
+                NavigationBarState.navigationPillHeight + NavigationBarState.navigationBarBottomSpacing + 8.dp
               else -> 0.dp
             }
-          var lastLift by remember { mutableStateOf(targetLift) }
-          SideEffect {
-            if (targetLift > 0.dp) lastLift = targetLift
-          }
-          val liftFraction by animateFloatAsState(
-            targetValue = if (targetLift > 0.dp) 1f else 0f,
-            animationSpec = placementAnimation,
+          val miniPlayerLift by androidx.compose.animation.core.animateDpAsState(
+            targetValue = targetLift,
+            animationSpec =
+              if (reducedMotion || playerHandoff) {
+                snap()
+              } else {
+                tween(durationMillis = 220, easing = FastOutSlowInEasing)
+              },
             label = "mini_player_bottom_clearance",
           )
-          // Animate visibility changes, not heights that the navigation is already animating.
-          val miniPlayerLift = (if (targetLift > 0.dp) targetLift else lastLift) * liftFraction
-          // Follow the measured navigation edge directly, including its alignment animation.
+          // Follow the measured navigation edge directly so Standard Bar and Navigation Island pair cleanly.
           val startInset =
             if (isDualPane) {
               0.dp
@@ -555,11 +577,25 @@ open class MainActivity : AppCompatActivity() {
             } else {
               leftInset
             }
-          val standaloneStart = startInset + if (besideNavigation) besideStartSpacing else spacing
-          val standaloneEnd = endInset + spacing
-          val dockEnd = (maxWidth - dockStart - NavigationBarState.navbarWidth).coerceAtLeast(0.dp)
-          val startSpacing = standaloneStart * (1f - dockFraction) + dockStart.coerceAtLeast(0.dp) * dockFraction
-          val endSpacing = standaloneEnd * (1f - dockFraction) + dockEnd * dockFraction
+          val startSpacing =
+            when {
+              isStandardNav -> startInset
+              isNavBarVisible && !besideNavigation && !isDualPane -> dockStart.coerceAtLeast(16.dp)
+              else -> startInset + if (besideNavigation) besideStartSpacing else spacing
+            }
+          val endSpacing =
+            when {
+              isStandardNav -> endInset
+              isNavBarVisible && !besideNavigation && !isDualPane ->
+                (maxWidth - dockStart - NavigationBarState.navbarWidth).coerceAtLeast(16.dp)
+              else -> endInset + spacing
+            }
+          val bottomMargin =
+            when {
+              isStandardNav -> 0.dp
+              isNavBarVisible && !besideNavigation && !isDualPane -> 0.dp
+              else -> spacing
+            }
 
           val miniPlayerModifier =
             Modifier
@@ -571,7 +607,7 @@ open class MainActivity : AppCompatActivity() {
                   } else {
                     safeInsets.only(WindowInsetsSides.Bottom)
                   },
-                ).padding(start = startSpacing, end = endSpacing, bottom = spacing)
+                ).padding(start = startSpacing, end = endSpacing, bottom = bottomMargin)
                 .offset(y = -miniPlayerLift)
 
           Box(

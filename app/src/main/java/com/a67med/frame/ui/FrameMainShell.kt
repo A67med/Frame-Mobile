@@ -6,51 +6,60 @@
 
 package com.a67med.frame.ui
 
-import android.app.ActivityManager
-import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,42 +68,54 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.ui.browser.LocalNavigationBarHeight
 import app.gyrolet.mpvrx.ui.browser.NavigationBarState
-import app.gyrolet.mpvrx.ui.browser.NavigationGlassSurface
 import app.gyrolet.mpvrx.ui.browser.music.MusicLibraryContent
 import app.gyrolet.mpvrx.ui.icons.AppIcon
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.player.LocalInAppMusicSheet
 import app.gyrolet.mpvrx.ui.theme.AppMotion
-import app.gyrolet.mpvrx.ui.theme.wallpaperAwareBackgroundColor
+import app.gyrolet.mpvrx.ui.theme.appPressFeedback
 import app.gyrolet.mpvrx.ui.utils.NavigationPager
+import app.gyrolet.mpvrx.ui.utils.rememberAppHaptics
 import app.gyrolet.mpvrx.ui.utils.rememberTabNavigation
 import com.a67med.frame.core.FramePreferences
 import com.a67med.frame.music.MusicPlaybackCoordinator
-import com.a67med.frame.theme.*
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
+import com.a67med.frame.theme.FrameNavBarStyle
+import com.a67med.frame.theme.FrameSizes
+import com.a67med.frame.theme.FrameTheme
 import org.koin.compose.koinInject
+import kotlin.math.roundToInt
 
-internal enum class FrameDestination(val label: String, val icon: AppIcon) {
-  HOME("Home", Icons.RoundedFilled.Home),
-  MUSIC("Music", Icons.RoundedFilled.Audiotrack),
-  LIBRARY("Library", Icons.RoundedFilled.VideoLibrary),
-  RADAR("Radar", Icons.RoundedFilled.Explore),
-  SETTINGS("Settings", Icons.RoundedFilled.Settings),
+/**
+ * Exact five primary destinations in fixed order:
+ * Home -> Music -> Library -> Radar -> Settings.
+ */
+internal enum class FrameDestination(
+  val label: String,
+  val outlineIcon: AppIcon,
+  val filledIcon: AppIcon,
+) {
+  HOME("Home", Icons.RoundedFilled.Home, Icons.Filled.Home),
+  MUSIC("Music", Icons.RoundedFilled.Audiotrack, Icons.Filled.Music),
+  LIBRARY("Library", Icons.RoundedFilled.VideoLibrary, Icons.Filled.Library),
+  RADAR("Radar", Icons.RoundedFilled.Explore, Icons.Filled.Radar),
+  SETTINGS("Settings", Icons.RoundedFilled.Settings, Icons.Filled.Settings),
 }
 
 internal fun visibleFrameDestinations(
@@ -123,7 +144,8 @@ fun FrameMainShell() {
   }
 
   val framePrefs = koinInject<FramePreferences>()
-  val navigation by framePrefs.navigation.collectAsState()
+  val navStyle by framePrefs.navBarStyle.collectAsState()
+  val scrollAwareNav by framePrefs.scrollAwareNavigation.collectAsState()
   val showMusicTab by framePrefs.showMusicTab.collectAsState()
   val showRadarTab by framePrefs.showRadarTab.collectAsState()
   val visibleDestinations =
@@ -145,11 +167,16 @@ fun FrameMainShell() {
   val safePage = pager.currentPage.coerceIn(0, (visibleDestinations.lastIndex).coerceAtLeast(0))
   val destination = visibleDestinations.getOrElse(safePage) { FrameDestination.HOME }
 
-  LaunchedEffect(destination) {
+  var scrollHidden by remember { mutableStateOf(false) }
+  var scrollDeltaAccum by remember { mutableFloatStateOf(0f) }
+
+  LaunchedEffect(destination, scrollAwareNav) {
     lastActiveDestination = destination
+    scrollHidden = false
+    scrollDeltaAccum = 0f
   }
 
-  // Keep the user anchored on the same logical tab when Music or Radar is shown/hidden.
+  // Keep the user anchored on the same logical tab when Music or Radar visibility changes.
   LaunchedEffect(visibleDestinations) {
     val targetIndex = visibleDestinations.indexOf(lastActiveDestination).takeIf { it >= 0 } ?: 0
     if (pager.currentPage != targetIndex) {
@@ -159,29 +186,138 @@ fun FrameMainShell() {
 
   fun navigateToDestination(target: FrameDestination) {
     val index = visibleDestinations.indexOf(target)
-    if (index >= 0) navigate(index)
+    if (index >= 0) {
+      scrollHidden = false
+      scrollDeltaAccum = 0f
+      navigate(index)
+    }
   }
+
+  val scrollAwareConnection =
+    remember(scrollAwareNav) {
+      object : NestedScrollConnection {
+        override fun onPreScroll(
+          available: Offset,
+          source: NestedScrollSource,
+        ): Offset {
+          if (!scrollAwareNav || source != NestedScrollSource.UserInput) return Offset.Zero
+          val dy = available.y
+          if (kotlin.math.abs(dy) < 0.5f) return Offset.Zero
+          if ((dy < 0f && scrollDeltaAccum > 0f) || (dy > 0f && scrollDeltaAccum < 0f)) {
+            scrollDeltaAccum = 0f
+          }
+          scrollDeltaAccum += dy
+          if (scrollDeltaAccum < -52f && !scrollHidden) {
+            scrollHidden = true
+            scrollDeltaAccum = 0f
+          } else if (scrollDeltaAccum > 28f && scrollHidden) {
+            scrollHidden = false
+            scrollDeltaAccum = 0f
+          }
+          return Offset.Zero
+        }
+      }
+    }
 
   var librarySection by rememberSaveable { mutableIntStateOf(0) }
   val isImeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
   val isSelectionOverlayActive = NavigationBarState.isInSelectionMode || NavigationBarState.shouldHideNavigationBar
-  val showNavIsland = !isImeOpen && !isSelectionOverlayActive
+  val showNavChrome = !isImeOpen && !isSelectionOverlayActive && !scrollHidden
   val reduceMotion = AppMotion.shouldReduceMotion()
-  val material = effectiveMaterial(navigation)
-  // Keep HazeState stable across IME transitions so NavigationPager never remounts or drops focus.
-  val backdrop = if (material != IslandMaterial.Solid) rememberHazeState() else null
+  val isStandardBar = navStyle == FrameNavBarStyle.STANDARD_BAR
+  val colors = FrameTheme.colors
 
   BackHandler(enabled = destination != FrameDestination.HOME) { navigateToDestination(FrameDestination.HOME) }
-  SideEffect { NavigationBarState.isNavBarVisible = showNavIsland }
+  SideEffect {
+    NavigationBarState.isNavBarVisible = !isImeOpen && !isSelectionOverlayActive
+    NavigationBarState.isStandardNavBar = isStandardBar
+    NavigationBarState.isScrollHidden = scrollAwareNav && scrollHidden && !isImeOpen && !isSelectionOverlayActive
+  }
   DisposableEffect(Unit) {
-    onDispose { NavigationBarState.isNavBarVisible = false }
+    onDispose {
+      NavigationBarState.isNavBarVisible = false
+      NavigationBarState.isScrollHidden = false
+    }
   }
 
+  // Reserve stable bottom inset padding so scroll-aware hiding never causes layout jumps.
+  val stableNavClearance =
+    if (isStandardBar) {
+      FrameSizes.NavBarHeight
+    } else {
+      FrameSizes.NavIslandHeight + 16.dp
+    }
+  val safeBottomInset =
+    with(LocalDensity.current) {
+      WindowInsets.safeDrawing.getBottom(this).toDp()
+    }
+  val miniPlayerExtra =
+    if (NavigationBarState.isMiniPlayerVisible) {
+      NavigationBarState.miniPlayerHeight + if (isStandardBar) 4.dp else 12.dp
+    } else {
+      0.dp
+    }
+  val tabBottomPadding = stableNavClearance + safeBottomInset + miniPlayerExtra
+
   Scaffold(
-    containerColor = wallpaperAwareBackgroundColor(),
-    bottomBar = {
+    containerColor = colors.background,
+    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+  ) { _ ->
+    Box(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .nestedScroll(scrollAwareConnection),
+    ) {
+      NavigationPager(
+        state = pager,
+        isMainNavigation = true,
+        beyondViewportPageCount = 0,
+        key = { page -> visibleDestinations.getOrElse(page) { FrameDestination.HOME }.name },
+        modifier = Modifier.fillMaxSize().imePadding(),
+      ) { page ->
+        val tab = visibleDestinations.getOrElse(page) { FrameDestination.HOME }
+        when (tab) {
+          FrameDestination.HOME -> FrameHomeTab(
+            onNavigateToLibrary = {
+              librarySection = it
+              navigateToDestination(FrameDestination.LIBRARY)
+            },
+            onNavigateToRadar = {
+              if (showRadarTab) {
+                navigateToDestination(FrameDestination.RADAR)
+              } else {
+                navigateToDestination(FrameDestination.SETTINGS)
+              }
+            },
+            bottomContentPadding = tabBottomPadding,
+          )
+          FrameDestination.MUSIC -> CompositionLocalProvider(LocalNavigationBarHeight provides tabBottomPadding) {
+            Box(
+              modifier =
+                Modifier
+                  .fillMaxSize()
+                  .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
+            ) {
+              MusicLibraryContent(modifier = Modifier.fillMaxSize())
+            }
+          }
+          FrameDestination.LIBRARY -> FrameLibraryTab(
+            selectedSection = librarySection,
+            onSectionSelected = { librarySection = it },
+            bottomContentPadding = tabBottomPadding,
+          )
+          FrameDestination.RADAR -> FrameRadarTab(
+            onOpenMetadataSettings = { navigateToDestination(FrameDestination.SETTINGS) },
+            bottomContentPadding = tabBottomPadding,
+          )
+          FrameDestination.SETTINGS -> FrameSettingsTab(bottomContentPadding = tabBottomPadding)
+        }
+      }
+
       AnimatedVisibility(
-        visible = showNavIsland,
+        visible = showNavChrome,
+        modifier = Modifier.align(Alignment.BottomCenter),
         enter =
           if (reduceMotion) {
             EnterTransition.None
@@ -197,207 +333,224 @@ fun FrameMainShell() {
               fadeOut(animationSpec = tween(120))
           },
       ) {
-        FrameNavigationIsland(
+        FrameBottomNavigation(
           destination = destination,
           onDestinationSelected = ::navigateToDestination,
+          style = navStyle,
           destinations = visibleDestinations,
-          style = navigation,
-          backdrop = backdrop,
+          inset = true,
           reportMetrics = true,
         )
       }
-    },
-  ) { padding ->
-    val miniPlayerExtra =
-      if (NavigationBarState.isMiniPlayerVisible) {
-        NavigationBarState.miniPlayerHeight + NavigationBarState.floatingBarSpacing
-      } else {
-        0.dp
-      }
-    val tabBottomPadding = padding.calculateBottomPadding() + miniPlayerExtra
+    }
+  }
+}
 
-    NavigationPager(
-      state = pager,
-      isMainNavigation = true,
-      beyondViewportPageCount = 0,
-      key = { page -> visibleDestinations.getOrElse(page) { FrameDestination.HOME }.name },
-      modifier = Modifier.fillMaxSize().imePadding().then(if (backdrop == null) Modifier else Modifier.hazeSource(backdrop)),
-    ) { page ->
-      val tab = visibleDestinations.getOrElse(page) { FrameDestination.HOME }
-      when (tab) {
-        FrameDestination.HOME -> FrameHomeTab(
-          onNavigateToLibrary = {
-            librarySection = it
-            navigateToDestination(FrameDestination.LIBRARY)
-          },
-          onNavigateToRadar = {
-            if (showRadarTab) {
-              navigateToDestination(FrameDestination.RADAR)
-            } else {
-              navigateToDestination(FrameDestination.SETTINGS)
-            }
-          },
-          bottomContentPadding = tabBottomPadding,
-        )
-        FrameDestination.MUSIC -> CompositionLocalProvider(LocalNavigationBarHeight provides NavigationBarState.bottomOverlayClearance) {
+/**
+ * Shared Frame navigation bar used in the live shell AND in Settings interactive previews.
+ *
+ * - Icons only (no visible text labels; accessibility labels preserved).
+ * - Inactive icons use Lucide outline in pure white (#FFFFFF).
+ * - Active icon switches to its matching filled variant inside a smooth sliding rounded capsule.
+ * - Zero Liquid Glass, zero blur, opaque dark surfaces only.
+ */
+@Composable
+internal fun FrameBottomNavigation(
+  destination: FrameDestination,
+  onDestinationSelected: (FrameDestination) -> Unit,
+  style: FrameNavBarStyle,
+  modifier: Modifier = Modifier,
+  destinations: List<FrameDestination> = FrameDestination.entries,
+  inset: Boolean = true,
+  reportMetrics: Boolean = false,
+) {
+  val colors = FrameTheme.colors
+  val density = LocalDensity.current
+  val reduceMotion = AppMotion.shouldReduceMotion()
+  val haptics = rememberAppHaptics()
+  val isIsland = style == FrameNavBarStyle.NAVIGATION_ISLAND
+  val selectedIndex = destinations.indexOf(destination).coerceAtLeast(0)
+
+  val animatedIndex by animateFloatAsState(
+    targetValue = selectedIndex.toFloat(),
+    animationSpec =
+      if (reduceMotion) {
+        snap()
+      } else {
+        spring(dampingRatio = 0.85f, stiffness = 560f)
+      },
+    label = "frame_nav_capsule_index",
+  )
+
+  val barContent: @Composable (Modifier) -> Unit = { containerModifier ->
+    BoxWithConstraints(
+      modifier =
+        containerModifier
+          .fillMaxWidth()
+          .height(if (isIsland) FrameSizes.NavIslandHeight else FrameSizes.NavBarHeight)
+          .padding(horizontal = if (isIsland) 8.dp else 10.dp),
+    ) {
+      val count = destinations.size.coerceAtLeast(1)
+      val slotWidth = maxWidth / count
+      val capsuleWidth = (slotWidth - 8.dp).coerceIn(46.dp, FrameSizes.NavCapsuleWidth)
+      val capsuleHeight = FrameSizes.NavCapsuleHeight
+      val capsuleLeftPx =
+        with(density) {
+          val slotCenterPx = slotWidth.toPx() * (animatedIndex + 0.5f)
+          (slotCenterPx - capsuleWidth.toPx() * 0.5f).roundToInt()
+        }
+
+      // Smooth sliding rounded capsule behind the active destination icon.
+      Box(
+        modifier =
+          Modifier
+            .align(Alignment.CenterStart)
+            .offset { IntOffset(capsuleLeftPx, 0) }
+            .size(width = capsuleWidth, height = capsuleHeight)
+            .clip(CircleShape)
+            .background(colors.selectedCapsule),
+      )
+
+      Row(
+        modifier = Modifier.fillMaxSize().selectableGroup(),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        destinations.forEach { tab ->
+          val selected = tab == destination
+          val interactionSource = remember(tab) { MutableInteractionSource() }
+          val iconTint by animateColorAsState(
+            targetValue = if (selected) colors.iconActive else colors.iconInactive,
+            animationSpec = if (reduceMotion) snap() else tween(160),
+            label = "frame_nav_icon_tint",
+          )
           Box(
             modifier =
               Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
+                .weight(1f)
+                .fillMaxHeight()
+                .appPressFeedback(interactionSource, pressedScale = 0.92f, reduceMotion = reduceMotion)
+                .semantics { contentDescription = tab.label }
+                .selectable(
+                  selected = selected,
+                  interactionSource = interactionSource,
+                  indication = null,
+                  role = Role.Tab,
+                  onClick = {
+                    if (!selected) haptics.tick()
+                    onDestinationSelected(tab)
+                  },
+                ),
+            contentAlignment = Alignment.Center,
           ) {
-            MusicLibraryContent(modifier = Modifier.fillMaxSize())
-          }
-        }
-        FrameDestination.LIBRARY -> FrameLibraryTab(
-          selectedSection = librarySection,
-          onSectionSelected = { librarySection = it },
-          bottomContentPadding = tabBottomPadding,
-        )
-        FrameDestination.RADAR -> FrameRadarTab(
-          onOpenMetadataSettings = { navigateToDestination(FrameDestination.SETTINGS) },
-          bottomContentPadding = tabBottomPadding,
-        )
-        FrameDestination.SETTINGS -> FrameSettingsTab(bottomContentPadding = tabBottomPadding)
-      }
-    }
-  }
-}
-
-@Composable
-internal fun effectiveMaterial(style: NavigationStyle): IslandMaterial {
-  val context = LocalContext.current
-  val lowRam = remember(context) { context.getSystemService(ActivityManager::class.java)?.isLowRamDevice == true }
-  return style.effectiveMaterial(Build.VERSION.SDK_INT, !lowRam && LocalView.current.isHardwareAccelerated)
-}
-
-@Composable
-internal fun FrameNavigationIsland(
-  destination: FrameDestination,
-  onDestinationSelected: (FrameDestination) -> Unit,
-  modifier: Modifier = Modifier,
-  style: NavigationStyle = koinInject<FramePreferences>().navigation.collectAsState().value,
-  backdrop: HazeState? = null,
-  inset: Boolean = true,
-  destinations: List<FrameDestination> = FrameDestination.entries,
-  reportMetrics: Boolean = false,
-) {
-  val floating = style.shape != IslandShape.Edge
-  val dockProgress = if (reportMetrics && floating) NavigationBarState.dockProgress.coerceIn(0f, 1f) else 0f
-  val baseRadius = when (style.shape) {
-    IslandShape.Capsule -> 32f
-    IslandShape.Rounded -> style.radius.toFloat()
-    IslandShape.Edge -> 0f
-  }
-  val topRadius = baseRadius * (1f - dockProgress) + 10f * dockProgress
-  val radius = when (style.shape) {
-    IslandShape.Capsule -> if (dockProgress > 0.01f) baseRadius else 999f
-    IslandShape.Rounded -> style.radius.toFloat()
-    IslandShape.Edge -> 0f
-  }
-  val shape =
-    when {
-      style.shape == IslandShape.Edge -> RoundedCornerShape(0.dp)
-      dockProgress > 0.01f ->
-        RoundedCornerShape(
-          topStart = topRadius.dp,
-          topEnd = topRadius.dp,
-          bottomStart = baseRadius.dp,
-          bottomEnd = baseRadius.dp,
-        )
-      style.shape == IslandShape.Capsule -> CircleShape
-      else -> RoundedCornerShape(baseRadius.dp)
-    }
-  val colors = MaterialTheme.colorScheme
-  val material = effectiveMaterial(style)
-  val density = LocalDensity.current
-  val reduceMotion = AppMotion.shouldReduceMotion()
-  val compactFiveTabs = destinations.size >= 5
-  Box(
-    modifier.fillMaxWidth()
-      .then(if (inset) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)) else Modifier)
-      .padding(horizontal = if (floating) style.margin.dp else 0.dp, vertical = if (floating) 4.dp else 0.dp),
-    contentAlignment = Alignment.Center,
-  ) {
-    Box(
-      Modifier
-        .then(if (floating) Modifier.widthIn(max = 460.dp) else Modifier)
-        .fillMaxWidth()
-        .then(
-          if (reportMetrics) {
-            Modifier.onGloballyPositioned { coords ->
-              val bounds = coords.boundsInRoot()
-              with(density) {
-                NavigationBarState.updateNavigationMetrics(
-                  height = coords.size.height.toDp(),
-                  bottomSpacing = if (floating) 4.dp else 0.dp,
-                  width = coords.size.width.toDp(),
-                  leftOffset = bounds.left.toDp(),
-                )
-              }
-            }
-          } else {
-            Modifier
-          },
-        )
-        .clip(shape),
-    ) {
-      if (material == IslandMaterial.Solid || backdrop == null) {
-        Box(Modifier.matchParentSize().background(colors.surfaceContainerHigh))
-      } else {
-        NavigationGlassSurface(backdrop, colors.surfaceContainer, style.intensity / 100f, Modifier.matchParentSize(), shape,
-          radius, style.opacity / 100f, style.blur * (0.5f + style.intensity / 100f), style.highlight / 100f, material == IslandMaterial.Liquid)
-      }
-      Row(Modifier.selectableGroup().padding(horizontal = if (compactFiveTabs) 3.dp else 4.dp)) {
-        for (tab in destinations) {
-          val selected = tab == destination
-          val showLabel = style.labels == IslandLabels.Always || (style.labels == IslandLabels.Active && selected)
-          val pill = selected && style.indicator == IslandIndicator.Pill
-          val pillBg by animateColorAsState(
-            targetValue = if (pill) colors.primaryContainer else Color.Transparent,
-            animationSpec = tween(if (reduceMotion) 0 else 180),
-            label = "nav_pill_bg",
-          )
-          val iconTint by animateColorAsState(
-            targetValue = if (pill) colors.onPrimaryContainer else if (selected) colors.primary else colors.onSurfaceVariant,
-            animationSpec = tween(if (reduceMotion) 0 else 180),
-            label = "nav_icon_tint",
-          )
-          Column(
-            modifier = Modifier.weight(1f).heightIn(min = style.height.dp).clip(CircleShape).selectable(
-              selected = selected, role = Role.Tab, onClick = { onDestinationSelected(tab) },
-            ).padding(vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally,
-          ) {
-            Box(
-              Modifier
-                .size(width = if (compactFiveTabs) 42.dp else 46.dp, height = 26.dp)
-                .clip(CircleShape)
-                .background(pillBg),
-              contentAlignment = Alignment.Center,
-            ) {
+            AnimatedContent(
+              targetState = selected,
+              transitionSpec = {
+                if (reduceMotion) {
+                  EnterTransition.None togetherWith ExitTransition.None
+                } else {
+                  (fadeIn(tween(140)) + scaleIn(tween(160), initialScale = 0.88f)) togetherWith
+                    (fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.92f))
+                }
+              },
+              label = "frame_nav_icon_state",
+            ) { isSelected ->
               Icon(
-                tab.icon,
-                contentDescription = if (showLabel) null else tab.label,
-                modifier = Modifier.size(20.dp),
+                imageVector = if (isSelected) tab.filledIcon else tab.outlineIcon,
+                contentDescription = null,
+                modifier = Modifier.size(22.dp),
                 tint = iconTint,
               )
             }
-            if (showLabel) {
-              Text(
-                tab.label,
-                style = MaterialTheme.typography.labelSmall,
-                maxLines = 1,
-                color = if (selected) colors.onSurface else colors.onSurfaceVariant,
-                overflow = TextOverflow.Ellipsis,
-              )
-            }
-            if (selected && style.indicator == IslandIndicator.Dot) {
-              Box(Modifier.size(4.dp).background(colors.primary, CircleShape))
-            }
           }
         }
+      }
+    }
+  }
+
+  if (isIsland) {
+    Box(
+      modifier =
+        modifier
+          .fillMaxWidth()
+          .then(
+            if (inset) {
+              Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+            } else {
+              Modifier
+            },
+          )
+          .padding(horizontal = 16.dp, vertical = 8.dp),
+      contentAlignment = Alignment.Center,
+    ) {
+      Box(
+        modifier =
+          Modifier
+            .widthIn(max = 420.dp)
+            .fillMaxWidth()
+            .then(
+              if (reportMetrics) {
+                Modifier.onGloballyPositioned { coords ->
+                  val bounds = coords.boundsInRoot()
+                  with(density) {
+                    NavigationBarState.updateNavigationMetrics(
+                      height = coords.size.height.toDp(),
+                      bottomSpacing = 8.dp,
+                      width = coords.size.width.toDp(),
+                      leftOffset = bounds.left.toDp(),
+                    )
+                  }
+                }
+              } else {
+                Modifier
+              },
+            )
+            .clip(CircleShape)
+            .background(colors.surfaceSecondary)
+            .border(1.dp, colors.borderSubtle, CircleShape),
+      ) {
+        barContent(Modifier)
+      }
+    }
+  } else {
+    val safeBottomInsetDp = with(density) { WindowInsets.safeDrawing.getBottom(this).toDp() }
+    Column(
+      modifier =
+        modifier
+          .fillMaxWidth()
+          .background(colors.background)
+          .then(
+            if (reportMetrics) {
+              Modifier.onGloballyPositioned { coords ->
+                val bounds = coords.boundsInRoot()
+                with(density) {
+                  val barOnlyHeight = (coords.size.height.toDp() - safeBottomInsetDp).coerceAtLeast(FrameSizes.NavBarHeight)
+                  NavigationBarState.updateNavigationMetrics(
+                    height = barOnlyHeight,
+                    bottomSpacing = 0.dp,
+                    width = coords.size.width.toDp(),
+                    leftOffset = bounds.left.toDp(),
+                  )
+                }
+              }
+            } else {
+              Modifier
+            },
+          ),
+    ) {
+      HorizontalDivider(thickness = 0.75.dp, color = colors.divider)
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .then(
+              if (inset) {
+                Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+              } else {
+                Modifier
+              },
+            ),
+      ) {
+        barContent(Modifier)
       }
     }
   }

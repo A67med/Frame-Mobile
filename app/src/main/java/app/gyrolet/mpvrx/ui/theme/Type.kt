@@ -25,165 +25,66 @@ import java.util.Locale
 
 val SystemTypography = Typography().withExpressiveEmphasis()
 
-private const val GOOGLE_SANS_ROUNDED_AXIS = 100f
-
-@OptIn(ExperimentalTextApi::class)
-val GoogleSansRounded =
-  FontFamily(
-    Font(
-      resId = R.font.gflex_variable,
-      weight = FontWeight.Thin,
-      variationSettings =
-        FontVariation.Settings(
-          FontVariation.weight(FontWeight.Thin.weight),
-          FontVariation.Setting("ROND", GOOGLE_SANS_ROUNDED_AXIS),
-        ),
-    ),
-    Font(
-      resId = R.font.gflex_variable,
-      weight = FontWeight.ExtraLight,
-      variationSettings =
-        FontVariation.Settings(
-          FontVariation.weight(FontWeight.ExtraLight.weight),
-          FontVariation.Setting("ROND", GOOGLE_SANS_ROUNDED_AXIS),
-        ),
-    ),
-    Font(
-      resId = R.font.gflex_variable,
-      weight = FontWeight.Light,
-      variationSettings =
-        FontVariation.Settings(
-          FontVariation.weight(FontWeight.Light.weight),
-          FontVariation.Setting("ROND", GOOGLE_SANS_ROUNDED_AXIS),
-        ),
-    ),
-    Font(
-      resId = R.font.gflex_variable,
-      weight = FontWeight.Normal,
-      variationSettings =
-        FontVariation.Settings(
-          FontVariation.weight(FontWeight.Normal.weight),
-          FontVariation.Setting("ROND", GOOGLE_SANS_ROUNDED_AXIS),
-        ),
-    ),
-    Font(
-      resId = R.font.gflex_variable,
-      weight = FontWeight.Medium,
-      variationSettings =
-        FontVariation.Settings(
-          FontVariation.weight(FontWeight.Medium.weight),
-          FontVariation.Setting("ROND", GOOGLE_SANS_ROUNDED_AXIS),
-        ),
-    ),
-    Font(
-      resId = R.font.gflex_variable,
-      weight = FontWeight.SemiBold,
-      variationSettings =
-        FontVariation.Settings(
-          FontVariation.weight(FontWeight.SemiBold.weight),
-          FontVariation.Setting("ROND", GOOGLE_SANS_ROUNDED_AXIS),
-        ),
-    ),
-    Font(
-      resId = R.font.gflex_variable,
-      weight = FontWeight.Bold,
-      variationSettings =
-        FontVariation.Settings(
-          FontVariation.weight(FontWeight.Bold.weight),
-          FontVariation.Setting("ROND", GOOGLE_SANS_ROUNDED_AXIS),
-        ),
-    ),
-    Font(
-      resId = R.font.gflex_variable,
-      weight = FontWeight.ExtraBold,
-      variationSettings =
-        FontVariation.Settings(
-          FontVariation.weight(FontWeight.ExtraBold.weight),
-          FontVariation.Setting("ROND", GOOGLE_SANS_ROUNDED_AXIS),
-        ),
-    ),
-    Font(
-      resId = R.font.gflex_variable,
-      weight = FontWeight.Black,
-      variationSettings =
-        FontVariation.Settings(
-          FontVariation.weight(FontWeight.Black.weight),
-          FontVariation.Setting("ROND", GOOGLE_SANS_ROUNDED_AXIS),
-        ),
-    ),
-  )
+private const val INTER_OPTICAL_SIZE_DEFAULT = 14f
 
 /**
- * Display cut of the bundled Google Sans Flex variable font.
- *
- * The wider, lightly slanted axis mix gives app headings and hero copy a recognizable expressive
- * voice; body text keeps [GoogleSansRounded] for readability and predictable fallback. Multiple
- * weight instances keep the variable axes intentional instead of relying on synthetic bolding.
+ * Inter variable typeface for Frame Mobile.
+ * Uses clean optical sizing and exact weight instances; non-Latin scripts (including Arabic)
+ * automatically fall back to system SansSerif via [fontFamilyForText] and Android font fallback.
  */
 @OptIn(ExperimentalTextApi::class)
-val GoogleSansExpressiveDisplay =
+val FrameInterFontFamily =
   FontFamily(
     Font(
-      resId = R.font.gflex_variable,
+      resId = R.font.inter_variable,
+      weight = FontWeight.Thin,
+      variationSettings = FontVariation.Settings(FontVariation.weight(FontWeight.Thin.weight)),
+    ),
+    Font(
+      resId = R.font.inter_variable,
+      weight = FontWeight.ExtraLight,
+      variationSettings = FontVariation.Settings(FontVariation.weight(FontWeight.ExtraLight.weight)),
+    ),
+    Font(
+      resId = R.font.inter_variable,
+      weight = FontWeight.Light,
+      variationSettings = FontVariation.Settings(FontVariation.weight(FontWeight.Light.weight)),
+    ),
+    Font(
+      resId = R.font.inter_variable,
+      weight = FontWeight.Normal,
+      variationSettings = FontVariation.Settings(FontVariation.weight(FontWeight.Normal.weight)),
+    ),
+    Font(
+      resId = R.font.inter_variable,
       weight = FontWeight.Medium,
-      variationSettings =
-        FontVariation.Settings(
-          FontVariation.weight(FontWeight.Medium.weight),
-          FontVariation.width(110f),
-          FontVariation.slant(-4f),
-          FontVariation.Setting("GRAD", 60f),
-          FontVariation.Setting("ROND", GOOGLE_SANS_ROUNDED_AXIS),
-        ),
+      variationSettings = FontVariation.Settings(FontVariation.weight(FontWeight.Medium.weight)),
     ),
     Font(
-      resId = R.font.gflex_variable,
+      resId = R.font.inter_variable,
       weight = FontWeight.SemiBold,
-      variationSettings =
-        FontVariation.Settings(
-          FontVariation.weight(FontWeight.SemiBold.weight),
-          FontVariation.width(111f),
-          FontVariation.slant(-4f),
-          FontVariation.Setting("GRAD", 70f),
-          FontVariation.Setting("ROND", GOOGLE_SANS_ROUNDED_AXIS),
-        ),
+      variationSettings = FontVariation.Settings(FontVariation.weight(FontWeight.SemiBold.weight)),
     ),
     Font(
-      resId = R.font.gflex_variable,
+      resId = R.font.inter_variable,
       weight = FontWeight.Bold,
-      variationSettings =
-        FontVariation.Settings(
-          FontVariation.weight(FontWeight.Bold.weight),
-          FontVariation.width(112f),
-          FontVariation.slant(-4f),
-          FontVariation.Setting("GRAD", 80f),
-          FontVariation.Setting("ROND", GOOGLE_SANS_ROUNDED_AXIS),
-        ),
+      variationSettings = FontVariation.Settings(FontVariation.weight(FontWeight.Bold.weight)),
     ),
     Font(
-      resId = R.font.gflex_variable,
+      resId = R.font.inter_variable,
       weight = FontWeight.ExtraBold,
-      variationSettings =
-        FontVariation.Settings(
-          FontVariation.weight(FontWeight.ExtraBold.weight),
-          FontVariation.width(112f),
-          FontVariation.slant(-3f),
-          FontVariation.Setting("GRAD", 90f),
-          FontVariation.Setting("ROND", GOOGLE_SANS_ROUNDED_AXIS),
-        ),
+      variationSettings = FontVariation.Settings(FontVariation.weight(FontWeight.ExtraBold.weight)),
     ),
     Font(
-      resId = R.font.gflex_variable,
+      resId = R.font.inter_variable,
       weight = FontWeight.Black,
-      variationSettings =
-        FontVariation.Settings(
-          FontVariation.weight(FontWeight.Black.weight),
-          FontVariation.width(112f),
-          FontVariation.slant(-2f),
-          FontVariation.Setting("GRAD", 100f),
-          FontVariation.Setting("ROND", GOOGLE_SANS_ROUNDED_AXIS),
-        ),
+      variationSettings = FontVariation.Settings(FontVariation.weight(FontWeight.Black.weight)),
     ),
   )
+
+val GoogleSansRounded = FrameInterFontFamily
+
+val GoogleSansExpressiveDisplay = FrameInterFontFamily
 
 fun typographyWithFontFamily(
   fontFamily: FontFamily,

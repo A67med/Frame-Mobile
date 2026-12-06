@@ -48,18 +48,19 @@ fun AppDropdownMenu(
   border: BorderStroke? = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
   content: @Composable ColumnScope.() -> Unit,
 ) {
+  val frameColors = com.a67med.frame.theme.FrameTheme.colors
   androidx.compose.material3.DropdownMenu(
     expanded = expanded,
     onDismissRequest = onDismissRequest,
-    modifier = modifier.heightIn(max = AppComboBoxDefaults.MenuMaxHeight).widthIn(min = 200.dp, max = 320.dp),
+    modifier = modifier.heightIn(max = AppComboBoxDefaults.MenuMaxHeight).widthIn(min = 196.dp, max = 300.dp),
     offset = offset,
     scrollState = scrollState,
     properties = properties,
-    shape = shape,
-    containerColor = containerColor,
-    tonalElevation = tonalElevation,
-    shadowElevation = shadowElevation,
-    border = border,
+    shape = com.a67med.frame.theme.FrameRadius.CardShape,
+    containerColor = frameColors.surfacePanel,
+    tonalElevation = 0.dp,
+    shadowElevation = 4.dp,
+    border = BorderStroke(1.dp, frameColors.borderSubtle),
     content = content,
   )
 }

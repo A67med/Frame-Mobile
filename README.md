@@ -1,6 +1,6 @@
 # Frame Mobile
 
-**A local-first Android library and player for movies, TV and music.** Organize the folders you already have, pick up where you left off, and play video and audio with libmpv.
+**A local-first Android library and player for movies, TV and music.** Organize the folders you already have, pick up where you left off, and play video and audio with libmpv in a minimal, AMOLED-first Frame interface.
 
 **[Download for Android][latest]** · [Release notes][releases]
 
@@ -10,44 +10,54 @@
 
 1. Download the signed **ARM64 Standard APK** from the [latest release][latest]. Frame requires Android 8.0 or later and an ARM64 device.
 2. From **Home**, use **Open file** to play a local video or **Stream URL** when you have a direct video link.
-3. To build a library, grant access to your movie and TV folders during setup or in **Settings → Video library → Video source folders**. Add audio folders separately under **Settings → Music library & player**.
+3. To build a library, grant access to your movie and TV folders during setup or in **Settings → Library → Video source folders**. Add audio folders separately under **Settings → Music → Source folders**.
 
-Frame keeps your library, history and playback progress on the device. Playback from local files works offline. Online discovery, metadata, subtitles and lyrics use their respective services when available.
+Frame keeps your library, history and playback progress on the device. Playback from local files works offline. Online discovery, metadata, subtitles, AI subtitle translation and lyrics use their respective services when configured and available.
 
 ## Watch
 
 Home puts unfinished titles within reach. Library groups episodes by show and separates movies, TV and history. Filter by category, sort your collection, or jump back into a title with Quick Resume.
 
-![Frame's landscape libmpv video player with a seek bar, track controls, subtitles and picture-in-picture](docs/assets/readme/showcase/video-playback.webp)
+![Frame's landscape libmpv video player with a minimal seekbar, Lucide controls, and MX-style right-edge side panels](docs/assets/readme/showcase/video-playback.webp)
 
-Choose audio and subtitle tracks, adjust subtitle styling and timing, or keep video playing in picture-in-picture. The player supports hardware decoding, HDR on compatible displays, and configurable shaders. It can use embedded subtitles, local subtitle files, and online subtitle search.
+In landscape playback, **Audio**, **Subtitles**, and **More** open as clean right-edge side panels without pausing playback. Choose tracks, adjust subtitle styling and timing, translate subtitles directly via **AI Subtitle Translation**, or keep video playing in picture-in-picture. The player supports hardware decoding, HDR on compatible displays, and configurable shaders.
 
 ## Listen
 
-Browse the music folders you select by song, album, artist or folder. Choose which sections appear, save playlists and favorites, and follow synchronized lyrics in the full-screen player. Use the Mini-Player across tabs, or configure gapless playback, crossfade and the equalizer.
+Browse the music folders you select by song, album, artist, playlist or folder. Choose which sections appear, save playlists and favorites, and follow synchronized lyrics in the full-screen player. Now Playing pairs a minimal AMOLED canvas (with optional dynamic album colors) with an interactive sculpted progress bar, clean transport controls, a Mini-Player adapted to your navigation style, gapless playback, crossfade and an equalizer.
 
 ![Frame's local music library, full-screen Now Playing controls, and synchronized lyrics view](docs/assets/readme/showcase/music.webp)
 
 MusicBrainz and Cover Art Archive can enrich track information and fill in missing album art. Starting a video pauses active music and restores the queue and position when you leave the video player.
 
+## Home-screen widgets
+
+Frame provides four dedicated Android home-screen video widgets alongside its independent music widgets:
+
+- **Continue Watching (4×2):** Resume your latest unfinished movie or episode directly at its saved position.
+- **Continue Watching Collection (4×2):** Quick access to up to three unfinished titles at once.
+- **Next Episode (2×2):** Jump into the next locally available episode of your current series.
+- **Surprise Me (2×2):** Pick an unwatched local movie with one-tap shuffle and play.
+
 ## Explore
 
-Radar surfaces trending films, digital releases and upcoming titles. Matched library titles can open details with a synopsis, credits and recommendations, with links to IMDb, Letterboxd and Rotten Tomatoes where available.
+Radar surfaces trending films, digital releases and upcoming titles. Matched library titles open details with a synopsis, credits and recommendations, with links to IMDb, Letterboxd and Rotten Tomatoes where available.
 
 ![Radar's featured film carousel beside a movie detail screen with cast and external links](docs/assets/readme/showcase/radar-details.webp)
 
 ### Connect optional services
 
-- **TMDB** adds video metadata, artwork and Radar browsing. In **Settings → Subtitles & metadata → TMDB**, enter a v3 API key or a v4 Read Access Token. [TMDB API settings](https://www.themoviedb.org/settings/api)
-- **OpenSubtitles** adds online subtitle search. In **Settings → Subtitles & metadata → OpenSubtitles**, enter your consumer API key. You can also add your OpenSubtitles.com account for authenticated searches. [Manage OpenSubtitles API consumers](https://www.opensubtitles.com/en/consumers)
+- **TMDB** adds video metadata, artwork and Radar browsing. In **Settings → Integrations → TMDB**, enter a v3 API key or a v4 Read Access Token. [TMDB API settings](https://www.themoviedb.org/settings/api)
+- **OpenSubtitles** adds online subtitle search. In **Settings → Integrations → OpenSubtitles**, enter your consumer API key. You can also add your OpenSubtitles.com account for authenticated searches. [Manage OpenSubtitles API consumers](https://www.opensubtitles.com/en/consumers)
+- **AI Subtitle Translation** configures your preferred AI provider and model in **Settings → Subtitles → AI subtitle translation** and lets you translate subtitle tracks directly inside the video player.
 
 ## Personalize
 
-**Theme Studio** offers built-in palettes, Material You, light, dark and AMOLED modes, and controls for typography, spacing and the navigation island. Use Settings Search to jump to a specific control. The Music and Radar tabs can each be hidden.
+In **Settings → General → Appearance & navigation**, switch between **Frame Black** (true AMOLED black default) and **Material You** (dynamic system accents on AMOLED black), choose between the standard icon-only **Navigation Bar** and the floating **Navigation Island** with a live interactive preview, or enable optional **Scroll-aware navigation**. Use **Settings Search** to jump directly to any option. The Music and Radar tabs can each be shown or hidden independently.
 
-![Frame Settings with a search button, a Theme Studio card and grouped navigation, music and video library controls](docs/assets/readme/showcase/settings.webp)
+![Frame Settings with 8-category architecture, General live appearance and navigation previews, and Settings Search](docs/assets/readme/showcase/settings.webp)
 
-The showcase uses [device captures](docs/assets/readme/captures/) from [Frame Mobile v0.5.0][showcase-release]. Check for compatible updates in **Settings → About Frame**.
+Check for compatible updates in **Settings → About Frame**.
 
 ## Build from source
 
@@ -75,10 +85,9 @@ APKs are written under `app/build/outputs/apk/standard/`. The in-app updater mat
 
 ## License and credits
 
-Frame Mobile is built with Kotlin, Jetpack Compose, Room and libmpv. It is derived from [mpvRx](https://github.com/Riteshp2001/mpvRx) and distributed under the [GNU Affero General Public License v3.0 or later](LICENSE). See [third-party and upstream notices](NOTICE.md).
+Frame Mobile is built with Kotlin, Jetpack Compose, Room, Lucide Icons, Inter, and libmpv. It is derived from [mpvRx](https://github.com/Riteshp2001/mpvRx) and distributed under the [GNU Affero General Public License v3.0 or later](LICENSE). See [third-party and upstream notices](NOTICE.md).
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 [latest]: https://github.com/A67med/Frame-Mobile/releases/latest
 [releases]: https://github.com/A67med/Frame-Mobile/releases
-[showcase-release]: https://github.com/A67med/Frame-Mobile/releases/tag/v0.5.0

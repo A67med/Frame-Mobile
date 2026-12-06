@@ -64,6 +64,12 @@ object NavigationBarState {
   // Includes both navigation styles, but not bars belonging to a covered screen.
   var isNavBarVisible: Boolean by mutableStateOf(false)
 
+  // True when Frame's default Standard Bottom Bar is active; false for Navigation Island.
+  var isStandardNavBar: Boolean by mutableStateOf(true)
+
+  // True when optional scroll-aware navigation has smoothly tucked the chrome away.
+  var isScrollHidden: Boolean by mutableStateOf(false)
+
   var isDualPaneLayout: Boolean by mutableStateOf(false)
     internal set
 
@@ -219,14 +225,15 @@ object NavigationBarState {
 
 @Composable
 internal fun rememberMiniPlayerShape(): RoundedCornerShape {
-  val topCorner = 22.dp
-  val joiningCorner =
-    topCorner * (1f - NavigationBarState.dockProgress) +
-      NavigationBarState.connectedDockCorner * NavigationBarState.dockProgress
+  if (NavigationBarState.isStandardNavBar && NavigationBarState.isNavBarVisible) {
+    return RoundedCornerShape(0.dp)
+  }
+  val topCorner = 20.dp
+  val bottomCorner = 20.dp
   return RoundedCornerShape(
     topStart = CornerSize(topCorner),
     topEnd = CornerSize(topCorner),
-    bottomStart = CornerSize(joiningCorner),
-    bottomEnd = CornerSize(joiningCorner),
+    bottomStart = CornerSize(bottomCorner),
+    bottomEnd = CornerSize(bottomCorner),
   )
 }

@@ -162,6 +162,18 @@ fun PlayerSheets(
 
       val subtitlesOff = subtitles.none { isSubtitleSelected(it.id) }
 
+      val aiConfigured = remember(aiEnabled, translationEnabled) { viewModel.isAiTranslationConfigured() }
+      val aiProviderSummary = remember(aiEnabled, translationEnabled) { viewModel.aiTranslationProviderSummary() }
+      val openAiSettings: () -> Unit = {
+        onDismissRequest()
+        context.startActivity(
+          Intent(context, app.gyrolet.mpvrx.MainActivity::class.java).apply {
+            putExtra(app.gyrolet.mpvrx.MainActivity.EXTRA_OPEN_SETTINGS_SCREEN, app.gyrolet.mpvrx.MainActivity.SETTINGS_DEST_AI)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+          },
+        )
+      }
+
       SubtitlesSheet(
         tracks = subtitles.toImmutableList(),
         onToggleSubtitle = { id ->
@@ -185,7 +197,10 @@ fun PlayerSheets(
         translationProgress = translationProgress,
         translationStatus = translationStatus,
         realtimeSubsStatus = realtimeSubsStatus,
-        translationEnabled = aiEnabled && translationEnabled,
+        translationEnabled = aiConfigured,
+        aiConfigured = aiConfigured,
+        aiProviderSummary = aiProviderSummary,
+        onOpenAiSettings = openAiSettings,
         isGeneratingSubtitles = isGeneratingSubtitles,
         isRealtimeSubsActive = isRealtimeSubsActive,
         realtimeSubsProgress = realtimeSubsProgress,
@@ -201,7 +216,6 @@ fun PlayerSheets(
           setTrackSelectionId("sid", null)
           setTrackSelectionId("secondary-sid", null)
           subtitlesPreferences.autoEnableSubtitles.set(false)
-
         },
       )
     }

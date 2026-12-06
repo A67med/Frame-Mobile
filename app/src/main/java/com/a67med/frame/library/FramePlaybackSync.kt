@@ -71,6 +71,7 @@ class FramePlaybackSync(
     record(uri, title, state, audio)
     PlaybackStateEvents.notifyChanged(identity)
     revision++
+    if (!audio) com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
   }
 
   private fun identities(entry: WatchProgressEntity): Set<String> = buildSet {
@@ -122,6 +123,7 @@ class FramePlaybackSync(
       }
     }
     revision++
+    com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
     Unit
   }
 

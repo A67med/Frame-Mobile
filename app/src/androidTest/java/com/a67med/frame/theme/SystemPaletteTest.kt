@@ -41,9 +41,8 @@ class SystemPaletteTest {
     val store = AndroidPreferenceStore(context, prefs)
     try {
       val presets = AppTheme.entries.filterNot { it.isDynamic }
-      assertEquals(listOf("Default", "La La Land", "Dracula", "Arctic Bloom", "Verdant Atelier"),
-        presets.map { context.getString(it.titleRes) })
-      for (obsolete in listOf("Dune", "LaLaLand", "Dracula", "Lavender", "Zodiac", "unknown")) {
+      assertEquals(listOf("Frame Black"), presets.map { context.getString(it.titleRes) })
+      for (obsolete in listOf("CinemaLaLaLand", "ClassicDracula", "ArcticBloom", "VerdantAtelier", "Dune", "unknown")) {
         prefs.edit().putString("app_theme", obsolete).putInt("frame_theme_corner_radius_dp", 19).commit()
         assertEquals(AppTheme.Frame, AppearancePreferences(store, context).appTheme.get())
         assertEquals("Frame", prefs.getString("app_theme", null))
@@ -65,11 +64,11 @@ class SystemPaletteTest {
     val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
     val store = AndroidPreferenceStore(context, prefs)
     try {
-      val legacy = AppTheme.VerdantAtelier.toCustomTheme("Legacy")
+      val legacy = AppTheme.Frame.toCustomTheme("Legacy")
       store.getString("custom_theme", "").set(legacy.serialize())
+      store.getString("selected_custom_theme_name", "").set(legacy.name)
       val migrated = AppearancePreferences(store, context)
-      assertEquals(legacy.name, migrated.selectedCustomThemeName.get())
-      migrated.selectedCustomThemeName.set("")
+      assertEquals("", migrated.selectedCustomThemeName.get())
       migrated.appTheme.set(AppTheme.Dynamic)
       assertEquals("", AppearancePreferences(store, context).selectedCustomThemeName.get())
     } finally {

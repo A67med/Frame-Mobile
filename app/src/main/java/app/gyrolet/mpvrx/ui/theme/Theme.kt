@@ -32,6 +32,12 @@ import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.RippleConfiguration
+import com.a67med.frame.theme.DefaultFrameBlackColors
+import com.a67med.frame.theme.FrameColors
+import com.a67med.frame.theme.LocalFrameColors
+import com.a67med.frame.theme.frameRippleConfiguration
+import com.a67med.frame.theme.resolveFrameColors
+import com.a67med.frame.theme.toMaterialColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -287,81 +293,39 @@ fun MpvrxTheme(
   content: @Composable () -> Unit,
 ) {
   val preferences = koinInject<AppearancePreferences>()
-  val darkMode by preferences.darkMode.collectAsState()
-  val amoledMode by preferences.amoledMode.collectAsState()
   val appTheme by preferences.appTheme.collectAsState()
-  val customTheme by preferences.customTheme.collectAsState()
-  val selectedCustomThemeName by preferences.selectedCustomThemeName.collectAsState()
   val useSystemFont by preferences.useSystemFont.collectAsState()
-  val googleFontFamily by preferences.googleFontFamily.collectAsState()
-  val googleFontRevision by preferences.googleFontRevision.collectAsState()
-  val googleFontsRepository =
-    if (loadDownloadedFonts) koinInject<GoogleFontsRepository>() else null
-  val darkTheme = isSystemInDarkTheme()
   val configuration = LocalConfiguration.current
   val context = LocalContext.current
   val localeNeedsSystemFont =
     remember(configuration) {
       localeRequiresSystemFont(configuration.locales[0])
     }
-  val downloadedFontFamily =
-    remember(googleFontFamily, googleFontRevision, googleFontsRepository) {
-      googleFontFamily
-        .takeIf { it.isNotBlank() }
-        ?.let {
-          googleFontsRepository
-            ?.fontFile(it)
-            ?.let { file ->
-              runCatching { FontFamily(Typeface.createFromFile(file)) }
-                .onFailure { Log.w("MpvrxTheme", "Could not load downloaded app font", it) }
-                .getOrNull()
-            }
-        }
-    }
   val resolvedFontFamily =
-    when {
-      useSystemFont || localeNeedsSystemFont -> FontFamily.SansSerif
-      downloadedFontFamily != null -> downloadedFontFamily
-      else -> GoogleSansRounded
-    }
+    if (useSystemFont || localeNeedsSystemFont) FontFamily.SansSerif else FrameInterFontFamily
   val typography =
-    remember(resolvedFontFamily, downloadedFontFamily, useSystemFont, localeNeedsSystemFont) {
+    remember(resolvedFontFamily, useSystemFont, localeNeedsSystemFont) {
       if (useSystemFont || localeNeedsSystemFont) {
         SystemTypography
       } else {
         typographyWithFontFamily(
           fontFamily = resolvedFontFamily,
-          displayFontFamily =
-            if (downloadedFontFamily == null) {
-              GoogleSansExpressiveDisplay
-            } else {
-              resolvedFontFamily
-            },
+          displayFontFamily = resolvedFontFamily,
         )
       }
     }
   val emphasizedTypography = remember(typography) { emphasizedTypography(typography) }
 
-  val useDarkTheme =
-    when (darkMode) {
-      DarkMode.Dark -> true
-      DarkMode.Light -> false
-      DarkMode.System -> darkTheme
+  val useMaterialYou = appTheme.isDynamic
+  val frameColors: FrameColors =
+    remember(context, configuration, useMaterialYou) {
+      resolveFrameColors(context, useMaterialYou = useMaterialYou)
     }
-  val customThemeDefinition = remember(customTheme, selectedCustomThemeName) {
-    CustomThemeDefinition.parseCollection(customTheme).firstOrNull { it.name == selectedCustomThemeName }
-  }
-  val darkColorScheme = remember(context, configuration, appTheme, customThemeDefinition, amoledMode) {
-    resolveAppColorScheme(context, appTheme, customThemeDefinition, useDarkTheme = true, amoledMode = amoledMode)
-  }
   val colorScheme =
-    if (useDarkTheme) {
-      darkColorScheme
-    } else {
-      remember(context, configuration, appTheme, customThemeDefinition) {
-        resolveAppColorScheme(context, appTheme, customThemeDefinition, useDarkTheme = false, amoledMode = false)
-      }
+    remember(frameColors) {
+      frameColors.toMaterialColorScheme()
     }
+  val rippleConfig = remember(frameColors) { frameRippleConfiguration(frameColors) }
 
   // Provide theme transition state first, OUTSIDE MaterialExpressiveTheme
   CompositionLocalProvider(
@@ -370,10 +334,9 @@ fun MpvrxTheme(
     LocalMotionPolicy provides rememberMotionPolicy(),
     LocalAppFontFamily provides resolvedFontFamily,
     LocalEmphasizedTypography provides emphasizedTypography,
-    LocalDarkAppColorScheme provides darkColorScheme,
-    LocalMediaStatusColors provides if (appTheme == AppTheme.ClassicDracula && customThemeDefinition == null) {
-      if (useDarkTheme) DraculaDarkStatus else DraculaLightStatus
-    } else null,
+    LocalDarkAppColorScheme provides colorScheme,
+    LocalFrameColors provides frameColors,
+    LocalMediaStatusColors provides null,
   ) {
     ThemeTransitionContent {
       MaterialExpressiveTheme(
@@ -382,12 +345,14 @@ fun MpvrxTheme(
         shapes = AppShapes,
         motionScheme = MotionScheme.expressive(),
         content = {
-          app.gyrolet.mpvrx.ui.utils.ProvideAppHaptics {
-            if (hostToasts) {
-              app.gyrolet.mpvrx.ui.components
-                .AppToastHost(content)
-            } else {
-              content()
+          CompositionLocalProvider(LocalRippleConfiguration provides rippleConfig) {
+            app.gyrolet.mpvrx.ui.utils.ProvideAppHaptics {
+              if (hostToasts) {
+                app.gyrolet.mpvrx.ui.components
+                  .AppToastHost(content)
+              } else {
+                content()
+              }
             }
           }
         },
@@ -402,22 +367,7 @@ internal fun resolveAppColorScheme(
   customTheme: CustomThemeDefinition?,
   useDarkTheme: Boolean,
   amoledMode: Boolean,
-): ColorScheme {
-  if (customTheme != null) {
-    return if (useDarkTheme) customTheme.darkColorScheme(amoledMode) else customTheme.lightColorScheme()
-  }
-  if (appTheme.isDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-    systemColorScheme(context, useDarkTheme)?.let { scheme ->
-      return if (useDarkTheme && amoledMode) scheme.withAmoledSurfaces() else scheme
-    }
-  }
-  val preset = if (appTheme.isDynamic) AppTheme.Frame else appTheme
-  return when {
-    useDarkTheme && amoledMode -> preset.getAmoledColorScheme()
-    useDarkTheme -> preset.getDarkColorScheme()
-    else -> preset.getLightColorScheme()
-  }
-}
+): ColorScheme = resolveFrameColors(context, useMaterialYou = appTheme.isDynamic).toMaterialColorScheme()
 
 enum class DarkMode(
   @StringRes val titleRes: Int,

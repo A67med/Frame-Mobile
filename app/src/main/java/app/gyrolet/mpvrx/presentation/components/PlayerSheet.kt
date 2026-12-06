@@ -1,17 +1,14 @@
 /*
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as published
- * by the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
+ * Frame for Android — Adaptive MX Player-Inspired Side Panel (Landscape) & Bottom Drawer (Portrait).
  */
 
 @file:Suppress("DEPRECATION")
 
 package app.gyrolet.mpvrx.presentation.components
 
-import androidx.compose.ui.draw.clip
+import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.AnimationVector
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -38,6 +35,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -49,9 +47,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -78,6 +78,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -88,6 +89,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.dismiss
@@ -95,6 +97,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -103,19 +106,25 @@ import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.ui.icons.AppIcon
 import app.gyrolet.mpvrx.ui.icons.Icon
-import app.gyrolet.mpvrx.ui.liquidglass.LocalKyantPlayerBackdrop
+import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.liquidglass.LocalPlayerGlassSurfaceActive
-import app.gyrolet.mpvrx.ui.liquidglass.playerGlassSurface
-import app.gyrolet.mpvrx.ui.liquidglass.playerGlassSurfaceEnabled
 import app.gyrolet.mpvrx.ui.theme.AppMotion
 import app.gyrolet.mpvrx.ui.theme.LocalMotionPolicy
 import app.gyrolet.mpvrx.ui.theme.MotionPolicy
+import com.a67med.frame.theme.FrameRadius
+import com.a67med.frame.theme.FrameTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+/**
+ * Adaptive Frame player panel:
+ * - Landscape / wide viewports: MX Player-inspired right-edge side panel keeping video clearly visible.
+ * - Portrait: compact opaque dark Frame bottom sheet.
+ * Zero Liquid Glass; never auto-pauses playback; dismisses on outside tap, swipe, close button, or Back.
+ */
 @Composable
 fun PlayerSheet(
   onDismissRequest: () -> Unit,
@@ -127,8 +136,8 @@ fun PlayerSheet(
   swipeOffset: Float = 0f,
   title: String? = null,
   actions: @Composable RowScope.() -> Unit = {},
-  useFrostedGlass: Boolean = true,
-  scrimAlpha: Float = 0.5f,
+  useFrostedGlass: Boolean = false,
+  scrimAlpha: Float = 0.34f,
   dragToDismiss: Boolean = true,
   confirmDismiss: () -> Boolean = { true },
   leadingIcon: AppIcon? = null,
@@ -137,19 +146,15 @@ fun PlayerSheet(
   scrollHeaderActions: Boolean = false,
   content: @Composable () -> Unit,
 ) {
+  val configuration = LocalConfiguration.current
+  val isSidePanel =
+    configuration.orientation == Configuration.ORIENTATION_LANDSCAPE ||
+      configuration.screenWidthDp >= 600
+  val frameColors = FrameTheme.colors
   val window = sheetWindow()
-  val liquidGlassEnabled = playerGlassSurfaceEnabled()
-  val playerBackdrop = LocalKyantPlayerBackdrop.current
-  val isFrosted = useFrostedGlass && liquidGlassEnabled
-  // TV/remote: request focus INTO the sheet content when it opens, so the D-pad can navigate/select
-  // its rows instead of being trapped behind the (hidden) first-layer player controls. Ported from
-  // mpvEx-TV; rememberTvInitialFocusRequester retries across the entrance animation and is TV-gated.
   val reducedMotion = AppMotion.playerReducedMotion()
-  // Reduced motion shortens the sheet's travel. It does not remove the scrim,
-  // which is what makes the sheet modal rather than a panel floating over a
-  // still-live screen.
   val currentSheetSpec by rememberUpdatedState<FiniteAnimationSpec<Float>>(
-    if (reducedMotion) AppMotion.ReducedAlpha else AppMotion.noBounce(380f),
+    if (reducedMotion) AppMotion.ReducedAlpha else AppMotion.noBounce(420f),
   )
   val sheetAnimationSpec =
     remember {
@@ -162,10 +167,10 @@ fun PlayerSheet(
   val density = LocalDensity.current
   val latestOnDismissRequest by rememberUpdatedState(onDismissRequest)
   val latestConfirmDismiss by rememberUpdatedState(confirmDismiss)
-  var opened by remember { mutableStateOf(false) }
-  var closing by remember { mutableStateOf(false) }
-  var dismissalDelivered by remember { mutableStateOf(false) }
-  var sheetHeightPx by remember { mutableStateOf(0) }
+  var opened by remember(isSidePanel) { mutableStateOf(false) }
+  var closing by remember(isSidePanel) { mutableStateOf(false) }
+  var dismissalDelivered by remember(isSidePanel) { mutableStateOf(false) }
+  var sheetTravelPx by remember(isSidePanel) { mutableStateOf(0) }
   val deliverDismissal: () -> Unit = {
     if (!dismissalDelivered) {
       dismissalDelivered = true
@@ -175,7 +180,7 @@ fun PlayerSheet(
   val isImeVisible = WindowInsets.ime.getBottom(density) > 0
   val decayAnimationSpec = rememberSplineBasedDecay<Float>()
   val anchoredDraggableState =
-    remember {
+    remember(isSidePanel) {
       AnchoredDraggableState(
         initialValue = 1,
         snapAnimationSpec = sheetAnimationSpec,
@@ -184,43 +189,41 @@ fun PlayerSheet(
         velocityThreshold = { with(density) { 125.dp.toPx() } },
       )
     }
-  // The bottom-aligned sheet has left the screen once it travelled its own height; the rest of
-  // the spring toward the closed anchor is invisible.
+
   val sheetOffscreen: () -> Boolean = {
     val offset = anchoredDraggableState.offset
-    sheetHeightPx > 0 && offset.isFinite() && offset >= sheetHeightPx - 1f
+    sheetTravelPx > 0 && offset.isFinite() && offset >= sheetTravelPx - 1f
   }
 
+  val effectiveScrim = if (isSidePanel) scrimAlpha.coerceAtMost(0.28f) else scrimAlpha.coerceAtMost(0.45f)
   val scaledSwipeOffset = swipeOffset * 2f
   val currentIsSwipeActive by rememberUpdatedState(isSwipeActive)
   val currentScaledSwipeOffset by rememberUpdatedState(scaledSwipeOffset)
-  val height = anchoredDraggableState.anchors.positionOf(1)
-  val swipeProgress = if (height > 0) (-scaledSwipeOffset / height).coerceIn(0f, 1f) else 0f
+  val closedAnchor = anchoredDraggableState.anchors.positionOf(1)
+  val swipeProgress = if (closedAnchor > 0) (-scaledSwipeOffset / closedAnchor).coerceIn(0f, 1f) else 0f
   val targetAlpha =
-    if (closing) {
-      0f
-    } else if (isSwipeActive) {
-      scrimAlpha * swipeProgress
-    } else if (anchoredDraggableState.targetValue == 0) {
-      scrimAlpha
-    } else {
-      0f
+    when {
+      closing -> 0f
+      isSwipeActive -> effectiveScrim * swipeProgress
+      anchoredDraggableState.targetValue == 0 -> effectiveScrim
+      else -> 0f
     }
   val alpha by animateFloatAsState(
     targetAlpha,
     animationSpec = if (reducedMotion) AppMotion.ReducedAlpha else AppMotion.Effect.Alpha,
-    label = "alpha",
+    label = "panel_scrim_alpha",
   )
 
-  // Ask before moving the sheet so an unsaved-changes prompt does not hide the form.
   val internalOnDismissRequest: () -> Unit = {
     if (!closing && !dismissalDelivered && latestConfirmDismiss()) closing = true
   }
   val closeLabel = stringResource(R.string.ui_close)
-  // A leaving sheet must not keep an invisible full-screen scrim over the player's gestures.
   val scrimBlocksTouches = !closing && !dismissalDelivered && !(opened && anchoredDraggableState.targetValue == 1)
   val scrimInteractionSource = remember { MutableInteractionSource() }
+  val panelSurfaceColor = surfaceColor ?: frameColors.surfaceSecondary
+
   Box(Modifier.fillMaxSize().semantics { isTraversalGroup = true }) {
+    // Restrained background dimming scrim; outside tap closes panel.
     Box(
       Modifier
         .matchParentSize()
@@ -239,123 +242,211 @@ fun PlayerSheet(
           },
         ),
     )
-    Box(
-      modifier =
-        Modifier
-          .fillMaxSize()
-          // Lifts the whole sheet above the keyboard instead of padding inside a height-capped surface.
-          .imePadding()
-          .windowInsetsPadding(
-            CenteredSheetInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
-          )
-          .onSizeChanged {
-            if (it.height <= 0) return@onSizeChanged
-            val anchors =
-              DraggableAnchors {
-                0 at 0f
-                1 at it.height.toFloat()
-              }
-            anchoredDraggableState.updateAnchors(
-              anchors,
-              // IME/inset changes must not choose the nearest anchor mid-transition.
-              newTarget =
-                if (anchoredDraggableState.isAnimationRunning) {
-                  anchoredDraggableState.targetValue
-                } else {
-                  anchoredDraggableState.settledValue
-                },
-            )
-          },
-      contentAlignment = Alignment.BottomCenter,
-    ) {
-      val sheetShape = bottomAttachedSheetShape()
-      val baseContainerColor = surfaceColor ?: MaterialTheme.colorScheme.surfaceContainerHigh
-      val canDrag = dragToDismiss
-      val dragEnabled = canDrag && opened && !closing
-      Surface(
+
+    if (isSidePanel) {
+      // Landscape MX Player-inspired right-edge side panel.
+      BoxWithConstraints(
         modifier =
           Modifier
-            .onSizeChanged { sheetHeightPx = it.height }
-            .sizeIn(maxWidth = window.maxWidth(customMaxWidth))
-            .fillMaxWidth()
-            .then(modifier)
-
-
-            .offset {
-              val baseOffset = anchoredDraggableState.offset.takeIf { it.isFinite() } ?: 0f
-              IntOffset(0, baseOffset.roundToInt())
-            }.graphicsLayer { this.alpha = if (anchoredDraggableState.anchors.size > 0) 1f else 0f }
-            // Stop taps inside the sheet from hitting the scrim without making the sheet a fake button.
-            .pointerInput(Unit) {}
-            .semantics {
-              if (!title.isNullOrBlank()) paneTitle = title
-              dismiss(closeLabel) {
-                internalOnDismissRequest()
-                true
-              }
-            }.then(
-              if (dragEnabled) {
-                Modifier.nestedScroll(
-                  remember(anchoredDraggableState) { anchoredDraggableState.preUpPostDownNestedScrollConnection() },
-                )
-              } else {
-                Modifier
-              },
-            ).anchoredDraggable(
-              state = anchoredDraggableState,
-              orientation = Orientation.Vertical,
-              enabled = dragEnabled,
-            ).playerGlassSurface(playerBackdrop, sheetShape, baseContainerColor, enabled = isFrosted),
-        shape = sheetShape,
-        color = if (isFrosted) Color.Transparent else baseContainerColor.copy(alpha = 1f),
-        tonalElevation = if (isFrosted) 0.dp else tonalElevation,
-        border =
-          if (isFrosted) {
-            null
-          } else {
-            BorderStroke(
-              1.dp,
-              MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
-            )
-          },
+            .fillMaxSize()
+            .imePadding()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.End))
+            .padding(vertical = 10.dp, horizontal = 10.dp),
+        contentAlignment = Alignment.CenterEnd,
       ) {
-        BackHandler(enabled = !closing && !dismissalDelivered, onBack = internalOnDismissRequest)
-        CompositionLocalProvider(
-          LocalPlayerGlassSurfaceActive provides isFrosted,
-          LocalMotionPolicy provides MotionPolicy(reduceMotion = reducedMotion),
-          androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface,
-        ) {
-          ResponsiveSheetContent(
-            window = window,
-            modifier =
-              Modifier
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
-                .padding(bottom = if (isImeVisible) 0.dp else 4.dp),
-          ) { resize ->
-            SheetOpeningHandle(
-              resize = resize,
-              showDragHandle = showDragHandle && canDrag,
-              gesturesEnabled = canDrag,
-              resizeEnabled = opened && !closing,
-            )
-            if (title != null) {
-              PlayerSheetHeader(
-                title = title,
-                subtitle = subtitle,
-                actions = actions,
-                leadingContent = { SheetHeaderIcon(leadingIcon) },
-                scrollActions = scrollHeaderActions,
+        val sidePanelWidth =
+          (customMaxWidth ?: 356.dp)
+            .coerceAtMost((maxWidth * 0.46f).coerceAtLeast(292.dp))
+            .coerceAtMost(400.dp)
+        val panelShape = RoundedCornerShape(20.dp)
+        val dragEnabled = dragToDismiss && opened && !closing
+
+        Surface(
+          modifier =
+            Modifier
+              .width(sidePanelWidth)
+              .fillMaxHeight()
+              .onSizeChanged { size ->
+                if (size.width <= 0) return@onSizeChanged
+                val travel = size.width + with(density) { 20.dp.roundToPx() }
+                sheetTravelPx = travel
+                val anchors =
+                  DraggableAnchors {
+                    0 at 0f
+                    1 at travel.toFloat()
+                  }
+                anchoredDraggableState.updateAnchors(
+                  anchors,
+                  newTarget =
+                    if (anchoredDraggableState.isAnimationRunning) {
+                      anchoredDraggableState.targetValue
+                    } else {
+                      anchoredDraggableState.settledValue
+                    },
+                )
+              }
+              .offset {
+                val baseOffset = anchoredDraggableState.offset.takeIf { it.isFinite() } ?: 0f
+                IntOffset(baseOffset.roundToInt(), 0)
+              }
+              .graphicsLayer { this.alpha = if (anchoredDraggableState.anchors.size > 0) 1f else 0f }
+              .pointerInput(Unit) {}
+              .semantics {
+                if (!title.isNullOrBlank()) paneTitle = title
+                dismiss(closeLabel) {
+                  internalOnDismissRequest()
+                  true
+                }
+              }
+              .anchoredDraggable(
+                state = anchoredDraggableState,
+                orientation = Orientation.Horizontal,
+                enabled = dragEnabled,
               )
+              .then(modifier),
+          shape = panelShape,
+          color = panelSurfaceColor,
+          tonalElevation = 0.dp,
+          border = BorderStroke(1.dp, frameColors.borderSubtle),
+        ) {
+          BackHandler(enabled = !closing && !dismissalDelivered, onBack = internalOnDismissRequest)
+          CompositionLocalProvider(
+            LocalPlayerGlassSurfaceActive provides false,
+            LocalMotionPolicy provides MotionPolicy(reduceMotion = reducedMotion),
+            androidx.compose.material3.LocalContentColor provides frameColors.textPrimary,
+          ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+              if (title != null) {
+                PlayerSheetHeader(
+                  title = title,
+                  subtitle = subtitle,
+                  actions = {
+                    actions()
+                    PlayerSheetCloseButton(onClick = internalOnDismissRequest)
+                  },
+                  leadingContent = { SheetHeaderIcon(leadingIcon) },
+                  scrollActions = scrollHeaderActions,
+                )
+              }
+              Box(Modifier.fillMaxWidth().weight(1f)) {
+                content()
+              }
             }
-            Box(Modifier.fillMaxWidth().weight(1f, fill = false)) {
-              content()
+          }
+        }
+      }
+    } else {
+      // Portrait compact opaque dark Frame bottom sheet.
+      Box(
+        modifier =
+          Modifier
+            .fillMaxSize()
+            .imePadding()
+            .windowInsetsPadding(
+              CenteredSheetInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+            )
+            .onSizeChanged {
+              if (it.height <= 0) return@onSizeChanged
+              val anchors =
+                DraggableAnchors {
+                  0 at 0f
+                  1 at it.height.toFloat()
+                }
+              anchoredDraggableState.updateAnchors(
+                anchors,
+                newTarget =
+                  if (anchoredDraggableState.isAnimationRunning) {
+                    anchoredDraggableState.targetValue
+                  } else {
+                    anchoredDraggableState.settledValue
+                  },
+              )
+            },
+        contentAlignment = Alignment.BottomCenter,
+      ) {
+        val sheetShape = bottomAttachedSheetShape()
+        val canDrag = dragToDismiss
+        val dragEnabled = canDrag && opened && !closing
+        Surface(
+          modifier =
+            Modifier
+              .onSizeChanged { sheetTravelPx = it.height }
+              .sizeIn(maxWidth = window.maxWidth(customMaxWidth))
+              .fillMaxWidth()
+              .then(modifier)
+              .offset {
+                val baseOffset = anchoredDraggableState.offset.takeIf { it.isFinite() } ?: 0f
+                IntOffset(0, baseOffset.roundToInt())
+              }
+              .graphicsLayer { this.alpha = if (anchoredDraggableState.anchors.size > 0) 1f else 0f }
+              .pointerInput(Unit) {}
+              .semantics {
+                if (!title.isNullOrBlank()) paneTitle = title
+                dismiss(closeLabel) {
+                  internalOnDismissRequest()
+                  true
+                }
+              }
+              .then(
+                if (dragEnabled) {
+                  Modifier.nestedScroll(
+                    remember(anchoredDraggableState) { anchoredDraggableState.preUpPostDownNestedScrollConnection() },
+                  )
+                } else {
+                  Modifier
+                },
+              )
+              .anchoredDraggable(
+                state = anchoredDraggableState,
+                orientation = Orientation.Vertical,
+                enabled = dragEnabled,
+              ),
+          shape = sheetShape,
+          color = panelSurfaceColor,
+          tonalElevation = 0.dp,
+          border = BorderStroke(1.dp, frameColors.borderSubtle),
+        ) {
+          BackHandler(enabled = !closing && !dismissalDelivered, onBack = internalOnDismissRequest)
+          CompositionLocalProvider(
+            LocalPlayerGlassSurfaceActive provides false,
+            LocalMotionPolicy provides MotionPolicy(reduceMotion = reducedMotion),
+            androidx.compose.material3.LocalContentColor provides frameColors.textPrimary,
+          ) {
+            ResponsiveSheetContent(
+              window = window,
+              modifier =
+                Modifier
+                  .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                  .padding(bottom = if (isImeVisible) 0.dp else 4.dp),
+            ) { resize ->
+              SheetOpeningHandle(
+                resize = resize,
+                showDragHandle = showDragHandle && canDrag,
+                gesturesEnabled = canDrag,
+                resizeEnabled = opened && !closing,
+              )
+              if (title != null) {
+                PlayerSheetHeader(
+                  title = title,
+                  subtitle = subtitle,
+                  actions = {
+                    actions()
+                    PlayerSheetCloseButton(onClick = internalOnDismissRequest)
+                  },
+                  leadingContent = { SheetHeaderIcon(leadingIcon) },
+                  scrollActions = scrollHeaderActions,
+                )
+              }
+              Box(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                content()
+              }
             }
           }
         }
       }
     }
 
-    val openedWithSwipe = remember { isSwipeActive }
+    val openedWithSwipe = remember(isSidePanel) { isSwipeActive && !isSidePanel }
     LaunchedEffect(anchoredDraggableState, closing) {
       if (closing) {
         snapshotFlow { anchoredDraggableState.offset.isFinite() }.first { it }
@@ -363,7 +454,6 @@ fun PlayerSheet(
           anchoredDraggableState.animateTo(1)
           deliverDismissal()
         }
-        // Hand the player back as soon as the sheet is out of sight.
         snapshotFlow { sheetOffscreen() }.first { it }
         deliverDismissal()
         return@LaunchedEffect
@@ -372,7 +462,7 @@ fun PlayerSheet(
       var swiped = openedWithSwipe
       val (_, finalSwipeOffset, closedOffset) =
         snapshotFlow {
-          Triple(currentIsSwipeActive, currentScaledSwipeOffset, anchoredDraggableState.anchors.positionOf(1))
+          Triple(currentIsSwipeActive && !isSidePanel, currentScaledSwipeOffset, anchoredDraggableState.anchors.positionOf(1))
         }.first { (swipeActive, dragOffset, closed) ->
           swiped = swiped || swipeActive
           val offset = anchoredDraggableState.offset
@@ -392,7 +482,6 @@ fun PlayerSheet(
 
     LaunchedEffect(anchoredDraggableState) {
       while (true) {
-        // A swipe that settles closed is finished once the sheet is out of sight.
         snapshotFlow {
           opened &&
             !closing &&
@@ -413,11 +502,26 @@ fun PlayerSheet(
         try {
           anchoredDraggableState.animateTo(0)
         } catch (e: CancellationException) {
-          // A new drag or a close may take the sheet over; only leaving composition ends this loop.
           ensureActive()
         }
       }
     }
+  }
+}
+
+@Composable
+private fun PlayerSheetCloseButton(onClick: () -> Unit) {
+  val colors = FrameTheme.colors
+  IconButton(
+    onClick = onClick,
+    modifier = Modifier.size(36.dp).clip(CircleShape),
+  ) {
+    Icon(
+      imageVector = Icons.RoundedFilled.Close,
+      contentDescription = stringResource(R.string.ui_close),
+      modifier = Modifier.size(18.dp),
+      tint = colors.textSecondary,
+    )
   }
 }
 
@@ -430,14 +534,14 @@ fun PlayerSheetDragHandle(
   Box(
     modifier
       .fillMaxWidth()
-      .padding(top = if (compact) 8.dp else 12.dp, bottom = if (compact) 6.dp else 12.dp),
+      .padding(top = if (compact) 8.dp else 10.dp, bottom = if (compact) 4.dp else 8.dp),
     contentAlignment = Alignment.Center,
   ) {
     Box(
       Modifier
-        .size(width = 34.dp, height = 4.dp)
+        .size(width = 36.dp, height = 4.dp)
         .background(
-          if (visible) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f) else Color.Transparent,
+          if (visible) FrameTheme.colors.textSecondary.copy(alpha = 0.4f) else Color.Transparent,
           RoundedCornerShape(2.dp),
         ),
     )
@@ -446,15 +550,18 @@ fun PlayerSheetDragHandle(
 
 @Composable
 internal fun SheetHeaderIcon(icon: AppIcon?) {
-  if (icon != null) Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+  if (icon != null) Icon(icon, null, Modifier.size(20.dp), tint = FrameTheme.colors.accent)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun bottomAttachedSheetShape(): Shape {
-  val shape = MaterialTheme.shapes.extraLargeIncreased
-  return shape.copy(bottomStart = ZeroCornerSize, bottomEnd = ZeroCornerSize)
-}
+internal fun bottomAttachedSheetShape(): Shape =
+  RoundedCornerShape(
+    topStart = FrameRadius.Xl,
+    topEnd = FrameRadius.Xl,
+    bottomStart = 0.dp,
+    bottomEnd = 0.dp,
+  )
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -467,26 +574,28 @@ fun PlayerSheetHeader(
   scrollActions: Boolean = false,
   actions: @Composable RowScope.() -> Unit = {},
 ) {
+  val colors = FrameTheme.colors
   Column(modifier.fillMaxWidth()) {
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-      val actionMaxWidth = maxWidth / 2
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 6.dp, bottom = 6.dp)) {
+      val actionMaxWidth = maxWidth * 0.58f
       Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         leadingContent?.invoke()
         if (title.isNotBlank() || titleContent != null || subtitle != null) {
-          val titleWidth = if (scrollActions) Modifier.widthIn(max = 120.dp) else Modifier.weight(1f)
-          Column(titleWidth.padding(vertical = 6.dp)) {
+          val titleWidth = if (scrollActions) Modifier.widthIn(max = 128.dp) else Modifier.weight(1f)
+          Column(titleWidth.padding(vertical = 4.dp)) {
             if (titleContent != null) {
               titleContent()
             } else if (title.isNotBlank()) {
               Text(
                 text = title,
                 modifier = Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleMediumEmphasized,
-                maxLines = 2,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.textPrimary,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
               )
             }
@@ -494,8 +603,8 @@ fun PlayerSheetHeader(
               Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
+                color = colors.textSecondary,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
               )
             }
@@ -513,10 +622,7 @@ fun PlayerSheetHeader(
         )
       }
     }
-    HorizontalDivider(
-      modifier = Modifier.padding(horizontal = 12.dp),
-      color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-    )
+    HorizontalDivider(color = colors.divider)
   }
 }
 
@@ -526,29 +632,16 @@ fun PlayerSheetSectionHeader(
   title: String,
   modifier: Modifier = Modifier,
 ) {
-  Row(
+  Text(
+    text = title.uppercase(),
+    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+    color = FrameTheme.colors.textSecondary,
     modifier =
       modifier
         .fillMaxWidth()
-        .padding(horizontal = 20.dp, vertical = 12.dp)
+        .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp)
         .semantics { heading() },
-    horizontalArrangement =
-      androidx.compose.foundation.layout.Arrangement
-        .spacedBy(10.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Surface(
-      modifier = Modifier.size(width = 4.dp, height = 24.dp),
-      shape = MaterialTheme.shapes.extraSmall,
-      color = MaterialTheme.colorScheme.primary,
-      content = {},
-    )
-    Text(
-      text = title,
-      style = MaterialTheme.typography.labelLargeEmphasized,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-  }
+  )
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -560,6 +653,7 @@ fun PlayerSheetAction(
   enabled: Boolean = true,
   highlighted: Boolean = false,
 ) {
+  val colors = FrameTheme.colors
   TooltipBox(
     positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
     tooltip = { PlainTooltip { Text(label) } },
@@ -569,19 +663,17 @@ fun PlayerSheetAction(
       onClick = onClick,
       enabled = enabled,
       shapes = IconButtonDefaults.shapes(),
-      modifier = Modifier.size(48.dp).clip(MaterialTheme.shapes.medium),
+      modifier = Modifier.size(40.dp).clip(CircleShape),
     ) {
       Icon(
         icon,
         contentDescription = label,
-        modifier = Modifier.size(22.dp),
+        modifier = Modifier.size(19.dp),
         tint =
-          if (enabled &&
-            highlighted
-          ) {
-            MaterialTheme.colorScheme.primary
-          } else {
-            androidx.compose.material3.LocalContentColor.current
+          when {
+            !enabled -> colors.textTertiary
+            highlighted -> colors.accent
+            else -> colors.iconPrimary
           },
       )
     }

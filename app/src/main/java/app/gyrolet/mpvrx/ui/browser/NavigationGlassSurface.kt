@@ -37,23 +37,13 @@ internal fun NavigationGlassSurface(
   highlight: Float,
   refract: Boolean,
 ) {
-  val blurStyle = remember(surfaceColor, blur) {
-    HazeBlurStyle {
-      blurRadius(blur.dp)
-      backgroundColor(surfaceColor)
-      colorEffects(emptyList())
-      noiseFactor(0f)
-    }
-  }
-  val backing = if (backdrop != null) Modifier.hazeBlur(input = HazeInput.Sources(backdrop), style = blurStyle) else Modifier
-  Box(modifier.clip(shape)) {
-    if (refract && Build.VERSION.SDK_INT >= 33 && backdrop != null && glowStrength > 0f) {
-      RefractedNavigationGlass(surfaceColor, glowStrength, Modifier.matchParentSize(), backing, radius, opacity)
-    } else {
-      Box(Modifier.matchParentSize().then(backing).background(surfaceColor.copy(alpha = opacity)))
-    }
-    if (highlight > 0f) Box(Modifier.matchParentSize().border(1.dp, androidx.compose.material3.MaterialTheme.colorScheme.onSurface.copy(alpha = highlight * 0.36f), shape))
-  }
+  // Opaque restrained dark surface (Liquid Glass removed from Frame).
+  Box(
+    modifier
+      .clip(shape)
+      .background(surfaceColor.copy(alpha = 1f))
+      .border(1.dp, com.a67med.frame.theme.FrameTheme.colors.borderSubtle, shape),
+  )
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)

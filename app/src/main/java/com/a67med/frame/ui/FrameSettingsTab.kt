@@ -7,7 +7,7 @@
 package com.a67med.frame.ui
 
 import android.text.format.Formatter
-import androidx.compose.animation.EnterExitState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -41,18 +41,10 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,13 +53,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -81,26 +71,27 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.navigation3.ui.LocalNavAnimatedContentScope
+import app.gyrolet.mpvrx.preferences.AppearancePreferences
 import app.gyrolet.mpvrx.preferences.SubtitlesPreferences
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.presentation.Screen
 import app.gyrolet.mpvrx.ui.icons.AppIcon
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
+import app.gyrolet.mpvrx.ui.player.MediaPlayerWidget
 import app.gyrolet.mpvrx.ui.preferences.AboutScreen
 import app.gyrolet.mpvrx.ui.preferences.AdvancedPreferencesScreen
 import app.gyrolet.mpvrx.ui.preferences.AiIntegrationScreen
 import app.gyrolet.mpvrx.ui.preferences.AudioPreferencesScreen
 import app.gyrolet.mpvrx.ui.preferences.DecoderPreferencesScreen
 import app.gyrolet.mpvrx.ui.preferences.GesturePreferencesScreen
-import app.gyrolet.mpvrx.ui.preferences.LiquidGlassPreferencesScreen
 import app.gyrolet.mpvrx.ui.preferences.PlayerControlsPreferencesScreen
 import app.gyrolet.mpvrx.ui.preferences.PlayerPreferencesScreen
 import app.gyrolet.mpvrx.ui.preferences.SearchablePreferences
 import app.gyrolet.mpvrx.ui.preferences.SettingsSearchNavigation
 import app.gyrolet.mpvrx.ui.preferences.SubtitlesPreferencesScreen
 import app.gyrolet.mpvrx.ui.theme.AppMotion
+import app.gyrolet.mpvrx.ui.theme.AppTheme
 import app.gyrolet.mpvrx.ui.theme.appPressFeedback
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.navigateTo
@@ -108,8 +99,18 @@ import app.gyrolet.mpvrx.ui.utils.popSafely
 import com.a67med.frame.core.FrameImageCache
 import com.a67med.frame.core.FramePreferences
 import com.a67med.frame.data.RadarCacheDao
+import com.a67med.frame.theme.FrameDialog
+import com.a67med.frame.theme.FrameDivider
+import com.a67med.frame.theme.FrameGhostButton
+import com.a67med.frame.theme.FrameIconButton
+import com.a67med.frame.theme.FrameNavBarStyle
+import com.a67med.frame.theme.FrameRadius
+import com.a67med.frame.theme.FrameSwitch
+import com.a67med.frame.theme.FrameTextField
+import com.a67med.frame.theme.FrameTheme
+import com.a67med.frame.widget.FrameVideoWidgetUpdater
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -136,15 +137,17 @@ fun FrameSettingsTab(
   val context = LocalContext.current
   val backStack = LocalBackStack.current
   val scope = rememberCoroutineScope()
+  val frameColors = FrameTheme.colors
   val framePrefs = koinInject<FramePreferences>()
+  val appearancePrefs = koinInject<AppearancePreferences>()
   val radarCacheDao = koinInject<RadarCacheDao>()
   val settingsManager = koinInject<app.gyrolet.mpvrx.preferences.SettingsManager>()
   val recovery = koinInject<app.gyrolet.mpvrx.database.repository.SecureFolderRepository>()
 
+  val appTheme by appearancePrefs.appTheme.collectAsState()
+  val navBarStyle by framePrefs.navBarStyle.collectAsState()
   val offlineOnly by framePrefs.offlineModeOnly.collectAsState()
   val autoScan by framePrefs.autoScanOnLaunch.collectAsState()
-  val showMusicTab by framePrefs.showMusicTab.collectAsState()
-  val showRadarTab by framePrefs.showRadarTab.collectAsState()
   val tmdbKey by framePrefs.tmdbApiKey.collectAsState()
   val osApiKey by framePrefs.openSubtitlesApiKey.collectAsState()
   val headingScale by framePrefs.headingScale.collectAsState()
@@ -166,57 +169,33 @@ fun FrameSettingsTab(
   LaunchedEffect(Unit) { updateCacheSize() }
   LaunchedEffect(recovery) { pendingRecovery = recovery.pending(context) }
 
+  val appearanceLabel = if (appTheme == AppTheme.Dynamic) "Material You" else "Frame Black"
+  val navLabel = if (navBarStyle == FrameNavBarStyle.NAVIGATION_ISLAND) "Navigation Island" else "Navigation Bar"
   val cacheSubtitle =
     artworkSize?.let {
       "Artwork ${Formatter.formatShortFileSize(context, it)} · Radar ${Formatter.formatShortFileSize(context, radarSize ?: 0L)}"
     } ?: "Measuring cached storage…"
 
+  // 8-Category Settings Information Architecture:
+  // 1. General · 2. Library · 3. Video Player · 4. Subtitles ·
+  // 5. Music · 6. Integrations · 7. Storage & Data · 8. About Frame
   val sections =
     listOf(
       SettingsSectionModel(
-        title = "Navigation",
+        title = "General",
         rows =
           listOf(
             SettingsRowModel(
-              id = "show_music_tab",
-              icon = Icons.RoundedFilled.Audiotrack,
-              title = "Show Music tab",
-              subtitle = "Show Music in the navigation island and allow audio playback",
-              checked = showMusicTab,
-              action = { framePrefs.showMusicTab.set(!showMusicTab) },
-            ),
-            SettingsRowModel(
-              id = "show_radar_tab",
-              icon = Icons.RoundedFilled.Explore,
-              title = "Show Radar tab",
-              subtitle = "Show Radar discovery in the navigation island",
-              checked = showRadarTab,
-              action = { framePrefs.showRadarTab.set(!showRadarTab) },
+              id = "general_appearance_nav",
+              icon = Icons.RoundedFilled.Palette,
+              title = "Appearance & navigation",
+              subtitle = "$appearanceLabel · $navLabel · tabs & scale",
+              action = { backStack.navigateTo(FrameGeneralSettingsScreen) },
             ),
           ),
       ),
       SettingsSectionModel(
-        title = "Music",
-        rows =
-          listOf(
-            SettingsRowModel(
-              id = "music_hub",
-              icon = Icons.RoundedFilled.Audiotrack,
-              title = "Music library & player",
-              subtitle = "Source folders, visible sections, crossfade, gapless, lyrics and theme",
-              action = { backStack.navigateTo(FrameMusicSettingsScreen) },
-            ),
-            SettingsRowModel(
-              id = "audio_engine",
-              icon = Icons.RoundedFilled.VolumeUp,
-              title = "Audio engine & equalizer",
-              subtitle = "Track languages, output driver, spatial audio and equalizer",
-              action = { backStack.navigateTo(AudioPreferencesScreen) },
-            ),
-          ),
-      ),
-      SettingsSectionModel(
-        title = "Video library",
+        title = "Library",
         rows =
           listOf(
             SettingsRowModel(
@@ -237,7 +216,7 @@ fun FrameSettingsTab(
           ),
       ),
       SettingsSectionModel(
-        title = "Playback & controls",
+        title = "Video Player",
         rows =
           listOf(
             SettingsRowModel(
@@ -258,7 +237,7 @@ fun FrameSettingsTab(
               id = "gestures",
               icon = Icons.RoundedFilled.Gesture,
               title = "Gestures",
-              subtitle = "Page swipes, seeking, volume and brightness",
+              subtitle = "Seeking, volume, brightness and haptics",
               action = { backStack.navigateTo(GesturePreferencesScreen) },
             ),
             SettingsRowModel(
@@ -268,26 +247,52 @@ fun FrameSettingsTab(
               subtitle = "Portrait and landscape overlay buttons",
               action = { backStack.navigateTo(PlayerControlsPreferencesScreen) },
             ),
+            SettingsRowModel(
+              id = "audio_engine",
+              icon = Icons.RoundedFilled.VolumeUp,
+              title = "Audio engine & equalizer",
+              subtitle = "Track languages, output driver, spatial audio and equalizer",
+              action = { backStack.navigateTo(AudioPreferencesScreen) },
+            ),
           ),
       ),
       SettingsSectionModel(
-        title = "Subtitles & metadata",
+        title = "Subtitles",
         rows =
           listOf(
             SettingsRowModel(
               id = "subtitles",
               icon = Icons.RoundedFilled.Subtitles,
-              title = "Subtitles",
-              subtitle = "Font, language, styling, position and timing",
+              title = "Subtitles & styling",
+              subtitle = "Font, language, size, position and timing",
               action = { backStack.navigateTo(SubtitlesPreferencesScreen) },
             ),
             SettingsRowModel(
               id = "ai_subtitles",
-              icon = Icons.RoundedFilled.Subtitles,
-              title = "AI subtitles",
-              subtitle = "Speech recognition and subtitle translation",
+              icon = Icons.RoundedFilled.Translate,
+              title = "AI subtitle translation",
+              subtitle = "Provider setup, target language and speech recognition",
               action = { backStack.navigateTo(AiIntegrationScreen) },
             ),
+          ),
+      ),
+      SettingsSectionModel(
+        title = "Music",
+        rows =
+          listOf(
+            SettingsRowModel(
+              id = "music_hub",
+              icon = Icons.RoundedFilled.Audiotrack,
+              title = "Music library & player",
+              subtitle = "Source folders, sections, crossfade, gapless, dynamic colors & lyrics",
+              action = { backStack.navigateTo(FrameMusicSettingsScreen) },
+            ),
+          ),
+      ),
+      SettingsSectionModel(
+        title = "Integrations",
+        rows =
+          listOf(
             SettingsRowModel(
               id = "tmdb",
               icon = Icons.RoundedFilled.Movie,
@@ -313,7 +318,7 @@ fun FrameSettingsTab(
           ),
       ),
       SettingsSectionModel(
-        title = "Storage, backup & about",
+        title = "Storage & Data",
         rows =
           buildList {
             if (pendingRecovery > 0) {
@@ -349,21 +354,25 @@ fun FrameSettingsTab(
               SettingsRowModel(
                 id = "reset",
                 icon = Icons.RoundedFilled.Refresh,
-                title = "Reset settings",
-                subtitle = "Restore default playback and appearance settings",
+                title = "Reset all settings",
+                subtitle = "Restore defaults while keeping media, library, history & credentials",
                 action = { showResetDialog = true },
               ),
             )
-            add(
-              SettingsRowModel(
-                id = "about",
-                icon = Icons.RoundedFilled.Info,
-                title = "About Frame",
-                subtitle = "Version, software updates and open-source licenses",
-                action = { backStack.navigateTo(AboutScreen) },
-              ),
-            )
           },
+      ),
+      SettingsSectionModel(
+        title = "About Frame",
+        rows =
+          listOf(
+            SettingsRowModel(
+              id = "about",
+              icon = Icons.RoundedFilled.Info,
+              title = "About Frame",
+              subtitle = "Version, software updates, debug logs and licenses",
+              action = { backStack.navigateTo(AboutScreen) },
+            ),
+          ),
       ),
     )
 
@@ -371,7 +380,7 @@ fun FrameSettingsTab(
   val searchInteractions = remember { MutableInteractionSource() }
 
   Scaffold(
-    containerColor = Color.Transparent,
+    containerColor = frameColors.background,
     contentWindowInsets = WindowInsets(0),
     topBar = {
       Row(
@@ -379,7 +388,7 @@ fun FrameSettingsTab(
           Modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-            .padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 8.dp),
+            .padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
@@ -387,26 +396,30 @@ fun FrameSettingsTab(
           text = "Settings",
           style = MaterialTheme.typography.headlineSmall.let { it.copy(fontSize = it.fontSize * headingScale) },
           fontWeight = FontWeight.SemiBold,
-          color = MaterialTheme.colorScheme.onBackground,
+          color = frameColors.textPrimary,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
-        IconButton(
+        Surface(
           onClick = { backStack.navigateTo(FrameSettingsSearchScreen) },
           interactionSource = searchInteractions,
           modifier =
             Modifier
-              .size(48.dp)
+              .size(44.dp)
               .settingsSearchSurfaceTransition()
               .appPressFeedback(searchInteractions, pressedScale = 0.92f, reduceMotion = reduceMotion),
           shape = CircleShape,
-          colors =
-            IconButtonDefaults.iconButtonColors(
-              containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
-              contentColor = MaterialTheme.colorScheme.onSurface,
-            ),
+          color = frameColors.surfacePanel,
+          border = BorderStroke(1.dp, frameColors.borderSubtle),
         ) {
-          Icon(Icons.RoundedFilled.Search, contentDescription = "Search settings", modifier = Modifier.size(22.dp))
+          Box(contentAlignment = Alignment.Center) {
+            Icon(
+              Icons.RoundedFilled.Search,
+              contentDescription = "Search settings",
+              tint = frameColors.iconPrimary,
+              modifier = Modifier.size(20.dp),
+            )
+          }
         }
       }
     },
@@ -414,66 +427,20 @@ fun FrameSettingsTab(
     LazyColumn(
       modifier = Modifier.fillMaxSize().padding(padding),
       contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottomContentPadding + 20.dp),
-      verticalArrangement = Arrangement.spacedBy(16.dp),
+      verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
       if (!statusToast.isNullOrBlank()) {
         item(key = "status_toast") {
-          Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+          Surface(
+            shape = FrameRadius.CardShape,
+            color = frameColors.selectedCapsule,
+            border = BorderStroke(1.dp, frameColors.borderSubtle),
+          ) {
             Text(
               statusToast!!,
               style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onPrimaryContainer,
+              color = frameColors.textPrimary,
               modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-            )
-          }
-        }
-      }
-
-      // Featured Appearance Hero Card
-      item(key = "theme_studio_hero") {
-        Surface(
-          onClick = { backStack.navigateTo(FrameThemeStudioScreen) },
-          color = MaterialTheme.colorScheme.secondaryContainer,
-          shape = RoundedCornerShape(20.dp),
-        ) {
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-          ) {
-            Box(
-              modifier =
-                Modifier
-                  .size(44.dp)
-                  .clip(RoundedCornerShape(12.dp))
-                  .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
-              contentAlignment = Alignment.Center,
-            ) {
-              Icon(
-                Icons.RoundedFilled.Palette,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.size(24.dp),
-              )
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-              Text(
-                text = "Theme Studio",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-              )
-              Text(
-                text = "Presets, Material You, typography and navigation island",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.82f),
-              )
-            }
-            Icon(
-              Icons.RoundedFilled.ChevronRight,
-              contentDescription = null,
-              tint = MaterialTheme.colorScheme.onSecondaryContainer,
-              modifier = Modifier.size(20.dp),
             )
           }
         }
@@ -484,22 +451,20 @@ fun FrameSettingsTab(
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
               text = section.title,
-              modifier = Modifier.padding(start = 6.dp),
-              style = MaterialTheme.typography.titleSmall,
+              modifier = Modifier.padding(start = 4.dp),
+              style = MaterialTheme.typography.labelLarge,
               fontWeight = FontWeight.SemiBold,
-              color = MaterialTheme.colorScheme.primary,
+              color = frameColors.textSecondary,
             )
             Surface(
-              shape = RoundedCornerShape(16.dp),
-              color = MaterialTheme.colorScheme.surfaceContainerLow,
+              shape = FrameRadius.CardShape,
+              color = frameColors.surfacePanel,
+              border = BorderStroke(1.dp, frameColors.borderSubtle),
             ) {
               Column {
                 section.rows.forEachIndexed { index, item ->
                   if (index > 0) {
-                    HorizontalDivider(
-                      modifier = Modifier.padding(start = 62.dp, end = 14.dp),
-                      color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                    )
+                    FrameDivider(modifier = Modifier.padding(start = 58.dp, end = 14.dp))
                   }
                   SettingsItemRow(item = item)
                 }
@@ -526,8 +491,18 @@ fun FrameSettingsTab(
         scope.launch {
           statusToast =
             withContext(Dispatchers.IO) {
-              runCatching { settingsManager.resetSettings() }.fold({ "Settings reset to defaults" }, { "Could not reset settings" })
+              runCatching {
+                settingsManager.resetSettings()
+                framePrefs.navBarStyle.set(FrameNavBarStyle.STANDARD_BAR)
+                framePrefs.scrollAwareNavigation.set(false)
+                framePrefs.musicDynamicAlbumColors.set(false)
+                framePrefs.showMusicTab.set(true)
+                framePrefs.showRadarTab.set(true)
+                appearancePrefs.appTheme.set(AppTheme.Frame)
+              }.fold({ "Settings reset to defaults" }, { "Could not reset settings" })
             }
+          FrameVideoWidgetUpdater.requestUpdateAll(context)
+          MediaPlayerWidget.requestUpdate(context)
         }
       },
     )
@@ -556,7 +531,7 @@ fun FrameSettingsTab(
 
 @Composable
 private fun SettingsItemRow(item: SettingsRowModel) {
-  val colors = MaterialTheme.colorScheme
+  val frameColors = FrameTheme.colors
   Row(
     modifier =
       Modifier
@@ -567,23 +542,23 @@ private fun SettingsItemRow(item: SettingsRowModel) {
           } else {
             Modifier.clickable(onClick = item.action)
           },
-        ).padding(horizontal = 14.dp, vertical = 12.dp),
+        ).padding(horizontal = 14.dp, vertical = 13.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     Box(
       modifier =
         Modifier
-          .size(36.dp)
-          .clip(RoundedCornerShape(10.dp))
-          .background(colors.primaryContainer.copy(alpha = 0.55f)),
+          .size(34.dp)
+          .clip(RoundedCornerShape(9.dp))
+          .background(frameColors.surfaceSecondary),
       contentAlignment = Alignment.Center,
     ) {
       Icon(
         item.icon,
         contentDescription = null,
-        modifier = Modifier.size(19.dp),
-        tint = colors.primary,
+        modifier = Modifier.size(18.dp),
+        tint = frameColors.iconPrimary,
       )
     }
     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -591,25 +566,25 @@ private fun SettingsItemRow(item: SettingsRowModel) {
         text = item.title,
         style = MaterialTheme.typography.bodyLarge,
         fontWeight = FontWeight.Medium,
-        color = colors.onSurface,
+        color = frameColors.textPrimary,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
       Text(
         text = item.subtitle,
         style = MaterialTheme.typography.bodySmall,
-        color = colors.onSurfaceVariant,
+        color = frameColors.textSecondary,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
       )
     }
     if (item.checked != null) {
-      Switch(checked = item.checked, onCheckedChange = null)
+      FrameSwitch(checked = item.checked, onCheckedChange = null)
     } else {
       Icon(
         Icons.RoundedFilled.ChevronRight,
         contentDescription = null,
-        tint = colors.onSurfaceVariant.copy(alpha = 0.72f),
+        tint = frameColors.textSecondary,
         modifier = Modifier.size(18.dp),
       )
     }
@@ -617,7 +592,7 @@ private fun SettingsItemRow(item: SettingsRowModel) {
 }
 
 internal enum class FrameSettingsSearchAction {
-  OPEN_THEME_STUDIO,
+  OPEN_GENERAL_SETTINGS,
   OPEN_MUSIC_SETTINGS,
   OPEN_AUDIO_PREFS,
   OPEN_VIDEO_FOLDERS,
@@ -629,8 +604,10 @@ internal enum class FrameSettingsSearchAction {
   OPEN_AI_SUBTITLES,
   OPEN_ADVANCED_PREFS,
   OPEN_ABOUT,
+  TOGGLE_SCROLL_AWARE_NAV,
   TOGGLE_MUSIC_TAB,
   TOGGLE_RADAR_TAB,
+  TOGGLE_DYNAMIC_ALBUM_COLORS,
   TOGGLE_AUTO_SCAN,
   TOGGLE_OFFLINE_MODE,
   DIALOG_TMDB,
@@ -651,42 +628,138 @@ internal data class FrameSettingsCatalogEntry(
 internal object FrameSettingsSearchCatalog {
   val quickSuggestions: List<String> =
     listOf(
+      "Frame Black",
+      "Material You",
+      "Navigation",
+      "AI subtitles",
       "Music folders",
-      "Visible sections",
-      "Theme Studio",
+      "Dynamic album",
       "Equalizer",
-      "Subtitles",
       "Gestures",
-      "Hardware decoding",
-      "Backup",
       "TMDB",
     )
 
   val entries: List<FrameSettingsCatalogEntry> =
     listOf(
       FrameSettingsCatalogEntry(
-        id = "theme_studio",
-        title = "Theme Studio",
-        subtitle = "Presets, Material You, colors, typography and navigation island",
-        section = "Appearance",
-        keywords = listOf("theme", "dark", "light", "amoled", "material you", "accent", "color", "font", "corners", "island", "liquid glass", "preset"),
-        action = FrameSettingsSearchAction.OPEN_THEME_STUDIO,
+        id = "appearance_mode",
+        title = "Appearance (Frame Black & Material You)",
+        subtitle = "Switch between Frame Black default and dynamic Material You accents",
+        section = "General",
+        keywords = listOf("appearance", "theme", "frame black", "amoled", "dark", "material you", "dynamic", "color", "accent"),
+        action = FrameSettingsSearchAction.OPEN_GENERAL_SETTINGS,
+      ),
+      FrameSettingsCatalogEntry(
+        id = "navigation_style",
+        title = "Navigation Bar & Navigation Island",
+        subtitle = "Choose standard bottom bar or floating Navigation Island with live preview",
+        section = "General",
+        keywords = listOf("navigation", "bar", "island", "bottom", "tabs", "style", "preview"),
+        action = FrameSettingsSearchAction.OPEN_GENERAL_SETTINGS,
+      ),
+      FrameSettingsCatalogEntry(
+        id = "scroll_aware_nav",
+        title = "Scroll-aware navigation",
+        subtitle = "Hide navigation and mini-player while scrolling down",
+        section = "General",
+        keywords = listOf("scroll", "hide", "navigation", "mini player", "auto hide"),
+        action = FrameSettingsSearchAction.TOGGLE_SCROLL_AWARE_NAV,
       ),
       FrameSettingsCatalogEntry(
         id = "show_music_tab",
         title = "Show Music tab",
-        subtitle = "Show Music in the navigation island and allow audio playback",
-        section = "Navigation",
+        subtitle = "Keep the Music library accessible in navigation",
+        section = "General",
         keywords = listOf("music", "tab", "navigation", "hide", "show"),
         action = FrameSettingsSearchAction.TOGGLE_MUSIC_TAB,
       ),
       FrameSettingsCatalogEntry(
         id = "show_radar_tab",
         title = "Show Radar tab",
-        subtitle = "Show Radar discovery in the navigation island",
-        section = "Navigation",
+        subtitle = "Keep Radar discovery accessible in navigation",
+        section = "General",
         keywords = listOf("radar", "discover", "tab", "navigation", "hide", "show"),
         action = FrameSettingsSearchAction.TOGGLE_RADAR_TAB,
+      ),
+      FrameSettingsCatalogEntry(
+        id = "interface_scale",
+        title = "Interface scale",
+        subtitle = "Adjust text and interface density across Frame",
+        section = "General",
+        keywords = listOf("scale", "size", "font", "zoom", "display", "density"),
+        action = FrameSettingsSearchAction.OPEN_GENERAL_SETTINGS,
+      ),
+      FrameSettingsCatalogEntry(
+        id = "video_folders",
+        title = "Video source folders",
+        subtitle = "Choose and exclude folders for movies and TV shows",
+        section = "Library",
+        keywords = listOf("video", "folders", "movies", "shows", "exclude", "library", "storage"),
+        action = FrameSettingsSearchAction.OPEN_VIDEO_FOLDERS,
+      ),
+      FrameSettingsCatalogEntry(
+        id = "auto_scan",
+        title = "Auto-refresh library",
+        subtitle = "Check video source folders when returning to Frame",
+        section = "Library",
+        keywords = listOf("scan", "refresh", "auto", "library", "launch"),
+        action = FrameSettingsSearchAction.TOGGLE_AUTO_SCAN,
+      ),
+      FrameSettingsCatalogEntry(
+        id = "player_behavior",
+        title = "Player behavior",
+        subtitle = "Resume, next episode, speed and picture-in-picture",
+        section = "Video Player",
+        keywords = listOf("player", "resume", "pip", "picture in picture", "speed", "autoplay", "orientation", "background"),
+        action = FrameSettingsSearchAction.OPEN_PLAYER_PREFS,
+      ),
+      FrameSettingsCatalogEntry(
+        id = "video_decoding",
+        title = "Video & decoding",
+        subtitle = "Hardware decoding, HDR and shaders",
+        section = "Video Player",
+        keywords = listOf("decoder", "hardware", "hwdec", "hdr", "vulkan", "gpu", "shader", "anime4k", "deband"),
+        action = FrameSettingsSearchAction.OPEN_DECODER_PREFS,
+      ),
+      FrameSettingsCatalogEntry(
+        id = "gestures",
+        title = "Gestures",
+        subtitle = "Seeking, volume, brightness and haptics",
+        section = "Video Player",
+        keywords = listOf("gestures", "swipe", "double tap", "seek", "brightness", "volume", "haptics"),
+        action = FrameSettingsSearchAction.OPEN_GESTURE_PREFS,
+      ),
+      FrameSettingsCatalogEntry(
+        id = "player_controls",
+        title = "Player controls",
+        subtitle = "Portrait and landscape overlay buttons",
+        section = "Video Player",
+        keywords = listOf("controls", "buttons", "layout", "overlay", "portrait", "landscape"),
+        action = FrameSettingsSearchAction.OPEN_PLAYER_CONTROLS,
+      ),
+      FrameSettingsCatalogEntry(
+        id = "audio_engine",
+        title = "Audio engine & equalizer",
+        subtitle = "Track languages, output driver, spatial audio and equalizer",
+        section = "Video Player",
+        keywords = listOf("audio", "equalizer", "eq", "autoeq", "passthrough", "spatial", "output", "volume", "normalization"),
+        action = FrameSettingsSearchAction.OPEN_AUDIO_PREFS,
+      ),
+      FrameSettingsCatalogEntry(
+        id = "subtitles",
+        title = "Subtitles & styling",
+        subtitle = "Font, language, size, position and timing",
+        section = "Subtitles",
+        keywords = listOf("subtitles", "captions", "font", "language", "delay", "ass", "srt"),
+        action = FrameSettingsSearchAction.OPEN_SUBTITLES_PREFS,
+      ),
+      FrameSettingsCatalogEntry(
+        id = "ai_subtitles",
+        title = "AI subtitle translation",
+        subtitle = "Provider setup, target language and speech recognition",
+        section = "Subtitles",
+        keywords = listOf("ai", "translate", "translation", "speech", "stt", "whisper", "subtitles", "openai", "gemini", "deepl"),
+        action = FrameSettingsSearchAction.OPEN_AI_SUBTITLES,
       ),
       FrameSettingsCatalogEntry(
         id = "music_source_folders",
@@ -705,90 +778,26 @@ internal object FrameSettingsSearchCatalog {
         action = FrameSettingsSearchAction.OPEN_MUSIC_SETTINGS,
       ),
       FrameSettingsCatalogEntry(
+        id = "music_dynamic_album_colors",
+        title = "Dynamic album colors",
+        subtitle = "Tint full music player background with dark colors from album art",
+        section = "Music",
+        keywords = listOf("music", "dynamic", "album", "colors", "gradient", "background", "now playing", "artwork"),
+        action = FrameSettingsSearchAction.TOGGLE_DYNAMIC_ALBUM_COLORS,
+      ),
+      FrameSettingsCatalogEntry(
         id = "music_playback_extras",
-        title = "Crossfade, gapless, lyrics & music theme",
+        title = "Crossfade, gapless, lyrics & music widgets",
         subtitle = "Gapless playback, crossfade, MusicBrainz, cover art, lyrics and widgets",
         section = "Music",
-        keywords = listOf("music", "crossfade", "gapless", "lyrics", "musicbrainz", "cover art", "widget", "ambient", "artwork"),
+        keywords = listOf("music", "crossfade", "gapless", "lyrics", "musicbrainz", "cover art", "widget"),
         action = FrameSettingsSearchAction.OPEN_MUSIC_SETTINGS,
-      ),
-      FrameSettingsCatalogEntry(
-        id = "audio_engine",
-        title = "Audio engine & equalizer",
-        subtitle = "Track languages, output driver, spatial audio and equalizer",
-        section = "Music",
-        keywords = listOf("audio", "equalizer", "eq", "autoeq", "passthrough", "spatial", "output", "volume", "normalization"),
-        action = FrameSettingsSearchAction.OPEN_AUDIO_PREFS,
-      ),
-      FrameSettingsCatalogEntry(
-        id = "video_folders",
-        title = "Video source folders",
-        subtitle = "Choose and exclude folders for movies and TV shows",
-        section = "Video library",
-        keywords = listOf("video", "folders", "movies", "shows", "exclude", "library", "storage"),
-        action = FrameSettingsSearchAction.OPEN_VIDEO_FOLDERS,
-      ),
-      FrameSettingsCatalogEntry(
-        id = "auto_scan",
-        title = "Auto-refresh library",
-        subtitle = "Check video source folders when returning to Frame",
-        section = "Video library",
-        keywords = listOf("scan", "refresh", "auto", "library", "launch"),
-        action = FrameSettingsSearchAction.TOGGLE_AUTO_SCAN,
-      ),
-      FrameSettingsCatalogEntry(
-        id = "player_behavior",
-        title = "Player behavior",
-        subtitle = "Resume, next episode, speed and picture-in-picture",
-        section = "Playback & controls",
-        keywords = listOf("player", "resume", "pip", "picture in picture", "speed", "autoplay", "orientation", "background"),
-        action = FrameSettingsSearchAction.OPEN_PLAYER_PREFS,
-      ),
-      FrameSettingsCatalogEntry(
-        id = "video_decoding",
-        title = "Video & decoding",
-        subtitle = "Hardware decoding, HDR and shaders",
-        section = "Playback & controls",
-        keywords = listOf("decoder", "hardware", "hwdec", "hdr", "vulkan", "gpu", "shader", "anime4k", "deband"),
-        action = FrameSettingsSearchAction.OPEN_DECODER_PREFS,
-      ),
-      FrameSettingsCatalogEntry(
-        id = "gestures",
-        title = "Gestures",
-        subtitle = "Page swipes, seeking, volume and brightness",
-        section = "Playback & controls",
-        keywords = listOf("gestures", "swipe", "double tap", "seek", "brightness", "volume", "haptics"),
-        action = FrameSettingsSearchAction.OPEN_GESTURE_PREFS,
-      ),
-      FrameSettingsCatalogEntry(
-        id = "player_controls",
-        title = "Player controls",
-        subtitle = "Portrait and landscape overlay buttons",
-        section = "Playback & controls",
-        keywords = listOf("controls", "buttons", "layout", "overlay", "portrait", "landscape"),
-        action = FrameSettingsSearchAction.OPEN_PLAYER_CONTROLS,
-      ),
-      FrameSettingsCatalogEntry(
-        id = "subtitles",
-        title = "Subtitles",
-        subtitle = "Font, language, styling, position and timing",
-        section = "Subtitles & metadata",
-        keywords = listOf("subtitles", "captions", "font", "language", "delay", "ass", "srt"),
-        action = FrameSettingsSearchAction.OPEN_SUBTITLES_PREFS,
-      ),
-      FrameSettingsCatalogEntry(
-        id = "ai_subtitles",
-        title = "AI subtitles",
-        subtitle = "Speech recognition and subtitle translation",
-        section = "Subtitles & metadata",
-        keywords = listOf("ai", "translate", "translation", "speech", "stt", "whisper", "subtitles"),
-        action = FrameSettingsSearchAction.OPEN_AI_SUBTITLES,
       ),
       FrameSettingsCatalogEntry(
         id = "tmdb",
         title = "TMDB",
         subtitle = "Connect API key for movie/TV metadata and Radar",
-        section = "Subtitles & metadata",
+        section = "Integrations",
         keywords = listOf("tmdb", "api", "key", "metadata", "posters", "radar"),
         action = FrameSettingsSearchAction.DIALOG_TMDB,
       ),
@@ -796,7 +805,7 @@ internal object FrameSettingsSearchCatalog {
         id = "opensubtitles",
         title = "OpenSubtitles",
         subtitle = "Add an API key or account for subtitle search",
-        section = "Subtitles & metadata",
+        section = "Integrations",
         keywords = listOf("opensubtitles", "subtitles", "api", "key", "account"),
         action = FrameSettingsSearchAction.DIALOG_OPENSUBTITLES,
       ),
@@ -804,7 +813,7 @@ internal object FrameSettingsSearchCatalog {
         id = "offline_mode",
         title = "Offline mode",
         subtitle = "Use cached artwork and metadata only",
-        section = "Subtitles & metadata",
+        section = "Integrations",
         keywords = listOf("offline", "network", "privacy", "cache"),
         action = FrameSettingsSearchAction.TOGGLE_OFFLINE_MODE,
       ),
@@ -812,7 +821,7 @@ internal object FrameSettingsSearchCatalog {
         id = "cache",
         title = "Cache & storage",
         subtitle = "Clear cached artwork, movie details and Radar data",
-        section = "Storage, backup & about",
+        section = "Storage & Data",
         keywords = listOf("cache", "storage", "clear", "delete", "artwork", "space"),
         action = FrameSettingsSearchAction.DIALOG_CLEAR_CACHE,
       ),
@@ -820,24 +829,24 @@ internal object FrameSettingsSearchCatalog {
         id = "advanced",
         title = "Backup & mpv configuration",
         subtitle = "Export/import settings, mpv.conf and Lua scripts",
-        section = "Storage, backup & about",
+        section = "Storage & Data",
         keywords = listOf("backup", "export", "import", "restore", "mpv.conf", "input.conf", "lua", "logs", "advanced"),
         action = FrameSettingsSearchAction.OPEN_ADVANCED_PREFS,
       ),
       FrameSettingsCatalogEntry(
         id = "reset",
-        title = "Reset settings",
+        title = "Reset all settings",
         subtitle = "Restore default playback and appearance settings",
-        section = "Storage, backup & about",
-        keywords = listOf("reset", "defaults", "restore", "factory"),
+        section = "Storage & Data",
+        keywords = listOf("reset", "defaults", "restore"),
         action = FrameSettingsSearchAction.DIALOG_RESET_SETTINGS,
       ),
       FrameSettingsCatalogEntry(
         id = "about",
         title = "About Frame",
-        subtitle = "Version, software updates and open-source licenses",
-        section = "Storage, backup & about",
-        keywords = listOf("about", "version", "update", "updates", "licenses", "github"),
+        subtitle = "Version, software updates, debug logs and open-source licenses",
+        section = "About Frame",
+        keywords = listOf("about", "version", "update", "updates", "licenses", "github", "logs"),
         action = FrameSettingsSearchAction.OPEN_ABOUT,
       ),
     )
@@ -884,7 +893,6 @@ private val ReachablePlayerSettingsScreens: Set<Screen> =
     PlayerControlsPreferencesScreen,
     SubtitlesPreferencesScreen,
     AiIntegrationScreen,
-    LiquidGlassPreferencesScreen,
     AdvancedPreferencesScreen,
   )
 
@@ -899,22 +907,23 @@ object FrameSettingsSearchScreen : Screen {
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
     val focusRequester = remember { FocusRequester() }
-    val transition = LocalNavAnimatedContentScope.current.transition
-    var requestedFocus by rememberSaveable { mutableStateOf(false) }
+    val frameColors = FrameTheme.colors
 
-    LaunchedEffect(transition) {
-      if (!requestedFocus) {
-        snapshotFlow { transition.currentState }.first { it == EnterExitState.Visible }
-        runCatching { focusRequester.requestFocus() }
-        requestedFocus = true
-      }
+    // Reliably focus the search input and open IME once the screen settles.
+    LaunchedEffect(Unit) {
+      delay(60)
+      runCatching { focusRequester.requestFocus() }
+      keyboard?.show()
     }
 
     val framePrefs = koinInject<FramePreferences>()
+    val appearancePrefs = koinInject<AppearancePreferences>()
     val radarCacheDao = koinInject<RadarCacheDao>()
     val settingsManager = koinInject<app.gyrolet.mpvrx.preferences.SettingsManager>()
+    val scrollAwareNav by framePrefs.scrollAwareNavigation.collectAsState()
     val showMusicTab by framePrefs.showMusicTab.collectAsState()
     val showRadarTab by framePrefs.showRadarTab.collectAsState()
+    val dynamicAlbumColors by framePrefs.musicDynamicAlbumColors.collectAsState()
     val autoScan by framePrefs.autoScanOnLaunch.collectAsState()
     val offlineOnly by framePrefs.offlineModeOnly.collectAsState()
 
@@ -942,8 +951,10 @@ object FrameSettingsSearchScreen : Screen {
 
     fun checkedStateFor(action: FrameSettingsSearchAction): Boolean? =
       when (action) {
+        FrameSettingsSearchAction.TOGGLE_SCROLL_AWARE_NAV -> scrollAwareNav
         FrameSettingsSearchAction.TOGGLE_MUSIC_TAB -> showMusicTab
         FrameSettingsSearchAction.TOGGLE_RADAR_TAB -> showRadarTab
+        FrameSettingsSearchAction.TOGGLE_DYNAMIC_ALBUM_COLORS -> dynamicAlbumColors
         FrameSettingsSearchAction.TOGGLE_AUTO_SCAN -> autoScan
         FrameSettingsSearchAction.TOGGLE_OFFLINE_MODE -> offlineOnly
         else -> null
@@ -951,9 +962,9 @@ object FrameSettingsSearchScreen : Screen {
 
     fun handleFrameAction(action: FrameSettingsSearchAction) {
       when (action) {
-        FrameSettingsSearchAction.OPEN_THEME_STUDIO -> {
+        FrameSettingsSearchAction.OPEN_GENERAL_SETTINGS -> {
           keyboard?.hide()
-          backStack.navigateTo(FrameThemeStudioScreen)
+          backStack.navigateTo(FrameGeneralSettingsScreen)
         }
         FrameSettingsSearchAction.OPEN_MUSIC_SETTINGS -> {
           keyboard?.hide()
@@ -999,8 +1010,10 @@ object FrameSettingsSearchScreen : Screen {
           keyboard?.hide()
           backStack.navigateTo(AboutScreen)
         }
+        FrameSettingsSearchAction.TOGGLE_SCROLL_AWARE_NAV -> framePrefs.scrollAwareNavigation.set(!scrollAwareNav)
         FrameSettingsSearchAction.TOGGLE_MUSIC_TAB -> framePrefs.showMusicTab.set(!showMusicTab)
         FrameSettingsSearchAction.TOGGLE_RADAR_TAB -> framePrefs.showRadarTab.set(!showRadarTab)
+        FrameSettingsSearchAction.TOGGLE_DYNAMIC_ALBUM_COLORS -> framePrefs.musicDynamicAlbumColors.set(!dynamicAlbumColors)
         FrameSettingsSearchAction.TOGGLE_AUTO_SCAN -> framePrefs.autoScanOnLaunch.set(!autoScan)
         FrameSettingsSearchAction.TOGGLE_OFFLINE_MODE -> framePrefs.offlineModeOnly.set(!offlineOnly)
         FrameSettingsSearchAction.DIALOG_TMDB -> {
@@ -1022,37 +1035,44 @@ object FrameSettingsSearchScreen : Screen {
       }
     }
 
-    val colors = MaterialTheme.colorScheme
     Scaffold(
+      containerColor = frameColors.background,
+      contentWindowInsets = WindowInsets(0),
       topBar = {
         Row(
           modifier =
             Modifier
               .fillMaxWidth()
               .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-              .padding(horizontal = 12.dp, vertical = 8.dp),
+              .padding(horizontal = 12.dp, vertical = 10.dp),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          IconButton(
+          FrameIconButton(
             onClick = {
               keyboard?.hide()
               backStack.popSafely()
             },
-          ) {
-            Icon(Icons.RoundedFilled.ArrowBack, contentDescription = "Back")
-          }
+            icon = Icons.RoundedFilled.ArrowBack,
+            contentDescription = "Back",
+          )
           Surface(
-            modifier = Modifier.weight(1f).height(48.dp).settingsSearchSurfaceTransition(),
+            modifier = Modifier.weight(1f).height(46.dp).settingsSearchSurfaceTransition(),
             shape = CircleShape,
-            color = colors.surfaceContainerHigh,
+            color = frameColors.surfacePanel,
+            border = BorderStroke(1.dp, frameColors.borderSubtle),
           ) {
             Row(
-              modifier = Modifier.fillMaxSize().padding(start = 16.dp, end = 6.dp),
+              modifier = Modifier.fillMaxSize().padding(start = 14.dp, end = 6.dp),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-              Icon(Icons.RoundedFilled.Search, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+              Icon(
+                Icons.RoundedFilled.Search,
+                contentDescription = null,
+                tint = frameColors.textSecondary,
+                modifier = Modifier.size(18.dp),
+              )
               BasicTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -1062,8 +1082,8 @@ object FrameSettingsSearchScreen : Screen {
                     .focusRequester(focusRequester)
                     .semantics { contentDescription = "Search settings" },
                 singleLine = true,
-                cursorBrush = SolidColor(colors.primary),
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+                cursorBrush = SolidColor(frameColors.accent),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = frameColors.textPrimary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
                 decorationBox = { inner ->
@@ -1071,7 +1091,7 @@ object FrameSettingsSearchScreen : Screen {
                     if (query.isEmpty()) {
                       Text(
                         text = "Search settings",
-                        color = colors.onSurfaceVariant,
+                        color = frameColors.textSecondary,
                         style = MaterialTheme.typography.bodyLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1082,9 +1102,14 @@ object FrameSettingsSearchScreen : Screen {
                 },
               )
               if (query.isNotEmpty()) {
-                IconButton(onClick = { query = "" }, modifier = Modifier.size(36.dp)) {
-                  Icon(Icons.RoundedFilled.Close, contentDescription = "Clear search", tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                }
+                FrameIconButton(
+                  onClick = { query = "" },
+                  icon = Icons.RoundedFilled.Close,
+                  contentDescription = "Clear search",
+                  size = 34.dp,
+                  iconSize = 16.dp,
+                  tint = frameColors.textSecondary,
+                )
               }
             }
           }
@@ -1098,11 +1123,15 @@ object FrameSettingsSearchScreen : Screen {
       ) {
         if (!statusMessage.isNullOrBlank()) {
           item(key = "search_status") {
-            Surface(shape = RoundedCornerShape(12.dp), color = colors.primaryContainer) {
+            Surface(
+              shape = FrameRadius.CardShape,
+              color = frameColors.selectedCapsule,
+              border = BorderStroke(1.dp, frameColors.borderSubtle),
+            ) {
               Text(
                 text = statusMessage!!,
                 style = MaterialTheme.typography.bodySmall,
-                color = colors.onPrimaryContainer,
+                color = frameColors.textPrimary,
                 modifier = Modifier.fillMaxWidth().padding(12.dp),
               )
             }
@@ -1113,9 +1142,9 @@ object FrameSettingsSearchScreen : Screen {
           item(key = "suggestions_header") {
             Text(
               text = "Common settings",
-              style = MaterialTheme.typography.titleSmall,
+              style = MaterialTheme.typography.labelLarge,
               fontWeight = FontWeight.SemiBold,
-              color = colors.primary,
+              color = frameColors.textSecondary,
               modifier = Modifier.padding(start = 4.dp, top = 4.dp),
             )
           }
@@ -1129,13 +1158,14 @@ object FrameSettingsSearchScreen : Screen {
                 Surface(
                   onClick = { query = suggestion },
                   shape = CircleShape,
-                  color = colors.surfaceContainerHigh,
+                  color = frameColors.surfacePanel,
+                  border = BorderStroke(1.dp, frameColors.borderSubtle),
                 ) {
                   Text(
                     text = suggestion,
                     style = MaterialTheme.typography.labelLarge,
-                    color = colors.onSurface,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    color = frameColors.textPrimary,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                   )
                 }
               }
@@ -1151,18 +1181,18 @@ object FrameSettingsSearchScreen : Screen {
               Icon(
                 Icons.RoundedFilled.Search,
                 contentDescription = null,
-                tint = colors.onSurfaceVariant.copy(alpha = 0.5f),
-                modifier = Modifier.size(40.dp),
+                tint = frameColors.textSecondary.copy(alpha = 0.5f),
+                modifier = Modifier.size(36.dp),
               )
               Text(
                 text = "No settings found for \"${query.trim()}\"",
                 style = MaterialTheme.typography.titleSmall,
-                color = colors.onSurface,
+                color = frameColors.textPrimary,
               )
               Text(
-                text = "Try searching for folders, sections, equalizer, subtitles, gestures, or theme.",
+                text = "Try searching for Frame Black, navigation, subtitles, AI, music, or gestures.",
                 style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
+                color = frameColors.textSecondary,
               )
             }
           }
@@ -1171,21 +1201,22 @@ object FrameSettingsSearchScreen : Screen {
             item(key = "frame_results_header") {
               Text(
                 text = "Frame settings",
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = colors.primary,
+                color = frameColors.textSecondary,
                 modifier = Modifier.padding(start = 4.dp, top = 2.dp),
               )
             }
             items(frameMatches, key = { "frame_${it.id}" }) { entry ->
               val checked = checkedStateFor(entry.action)
               Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = colors.surfaceContainerLow,
+                shape = FrameRadius.CardShape,
+                color = frameColors.surfacePanel,
+                border = BorderStroke(1.dp, frameColors.borderSubtle),
                 modifier =
                   Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(FrameRadius.CardShape)
                     .then(
                       if (checked != null) {
                         Modifier.toggleable(checked, role = Role.Switch, onValueChange = { handleFrameAction(entry.action) })
@@ -1204,14 +1235,14 @@ object FrameSettingsSearchScreen : Screen {
                       text = entry.title,
                       style = MaterialTheme.typography.bodyLarge,
                       fontWeight = FontWeight.Medium,
-                      color = colors.onSurface,
+                      color = frameColors.textPrimary,
                       maxLines = 1,
                       overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                       text = entry.subtitle,
                       style = MaterialTheme.typography.bodySmall,
-                      color = colors.onSurfaceVariant,
+                      color = frameColors.textSecondary,
                       maxLines = 2,
                       overflow = TextOverflow.Ellipsis,
                     )
@@ -1219,16 +1250,16 @@ object FrameSettingsSearchScreen : Screen {
                     Text(
                       text = entry.section,
                       style = MaterialTheme.typography.labelSmall,
-                      color = colors.primary,
+                      color = frameColors.accent,
                     )
                   }
                   if (checked != null) {
-                    Switch(checked = checked, onCheckedChange = null)
+                    FrameSwitch(checked = checked, onCheckedChange = null)
                   } else {
                     Icon(
                       Icons.RoundedFilled.ChevronRight,
                       contentDescription = null,
-                      tint = colors.onSurfaceVariant.copy(alpha = 0.72f),
+                      tint = frameColors.textSecondary,
                       modifier = Modifier.size(18.dp),
                     )
                   }
@@ -1241,9 +1272,9 @@ object FrameSettingsSearchScreen : Screen {
             item(key = "player_results_header") {
               Text(
                 text = "Player & engine options",
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = colors.primary,
+                color = frameColors.textSecondary,
                 modifier = Modifier.padding(start = 4.dp, top = if (frameMatches.isNotEmpty()) 8.dp else 2.dp),
               )
             }
@@ -1262,8 +1293,9 @@ object FrameSettingsSearchScreen : Screen {
                   SettingsSearchNavigation.open(pref)
                   backStack.navigateTo(pref.screen)
                 },
-                shape = RoundedCornerShape(14.dp),
-                color = colors.surfaceContainerLow,
+                shape = FrameRadius.CardShape,
+                color = frameColors.surfacePanel,
+                border = BorderStroke(1.dp, frameColors.borderSubtle),
               ) {
                 Row(
                   modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
@@ -1275,7 +1307,7 @@ object FrameSettingsSearchScreen : Screen {
                       text = title,
                       style = MaterialTheme.typography.bodyLarge,
                       fontWeight = FontWeight.Medium,
-                      color = colors.onSurface,
+                      color = frameColors.textPrimary,
                       maxLines = 1,
                       overflow = TextOverflow.Ellipsis,
                     )
@@ -1283,7 +1315,7 @@ object FrameSettingsSearchScreen : Screen {
                       Text(
                         text = summary,
                         style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
+                        color = frameColors.textSecondary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                       )
@@ -1292,13 +1324,13 @@ object FrameSettingsSearchScreen : Screen {
                     Text(
                       text = pref.category,
                       style = MaterialTheme.typography.labelSmall,
-                      color = colors.primary,
+                      color = frameColors.accent,
                     )
                   }
                   Icon(
                     Icons.RoundedFilled.ChevronRight,
                     contentDescription = null,
-                    tint = colors.onSurfaceVariant.copy(alpha = 0.72f),
+                    tint = frameColors.textSecondary,
                     modifier = Modifier.size(18.dp),
                   )
                 }
@@ -1334,8 +1366,18 @@ object FrameSettingsSearchScreen : Screen {
           scope.launch {
             statusMessage =
               withContext(Dispatchers.IO) {
-                runCatching { settingsManager.resetSettings() }.fold({ "Settings reset to defaults" }, { "Could not reset settings" })
+                runCatching {
+                  settingsManager.resetSettings()
+                  framePrefs.navBarStyle.set(FrameNavBarStyle.STANDARD_BAR)
+                  framePrefs.scrollAwareNavigation.set(false)
+                  framePrefs.musicDynamicAlbumColors.set(false)
+                  framePrefs.showMusicTab.set(true)
+                  framePrefs.showRadarTab.set(true)
+                  appearancePrefs.appTheme.set(AppTheme.Frame)
+                }.fold({ "Settings reset to defaults" }, { "Could not reset settings" })
               }
+            FrameVideoWidgetUpdater.requestUpdateAll(context)
+            MediaPlayerWidget.requestUpdate(context)
           }
         },
       )
@@ -1348,12 +1390,13 @@ private fun ResetSettingsDialog(
   onDismiss: () -> Unit,
   onConfirm: () -> Unit,
 ) {
-  AlertDialog(
+  FrameDialog(
     onDismissRequest = onDismiss,
-    title = { Text("Reset settings?") },
-    text = { Text("Restore default playback and appearance settings. Your library, history, service credentials and player configuration files are kept.") },
-    dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    confirmButton = { TextButton(onClick = onConfirm) { Text("Reset") } },
+    title = "Reset all settings?",
+    subtitle = "Restore default playback and appearance settings. Your media files, library, watch history, API credentials and player configuration files are kept.",
+    confirmLabel = "Reset",
+    dismissLabel = "Cancel",
+    onConfirm = onConfirm,
   )
 }
 
@@ -1362,12 +1405,13 @@ private fun ClearCacheDialog(
   onDismiss: () -> Unit,
   onConfirm: () -> Unit,
 ) {
-  AlertDialog(
+  FrameDialog(
     onDismissRequest = onDismiss,
-    title = { Text("Clear cache?") },
-    text = { Text("Remove cached artwork, movie and series details, and Radar pages. Frame can fetch them again when online.") },
-    dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    confirmButton = { TextButton(onClick = onConfirm) { Text("Clear") } },
+    title = "Clear cache?",
+    subtitle = "Remove cached artwork, movie and series details, and Radar pages. Frame can fetch them again when online.",
+    confirmLabel = "Clear",
+    dismissLabel = "Cancel",
+    onConfirm = onConfirm,
   )
 }
 
@@ -1375,112 +1419,112 @@ private fun ClearCacheDialog(
 internal fun TmdbDialog(onClose: () -> Unit) {
   val framePrefs = koinInject<FramePreferences>()
   var keyDraft by rememberSaveable { mutableStateOf(framePrefs.tmdbApiKey.get()) }
-  AlertDialog(
-    onDismissRequest = { onClose() },
-    title = { Text("TMDB Metadata Service") },
-    text = {
-      Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-          "Enter your TMDB v3 API key or v4 Read Access Token. Stored locally on your device only.",
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        ApiKeyGuide(tmdb = true)
-        OutlinedTextField(
-          value = keyDraft,
-          onValueChange = { keyDraft = it },
-          label = { Text("TMDB API Key / Bearer Token") },
-          singleLine = true,
-          modifier = Modifier.fillMaxWidth(),
-        )
-      }
+  FrameDialog(
+    onDismissRequest = onClose,
+    title = "TMDB Metadata Service",
+    subtitle = "Enter your TMDB v3 API key or v4 Read Access Token. Stored locally on your device only.",
+    confirmLabel = "Save",
+    dismissLabel = "Cancel",
+    onConfirm = {
+      framePrefs.tmdbApiKey.set(keyDraft.trim())
+      onClose()
     },
-    confirmButton = {
-      Button(onClick = {
-        framePrefs.tmdbApiKey.set(keyDraft.trim())
-        onClose()
-      }) { Text("Save") }
-    },
-    dismissButton = { TextButton(onClick = { onClose() }) { Text("Cancel") } },
-  )
+  ) {
+    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      ApiKeyGuide(tmdb = true)
+      FrameTextField(
+        value = keyDraft,
+        onValueChange = { keyDraft = it },
+        label = "TMDB API Key / Bearer Token",
+        placeholder = "Paste your key or token",
+        singleLine = true,
+      )
+    }
+  }
 }
 
 @Composable
 internal fun OpenSubtitlesDialog(onClose: () -> Unit) {
   val framePrefs = koinInject<FramePreferences>()
   val subPrefs = koinInject<SubtitlesPreferences>()
+  val frameColors = FrameTheme.colors
   var apiKeyDraft by rememberSaveable { mutableStateOf(framePrefs.openSubtitlesApiKey.get()) }
   var userDraft by rememberSaveable { mutableStateOf(framePrefs.openSubtitlesUsername.get()) }
   var passDraft by rememberSaveable { mutableStateOf(framePrefs.openSubtitlesPassword.get()) }
   var langsDraft by rememberSaveable { mutableStateOf(subPrefs.subtitleSearchLanguages.get().joinToString(",")) }
   var v3Draft by rememberSaveable { mutableStateOf(framePrefs.enableOpenSubtitlesV3Fallback.get()) }
 
-  AlertDialog(
-    onDismissRequest = { onClose() },
-    title = { Text("OpenSubtitles Provider") },
-    text = {
-      Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-          "Enter your OpenSubtitles.com API key. You can also sign in with your account.",
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        ApiKeyGuide(tmdb = false)
-        OutlinedTextField(
-          value = apiKeyDraft,
-          onValueChange = { apiKeyDraft = it },
-          label = { Text("OpenSubtitles API Key") },
-          singleLine = true,
-          modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-          value = userDraft,
-          onValueChange = { userDraft = it },
-          label = { Text("Username (optional)") },
-          singleLine = true,
-          modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-          value = passDraft,
-          onValueChange = { passDraft = it },
-          label = { Text("Password (optional)") },
-          visualTransformation = PasswordVisualTransformation(),
-          singleLine = true,
-          modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-          value = langsDraft,
-          onValueChange = { langsDraft = it },
-          label = { Text("Preferred languages (e.g. ar,en)") },
-          singleLine = true,
-          modifier = Modifier.fillMaxWidth(),
-        )
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-          Text("Enable public V3 IMDb fallback", style = MaterialTheme.typography.bodySmall)
-          Switch(checked = v3Draft, onCheckedChange = { v3Draft = it })
-        }
+  FrameDialog(
+    onDismissRequest = onClose,
+    title = "OpenSubtitles Provider",
+    subtitle = "Enter your OpenSubtitles.com API key. You can also sign in with your account.",
+    confirmLabel = "Save",
+    dismissLabel = "Cancel",
+    onConfirm = {
+      framePrefs.openSubtitlesApiKey.set(apiKeyDraft.trim())
+      framePrefs.openSubtitlesUsername.set(userDraft.trim())
+      framePrefs.openSubtitlesPassword.set(passDraft)
+      framePrefs.openSubtitlesToken.set("")
+      framePrefs.enableOpenSubtitlesV3Fallback.set(v3Draft)
+      val langs = langsDraft.split(",").map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet().ifEmpty { setOf("ar", "en") }
+      subPrefs.subtitleSearchLanguages.set(langs)
+      onClose()
+    },
+  ) {
+    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      ApiKeyGuide(tmdb = false)
+      FrameTextField(
+        value = apiKeyDraft,
+        onValueChange = { apiKeyDraft = it },
+        label = "OpenSubtitles API Key",
+        placeholder = "API key",
+        singleLine = true,
+      )
+      FrameTextField(
+        value = userDraft,
+        onValueChange = { userDraft = it },
+        label = "Username (optional)",
+        placeholder = "Username",
+        singleLine = true,
+      )
+      FrameTextField(
+        value = passDraft,
+        onValueChange = { passDraft = it },
+        label = "Password (optional)",
+        placeholder = "Password",
+        visualTransformation = PasswordVisualTransformation(),
+        singleLine = true,
+      )
+      FrameTextField(
+        value = langsDraft,
+        onValueChange = { langsDraft = it },
+        label = "Preferred languages (e.g. ar,en)",
+        placeholder = "ar,en",
+        singleLine = true,
+      )
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+      ) {
+        Text("Enable public V3 IMDb fallback", style = MaterialTheme.typography.bodySmall, color = frameColors.textSecondary)
+        FrameSwitch(checked = v3Draft, onCheckedChange = { v3Draft = it })
       }
-    },
-    confirmButton = {
-      Button(onClick = {
-        framePrefs.openSubtitlesApiKey.set(apiKeyDraft.trim())
-        framePrefs.openSubtitlesUsername.set(userDraft.trim())
-        framePrefs.openSubtitlesPassword.set(passDraft)
-        framePrefs.openSubtitlesToken.set("") // Refresh JWT on next request
-        framePrefs.enableOpenSubtitlesV3Fallback.set(v3Draft)
-        val langs = langsDraft.split(",").map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet().ifEmpty { setOf("ar", "en") }
-        subPrefs.subtitleSearchLanguages.set(langs)
-        onClose()
-      }) { Text("Save") }
-    },
-    dismissButton = { TextButton(onClick = { onClose() }) { Text("Cancel") } },
-  )
+    }
+  }
 }
 
 @Composable
 private fun ApiKeyGuide(tmdb: Boolean) {
+  val frameColors = FrameTheme.colors
   var expanded by rememberSaveable { mutableStateOf(false) }
-  TextButton(onClick = { expanded = !expanded }) { Text("How to get an API key?") }
+  FrameGhostButton(
+    onClick = { expanded = !expanded },
+    contentColor = frameColors.accent,
+    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+  ) {
+    Text(if (expanded) "Hide API key guide" else "How to get an API key?", style = MaterialTheme.typography.labelMedium)
+  }
   if (expanded) {
     val context = LocalContext.current
     val links =
@@ -1496,15 +1540,26 @@ private fun ApiKeyGuide(tmdb: Boolean) {
           "API documentation" to "https://opensubtitles.stoplight.io/docs/opensubtitles-api",
         )
       }
-    for ((label, url) in links) TextButton(onClick = { context.openFrameLink(url) }) { Text(label) }
-    Text(
-      if (tmdb) {
-        "Request API access in your account settings. Copy the v3 API key or v4 Read Access Token here."
-      } else {
-        "Create an API consumer if needed, then copy its API key here. Username and password are optional account credentials."
-      },
-      style = MaterialTheme.typography.bodySmall,
-    )
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      for ((label, url) in links) {
+        FrameGhostButton(
+          onClick = { context.openFrameLink(url) },
+          contentColor = frameColors.accent,
+          contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+        ) {
+          Text(label, style = MaterialTheme.typography.labelMedium)
+        }
+      }
+      Text(
+        if (tmdb) {
+          "Request API access in your account settings. Copy the v3 API key or v4 Read Access Token here."
+        } else {
+          "Create an API consumer if needed, then copy its API key here. Username and password are optional account credentials."
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = frameColors.textSecondary,
+      )
+    }
   }
 }
 

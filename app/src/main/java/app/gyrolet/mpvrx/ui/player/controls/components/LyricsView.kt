@@ -100,14 +100,7 @@ import app.gyrolet.mpvrx.ui.theme.animatedConnectedContainerColor
 import app.gyrolet.mpvrx.ui.theme.appPressFeedback
 import app.gyrolet.mpvrx.ui.theme.fontFamilyForText
 import app.gyrolet.mpvrx.ui.theme.rememberConnectedShape
-import dev.chrisbanes.haze.HazeInput
-import dev.chrisbanes.haze.HazeProgressive
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.blur.HazeBlurStyle
-import dev.chrisbanes.haze.blur.HazeColorEffect
-import dev.chrisbanes.haze.blur.hazeBlur
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
+import com.a67med.frame.theme.FrameTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.isActive
 import org.koin.compose.koinInject
@@ -143,11 +136,22 @@ fun LyricsView(
   // Position polls arrive every 50-500ms; per-letter animation needs a per-frame clock.
   val smoothPositionMs = rememberSmoothedPositionMs(currentPosMs, paused == false, playbackSpeed ?: 1f)
 
+  // Yield auto-scrolling while the user manually scrolls through lyrics.
+  var userManualScrollUntilMs by remember { mutableLongStateOf(0L) }
+  LaunchedEffect(listState.isScrollInProgress) {
+    if (listState.isScrollInProgress) {
+      userManualScrollUntilMs = android.os.SystemClock.uptimeMillis() + 4_500L
+    }
+  }
+
   // Keep the active lyric centered without snapping as playback advances.
   LaunchedEffect(state.activeLineIndex, isLyricsFullscreen, lyricsViewportPx, state.lyrics) {
     val target = state.activeLineIndex
     val syncedLineCount = state.lyrics?.synced?.size ?: 0
     if (target !in 0 until syncedLineCount || lyricsViewportPx <= 0) return@LaunchedEffect
+    if (listState.isScrollInProgress || android.os.SystemClock.uptimeMillis() < userManualScrollUntilMs) {
+      return@LaunchedEffect
+    }
     try {
       withFrameNanos {}
       var item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == target }
@@ -189,7 +193,7 @@ fun LyricsView(
 
   val hasEmbedded = state.embeddedLyrics != null && state.embeddedLyrics?.isValid() == true
   val hasLyrics = state.lyrics?.let { !it.synced.isNullOrEmpty() || !it.plain.isNullOrEmpty() } == true
-  val lyricsBackdrop = rememberHazeState()
+  val frameColors = FrameTheme.colors
 
   Surface(
     modifier =
@@ -209,7 +213,7 @@ fun LyricsView(
           Modifier
             .fillMaxSize()
             .onSizeChanged { lyricsViewportPx = it.height }
-            .then(if (hasLyrics) Modifier.hazeSource(lyricsBackdrop).lyricsEdgeFade() else Modifier),
+            .then(if (hasLyrics) Modifier.lyricsEdgeFade() else Modifier),
         contentAlignment = Alignment.Center,
       ) {
         val activeLyrics = state.lyrics
@@ -329,8 +333,8 @@ fun LyricsView(
                   label = "LineBlur",
                 )
 
-                val activeColor = MaterialTheme.colorScheme.onSurface
-                val inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f)
+                val activeColor = frameColors.textPrimary
+                val inactiveColor = frameColors.textSecondary
 
                 val lineColor by animateColorAsState(
                   targetValue = if (leadLit) activeColor else inactiveColor,
@@ -508,15 +512,13 @@ fun LyricsView(
       }
 
       if (hasLyrics && lyricsViewportPx > 0) {
-        val edgeHeight = with(density) { (lyricsViewportPx * 0.22f).toDp().coerceAtMost(96.dp) }
+        val edgeHeight = with(density) { (lyricsViewportPx * 0.18f).toDp().coerceAtMost(84.dp) }
         LyricsEdgeVignette(
-          backdrop = lyricsBackdrop,
           height = edgeHeight,
           atTop = true,
           modifier = Modifier.align(Alignment.TopCenter),
         )
         LyricsEdgeVignette(
-          backdrop = lyricsBackdrop,
           height = edgeHeight,
           atTop = false,
           modifier = Modifier.align(Alignment.BottomCenter),
@@ -817,42 +819,28 @@ fun LyricsView(
 
 @Composable
 private fun LyricsEdgeVignette(
-  backdrop: HazeState,
   height: Dp,
   atTop: Boolean,
   modifier: Modifier = Modifier,
 ) {
-  val surface = MaterialTheme.colorScheme.surface
-  val style =
-    remember(surface, atTop) {
-      HazeBlurStyle {
-        blurRadius(8.dp)
-        noiseFactor(0f)
-        backgroundColor(surface)
-        colorEffects(listOf(HazeColorEffect.tint(surface.copy(alpha = 0.08f))))
-        fallbackColorEffect(HazeColorEffect.tint(surface.copy(alpha = 0.5f)))
-        alpha(0.24f)
-        progressive(
-          HazeProgressive.verticalGradient(
-            startIntensity = if (atTop) 1f else 0f,
-            endIntensity = if (atTop) 0f else 1f,
-          ),
-        )
-        mask(
-          Brush.verticalGradient(
-            0f to Color.Transparent,
-            (if (atTop) 0.18f else 0.5f) to Color.White.copy(alpha = if (atTop) 0.55f else 0.35f),
-            (if (atTop) 0.5f else 0.82f) to Color.White.copy(alpha = if (atTop) 0.35f else 0.55f),
-            1f to Color.Transparent,
-          ),
-        )
+  val bg = FrameTheme.colors.background
+  val gradient =
+    remember(bg, atTop) {
+      if (atTop) {
+        Brush.verticalGradient(listOf(bg.copy(alpha = 0.85f), Color.Transparent))
+      } else {
+        Brush.verticalGradient(listOf(Color.Transparent, bg.copy(alpha = 0.85f)))
       }
     }
   Box(
     modifier
       .fillMaxWidth()
       .height(height)
-      .hazeBlur(input = HazeInput.Sources(backdrop), style = style),
+      .drawWithCache {
+        onDrawBehind {
+          drawRect(brush = gradient)
+        }
+      },
   )
 }
 

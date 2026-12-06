@@ -106,93 +106,13 @@ fun LiquidGlassSurface(
   connectionProgress: Float = 0f,
   content: @Composable BoxScope.() -> Unit,
 ) {
-  val glassSettings = rememberLiquidGlassSettings()
-  val preferences = koinInject<AppearancePreferences>()
-  val glassEnabled by preferences.liquidGlassEnabled.collectAsState()
-  val sceneBackdrop = rememberSceneGlassBackdrop(backdrop)
-  val renderGlass = glassEnabled && sceneBackdrop != null
-  val reducedMotion = AppMotion.shouldReduceMotion()
-  val connection = connectionProgress.coerceIn(0f, 1f)
-  val surfaceTint = lerp(glassColor, MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.34f), connection)
-  val blurRadius =
-    when (style) {
-      LiquidGlassStyle.MiniPlayer -> 12.dp * (1f - connection) + 8.dp * connection
-      LiquidGlassStyle.Navigation -> 8.dp
-    }
-  val refractionHeight =
-    when (style) {
-      LiquidGlassStyle.MiniPlayer -> 18.dp
-      LiquidGlassStyle.Navigation -> 14.dp
-    }
-  val refractionAmount =
-    when (style) {
-      LiquidGlassStyle.MiniPlayer -> 26.dp
-      LiquidGlassStyle.Navigation -> 22.dp
-    }
-  val shadowElevation: Dp = if (style == LiquidGlassStyle.MiniPlayer) 10.dp else 8.dp
-  val glassShape =
-    when {
-      cornerRadius != null -> RoundedRectangle(cornerRadius)
-      style == LiquidGlassStyle.MiniPlayer -> shape
-      else -> Capsule()
-    }
-
+  val frameColors = com.a67med.frame.theme.FrameTheme.colors
+  val opaqueSurface =
+    if (fallbackColor.alpha < 0.99f) frameColors.surfacePanel else fallbackColor
   val surfaceModifier =
-    if (renderGlass) {
-      modifier
-        .drawBackdrop(
-          backdrop = checkNotNull(sceneBackdrop),
-          shape = { glassShape },
-          effects = {
-            liquidGlassEffects(
-              glassSettings,
-              blurRadius.toPx(),
-              refractionHeight.toPx(),
-              refractionAmount.toPx(),
-              vibrant = true,
-            )
-          },
-          highlight = {
-            glassSettings.highlight(
-              Highlight.Ambient.copy(
-                alpha =
-                  (if (reducedMotion) 0.28f else 0.52f) * glowStrength * (1f - connection),
-              ),
-            )
-          },
-          shadow = {
-            Shadow(
-              radius = shadowElevation,
-              color = Color.Black.copy(alpha = 0.16f * glowStrength * (1f - connection)),
-            )
-          },
-          innerShadow = {
-            InnerShadow(
-              radius = 2.dp,
-              color = Color.White.copy(alpha = 0.14f * glowStrength * (1f - connection)),
-            )
-          },
-          onDrawSurface = {
-            drawShapeTint(glassShape, glassSettings.surfaceColor(surfaceTint))
-          },
-        ).then(
-          if (connection > 0f) {
-            Modifier.connectedGlassRim(
-              glassShape,
-              joinedAtTop = false,
-              strength = connection * glowStrength * glassSettings.highlightStrength.coerceAtMost(1f),
-              connectionProgress = connection,
-            )
-          } else {
-            Modifier
-          },
-        )
-    } else {
-      modifier
-        .outsideShadow(shape, radius = shadowElevation)
-        .clip(shape)
-        .background(fallbackColor)
-    }
+    modifier
+      .clip(shape)
+      .background(opaqueSurface)
 
   CompositionLocalProvider(LocalContentColor provides contentColor) {
     Box(modifier = surfaceModifier, content = content)

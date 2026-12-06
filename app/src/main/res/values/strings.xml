@@ -126,10 +126,10 @@
   <string name="video_action_mark_watched">Mark watched</string>
   <string name="video_action_mark_unwatched">Mark unwatched</string>
   <!-- Theme names -->
-  <string name="theme_frame">Default</string>
+  <string name="theme_frame">Frame Black</string>
   <string name="theme_la_la_land">La La Land</string>
   <string name="theme_default">Default</string>
-  <string name="theme_dynamic">Dynamic</string>
+  <string name="theme_dynamic">Material You</string>
   <string name="theme_arctic_bloom">Arctic Bloom</string>
   <string name="theme_verdant_atelier">Verdant Atelier</string>
   <string name="theme_dracula">Dracula</string>
@@ -2290,6 +2290,8 @@
   <string name="playlist_zip_read_only">ZIP (read-only)</string>
   <string name="oss_haze_description">Progressive blur for translucent navigation surfaces.</string>
   <string name="oss_backdrop_description">Compose blur and refraction for Liquid Glass surfaces.</string>
+  <string name="oss_lucide_description">Consistent modern outline vector icons for Jetpack Compose.</string>
+  <string name="oss_inter_description">Primary UI typeface designed for high legibility on digital screens.</string>
   <string name="oss_telephoto_description">Zoom and pan gestures for the image viewer.</string>
   <string name="oss_androidx_lifecycle_description">Lifecycle-aware state and ViewModel support for Compose screens.</string>
   <string name="oss_python_description">Embedded Python runtime for online media extraction.</string>
@@ -2721,5 +2723,19 @@
   <string name="media_widget_pill_name">Music player (Compact)</string>
   <string name="media_widget_pill_description">Compact music playback controls</string>
   <string name="media_widget_video">Video</string>
+  <string name="frame_widget_continue_watching_name">Continue Watching</string>
+  <string name="frame_widget_continue_watching_desc">Resume your most recent unfinished movie or episode directly</string>
+  <string name="frame_widget_collection_name">Continue Watching Collection</string>
+  <string name="frame_widget_collection_desc">Jump back into up to three recently watched titles</string>
+  <string name="frame_widget_next_episode_name">Next Episode</string>
+  <string name="frame_widget_next_episode_desc">Play the next locally available episode from your recent series</string>
+  <string name="frame_widget_next_episode_kicker">Up Next</string>
+  <string name="frame_widget_surprise_me_name">Surprise Me</string>
+  <string name="frame_widget_surprise_me_desc">Discover and play an unwatched movie from your local library</string>
+  <string name="frame_widget_resume">Resume</string>
+  <string name="frame_widget_shuffle_action">Pick another movie</string>
+  <string name="frame_widget_empty_continue">Start watching a local movie or episode to resume from here</string>
+  <string name="frame_widget_empty_next_episode">Watch a local series to see your next episode here</string>
+  <string name="frame_widget_empty_surprise">Add local movies to discover something unwatched</string>
 </resources>
 

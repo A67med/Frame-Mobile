@@ -281,6 +281,7 @@ class SmartLibraryManager(
             matchedCount = matched,
             lastError = failed.takeIf { it.isNotEmpty() }?.joinToString(prefix = "Couldn’t read "),
           )
+          com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
         } catch (e: CancellationException) {
           throw e
         } catch (e: Exception) {

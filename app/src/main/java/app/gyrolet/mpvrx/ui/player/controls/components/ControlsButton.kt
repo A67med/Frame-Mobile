@@ -84,44 +84,22 @@ internal fun PlayerControlSurface(
   content: @Composable () -> Unit,
 ) {
   Box(modifier) {
-    if (liquidGlassActive()) {
-      val level = LocalPlayerButtonsOpacity.current
-      val alpha = PlayerButtonAlpha.glassLayer(level)
-      if (alpha > 0f) {
-        val base = baseColor ?: PlayerLiquidTokens.surfaceColor
-        val tint = base.copy(alpha = PlayerButtonAlpha.glassTint(base.alpha, level))
-        val opacity =
-          if (alpha < 1f) {
-            Modifier.graphicsLayer {
-              this.alpha = alpha
-              compositingStrategy = CompositingStrategy.ModulateAlpha
-            }
-          } else {
-            Modifier
-          }
-        Spacer(
-          Modifier
-            .matchParentSize()
-            .then(opacity)
-            .liquidControlBackground(LocalKyantPlayerBackdrop.current, shape, tint),
-        )
-      }
-    } else {
-      val fill = baseColor?.asPlayerButtonBackground() ?: playerButtonContainerColor()
-      if (fill.alpha > 0f) {
-        Spacer(
-          Modifier
-            .matchParentSize()
-            .background(fill, shape)
-            .then(
-              if (baseColor == null) {
-                Modifier.border(1.dp, playerButtonBorderColor(), shape)
-              } else {
-                Modifier
-              },
-            ),
-        )
-      }
+    val fill =
+      baseColor?.asPlayerButtonBackground()
+        ?: Color(0xC2141414).asPlayerButtonBackground()
+    if (fill.alpha > 0f) {
+      Spacer(
+        Modifier
+          .matchParentSize()
+          .background(fill, shape)
+          .then(
+            if (baseColor == null) {
+              Modifier.border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+            } else {
+              Modifier
+            },
+          ),
+      )
     }
     content()
   }

@@ -48,8 +48,6 @@ import app.gyrolet.mpvrx.ui.browser.NavigationGlassSurface
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.theme.AppMotion
 import app.gyrolet.mpvrx.ui.theme.appPressFeedback
-import com.a67med.frame.theme.IslandMaterial
-import dev.chrisbanes.haze.HazeState
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -93,18 +91,10 @@ import org.koin.compose.koinInject
 import java.util.Locale
 
 @Composable
-fun rememberFrameCornerRadius(): Dp {
-  val prefs = koinInject<FramePreferences>()
-  val dpVal by prefs.cornerRadiusDp.collectAsState()
-  return dpVal.coerceIn(0, 24).dp
-}
+fun rememberFrameCornerRadius(): Dp = com.a67med.frame.theme.FrameRadius.Sm
 
 @Composable
-fun rememberFrameSpacingScale(): Float {
-  val prefs = koinInject<FramePreferences>()
-  val scale by prefs.spacingScale.collectAsState()
-  return scale.coerceIn(0.85f, 1.20f)
-}
+fun rememberFrameSpacingScale(): Float = 1.0f
 
 private val markPaths = listOf(
   "M12,46V24A12,12 0 0,1 24,12H62V26H26V46Z",
@@ -162,18 +152,17 @@ fun FrameMusicMark(modifier: Modifier = Modifier) {
 @Composable
 internal fun FrameFeature(title: String, metadata: String, overview: String, imageUrl: String?, localUri: String? = null,
   minHeight: Dp = 248.dp, contentTop: Dp = 78.dp, action: @Composable () -> Unit) {
-  val colors = MaterialTheme.colorScheme
-  val dim by koinInject<FramePreferences>().backgroundDim.collectAsState()
+  val colors = com.a67med.frame.theme.FrameTheme.colors
   Box(Modifier.fillMaxWidth().heightIn(min = minHeight)) {
-    FrameAsyncImage(imageUrl, null, Modifier.matchParentSize(), localUri = localUri, placeholderColor = colors.surfaceContainerHigh)
+    FrameAsyncImage(imageUrl, null, Modifier.matchParentSize(), localUri = localUri, placeholderColor = colors.surfacePanel)
     Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(
-      colors.background.copy(alpha = dim * 0.35f), colors.background.copy(alpha = (0.52f + dim * 0.35f).coerceAtMost(1f)), colors.background))))
-    Column(Modifier.align(Alignment.BottomStart).padding(start = 20.dp, end = 20.dp, top = contentTop, bottom = 12.dp),
+      colors.background.copy(alpha = 0.22f), colors.background.copy(alpha = 0.72f), colors.background))))
+    Column(Modifier.align(Alignment.BottomStart).padding(start = 20.dp, end = 20.dp, top = contentTop, bottom = 14.dp),
       verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      if (metadata.isNotBlank()) Text(metadata, style = MaterialTheme.typography.labelLarge, color = colors.onBackground)
-      Text(title, style = MaterialTheme.typography.headlineLarge, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Medium,
-        color = colors.onBackground, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
-      if (overview.isNotBlank()) Text(overview, color = colors.onBackground, maxLines = 2, overflow = TextOverflow.Ellipsis,
+      if (metadata.isNotBlank()) Text(metadata, style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+      Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
+        color = colors.textPrimary, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+      if (overview.isNotBlank()) Text(overview, color = colors.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis,
         style = MaterialTheme.typography.bodyMedium)
       action()
     }
@@ -267,51 +256,23 @@ fun FrameSectionHeader(
 fun FrameAdaptiveGlassSurface(
   shape: androidx.compose.ui.graphics.Shape,
   modifier: Modifier = Modifier,
-  backdrop: HazeState? = null,
-  containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
-  borderColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+  containerColor: Color = com.a67med.frame.theme.FrameTheme.colors.surfacePanel,
+  borderColor: Color = com.a67med.frame.theme.FrameTheme.colors.borderSubtle,
   onDarkBackdrop: Boolean = false,
   cornerRadiusDp: Float = 999f,
   content: @Composable () -> Unit,
 ) {
-  val navStyle by koinInject<FramePreferences>().navigation.collectAsState()
-  val material = effectiveMaterial(navStyle)
-  val useGlass = material != IslandMaterial.Solid && backdrop != null
-  val effectiveTint =
-    if (onDarkBackdrop) {
-      Color.Black.copy(alpha = if (useGlass) 0.42f else 0.62f)
-    } else {
-      containerColor.copy(alpha = if (useGlass) 0.72f else 0.94f)
-    }
-  val effectiveBorder =
-    if (onDarkBackdrop) {
-      Color.White.copy(alpha = 0.22f)
-    } else {
-      borderColor
-    }
+  val colors = com.a67med.frame.theme.FrameTheme.colors
+  val resolvedBg = if (onDarkBackdrop) colors.surfaceSecondary.copy(alpha = 0.92f) else containerColor
+  val resolvedBorder = if (onDarkBackdrop) colors.borderSubtle else borderColor
   Box(
     modifier =
       modifier
         .clip(shape)
-        .border(1.dp, effectiveBorder, shape),
+        .background(resolvedBg)
+        .border(1.dp, resolvedBorder, shape),
     contentAlignment = Alignment.Center,
   ) {
-    if (useGlass) {
-      NavigationGlassSurface(
-        backdrop = backdrop,
-        surfaceColor = effectiveTint,
-        glowStrength = (navStyle.intensity / 100f).coerceIn(0.3f, 1f),
-        modifier = Modifier.matchParentSize(),
-        shape = shape,
-        radius = cornerRadiusDp,
-        opacity = if (onDarkBackdrop) 0.56f else (navStyle.opacity / 100f).coerceIn(0.45f, 0.9f),
-        blur = (navStyle.blur * 0.85f).coerceIn(8f, 24f),
-        highlight = if (onDarkBackdrop) 0.32f else (navStyle.highlight / 100f),
-        refract = material == IslandMaterial.Liquid,
-      )
-    } else {
-      Box(Modifier.matchParentSize().background(effectiveTint))
-    }
     content()
   }
 }
@@ -610,20 +571,12 @@ fun <T> FrameFilterChipsRow(
   onSelected: (T) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val colors = MaterialTheme.colorScheme
-  Row(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-    .background(colors.surfaceContainerLow, RoundedCornerShape(14.dp)).selectableGroup().padding(3.dp)) {
-    options.forEach { (value, label) ->
-      val active = selected == value
-      Box(Modifier.weight(1f).clip(RoundedCornerShape(11.dp))
-        .background(if (active) colors.secondaryContainer else Color.Transparent)
-        .selectable(active, role = Role.Tab, onClick = { onSelected(value) }).heightIn(min = 44.dp)
-        .padding(horizontal = 4.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
-        Text(label, style = MaterialTheme.typography.labelLarge, color = if (active) colors.onSecondaryContainer else colors.onSurfaceVariant,
-          textAlign = TextAlign.Center)
-      }
-    }
-  }
+  com.a67med.frame.theme.FrameSegmentedControl(
+    options = options,
+    selected = selected,
+    onSelected = onSelected,
+    modifier = modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+  )
 }
 
 @Composable

@@ -3653,14 +3653,58 @@ class PlayerViewModel(
   /** Reopen a picked subtitle using its original content URI instead of mpv's private fd path. */
   internal fun clipSubtitleSource(externalPath: String): String = mpvPathToUriMap[externalPath] ?: externalPath
 
+  fun isAiTranslationConfigured(): Boolean {
+    if (!aiPreferences.enabled.get()) return false
+    val provider = aiPreferences.provider.get()
+    val model = aiPreferences.selectedModelFor(provider).get()
+    if (model.isBlank()) return false
+    val hasKey =
+      when (provider) {
+        app.gyrolet.mpvrx.preferences.AiProvider.OPENCODE -> aiPreferences.openCodeApiKey.get().isNotBlank()
+        app.gyrolet.mpvrx.preferences.AiProvider.GROQ -> aiPreferences.groqApiKey.get().isNotBlank()
+        app.gyrolet.mpvrx.preferences.AiProvider.OPENAI -> aiPreferences.openaiApiKey.get().isNotBlank()
+        app.gyrolet.mpvrx.preferences.AiProvider.ANTHROPIC -> aiPreferences.anthropicApiKey.get().isNotBlank()
+        app.gyrolet.mpvrx.preferences.AiProvider.OPENROUTER -> aiPreferences.openrouterApiKey.get().isNotBlank()
+        app.gyrolet.mpvrx.preferences.AiProvider.TOGETHER -> aiPreferences.togetherApiKey.get().isNotBlank()
+        app.gyrolet.mpvrx.preferences.AiProvider.CUSTOM_OPENAI -> aiPreferences.customOpenAiBaseUrl.get().isNotBlank()
+      }
+    return hasKey
+  }
+
+  fun aiTranslationProviderSummary(): String {
+    val provider = aiPreferences.provider.get()
+    val model = aiPreferences.selectedModelFor(provider).get().substringAfterLast('/')
+    return if (model.isNotBlank()) "${provider.displayName} · $model" else provider.displayName
+  }
+
+  private fun findCachedTranslatedSubtitle(
+    originalUri: Uri,
+    newFileName: String,
+  ): Uri? {
+    if (originalUri.scheme == "file") {
+      val parent = originalUri.path?.let { File(it).parentFile }
+      val sidecar = parent?.let { File(it, newFileName) }
+      if (sidecar != null && sidecar.isFile && sidecar.length() > 0L) return sidecar.toUri()
+    }
+    if (originalUri.scheme == "content") {
+      val parentDoc = DocumentFile.fromSingleUri(appContext, originalUri)?.parentFile
+      val existing = parentDoc?.findFile(newFileName)
+      if (existing != null && existing.length() > 0L) return existing.uri
+    }
+    val fallbackDir = appContext.getExternalFilesDir(null) ?: appContext.filesDir
+    val backupFile = File(File(fallbackDir, "Subtitles"), newFileName)
+    if (backupFile.isFile && backupFile.length() > 0L) return backupFile.toUri()
+    return null
+  }
+
   fun translateSubtitle(
     track: TrackNode,
     targetLanguage: String,
+    forceRetranslate: Boolean = false,
   ) {
     val externalPath = track.externalFilename ?: return
     val uriString = mpvPathToUriMap[externalPath] ?: externalPath
 
-    // Convert file path to proper URI if needed
     val uri =
       if (uriString.startsWith("/")) {
         File(uriString).toUri()
@@ -3679,13 +3723,28 @@ class PlayerViewModel(
         _translationStatus.value = "Preparing translation"
 
         try {
+          val originalFileName = getFileNameFromUri(uri) ?: "subtitle.srt"
+          val extension = originalFileName.substringAfterLast('.', "srt")
+          val baseName = originalFileName.substringBeforeLast(".").ifBlank { "subtitle" }
+          val sanitizedLang = targetLanguage.replace(" ", "_").ifBlank { "translated" }
+          val newFileName = "$baseName.$sanitizedLang.AI.$extension"
+
+          // Reuse cached or existing translated subtitle file when available to avoid redundant work.
+          if (!forceRetranslate) {
+            val cached = findCachedTranslatedSubtitle(uri, newFileName)
+            if (cached != null) {
+              withContext(Dispatchers.Main) {
+                addSubtitle(cached, select = true)
+                showToast("Loaded existing $targetLanguage translation")
+              }
+              return@launch
+            }
+          }
+
           val content =
             appContext.contentResolver.openInputStream(uri)?.use {
               it.readBytes().decodeToString()
             } ?: throw Exception("Could not read subtitle file")
-
-          val originalFileName = getFileNameFromUri(uri) ?: "subtitle.srt"
-          val extension = originalFileName.substringAfterLast('.', "srt")
 
           val result =
             aiService.translateSubtitle(content, targetLanguage, extension) { progress ->
@@ -3699,23 +3758,21 @@ class PlayerViewModel(
 
           result
             .onSuccess { translatedContent ->
-              val baseName = originalFileName.substringBeforeLast(".").ifBlank { "subtitle" }
-              val sanitizedLang = targetLanguage.replace(" ", "_").ifBlank { "translated" }
-              val newFileName = "$baseName.$sanitizedLang.AI.$extension"
-
               val savedUri =
                 saveTranslatedSubtitle(uri, newFileName, extension, targetLanguage, translatedContent)
                   ?: throw Exception("Could not save translated subtitle")
 
               withContext(Dispatchers.Main) {
                 addSubtitle(savedUri, select = true)
-                showToast("Translation complete: $newFileName")
+                showToast("Translation complete: $targetLanguage")
               }
             }.onFailure { error ->
               withContext(Dispatchers.Main) {
                 showToast("Translation failed: ${error.message}")
               }
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+          throw cancelled
         } catch (e: Exception) {
           withContext(Dispatchers.Main) {
             showToast("Error: ${e.message}")

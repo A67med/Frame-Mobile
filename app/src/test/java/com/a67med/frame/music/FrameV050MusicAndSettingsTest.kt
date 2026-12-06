@@ -99,7 +99,20 @@ class FrameV050MusicAndSettingsTest {
     assertTrue(sectionHits.any { it.id == "music_visible_sections" })
 
     val themeHits = FrameSettingsSearchCatalog.search("material you")
-    assertEquals(FrameSettingsSearchAction.OPEN_THEME_STUDIO, themeHits.first().action)
+    assertEquals(FrameSettingsSearchAction.OPEN_GENERAL_SETTINGS, themeHits.first().action)
+
+    val frameBlackHits = FrameSettingsSearchCatalog.search("frame black")
+    assertEquals(FrameSettingsSearchAction.OPEN_GENERAL_SETTINGS, frameBlackHits.first().action)
+
+    val navHits = FrameSettingsSearchCatalog.search("navigation island")
+    assertEquals(FrameSettingsSearchAction.OPEN_GENERAL_SETTINGS, navHits.first().action)
+
+    val aiHits = FrameSettingsSearchCatalog.search("ai subtitle")
+    assertEquals(FrameSettingsSearchAction.OPEN_AI_SUBTITLES, aiHits.first().action)
+
+    // Retired Theme Studio and Liquid Glass must not appear in Settings Search.
+    assertTrue(FrameSettingsSearchCatalog.search("theme studio").isEmpty())
+    assertTrue(FrameSettingsSearchCatalog.search("liquid glass").isEmpty())
 
     val tmdbHits = FrameSettingsSearchCatalog.search("tmdb")
     assertEquals(FrameSettingsSearchAction.DIALOG_TMDB, tmdbHits.first().action)

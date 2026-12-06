@@ -26,10 +26,8 @@ class FrameBrandingTest {
     val instrument = InstrumentationRegistry.getInstrumentation()
     val context = instrument.targetContext
     val schemes = buildList {
-      add(resolveAppColorScheme(context, AppTheme.Frame, null, false, false))
-      add(resolveAppColorScheme(context, AppTheme.Frame, null, true, false))
-      add(resolveAppColorScheme(context, AppTheme.VerdantAtelier, null, true, true))
-      if (Build.VERSION.SDK_INT >= 31) add(resolveAppColorScheme(context, AppTheme.Dynamic, null, true, false))
+      add(resolveAppColorScheme(context, AppTheme.Frame, null, true, true))
+      if (Build.VERSION.SDK_INT >= 31) add(resolveAppColorScheme(context, AppTheme.Dynamic, null, true, true))
     }
     val current = mutableStateOf(schemes.first())
     ActivityScenario.launch(MainActivity::class.java).use { scenario ->

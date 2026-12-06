@@ -74,8 +74,6 @@ import app.gyrolet.mpvrx.ui.liquidglass.rememberLiquidGlassSettings
 import app.gyrolet.mpvrx.ui.player.PlayerActivity
 import app.gyrolet.mpvrx.ui.player.PlayerViewModel
 import app.gyrolet.mpvrx.ui.theme.AppMotion
-import com.composables.icons.materialsymbols.MaterialSymbols
-import com.composables.icons.materialsymbols.roundedfilled.Replay
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
@@ -390,8 +388,8 @@ fun ResumedFromPlayerUpdate(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-          Icon(
-            imageVector = MaterialSymbols.RoundedFilled.Replay,
+          app.gyrolet.mpvrx.ui.icons.Icon(
+            imageVector = app.gyrolet.mpvrx.ui.icons.Icons.RoundedFilled.Replay,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(13.dp),

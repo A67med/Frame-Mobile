@@ -113,8 +113,6 @@ import com.a67med.frame.data.WatchProgressEntity
 import com.a67med.frame.library.FramePlaybackSync
 import com.a67med.frame.library.SmartLibraryManager
 import com.a67med.frame.library.localShowGroups
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -197,7 +195,6 @@ fun FrameLibraryTab(
   }
 
   val listBottom = bottomContentPadding + if (showResume) 78.dp else 18.dp
-  val glassBackdrop = rememberHazeState()
   NavigationBackHandler(selecting) { selected = emptyList() }
 
   fun toggle(key: String) {
@@ -297,7 +294,6 @@ fun FrameLibraryTab(
         modifier =
           Modifier
             .fillMaxSize()
-            .hazeSource(glassBackdrop)
             .windowInsetsPadding(statusTopPadding),
       ) {
         Spacer(Modifier.height(topOverlayHeight))
@@ -626,7 +622,6 @@ fun FrameLibraryTab(
               )
               FrameAdaptiveGlassSurface(
                 shape = CircleShape,
-                backdrop = if (isSelected) null else glassBackdrop,
                 containerColor = pillBg,
                 borderColor =
                   if (isSelected) {
@@ -670,7 +665,6 @@ fun FrameLibraryTab(
           ) {
             FrameAdaptiveGlassSurface(
               shape = CircleShape,
-              backdrop = glassBackdrop,
               containerColor =
                 if (hasActiveFilter) {
                   MaterialTheme.colorScheme.primaryContainer
@@ -731,7 +725,6 @@ fun FrameLibraryTab(
         if (resumableItem != null) {
           QuickResumeCapsule(
             item = resumableItem,
-            backdrop = glassBackdrop,
             onClick = {
               haptics.confirm()
               scope.launch { libraryManager.quickResume(context) }
@@ -850,14 +843,12 @@ fun FrameLibraryTab(
 @Composable
 private fun QuickResumeCapsule(
   item: WatchProgressEntity,
-  backdrop: dev.chrisbanes.haze.HazeState,
   onClick: () -> Unit,
 ) {
   val interactionSource = remember { MutableInteractionSource() }
   val reduceMotion = AppMotion.shouldReduceMotion()
   FrameAdaptiveGlassSurface(
     shape = CircleShape,
-    backdrop = backdrop,
     containerColor = MaterialTheme.colorScheme.primaryContainer,
     borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
     modifier =

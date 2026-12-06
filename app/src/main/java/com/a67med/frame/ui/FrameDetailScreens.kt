@@ -241,7 +241,7 @@ data class FrameMovieDetailScreen(
                     .clip(RoundedCornerShape(10.dp)),
               )
               Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.headlineMedium, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(title, style = MaterialTheme.typography.headlineMedium, fontFamily = app.gyrolet.mpvrx.ui.theme.fontFamilyForText(title), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val metaParts =
                   buildList {
                     parsedDate?.let { add(it.formatDisplay()) }
@@ -524,7 +524,7 @@ data class FrameSeriesDetailScreen(
                   .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))),
             )
             Column(modifier = Modifier.align(Alignment.BottomStart).padding(16.dp)) {
-              Text(title, style = MaterialTheme.typography.headlineMedium, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, fontWeight = FontWeight.Medium)
+              Text(title, style = MaterialTheme.typography.headlineMedium, fontFamily = app.gyrolet.mpvrx.ui.theme.fontFamilyForText(title), fontWeight = FontWeight.SemiBold)
               val meta =
                 buildList {
                   (tvDetail?.firstAirDate ?: offlineSeries?.firstAirDate)?.take(4)?.let { add(it) }
@@ -733,7 +733,7 @@ data class FramePersonDetailScreen(
                 modifier = Modifier.size(96.dp).clip(CircleShape),
               )
               Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(p.name, style = MaterialTheme.typography.headlineMedium, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, fontWeight = FontWeight.Medium)
+                Text(p.name, style = MaterialTheme.typography.headlineMedium, fontFamily = app.gyrolet.mpvrx.ui.theme.fontFamilyForText(p.name), fontWeight = FontWeight.SemiBold)
                 if (!p.knownForDepartment.isNullOrBlank()) {
                   Text(p.knownForDepartment, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 }

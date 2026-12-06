@@ -1,475 +1,432 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * Frame for Android — Unified Lucide Icon System.
+ * All interface icons use Lucide outlines for consistency, with matching filled
+ * silhouettes in [FrameFilledVectors] for active/selected states.
+ */
+
 package app.gyrolet.mpvrx.ui.icons
 
 import androidx.annotation.DrawableRes
-import com.composables.icons.materialsymbols.MaterialSymbols
-import com.composables.icons.materialsymbols.roundedfilled.`24fps_select`
-import com.composables.icons.materialsymbols.roundedfilled.`30fps_select`
-import com.composables.icons.materialsymbols.roundedfilled.`60fps_select`
-import com.composables.icons.materialsymbols.roundedfilled.Account_circle
-import com.composables.icons.materialsymbols.roundedfilled.Account_tree
-import com.composables.icons.materialsymbols.roundedfilled.Add
-import com.composables.icons.materialsymbols.roundedfilled.Add_circle
-import com.composables.icons.materialsymbols.roundedfilled.Add_to_queue
-import com.composables.icons.materialsymbols.roundedfilled.Align_vertical_center
-import com.composables.icons.materialsymbols.roundedfilled.Arrow_drop_down
-import com.composables.icons.materialsymbols.roundedfilled.Article
-import com.composables.icons.materialsymbols.roundedfilled.Aspect_ratio
-import com.composables.icons.materialsymbols.roundedfilled.Auto_awesome
-import com.composables.icons.materialsymbols.roundedfilled.Auto_awesome_motion
-import com.composables.icons.materialsymbols.roundedfilled.Auto_fix_high
-import com.composables.icons.materialsymbols.roundedfilled.Autofps_select
-import com.composables.icons.materialsymbols.roundedfilled.Av_timer
-import com.composables.icons.materialsymbols.roundedfilled.Block
-import com.composables.icons.materialsymbols.roundedfilled.Blur_off
-import com.composables.icons.materialsymbols.roundedfilled.Blur_on
-import com.composables.icons.materialsymbols.roundedfilled.Bolt
-import com.composables.icons.materialsymbols.roundedfilled.Bookmark
-import com.composables.icons.materialsymbols.roundedfilled.Bookmarks
-import com.composables.icons.materialsymbols.roundedfilled.Border_color
-import com.composables.icons.materialsymbols.roundedfilled.Border_style
-import com.composables.icons.materialsymbols.roundedfilled.Brand_family
-import com.composables.icons.materialsymbols.roundedfilled.Brightness_6
-import com.composables.icons.materialsymbols.roundedfilled.Brightness_empty
-import com.composables.icons.materialsymbols.roundedfilled.Brightness_high
-import com.composables.icons.materialsymbols.roundedfilled.Brightness_medium
-import com.composables.icons.materialsymbols.roundedfilled.Bring_your_own_ip
-import com.composables.icons.materialsymbols.roundedfilled.Bug_report
-import com.composables.icons.materialsymbols.roundedfilled.Calendar_today
-import com.composables.icons.materialsymbols.roundedfilled.Cancel
-import com.composables.icons.materialsymbols.roundedfilled.Check
-import com.composables.icons.materialsymbols.roundedfilled.Check_circle
-import com.composables.icons.materialsymbols.roundedfilled.Chevron_left
-import com.composables.icons.materialsymbols.roundedfilled.Chevron_right
-import com.composables.icons.materialsymbols.roundedfilled.Close
-import com.composables.icons.materialsymbols.roundedfilled.Cloud_download
-import com.composables.icons.materialsymbols.roundedfilled.Code
-import com.composables.icons.materialsymbols.roundedfilled.Content_copy
-import com.composables.icons.materialsymbols.roundedfilled.Content_cut
-import com.composables.icons.materialsymbols.roundedfilled.Content_paste
-import com.composables.icons.materialsymbols.roundedfilled.Create_new_folder
-import com.composables.icons.materialsymbols.roundedfilled.Crown
-import com.composables.icons.materialsymbols.roundedfilled.Delete
-import com.composables.icons.materialsymbols.roundedfilled.Description
-import com.composables.icons.materialsymbols.roundedfilled.Developer_board
-import com.composables.icons.materialsymbols.roundedfilled.Do_not_disturb_on
-import com.composables.icons.materialsymbols.roundedfilled.Download
-import com.composables.icons.materialsymbols.roundedfilled.Drag_handle
-import com.composables.icons.materialsymbols.roundedfilled.Drive_file_move
-import com.composables.icons.materialsymbols.roundedfilled.Drive_file_rename_outline
-import com.composables.icons.materialsymbols.roundedfilled.Drive_folder_upload
-import com.composables.icons.materialsymbols.roundedfilled.East
-import com.composables.icons.materialsymbols.roundedfilled.Edit
-import com.composables.icons.materialsymbols.roundedfilled.Edit_off
-import com.composables.icons.materialsymbols.roundedfilled.Equalizer
-import com.composables.icons.materialsymbols.roundedfilled.Error
-import com.composables.icons.materialsymbols.roundedfilled.Exit_to_app
-import com.composables.icons.materialsymbols.roundedfilled.Expand_less
-import com.composables.icons.materialsymbols.roundedfilled.Expand_more
-import com.composables.icons.materialsymbols.roundedfilled.Explore
-import com.composables.icons.materialsymbols.roundedfilled.Fast_forward
-import com.composables.icons.materialsymbols.roundedfilled.Fast_rewind
-import com.composables.icons.materialsymbols.roundedfilled.Favorite
-import com.composables.icons.materialsymbols.roundedfilled.File_download
-import com.composables.icons.materialsymbols.roundedfilled.File_open
-import com.composables.icons.materialsymbols.roundedfilled.File_upload
-import com.composables.icons.materialsymbols.roundedfilled.Fingerprint
-import com.composables.icons.materialsymbols.roundedfilled.Fit_screen
-import com.composables.icons.materialsymbols.roundedfilled.Flip
-import com.composables.icons.materialsymbols.roundedfilled.Folder
-import com.composables.icons.materialsymbols.roundedfilled.Folder_off
-import com.composables.icons.materialsymbols.roundedfilled.Folder_open
-import com.composables.icons.materialsymbols.roundedfilled.Folder_zip
-import com.composables.icons.materialsymbols.roundedfilled.Format_align_center
-import com.composables.icons.materialsymbols.roundedfilled.Format_align_justify
-import com.composables.icons.materialsymbols.roundedfilled.Format_align_left
-import com.composables.icons.materialsymbols.roundedfilled.Format_align_right
-import com.composables.icons.materialsymbols.roundedfilled.Format_bold
-import com.composables.icons.materialsymbols.roundedfilled.Format_clear
-import com.composables.icons.materialsymbols.roundedfilled.Format_color_reset
-import com.composables.icons.materialsymbols.roundedfilled.Format_color_text
-import com.composables.icons.materialsymbols.roundedfilled.Format_italic
-import com.composables.icons.materialsymbols.roundedfilled.Format_size
-import com.composables.icons.materialsymbols.roundedfilled.Gesture
-import com.composables.icons.materialsymbols.roundedfilled.Gradient
-import com.composables.icons.materialsymbols.roundedfilled.Grain
-import com.composables.icons.materialsymbols.roundedfilled.Grid_view
-import com.composables.icons.materialsymbols.roundedfilled.Hd
-import com.composables.icons.materialsymbols.roundedfilled.Hdr_off
-import com.composables.icons.materialsymbols.roundedfilled.Hdr_on
-import com.composables.icons.materialsymbols.roundedfilled.Headphones
-import com.composables.icons.materialsymbols.roundedfilled.Help
-import com.composables.icons.materialsymbols.roundedfilled.History_2
-import com.composables.icons.materialsymbols.roundedfilled.Home
-import com.composables.icons.materialsymbols.roundedfilled.Image
-import com.composables.icons.materialsymbols.roundedfilled.Info
-import com.composables.icons.materialsymbols.roundedfilled.Key
-import com.composables.icons.materialsymbols.roundedfilled.Keyboard_arrow_down
-import com.composables.icons.materialsymbols.roundedfilled.Keyboard_arrow_left
-import com.composables.icons.materialsymbols.roundedfilled.Keyboard_arrow_right
-import com.composables.icons.materialsymbols.roundedfilled.Keyboard_arrow_up
-import com.composables.icons.materialsymbols.roundedfilled.Language
-import com.composables.icons.materialsymbols.roundedfilled.Link
-import com.composables.icons.materialsymbols.roundedfilled.Link_off
-import com.composables.icons.materialsymbols.roundedfilled.Lock
-import com.composables.icons.materialsymbols.roundedfilled.Lock_open
-import com.composables.icons.materialsymbols.roundedfilled.Lyrics
-import com.composables.icons.materialsymbols.roundedfilled.Media_output
-import com.composables.icons.materialsymbols.roundedfilled.Memory
-import com.composables.icons.materialsymbols.roundedfilled.Menu_book
-import com.composables.icons.materialsymbols.roundedfilled.Mic
-import com.composables.icons.materialsymbols.roundedfilled.Monetization_on
-import com.composables.icons.materialsymbols.roundedfilled.Moon_stars
-import com.composables.icons.materialsymbols.roundedfilled.More_vert
-import com.composables.icons.materialsymbols.roundedfilled.Movie
-import com.composables.icons.materialsymbols.roundedfilled.Music_note
-import com.composables.icons.materialsymbols.roundedfilled.Mystery
-import com.composables.icons.materialsymbols.roundedfilled.New_releases
-import com.composables.icons.materialsymbols.roundedfilled.Notifications
-import com.composables.icons.materialsymbols.roundedfilled.Opacity
-import com.composables.icons.materialsymbols.roundedfilled.Palette
-import com.composables.icons.materialsymbols.roundedfilled.Pause
-import com.composables.icons.materialsymbols.roundedfilled.Person
-import com.composables.icons.materialsymbols.roundedfilled.Photo_camera
-import com.composables.icons.materialsymbols.roundedfilled.Picture_in_picture_alt
-import com.composables.icons.materialsymbols.roundedfilled.Play_arrow
-import com.composables.icons.materialsymbols.roundedfilled.Playlist_add
-import com.composables.icons.materialsymbols.roundedfilled.Playlist_play
-import com.composables.icons.materialsymbols.roundedfilled.Push_pin
-import com.composables.icons.materialsymbols.roundedfilled.Queue_music
-import com.composables.icons.materialsymbols.roundedfilled.Refresh
-import com.composables.icons.materialsymbols.roundedfilled.Remove
-import com.composables.icons.materialsymbols.roundedfilled.Replace_audio
-import com.composables.icons.materialsymbols.roundedfilled.Repeat
-import com.composables.icons.materialsymbols.roundedfilled.Repeat_on
-import com.composables.icons.materialsymbols.roundedfilled.Repeat_one
-import com.composables.icons.materialsymbols.roundedfilled.Replay
-import com.composables.icons.materialsymbols.roundedfilled.Reset_iso
-import com.composables.icons.materialsymbols.roundedfilled.Rotate_left
-import com.composables.icons.materialsymbols.roundedfilled.Rotate_right
-import com.composables.icons.materialsymbols.roundedfilled.Rounded_corner
-import com.composables.icons.materialsymbols.roundedfilled.Schedule
-import com.composables.icons.materialsymbols.roundedfilled.Screen_rotation
-import com.composables.icons.materialsymbols.roundedfilled.Sd_card
-import com.composables.icons.materialsymbols.roundedfilled.Search
-import com.composables.icons.materialsymbols.roundedfilled.Security
-import com.composables.icons.materialsymbols.roundedfilled.Settings
-import com.composables.icons.materialsymbols.roundedfilled.Shadow
-import com.composables.icons.materialsymbols.roundedfilled.Share
-import com.composables.icons.materialsymbols.roundedfilled.Shuffle
-import com.composables.icons.materialsymbols.roundedfilled.Shuffle_on
-import com.composables.icons.materialsymbols.roundedfilled.Shutter_speed
-import com.composables.icons.materialsymbols.roundedfilled.Signal_wifi_statusbar_not_connected
-import com.composables.icons.materialsymbols.roundedfilled.Skip_next
-import com.composables.icons.materialsymbols.roundedfilled.Skip_previous
-import com.composables.icons.materialsymbols.roundedfilled.Slideshow
-import com.composables.icons.materialsymbols.roundedfilled.Smart_display
-import com.composables.icons.materialsymbols.roundedfilled.Sort_by_alpha
-import com.composables.icons.materialsymbols.roundedfilled.Speed
-import com.composables.icons.materialsymbols.roundedfilled.Star
-import com.composables.icons.materialsymbols.roundedfilled.Subscriptions
-import com.composables.icons.materialsymbols.roundedfilled.Subtitles
-import com.composables.icons.materialsymbols.roundedfilled.Swap_vert
-import com.composables.icons.materialsymbols.roundedfilled.System_update
-import com.composables.icons.materialsymbols.roundedfilled.Thermostat
-import com.composables.icons.materialsymbols.roundedfilled.Timer
-import com.composables.icons.materialsymbols.roundedfilled.Title
-import com.composables.icons.materialsymbols.roundedfilled.Translate
-import com.composables.icons.materialsymbols.roundedfilled.Trophy
-import com.composables.icons.materialsymbols.roundedfilled.Tune
-import com.composables.icons.materialsymbols.roundedfilled.Tv
-import com.composables.icons.materialsymbols.roundedfilled.Undo
-import com.composables.icons.materialsymbols.roundedfilled.Update
-import com.composables.icons.materialsymbols.roundedfilled.Usb
-import com.composables.icons.materialsymbols.roundedfilled.Verified
-import com.composables.icons.materialsymbols.roundedfilled.Video_library
-import com.composables.icons.materialsymbols.roundedfilled.Videocam
-import com.composables.icons.materialsymbols.roundedfilled.View_list
-import com.composables.icons.materialsymbols.roundedfilled.View_module
-import com.composables.icons.materialsymbols.roundedfilled.View_quilt
-import com.composables.icons.materialsymbols.roundedfilled.Vignette
-import com.composables.icons.materialsymbols.roundedfilled.Visibility
-import com.composables.icons.materialsymbols.roundedfilled.Visibility_off
-import com.composables.icons.materialsymbols.roundedfilled.Volume_down
-import com.composables.icons.materialsymbols.roundedfilled.Volume_mute
-import com.composables.icons.materialsymbols.roundedfilled.Volume_off
-import com.composables.icons.materialsymbols.roundedfilled.Volume_up
-import com.composables.icons.materialsymbols.roundedfilled.Warning
-import com.composables.icons.materialsymbols.roundedfilled.Wb_sunny
-import com.composables.icons.materialsymbols.roundedfilled.West
-import com.composables.icons.materialsymbols.roundedfilled.Zoom_in
-import com.composables.icons.materialsymbols.roundedfilled.Zoom_out_map
-import com.composables.icons.materialsymbols.roundedfilled.R as MaterialSymbolsR
+import com.composables.icons.lucide.AlignCenter
+import com.composables.icons.lucide.AlignJustify
+import com.composables.icons.lucide.AlignLeft
+import com.composables.icons.lucide.AlignRight
+import com.composables.icons.lucide.AlignVerticalJustifyCenter
+import com.composables.icons.lucide.Aperture
+import com.composables.icons.lucide.ArrowDownAZ
+import com.composables.icons.lucide.ArrowLeft
+import com.composables.icons.lucide.ArrowRight
+import com.composables.icons.lucide.ArrowUpDown
+import com.composables.icons.lucide.AudioLines
+import com.composables.icons.lucide.AudioWaveform
+import com.composables.icons.lucide.BadgeCheck
+import com.composables.icons.lucide.Ban
+import com.composables.icons.lucide.Bell
+import com.composables.icons.lucide.Blend
+import com.composables.icons.lucide.Bold
+import com.composables.icons.lucide.BookOpen
+import com.composables.icons.lucide.Bookmark
+import com.composables.icons.lucide.Bug
+import com.composables.icons.lucide.Calendar
+import com.composables.icons.lucide.Camera
+import com.composables.icons.lucide.Captions
+import com.composables.icons.lucide.Cast
+import com.composables.icons.lucide.Check
+import com.composables.icons.lucide.ChevronDown
+import com.composables.icons.lucide.ChevronLeft
+import com.composables.icons.lucide.ChevronRight
+import com.composables.icons.lucide.ChevronUp
+import com.composables.icons.lucide.CircleAlert
+import com.composables.icons.lucide.CircleCheck
+import com.composables.icons.lucide.CircleHelp
+import com.composables.icons.lucide.CircleMinus
+import com.composables.icons.lucide.CirclePlus
+import com.composables.icons.lucide.CircleUser
+import com.composables.icons.lucide.CircleX
+import com.composables.icons.lucide.Clapperboard
+import com.composables.icons.lucide.Clipboard
+import com.composables.icons.lucide.Clock
+import com.composables.icons.lucide.CloudDownload
+import com.composables.icons.lucide.Code
+import com.composables.icons.lucide.Compass
+import com.composables.icons.lucide.Contrast
+import com.composables.icons.lucide.Copy
+import com.composables.icons.lucide.Cpu
+import com.composables.icons.lucide.Crop
+import com.composables.icons.lucide.Crown
+import com.composables.icons.lucide.DollarSign
+import com.composables.icons.lucide.Download
+import com.composables.icons.lucide.Droplet
+import com.composables.icons.lucide.Droplets
+import com.composables.icons.lucide.EllipsisVertical
+import com.composables.icons.lucide.Eye
+import com.composables.icons.lucide.EyeOff
+import com.composables.icons.lucide.FastForward
+import com.composables.icons.lucide.FileDown
+import com.composables.icons.lucide.FilePlus
+import com.composables.icons.lucide.FileText
+import com.composables.icons.lucide.FileUp
+import com.composables.icons.lucide.Film
+import com.composables.icons.lucide.Fingerprint
+import com.composables.icons.lucide.FlipHorizontal
+import com.composables.icons.lucide.Folder
+import com.composables.icons.lucide.FolderArchive
+import com.composables.icons.lucide.FolderInput
+import com.composables.icons.lucide.FolderOpen
+import com.composables.icons.lucide.FolderPlus
+import com.composables.icons.lucide.FolderUp
+import com.composables.icons.lucide.FolderX
+import com.composables.icons.lucide.Gauge
+import com.composables.icons.lucide.GitFork
+import com.composables.icons.lucide.Globe
+import com.composables.icons.lucide.GripHorizontal
+import com.composables.icons.lucide.Hand
+import com.composables.icons.lucide.HardDrive
+import com.composables.icons.lucide.Headphones
+import com.composables.icons.lucide.Heart
+import com.composables.icons.lucide.History
+import com.composables.icons.lucide.House
+import com.composables.icons.lucide.Image
+import com.composables.icons.lucide.Info
+import com.composables.icons.lucide.Italic
+import com.composables.icons.lucide.KeyRound
+import com.composables.icons.lucide.Languages
+import com.composables.icons.lucide.Layers
+import com.composables.icons.lucide.LayoutDashboard
+import com.composables.icons.lucide.LayoutGrid
+import com.composables.icons.lucide.LayoutList
+import com.composables.icons.lucide.Link2
+import com.composables.icons.lucide.ListMusic
+import com.composables.icons.lucide.ListPlus
+import com.composables.icons.lucide.ListVideo
+import com.composables.icons.lucide.Lock
+import com.composables.icons.lucide.LockOpen
+import com.composables.icons.lucide.LogOut
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Maximize
+import com.composables.icons.lucide.Maximize2
+import com.composables.icons.lucide.MemoryStick
+import com.composables.icons.lucide.Mic
+import com.composables.icons.lucide.Minus
+import com.composables.icons.lucide.MonitorPlay
+import com.composables.icons.lucide.Moon
+import com.composables.icons.lucide.Move
+import com.composables.icons.lucide.Music
+import com.composables.icons.lucide.Network
+import com.composables.icons.lucide.Palette
+import com.composables.icons.lucide.Pause
+import com.composables.icons.lucide.Pencil
+import com.composables.icons.lucide.PencilOff
+import com.composables.icons.lucide.PictureInPicture2
+import com.composables.icons.lucide.Pin
+import com.composables.icons.lucide.Play
+import com.composables.icons.lucide.Plus
+import com.composables.icons.lucide.RefreshCw
+import com.composables.icons.lucide.RemoveFormatting
+import com.composables.icons.lucide.Repeat
+import com.composables.icons.lucide.Repeat1
+import com.composables.icons.lucide.Rewind
+import com.composables.icons.lucide.RotateCcw
+import com.composables.icons.lucide.RotateCw
+import com.composables.icons.lucide.Scan
+import com.composables.icons.lucide.Scissors
+import com.composables.icons.lucide.Search
+import com.composables.icons.lucide.Settings
+import com.composables.icons.lucide.Share2
+import com.composables.icons.lucide.Shield
+import com.composables.icons.lucide.Shuffle
+import com.composables.icons.lucide.SkipBack
+import com.composables.icons.lucide.SkipForward
+import com.composables.icons.lucide.SlidersHorizontal
+import com.composables.icons.lucide.SlidersVertical
+import com.composables.icons.lucide.Smartphone
+import com.composables.icons.lucide.Sparkle
+import com.composables.icons.lucide.Sparkles
+import com.composables.icons.lucide.SquarePlay
+import com.composables.icons.lucide.Star
+import com.composables.icons.lucide.Sun
+import com.composables.icons.lucide.SunDim
+import com.composables.icons.lucide.SunMedium
+import com.composables.icons.lucide.Thermometer
+import com.composables.icons.lucide.Timer
+import com.composables.icons.lucide.Trash2
+import com.composables.icons.lucide.TriangleAlert
+import com.composables.icons.lucide.Trophy
+import com.composables.icons.lucide.Tv
+import com.composables.icons.lucide.Type
+import com.composables.icons.lucide.Undo2
+import com.composables.icons.lucide.Unlink2
+import com.composables.icons.lucide.Usb
+import com.composables.icons.lucide.User
+import com.composables.icons.lucide.Video
+import com.composables.icons.lucide.Volume
+import com.composables.icons.lucide.Volume1
+import com.composables.icons.lucide.Volume2
+import com.composables.icons.lucide.VolumeX
+import com.composables.icons.lucide.WandSparkles
+import com.composables.icons.lucide.WifiOff
+import com.composables.icons.lucide.X
+import com.composables.icons.lucide.Zap
+import com.composables.icons.lucide.ZoomIn
+import app.gyrolet.mpvrx.R as FrameR
 
 @Suppress("MemberVisibilityCanBePrivate")
 object Icons {
+  /** Matching filled variants on the Lucide 24x24 grid for active navigation & toggle states. */
+  object Filled {
+    val Home by lazy(LazyThreadSafetyMode.NONE) { AppIcon(FrameFilledVectors.HouseFilled) }
+    val Music by lazy(LazyThreadSafetyMode.NONE) { AppIcon(FrameFilledVectors.MusicFilled) }
+    val Library by lazy(LazyThreadSafetyMode.NONE) { AppIcon(FrameFilledVectors.LibraryFilled) }
+    val Radar by lazy(LazyThreadSafetyMode.NONE) { AppIcon(FrameFilledVectors.CompassFilled) }
+    val Settings by lazy(LazyThreadSafetyMode.NONE) { AppIcon(FrameFilledVectors.SettingsFilled) }
+    val Play by lazy(LazyThreadSafetyMode.NONE) { AppIcon(FrameFilledVectors.PlayFilled) }
+    val Pause by lazy(LazyThreadSafetyMode.NONE) { AppIcon(FrameFilledVectors.PauseFilled) }
+    val Favorite by lazy(LazyThreadSafetyMode.NONE) { AppIcon(FrameFilledVectors.HeartFilled) }
+    val Star by lazy(LazyThreadSafetyMode.NONE) { AppIcon(FrameFilledVectors.StarFilled) }
+    val Bookmark by lazy(LazyThreadSafetyMode.NONE) { AppIcon(FrameFilledVectors.BookmarkFilled) }
+  }
+
+  /** Primary unified Lucide outline icon catalog used application-wide. */
   object RoundedFilled {
-    val AccessTime by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Schedule) }
-    val AccountCircle by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Account_circle) }
-    val AccountTree by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Account_tree) }
-    val Add by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Add) }
-    val AddCircle by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Add_circle) }
-    val AddToQueue by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Add_to_queue) }
-    val AlignVerticalCenter by lazy(LazyThreadSafetyMode.NONE) {
-      AppIcon(MaterialSymbols.RoundedFilled.Align_vertical_center)
-    }
-    val Article by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Article) }
-    val ArrowBack by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.West) }
-    val ArrowDropDown by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Arrow_drop_down) }
-    val ArrowForward by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.East) }
-    val AspectRatio by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Aspect_ratio) }
-    val Audiotrack by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Music_note) }
-    val AutoAwesome by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Auto_awesome) }
-    val AutoFixHigh by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Auto_fix_high) }
-    val Aperture by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Shutter_speed) }
-    val AvTimer by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Av_timer) }
-    val Block by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Block) }
-    val Bolt by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Bolt) }
-    val BlurOff by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Blur_off) }
-    val BlurOn by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Blur_on) }
-    val Bookmarks by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Bookmarks) }
-    val Bookmark by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Bookmark) }
-    val BorderColor by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Border_color) }
-    val BorderStyle by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Border_style) }
-    val BrandFamily by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Brand_family) }
-    val Brightness6 by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Brightness_6) }
-    val BrightnessHigh by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Brightness_high) }
-    val BrightnessLow by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Brightness_empty) }
-    val BrightnessMedium by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Brightness_medium) }
-    val BringYourOwnIp by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Bring_your_own_ip) }
-    val BugReport by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Bug_report) }
-    val CalendarToday by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Calendar_today) }
-    val CameraAlt by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Photo_camera) }
-    val Cancel by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Cancel) }
-    val Check by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Check) }
-    val CheckCircle by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Check_circle) }
-    val ChevronLeft by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Chevron_left) }
-    val ChevronRight by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Chevron_right) }
-    val Clear by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Close) }
-    val Close by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Close) }
-    val CloudDownload by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Cloud_download) }
-    val Code by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Code) }
-    val ContentCut by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Content_cut) }
-    val ContentCopy by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Content_copy) }
-    val ContentPaste by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Content_paste) }
-    val CreateNewFolder by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Create_new_folder) }
-    val Crown by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Crown) }
-    val Delete by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Delete) }
-    val DeveloperBoard by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Developer_board) }
-    val Download by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Download) }
-    val DragHandle by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Drag_handle) }
-    val DriveFileMove by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Drive_file_move) }
-    val DriveFileRenameOutline by lazy(LazyThreadSafetyMode.NONE) {
-      AppIcon(MaterialSymbols.RoundedFilled.Drive_file_rename_outline)
-    }
-    val DriveFolderUpload by lazy(
-      LazyThreadSafetyMode.NONE,
-    ) { AppIcon(MaterialSymbols.RoundedFilled.Drive_folder_upload) }
-    val Edit by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Edit) }
-    val EditOff by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Edit_off) }
-    val Equalizer by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Equalizer) }
-    val ErrorOutline by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Error) }
-    val ExitToApp by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Exit_to_app) }
-    val Explore by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Explore) }
-    val Key by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Key) }
-    val ExpandLess by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Expand_less) }
-    val ExpandMore by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Expand_more) }
-    val FastForward by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Fast_forward) }
-    val FastRewind by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Fast_rewind) }
-    val FileDownload by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.File_download) }
-    val FileOpen by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.File_open) }
-    val FileUpload by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.File_upload) }
-    val FitScreen by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Fit_screen) }
-    val Flip by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Flip) }
-    val Fingerprint by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Fingerprint) }
-    val Folder by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Folder) }
-    val FolderOff by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Folder_off) }
-    val FolderOpen by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Folder_open) }
-    val FolderZip by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Folder_zip) }
-    val FormatAlignCenter by lazy(
-      LazyThreadSafetyMode.NONE,
-    ) { AppIcon(MaterialSymbols.RoundedFilled.Format_align_center) }
-    val FormatAlignJustify by lazy(LazyThreadSafetyMode.NONE) {
-      AppIcon(MaterialSymbols.RoundedFilled.Format_align_justify)
-    }
-    val FormatAlignLeft by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Format_align_left) }
-    val FormatAlignRight by lazy(
-      LazyThreadSafetyMode.NONE,
-    ) { AppIcon(MaterialSymbols.RoundedFilled.Format_align_right) }
-    val FormatBold by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Format_bold) }
-    val FormatClear by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Format_clear) }
-    val FormatColorReset by lazy(
-      LazyThreadSafetyMode.NONE,
-    ) { AppIcon(MaterialSymbols.RoundedFilled.Format_color_reset) }
-    val FormatColorText by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Format_color_text) }
-    val FormatItalic by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Format_italic) }
-    val FormatSize by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Format_size) }
-    val Gesture by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Gesture) }
-    val Gradient by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Gradient) }
-    val Grain by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Grain) }
-    val GridView by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Grid_view) }
-    val Headset by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Headphones) }
-    val HdrOff by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Hdr_off) }
-    val HdrOn by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Hdr_on) }
-    val History by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.History_2) }
-    val NewReleases by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.New_releases) }
-    val Home by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Home) }
-    val Info by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Info) }
-    val Image by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Image) }
-    val InsertDriveFile by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Description) }
-    val KeyboardArrowDown by lazy(
-      LazyThreadSafetyMode.NONE,
-    ) { AppIcon(MaterialSymbols.RoundedFilled.Keyboard_arrow_down) }
-    val KeyboardArrowLeft by lazy(
-      LazyThreadSafetyMode.NONE,
-    ) { AppIcon(MaterialSymbols.RoundedFilled.Keyboard_arrow_left) }
-    val KeyboardArrowRight by lazy(LazyThreadSafetyMode.NONE) {
-      AppIcon(MaterialSymbols.RoundedFilled.Keyboard_arrow_right)
-    }
-    val KeyboardArrowUp by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Keyboard_arrow_up) }
-    val Language by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Language) }
-    val Link by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Link) }
-    val Translate by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Translate) }
-    val LinkOff by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Link_off) }
-    val Lock by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Lock) }
-    val LockOpen by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Lock_open) }
-    val Lyrics by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Lyrics) }
-    val MediaOutput by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Media_output) }
-    val Memory by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Memory) }
-    val Mic by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Mic) }
-    val Person by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Person) }
-    val MonetizationOn by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Monetization_on) }
-    val MoonStars by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Moon_stars) }
-    val MoreVert by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.More_vert) }
-    val MenuBook by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Menu_book) }
-    val Movie by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Movie) }
-    val Mystery by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Mystery) }
-    val Notifications by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Notifications) }
-    val NotInterested by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Block) }
-    val Opacity by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Opacity) }
-    val Palette by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Palette) }
-    val Pause by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Pause) }
-    val PictureInPictureAlt by lazy(LazyThreadSafetyMode.NONE) {
-      AppIcon(MaterialSymbols.RoundedFilled.Picture_in_picture_alt)
-    }
-    val PlayArrow by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Play_arrow) }
-    val SmartDisplay by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Smart_display) }
-    val Videocam by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Videocam) }
-    val Visibility by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Visibility) }
-    val VisibilityOff by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Visibility_off) }
-    val HelpOutline by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Help) }
-    val PlaylistAdd by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Playlist_add) }
-    val PlaylistPlay by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Playlist_play) }
-    val Subscriptions by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Subscriptions) }
-    val PushPin by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Push_pin) }
-    val QueueMusic by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Queue_music) }
-    val Refresh by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Refresh) }
-    val Remove by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Remove) }
-    val RemoveCircle by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Do_not_disturb_on) }
-    val Repeat by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Repeat) }
-    val RepeatOn by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Repeat_on) }
-    val RepeatOne by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Repeat_one) }
-    val ReplaceAudio by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Replace_audio) }
-    val Replay by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Replay) }
-    val ResetIso by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Reset_iso) }
-    val Restore by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Undo) }
-    val RotateLeft by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Rotate_left) }
-    val RotateRight by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Rotate_right) }
-    val RoundedCorner by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Rounded_corner) }
-    val ScreenRotation by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Screen_rotation) }
-    val SdCard by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Sd_card) }
-    val Search by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Search) }
-    val Settings by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Settings) }
-    val Security by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Security) }
-    val Seerr by lazy(LazyThreadSafetyMode.NONE) {
-      AppIcon(app.gyrolet.mpvrx.R.drawable.ic_seerr_logo)
-    }
-    val Shadow by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Shadow) }
-    val Share by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Share) }
-    val Shuffle by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Shuffle) }
-    val ShuffleOn by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Shuffle_on) }
-    val SortByAlpha by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Sort_by_alpha) }
-    val Star by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Star) }
-    val Favorite by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Favorite) }
-    val FavoriteBorder by lazy(LazyThreadSafetyMode.NONE) {
-      AppIcon(app.gyrolet.mpvrx.R.drawable.materialsymbols_ic_favorite_rounded)
-    }
-    val Tv by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Tv) }
-    val Trophy by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Trophy) }
-    val Hd by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Hd) }
-    val SignalWifiStatusbarConnectedNoInternet4 by lazy(LazyThreadSafetyMode.NONE) {
-      AppIcon(MaterialSymbols.RoundedFilled.Signal_wifi_statusbar_not_connected)
-    }
-    val SkipNext by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Skip_next) }
-    val SkipPrevious by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Skip_previous) }
-    val Slideshow by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Slideshow) }
-    val Speed by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Speed) }
-    val Subtitles by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Subtitles) }
-    val SwapVert by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Swap_vert) }
-    val SystemUpdate by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.System_update) }
-    val Thermostat by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Thermostat) }
-    val Timer by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Timer) }
-    val Title by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Title) }
-    val Tune by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Tune) }
-    val Update by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Update) }
-    val Usb by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Usb) }
-    val Verified by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Verified) }
-    val VideoLibrary by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Video_library) }
-    val ViewList by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.View_list) }
-    val ViewModule by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.View_module) }
-    val Vignette by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Vignette) }
-    val ViewQuilt by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.View_quilt) }
-    val VolumeDown by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Volume_down) }
-    val VolumeMute by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Volume_mute) }
-    val VolumeOff by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Volume_off) }
-    val VolumeUp by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Volume_up) }
-    val Warning by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Warning) }
-    val WbSunny by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Wb_sunny) }
-    val ZoomIn by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Zoom_in) }
-    val ZoomOutMap by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Zoom_out_map) }
-    val PostProcessing by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Auto_awesome) }
-    val MotionInterpolation by lazy(LazyThreadSafetyMode.NONE) {
-      AppIcon(MaterialSymbols.RoundedFilled.Auto_awesome_motion)
-    }
-    val FpsAuto by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.Autofps_select) }
-    val Fps24 by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.`24fps_select`) }
-    val Fps30 by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.`30fps_select`) }
-    val Fps60 by lazy(LazyThreadSafetyMode.NONE) { AppIcon(MaterialSymbols.RoundedFilled.`60fps_select`) }
+    val AccessTime by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Clock) }
+    val AccountCircle by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.CircleUser) }
+    val AccountTree by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.GitFork) }
+    val Add by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Plus) }
+    val AddCircle by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.CirclePlus) }
+    val AddToQueue by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.ListPlus) }
+    val AlignVerticalCenter by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.AlignVerticalJustifyCenter) }
+    val Article by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.FileText) }
+    val ArrowBack by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.ArrowLeft, mirrorInRtl = true) }
+    val ArrowDropDown by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.ChevronDown) }
+    val ArrowForward by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.ArrowRight, mirrorInRtl = true) }
+    val AspectRatio by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Crop) }
+    val Audiotrack by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Music) }
+    val AutoAwesome by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Sparkles) }
+    val AutoFixHigh by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.WandSparkles) }
+    val Aperture by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Aperture) }
+    val AvTimer by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Timer) }
+    val Block by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Ban) }
+    val Bolt by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Zap) }
+    val BlurOff by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Droplet) }
+    val BlurOn by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Droplets) }
+    val Bookmarks by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Bookmark) }
+    val Bookmark by lazy(LazyThreadSafetyMode.NONE) { AppIcon(FrameFilledVectors.BookmarkFilled) }
+    val BorderColor by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Pencil) }
+    val BorderStyle by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Scan) }
+    val BrandFamily by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Layers) }
+    val Brightness6 by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.SunMedium) }
+    val BrightnessHigh by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Sun) }
+    val BrightnessLow by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.SunDim) }
+    val BrightnessMedium by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.SunMedium) }
+    val BringYourOwnIp by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Network) }
+    val BugReport by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Bug) }
+    val CalendarToday by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Calendar) }
+    val CameraAlt by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Camera) }
+    val Cancel by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.CircleX) }
+    val Check by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Check) }
+    val CheckCircle by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.CircleCheck) }
+    val ChevronLeft by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.ChevronLeft, mirrorInRtl = true) }
+    val ChevronRight by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.ChevronRight, mirrorInRtl = true) }
+    val Clear by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.X) }
+    val Close by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.X) }
+    val CloudDownload by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.CloudDownload) }
+    val Code by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Code) }
+    val ContentCut by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Scissors) }
+    val ContentCopy by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Copy) }
+    val ContentPaste by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Clipboard) }
+    val CreateNewFolder by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.FolderPlus) }
+    val Crown by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Crown) }
+    val Delete by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Trash2) }
+    val DeveloperBoard by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Cpu) }
+    val Download by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Download) }
+    val DragHandle by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.GripHorizontal) }
+    val DriveFileMove by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.FolderInput) }
+    val DriveFileRenameOutline by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Pencil) }
+    val DriveFolderUpload by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.FolderUp) }
+    val Edit by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Pencil) }
+    val EditOff by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.PencilOff) }
+    val Equalizer by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.SlidersVertical) }
+    val ErrorOutline by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.CircleAlert) }
+    val ExitToApp by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.LogOut) }
+    val Explore by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Compass) }
+    val Key by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.KeyRound) }
+    val ExpandLess by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.ChevronUp) }
+    val ExpandMore by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.ChevronDown) }
+    val FastForward by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.FastForward) }
+    val FastRewind by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Rewind) }
+    val FileDownload by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.FileDown) }
+    val FileOpen by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.FilePlus) }
+    val FileUpload by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.FileUp) }
+    val FitScreen by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Maximize) }
+    val Flip by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.FlipHorizontal) }
+    val Fingerprint by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Fingerprint) }
+    val Folder by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Folder) }
+    val FolderOff by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.FolderX) }
+    val FolderOpen by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.FolderOpen) }
+    val FolderZip by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.FolderArchive) }
+    val FormatAlignCenter by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.AlignCenter) }
+    val FormatAlignJustify by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.AlignJustify) }
+    val FormatAlignLeft by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.AlignLeft) }
+    val FormatAlignRight by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.AlignRight) }
+    val FormatBold by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Bold) }
+    val FormatClear by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.RemoveFormatting) }
+    val FormatColorReset by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.RemoveFormatting) }
+    val FormatColorText by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Type) }
+    val FormatItalic by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Italic) }
+    val FormatSize by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Type) }
+    val Gesture by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Hand) }
+    val Gradient by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Blend) }
+    val Grain by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Sparkle) }
+    val GridView by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.LayoutGrid) }
+    val Headset by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Headphones) }
+    val HdrOff by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Contrast) }
+    val HdrOn by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Sun) }
+    val History by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.History) }
+    val NewReleases by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Sparkles) }
+    val Home by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.House) }
+    val Info by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Info) }
+    val Image by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Image) }
+    val InsertDriveFile by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.FileText) }
+    val KeyboardArrowDown by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.ChevronDown) }
+    val KeyboardArrowLeft by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.ChevronLeft, mirrorInRtl = true) }
+    val KeyboardArrowRight by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.ChevronRight, mirrorInRtl = true) }
+    val KeyboardArrowUp by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.ChevronUp) }
+    val Language by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Globe) }
+    val Link by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Link2) }
+    val Translate by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Languages) }
+    val LinkOff by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Unlink2) }
+    val Lock by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Lock) }
+    val LockOpen by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.LockOpen) }
+    val Lyrics by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.AudioLines) }
+    val MediaOutput by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Cast) }
+    val Memory by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.MemoryStick) }
+    val Mic by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Mic) }
+    val Person by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.User) }
+    val MonetizationOn by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.DollarSign) }
+    val MoonStars by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Moon) }
+    val MoreVert by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.EllipsisVertical) }
+    val MenuBook by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.BookOpen) }
+    val Movie by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Clapperboard) }
+    val Mystery by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Search) }
+    val Notifications by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Bell) }
+    val NotInterested by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Ban) }
+    val Opacity by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Droplet) }
+    val Palette by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Palette) }
+    val Pause by lazy(LazyThreadSafetyMode.NONE) { AppIcon(FrameFilledVectors.PauseFilled) }
+    val PictureInPictureAlt by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.PictureInPicture2) }
+    val PlayArrow by lazy(LazyThreadSafetyMode.NONE) { AppIcon(FrameFilledVectors.PlayFilled) }
+    val SmartDisplay by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.MonitorPlay) }
+    val Videocam by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Video) }
+    val Visibility by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Eye) }
+    val VisibilityOff by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.EyeOff) }
+    val HelpOutline by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.CircleHelp) }
+    val PlaylistAdd by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.ListPlus) }
+    val PlaylistPlay by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.ListVideo) }
+    val Subscriptions by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.SquarePlay) }
+    val PushPin by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Pin) }
+    val QueueMusic by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.ListMusic) }
+    val Refresh by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.RefreshCw) }
+    val Remove by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Minus) }
+    val RemoveCircle by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.CircleMinus) }
+    val Repeat by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Repeat) }
+    val RepeatOn by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Repeat) }
+    val RepeatOne by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Repeat1) }
+    val ReplaceAudio by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.AudioWaveform) }
+    val Replay by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.RotateCcw) }
+    val ResetIso by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.RotateCcw) }
+    val Restore by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Undo2) }
+    val RotateLeft by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.RotateCcw) }
+    val RotateRight by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.RotateCw) }
+    val RoundedCorner by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Scan) }
+    val ScreenRotation by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Smartphone) }
+    val SdCard by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.HardDrive) }
+    val Search by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Search) }
+    val Settings by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Settings) }
+    val Security by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Shield) }
+    val Seerr by lazy(LazyThreadSafetyMode.NONE) { AppIcon(app.gyrolet.mpvrx.R.drawable.ic_seerr_logo) }
+    val Shadow by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Layers) }
+    val Share by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Share2) }
+    val Shuffle by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Shuffle) }
+    val ShuffleOn by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Shuffle) }
+    val SortByAlpha by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.ArrowDownAZ) }
+    val Star by lazy(LazyThreadSafetyMode.NONE) { AppIcon(FrameFilledVectors.StarFilled) }
+    val Favorite by lazy(LazyThreadSafetyMode.NONE) { AppIcon(FrameFilledVectors.HeartFilled) }
+    val FavoriteBorder by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Heart) }
+    val Tv by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Tv) }
+    val Trophy by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Trophy) }
+    val Hd by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.MonitorPlay) }
+    val SignalWifiStatusbarConnectedNoInternet4 by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.WifiOff) }
+    val SkipNext by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.SkipForward) }
+    val SkipPrevious by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.SkipBack) }
+    val Slideshow by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.SquarePlay) }
+    val Speed by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Gauge) }
+    val Subtitles by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Captions) }
+    val SwapVert by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.ArrowUpDown) }
+    val SystemUpdate by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Download) }
+    val Thermostat by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Thermometer) }
+    val Timer by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Timer) }
+    val Title by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Type) }
+    val Tune by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.SlidersHorizontal) }
+    val Update by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.RefreshCw) }
+    val Usb by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Usb) }
+    val Verified by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.BadgeCheck) }
+    val VideoLibrary by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Film) }
+    val ViewList by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.LayoutList) }
+    val ViewModule by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.LayoutGrid) }
+    val Vignette by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Contrast) }
+    val ViewQuilt by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.LayoutDashboard) }
+    val VolumeDown by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Volume1) }
+    val VolumeMute by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Volume) }
+    val VolumeOff by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.VolumeX) }
+    val VolumeUp by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Volume2) }
+    val Warning by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.TriangleAlert) }
+    val WbSunny by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Sun) }
+    val ZoomIn by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.ZoomIn) }
+    val ZoomOutMap by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Maximize2) }
+    val PostProcessing by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Sparkles) }
+    val MotionInterpolation by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.WandSparkles) }
+    val FpsAuto by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Gauge) }
+    val Fps24 by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Film) }
+    val Fps30 by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Film) }
+    val Fps60 by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Zap) }
   }
 
   object Alternatives {
     val AdvancedSettings get() = RoundedFilled.Code
   }
 
-  /** Material Symbols for Android platform APIs that require drawable resource IDs. */
+  /** Platform drawable resource IDs (Lucide-geometry XML vectors) for notifications, PiP, and widgets. */
   object Platform {
-    @DrawableRes val FastRewind = MaterialSymbolsR.drawable.materialsymbols_ic_fast_rewind_rounded_filled
+    @DrawableRes val FastRewind = FrameR.drawable.ic_frame_platform_rewind
 
-    @DrawableRes val FastForward = MaterialSymbolsR.drawable.materialsymbols_ic_fast_forward_rounded_filled
+    @DrawableRes val FastForward = FrameR.drawable.ic_frame_platform_fast_forward
 
-    @DrawableRes val Replay10 = MaterialSymbolsR.drawable.materialsymbols_ic_replay_10_rounded_filled
+    @DrawableRes val Replay10 = FrameR.drawable.ic_frame_platform_replay_10
 
-    @DrawableRes val Forward10 = MaterialSymbolsR.drawable.materialsymbols_ic_forward_10_rounded_filled
+    @DrawableRes val Forward10 = FrameR.drawable.ic_frame_platform_forward_10
 
-    @DrawableRes val Previous = MaterialSymbolsR.drawable.materialsymbols_ic_skip_previous_rounded_filled
+    @DrawableRes val Previous = FrameR.drawable.ic_frame_platform_previous
 
-    @DrawableRes val Play = MaterialSymbolsR.drawable.materialsymbols_ic_play_arrow_rounded_filled
+    @DrawableRes val Play = FrameR.drawable.ic_frame_platform_play
 
-    @DrawableRes val Pause = MaterialSymbolsR.drawable.materialsymbols_ic_pause_rounded_filled
+    @DrawableRes val Pause = FrameR.drawable.ic_frame_platform_pause
 
-    @DrawableRes val Next = MaterialSymbolsR.drawable.materialsymbols_ic_skip_next_rounded_filled
+    @DrawableRes val Next = FrameR.drawable.ic_frame_platform_next
 
-    @DrawableRes val FavoriteBorder = app.gyrolet.mpvrx.R.drawable.materialsymbols_ic_favorite_rounded
+    @DrawableRes val FavoriteBorder = FrameR.drawable.ic_frame_platform_favorite_border
 
-    @DrawableRes val Favorite = MaterialSymbolsR.drawable.materialsymbols_ic_favorite_rounded_filled
+    @DrawableRes val Favorite = FrameR.drawable.ic_frame_platform_favorite
 
-    @DrawableRes val Repeat = app.gyrolet.mpvrx.R.drawable.materialsymbols_ic_repeat_rounded
+    @DrawableRes val Repeat = FrameR.drawable.ic_frame_platform_repeat
 
-    @DrawableRes val RepeatOn = MaterialSymbolsR.drawable.materialsymbols_ic_repeat_on_rounded_filled
+    @DrawableRes val RepeatOn = FrameR.drawable.ic_frame_platform_repeat_on
 
-    @DrawableRes val RepeatOne = MaterialSymbolsR.drawable.materialsymbols_ic_repeat_one_rounded_filled
+    @DrawableRes val RepeatOne = FrameR.drawable.ic_frame_platform_repeat_one
 
-    @DrawableRes val Stop = MaterialSymbolsR.drawable.materialsymbols_ic_stop_rounded_filled
+    @DrawableRes val Stop = FrameR.drawable.ic_frame_platform_stop
 
-    @DrawableRes val Close = MaterialSymbolsR.drawable.materialsymbols_ic_close_rounded_filled
+    @DrawableRes val Close = FrameR.drawable.ic_frame_platform_close
   }
 }

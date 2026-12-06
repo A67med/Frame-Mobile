@@ -85,8 +85,6 @@ import com.a67med.frame.core.FramePreferences
 import com.a67med.frame.core.FrameTmdbClient
 import com.a67med.frame.discovery.RadarRepository
 import com.a67med.frame.discovery.RadarTitleItem
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import org.koin.compose.koinInject
@@ -162,7 +160,6 @@ fun FrameRadarTab(
       RadarCategory.UPCOMING -> "Coming Soon"
     }
 
-  val glassBackdrop = rememberHazeState()
   val statusTopInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
 
   Scaffold(
@@ -172,7 +169,7 @@ fun FrameRadarTab(
     Box(modifier = Modifier.fillMaxSize().padding(padding)) {
       if (loading && titles.isEmpty()) {
         Box(
-          modifier = Modifier.fillMaxSize().hazeSource(glassBackdrop),
+          modifier = Modifier.fillMaxSize(),
           contentAlignment = Alignment.Center,
         ) {
           CircularProgressIndicator()
@@ -182,7 +179,6 @@ fun FrameRadarTab(
           modifier =
             Modifier
               .fillMaxSize()
-              .hazeSource(glassBackdrop)
               .windowInsetsPadding(statusTopInsets)
               .padding(top = 64.dp),
         ) {
@@ -198,7 +194,6 @@ fun FrameRadarTab(
           modifier =
             Modifier
               .fillMaxSize()
-              .hazeSource(glassBackdrop)
               .windowInsetsPadding(statusTopInsets)
               .padding(top = 64.dp),
         ) {
@@ -215,7 +210,7 @@ fun FrameRadarTab(
           verticalArrangement = Arrangement.spacedBy(16.dp),
           horizontalArrangement = Arrangement.spacedBy(12.dp),
           contentPadding = PaddingValues(bottom = bottomContentPadding + 22.dp),
-          modifier = Modifier.fillMaxSize().hazeSource(glassBackdrop),
+          modifier = Modifier.fillMaxSize(),
         ) {
           // Edge-to-edge swipeable Featured Movie Carousel extending behind status bar
           item(key = "featured_carousel", span = { GridItemSpan(maxLineSpan) }) {
@@ -358,7 +353,6 @@ fun FrameRadarTab(
             )
             FrameAdaptiveGlassSurface(
               shape = CircleShape,
-              backdrop = if (selected) null else glassBackdrop,
               containerColor = pillBg,
               onDarkBackdrop = !selected && hasHeroBackdrop,
               borderColor = if (selected) Color.Transparent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
@@ -396,7 +390,6 @@ fun FrameRadarTab(
           ) {
             FrameAdaptiveGlassSurface(
               shape = CircleShape,
-              backdrop = glassBackdrop,
               containerColor =
                 if (hasCustomFilter) {
                   MaterialTheme.colorScheme.primary
@@ -577,7 +570,7 @@ private fun RadarFeaturedCarousel(
             Text(
               text = item.title,
               style = MaterialTheme.typography.headlineLarge,
-              fontFamily = FontFamily.Serif,
+              fontFamily = app.gyrolet.mpvrx.ui.theme.fontFamilyForText(item.title),
               fontWeight = FontWeight.Medium,
               color = colors.onBackground,
               maxLines = 2,

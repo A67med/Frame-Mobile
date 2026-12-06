@@ -78,71 +78,8 @@ object SearchablePreferences {
         SearchablePreference(
           titleRes = R.string.pref_appearance_title,
           summaryRes = R.string.pref_appearance_summary,
-          keywords = listOf("theme", "dark", "light", "amoled", "material you", "color", "appearance"),
-          category = "Appearance",
-          screen = AppearancePreferencesScreen,
-        ),
-      )
-      add(
-        SearchablePreference(
-          titleRes = R.string.pref_appearance_liquid_glass_title,
-          summaryRes = R.string.pref_appearance_liquid_glass_summary,
-          keywords = listOf("liquid glass", "glass", "blur", "translucent", "navigation", "seekbar", "switch"),
-          category = "Appearance",
-          screen = LiquidGlassPreferencesScreen,
-        ),
-      )
-      add(
-        SearchablePreference(
-          titleRes = R.string.pref_liquid_glass_in_hdr_title,
-          summaryRes = R.string.pref_liquid_glass_in_hdr_summary,
-          keywords = listOf("hdr", "liquid glass", "textureview", "surfaceview", "player controls", "sdr"),
-          category = "Appearance",
-          screen = LiquidGlassPreferencesScreen,
-        ),
-      )
-      listOf(
-        R.string.pref_liquid_glass_opacity to listOf("opacity", "transparency", "backdrop"),
-        R.string.pref_liquid_glass_frost to listOf("frost", "blur", "frosted"),
-        R.string.pref_liquid_glass_refraction_height to listOf("refraction", "lens", "edge", "width"),
-        R.string.pref_liquid_glass_refraction_amount to listOf("refraction", "lens", "strength"),
-        R.string.pref_liquid_glass_depth to listOf("depth", "lens"),
-        R.string.pref_liquid_glass_chromatic to listOf("chromatic", "aberration", "dispersion", "rainbow"),
-        R.string.pref_liquid_glass_vibrancy to listOf("vibrancy", "color"),
-        R.string.player_sheets_filters_Saturation to listOf("saturation", "color"),
-        R.string.player_sheets_filters_brightness to listOf("brightness", "color"),
-        R.string.player_sheets_filters_contrast to listOf("contrast", "color"),
-        R.string.pref_liquid_glass_highlight_style to listOf("highlight", "style", "ambient", "plain"),
-        R.string.pref_liquid_glass_highlight_strength to listOf("highlight", "strength"),
-        R.string.pref_liquid_glass_highlight_width to listOf("highlight", "width", "rim"),
-        R.string.pref_liquid_glass_highlight_blur to listOf("highlight", "blur", "softness"),
-      ).forEach { (titleRes, keywords) ->
-        add(
-          SearchablePreference(
-            titleRes = titleRes,
-            keywords = listOf("liquid glass", "kyant") + keywords,
-            category = "Appearance",
-            screen = LiquidGlassPreferencesScreen,
-            targetRes = titleRes,
-          ),
-        )
-      }
-      add(
-        SearchablePreference(
-          titleRes = R.string.pref_appearance_app_font_title,
-          summaryRes = R.string.pref_appearance_app_font_summary_search,
-          keywords =
-            listOf(
-              "font",
-              "system",
-              "typeface",
-              "google sans",
-              "google fonts",
-              "download",
-              "ui",
-              "appearance",
-            ),
-          category = "Appearance",
+          keywords = listOf("theme", "frame black", "amoled", "material you", "color", "appearance", "navigation"),
+          category = "General",
           screen = AppearancePreferencesScreen,
         ),
       )
@@ -151,7 +88,7 @@ object SearchablePreferences {
           titleRes = R.string.pref_appearance_ui_scale_title,
           summaryRes = R.string.pref_appearance_ui_scale_summary,
           keywords = listOf("scale", "size", "zoom", "ui", "display", "appearance"),
-          category = "Appearance",
+          category = "General",
           screen = AppearancePreferencesScreen,
         ),
       )
@@ -1861,153 +1798,11 @@ object SearchablePreferences {
 
 
       addSearchEntries(
-        category = "Appearance",
+        category = "General",
         screen = AppearancePreferencesScreen,
-        anchorItemIndex = 1,
-        SearchEntrySpec(R.string.pref_appearance_category_theme, listOf("theme", "dark", "light", "system", "dynamic")),
-        SearchEntrySpec(
-          R.string.pref_appearance_system_font_title,
-          listOf("font", "system", "default"),
-          R.string.pref_appearance_app_font_title,
-        ),
-        SearchEntrySpec(
-          R.string.app_font_google_fonts_title,
-          listOf("google", "font", "download", "typeface"),
-          R.string.pref_appearance_app_font_title,
-        ),
-        SearchEntrySpec(
-          R.string.app_font_google_sans_flex,
-          listOf("google sans", "font", "built in"),
-          R.string.pref_appearance_app_font_title,
-        ),
-        SearchEntrySpec(
-          R.string.pref_appearance_custom_theme_title,
-          listOf("custom", "theme", "colors", "palette"),
-          R.string.pref_appearance_category_theme,
-        ),
-        SearchEntrySpec(
-          R.string.pref_appearance_custom_theme_name,
-          listOf("custom", "theme", "name"),
-          R.string.pref_appearance_category_theme,
-        ),
-        SearchEntrySpec(
-          R.string.pref_appearance_custom_theme_light_primary,
-          listOf("custom", "theme", "light", "primary"),
-          R.string.pref_appearance_category_theme,
-        ),
-        SearchEntrySpec(
-          R.string.pref_appearance_custom_theme_light_secondary,
-          listOf("custom", "theme", "light", "secondary"),
-          R.string.pref_appearance_category_theme,
-        ),
-        SearchEntrySpec(
-          R.string.pref_appearance_custom_theme_light_tertiary,
-          listOf("custom", "theme", "light", "tertiary"),
-          R.string.pref_appearance_category_theme,
-        ),
-        SearchEntrySpec(
-          R.string.pref_appearance_custom_theme_light_background,
-          listOf("custom", "theme", "light", "background"),
-          R.string.pref_appearance_category_theme,
-        ),
-        SearchEntrySpec(
-          R.string.pref_appearance_custom_theme_dark_primary,
-          listOf("custom", "theme", "dark", "primary"),
-          R.string.pref_appearance_category_theme,
-        ),
-        SearchEntrySpec(
-          R.string.pref_appearance_custom_theme_dark_secondary,
-          listOf("custom", "theme", "dark", "secondary"),
-          R.string.pref_appearance_category_theme,
-        ),
-        SearchEntrySpec(
-          R.string.pref_appearance_custom_theme_dark_tertiary,
-          listOf("custom", "theme", "dark", "tertiary"),
-          R.string.pref_appearance_category_theme,
-        ),
-        SearchEntrySpec(
-          R.string.pref_appearance_custom_theme_dark_background,
-          listOf("custom", "theme", "dark", "background"),
-          R.string.pref_appearance_category_theme,
-        ),
-        SearchEntrySpec(
-          R.string.pref_appearance_custom_wallpaper_title,
-          listOf("wallpaper", "background", "image", "photo"),
-        ),
-        SearchEntrySpec(
-          R.string.pref_appearance_custom_wallpaper_crop_title,
-          listOf("wallpaper", "crop", "fit", "fill"),
-          R.string.pref_appearance_custom_wallpaper_title,
-        ),
-        SearchEntrySpec(
-          R.string.pref_appearance_custom_wallpaper_use_colors,
-          listOf("wallpaper", "colors", "theme", "palette"),
-          R.string.pref_appearance_custom_wallpaper_title,
-        ),
-        SearchEntrySpec(
-          R.string.pref_appearance_custom_wallpaper_zoom,
-          listOf("wallpaper", "zoom", "scale"),
-          R.string.pref_appearance_custom_wallpaper_title,
-        ),
-        SearchEntrySpec(
-          R.string.pref_appearance_custom_wallpaper_horizontal,
-          listOf("wallpaper", "horizontal", "position"),
-          R.string.pref_appearance_custom_wallpaper_title,
-        ),
-        SearchEntrySpec(
-          R.string.pref_appearance_custom_wallpaper_vertical,
-          listOf("wallpaper", "vertical", "position"),
-          R.string.pref_appearance_custom_wallpaper_title,
-        ),
-        SearchEntrySpec(
-          R.string.pref_appearance_custom_wallpaper_blur,
-          listOf("wallpaper", "blur"),
-          R.string.pref_appearance_custom_wallpaper_title,
-        ),
-        SearchEntrySpec(
-          R.string.pref_appearance_custom_wallpaper_transparency,
-          listOf("wallpaper", "opacity", "transparency"),
-          R.string.pref_appearance_custom_wallpaper_title,
-        ),
-      )
-      addSearchEntries(
-        category = "Appearance",
-        screen = BackgroundAnimationPreferencesScreen,
         anchorItemIndex = 0,
-        SearchEntrySpec(R.string.bg_pref_title, listOf("background", "animation", "effects", "particles")),
-        SearchEntrySpec(R.string.bg_parallax_title, listOf("background", "parallax", "tilt", "motion")),
-        SearchEntrySpec(R.string.bg_over_wallpaper_title, listOf("background", "animation", "wallpaper", "overlay")),
-        SearchEntrySpec(
-          R.string.bg_seasonal_title,
-          listOf("background", "seasonal", "holiday", "festival", "halloween", "diwali"),
-        ),
-        SearchEntrySpec(
-          R.string.bg_interval_title,
-          listOf("background", "random", "shuffle", "interval", "daily"),
-          R.string.bg_random,
-        ),
+        SearchEntrySpec(R.string.pref_appearance_category_theme, listOf("theme", "frame black", "material you", "dynamic", "amoled")),
       )
-      BackgroundType.PICKABLE.forEach { type ->
-        add(
-          SearchablePreference(
-            titleRes = type.labelRes,
-            keywords = listOf("background", "animation", "effect"),
-            category = "Appearance",
-            screen = BackgroundAnimationPreferencesScreen,
-          ),
-        )
-      }
-      RandomInterval.entries.forEach { interval ->
-        add(
-          SearchablePreference(
-            titleRes = interval.labelRes,
-            keywords = listOf("background", "random", "interval", "shuffle"),
-            category = "Appearance",
-            screen = BackgroundAnimationPreferencesScreen,
-            targetRes = R.string.bg_random,
-          ),
-        )
-      }
       addSearchEntries(
         category = "AI",
         screen = AiIntegrationScreen,

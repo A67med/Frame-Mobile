@@ -72,9 +72,9 @@ class AppearancePreferences(
   val customWallpaperBlur = preferenceStore.getFloat("custom_wallpaper_blur", 0f)
   val customWallpaperAlpha = preferenceStore.getFloat("custom_wallpaper_alpha", 1f)
   val customWallpaperUseColors = preferenceStore.getBoolean("custom_wallpaper_use_colors", false)
-  val amoledMode = preferenceStore.getBoolean("amoled_mode", false)
+  val amoledMode = preferenceStore.getBoolean("amoled_mode", true)
 
-  // Opt-in: glass records the screen behind it every frame and moves player video to a TextureView.
+  // Liquid Glass has been removed from Frame's visual direction; keep key migrated off.
   val liquidGlassEnabled = preferenceStore.getBoolean("liquid_glass_enabled", false)
   val liquidGlassInHdr = preferenceStore.getBoolean("liquid_glass_in_hdr", false)
   val liquidGlassOpacity = preferenceStore.getFloat("liquid_glass_opacity", 1f)
@@ -111,7 +111,7 @@ class AppearancePreferences(
   val showUnplayedOldVideoLabel = preferenceStore.getBoolean("show_unplayed_old_video_label", true)
   val unplayedOldVideoDays = preferenceStore.getInt("unplayed_old_video_days", 7)
   val showNetworkThumbnails = preferenceStore.getBoolean("show_network_thumbnails", false)
-  val seekbarStyle = preferenceStore.getEnum("seekbar_style", SeekbarStyle.Thick)
+  val seekbarStyle = preferenceStore.getEnum("seekbar_style", SeekbarStyle.Standard)
   val portraitSeekbarPlacement =
     preferenceStore.getEnum("portrait_seekbar_placement", SeekbarPlacement.AboveButtons)
   val landscapeSeekbarPlacement =
@@ -193,23 +193,26 @@ class AppearancePreferences(
 
 
   init {
-    // The advanced Liquid Glass optics rely on modern Android rendering primitives. A restored
-    // preference must not re-enable the expensive glass path on Android 11 or below.
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && liquidGlassEnabled.get()) {
+    // Liquid Glass is retired from Frame; ensure upgraded installs never stay on glass/TextureView mode.
+    if (liquidGlassEnabled.get()) {
       liquidGlassEnabled.set(false)
     }
 
+    // Safely migrate any retired theme preset or custom theme to Frame Black while keeping Material You.
     val storedTheme = preferenceStore.getString("app_theme", AppTheme.Frame.name)
-    if (storedTheme.isSet() && AppTheme.entries.none { it.name == storedTheme.get() }) appTheme.set(AppTheme.Frame)
-    preferenceStore.getString("frame_theme_active_id", "").delete()
-
-    // An explicitly empty selection means the user has returned to a preset or Material You.
-    if (!selectedCustomThemeName.isSet() && !appTheme.get().isDynamic) {
-      CustomThemeDefinition.parse(customTheme.get())?.let { legacyTheme ->
-        selectedCustomThemeName.set(legacyTheme.name)
-      }
+    if (storedTheme.isSet() && AppTheme.entries.none { it.name == storedTheme.get() }) {
+      appTheme.set(AppTheme.Frame)
     }
-
+    preferenceStore.getString("frame_theme_active_id", "").delete()
+    if (selectedCustomThemeName.get().isNotBlank()) {
+      selectedCustomThemeName.set("")
+    }
+    if (!amoledMode.get()) {
+      amoledMode.set(true)
+    }
+    if (darkMode.get() != DarkMode.Dark) {
+      darkMode.set(DarkMode.Dark)
+    }
   }
 
   fun parseButtons(
