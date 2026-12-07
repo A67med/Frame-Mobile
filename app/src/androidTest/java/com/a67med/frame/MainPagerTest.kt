@@ -49,6 +49,15 @@ class MainPagerTest {
               .minByOrNull { it.boundsInRoot.top }
           if (header != null) header.boundsInRoot.center.y - rootBounds.top else rootBounds.height * 0.14f
         }
+        "Settings" -> {
+          // Swipe across the non-clickable Settings top bar so disabling page swipes never
+          // turns a horizontal drag across a full-width Settings row into a row click.
+          val header =
+            compose.onAllNodesWithText("Settings").fetchSemanticsNodes()
+              .filter { !it.boundsInRoot.isEmpty }
+              .minByOrNull { it.boundsInRoot.top }
+          if (header != null) header.boundsInRoot.center.y - rootBounds.top else rootBounds.height * 0.10f
+        }
         else -> rootBounds.height * 0.45f
       }
     root.performTouchInput {
