@@ -64,15 +64,28 @@ internal fun isNewerStableVersion(remote: String, installed: String): Boolean {
   return latest.indices.firstOrNull { latest[it] != current[it] }?.let { latest[it] > current[it] } == true
 }
 
-internal fun Release.standardAsset(abis: List<String>): Asset? {
+internal fun Release.standardAsset(
+  abis: List<String>,
+  downloadUrlPrefix: String = UpdateTrustConfig.DEFAULT_DOWNLOAD_URL_PREFIX,
+): Asset? {
   if (!stableVersion.matches(tagName)) return null
   val supported = setOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
   for (abi in abis.filter { it in supported } + "universal") {
     val filename = "Frame-v${tagName.removePrefix("v")}-$abi.apk"
-    val url = "https://github.com/A67med/Frame-Mobile/releases/download/$tagName/$filename"
+    val url = "$downloadUrlPrefix$tagName/$filename"
     assets.firstOrNull {
       it.name == filename && it.downloadUrl == url && it.size > 0 && (it.digest == null || it.expectedSha256 != null)
     }?.let { return it }
   }
   return null
+}
+
+internal fun Release.namedAsset(
+  name: String,
+  downloadUrlPrefix: String = UpdateTrustConfig.DEFAULT_DOWNLOAD_URL_PREFIX,
+): Asset? {
+  val url = "$downloadUrlPrefix$tagName/$name"
+  return assets.firstOrNull {
+    it.name == name && it.downloadUrl == url && it.size > 0 && (it.digest == null || it.expectedSha256 != null)
+  }
 }

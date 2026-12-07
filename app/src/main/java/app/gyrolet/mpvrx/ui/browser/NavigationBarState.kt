@@ -97,7 +97,7 @@ object NavigationBarState {
   var selectionBarHeight: Dp by mutableStateOf(72.dp)
     internal set
 
-  var miniPlayerHeight: Dp by mutableStateOf(64.dp)
+  var miniPlayerHeight: Dp by mutableStateOf(60.dp)
     internal set
 
   fun updateNavigationMetrics(

@@ -285,10 +285,11 @@ object UpdateInstaller {
   }
 
   @Suppress("DEPRECATION")
-  private fun validatePackage(
+  internal fun validatePackage(
     context: Context,
     file: File,
     expectedVersion: String,
+    expectedVersionCode: Long? = null,
   ) {
     val manager = context.packageManager
     val flags =
@@ -301,15 +302,26 @@ object UpdateInstaller {
       }
     val candidate = manager.getPackageArchiveInfo(file.absolutePath, flags) ?: error("Invalid update APK")
     val installed = manager.getPackageInfo(context.packageName, flags)
-    validatePackageMetadata(candidate, installed, expectedVersion)
+    validatePackageMetadata(candidate, installed, expectedVersion, expectedVersionCode)
   }
 
   @Suppress("DEPRECATION")
-  internal fun validatePackageMetadata(candidate: PackageInfo, installed: PackageInfo, expectedVersion: String) {
+  internal fun validatePackageMetadata(
+    candidate: PackageInfo,
+    installed: PackageInfo,
+    expectedVersion: String,
+    expectedVersionCode: Long? = null,
+  ) {
     require(candidate.packageName == installed.packageName) { "Update package does not match this app" }
     require(candidate.versionName == expectedVersion) { "APK version differs from the release" }
-    require(PackageInfoCompat.getLongVersionCode(candidate) > PackageInfoCompat.getLongVersionCode(installed)) {
+    val candidateCode = PackageInfoCompat.getLongVersionCode(candidate)
+    require(candidateCode > PackageInfoCompat.getLongVersionCode(installed)) {
       "Update would downgrade this app"
+    }
+    if (expectedVersionCode != null) {
+      require(candidateCode == expectedVersionCode) {
+        "APK versionCode ($candidateCode) differs from authenticated manifest ($expectedVersionCode)"
+      }
     }
 
     fun currentSigners(info: PackageInfo) =

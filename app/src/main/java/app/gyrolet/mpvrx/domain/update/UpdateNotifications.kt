@@ -54,16 +54,26 @@ object UpdateNotifications {
     context: Context,
     id: UUID,
     progress: Float,
-  ) = builder(context)
-    .setSmallIcon(android.R.drawable.stat_sys_download)
-    .setContentText(context.getString(R.string.update_background_downloading))
-    .setProgress(100, progress.toInt().coerceIn(0, 100), progress < 0)
-    .setOngoing(true)
-    .addAction(
-      android.R.drawable.ic_menu_close_clear_cancel,
-      context.getString(R.string.generic_cancel),
-      WorkManager.getInstance(context).createCancelPendingIntent(id),
-    ).build()
+    stage: UpdateStage = UpdateStage.DOWNLOADING,
+  ): android.app.Notification {
+    val labelRes =
+      when (stage) {
+        UpdateStage.PREPARING -> R.string.update_preparing
+        UpdateStage.VERIFYING -> R.string.update_verifying
+        else -> R.string.update_background_downloading
+      }
+    val indeterminate = stage != UpdateStage.DOWNLOADING || progress < 0f
+    return builder(context)
+      .setSmallIcon(android.R.drawable.stat_sys_download)
+      .setContentText(context.getString(labelRes))
+      .setProgress(100, progress.toInt().coerceIn(0, 100), indeterminate)
+      .setOngoing(true)
+      .addAction(
+        android.R.drawable.ic_menu_close_clear_cancel,
+        context.getString(R.string.generic_cancel),
+        WorkManager.getInstance(context).createCancelPendingIntent(id),
+      ).build()
+  }
 
   fun foreground(
     context: Context,
@@ -82,8 +92,9 @@ object UpdateNotifications {
     context: Context,
     id: UUID,
     progress: Float,
+    stage: UpdateStage = UpdateStage.DOWNLOADING,
   ) {
-    notify(context, PROGRESS_ID, download(context, id, progress))
+    notify(context, PROGRESS_ID, download(context, id, progress, stage))
   }
 
   fun status(
@@ -97,12 +108,9 @@ object UpdateNotifications {
         UpdateStage.APPROVAL -> R.string.update_approval_required
         UpdateStage.PERMISSION -> R.string.update_install_permission
         UpdateStage.COMPLETE -> R.string.update_install_complete
+        UpdateStage.FALLBACK_REQUIRED -> R.string.update_fallback_required_notification
         UpdateStage.FAILED ->
-          if (UpdateWork
-              .state(
-                context,
-              ).value.downloadError
-          ) {
+          if (UpdateWork.state(context).value.downloadError) {
             R.string.update_download_failed
           } else {
             R.string.update_install_failed
@@ -144,7 +152,6 @@ object UpdateNotifications {
     id: Int,
     notification: android.app.Notification,
   ) {
-    // Notification denial must not lose the durable state; the update sheet remains available.
     runCatching { context.getSystemService(NotificationManager::class.java).notify(id, notification) }
   }
 

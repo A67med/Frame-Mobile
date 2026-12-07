@@ -90,14 +90,35 @@ private object AppVibration {
         cancel()
         return@runCatching false
       }
-      if (!VibratorManager.isSupported()) return@runCatching false
-
       val isTick =
         type == HapticFeedbackType.SegmentTick ||
           type == HapticFeedbackType.SegmentFrequentTick ||
           type == HapticFeedbackType.TextHandleMove
       val now = SystemClock.uptimeMillis()
       if (isTick && lastTickAt != Long.MIN_VALUE && now - lastTickAt < 70L) return@runCatching false
+
+      if (!VibratorManager.isSupported()) {
+        val nativeConstant =
+          when (type) {
+            HapticFeedbackType.LongPress -> HapticFeedbackConstants.LONG_PRESS
+            HapticFeedbackType.Confirm ->
+              if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                HapticFeedbackConstants.CONFIRM
+              } else {
+                HapticFeedbackConstants.KEYBOARD_TAP
+              }
+            HapticFeedbackType.Reject ->
+              if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                HapticFeedbackConstants.REJECT
+              } else {
+                HapticFeedbackConstants.LONG_PRESS
+              }
+            else -> HapticFeedbackConstants.CLOCK_TICK
+          }
+        val performed = view.performHapticFeedback(nativeConstant)
+        if (performed && isTick) lastTickAt = now
+        return@runCatching performed
+      }
 
       val preset =
         when (type) {

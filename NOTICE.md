@@ -24,6 +24,7 @@
 - **Audio Format Logos** (`app/src/main/assets/audio_format_logos/`): See bundled `NOTICE.txt`.
 - **AutoEq Targets** (`app/src/main/assets/eq_targets/`): See bundled `LICENSE-AutoEq.txt` and `NOTICE.txt`.
 - **MediaInfo Android** (`io.github.marlboro-advance:mediainfo-android`): BSD-2-Clause License.
+- **HDiffPatch** (`app/src/main/cpp/hdiffpatch/`, `v5.1.3`): MIT License — Copyright (c) 2012–2026 HouSisong (`https://github.com/sisong/HDiffPatch`). Used for bounded-memory Smart Update differential APK reconstruction.
 
 ## Major Open-Source Libraries
 

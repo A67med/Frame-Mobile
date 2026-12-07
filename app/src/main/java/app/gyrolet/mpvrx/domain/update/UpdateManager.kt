@@ -10,7 +10,9 @@
 package app.gyrolet.mpvrx.domain.update
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
+import androidx.core.content.pm.PackageInfoCompat
 import app.gyrolet.mpvrx.BuildConfig
 import app.gyrolet.mpvrx.network.awaitResponse
 import kotlinx.coroutines.Dispatchers
@@ -21,7 +23,9 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -29,13 +33,26 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+import java.util.zip.ZipFile
 
 /** Signals that the resuming attempt must be abandoned and retried without a Range header. */
 private object RetryWithoutRangeSignal : IOException("Stored partial is not resumable")
 
+/** Signals a differential patch failure that requires user-confirmed full-APK fallback. */
+class SmartPatchFallbackException(
+  val reason: FallbackReason,
+  val patchSha256: String?,
+  message: String,
+  cause: Throwable? = null,
+) : IOException(message, cause)
+
 class UpdateManager(
   private val context: Context,
   private val client: OkHttpClient = OkHttpClient(),
+  private val trustConfig: UpdateTrustConfig = UpdateTrustConfig(),
+  private val failedPatchStore: () -> Set<String> = { UpdateWork.failedPatchShas(context) },
+  private val patchEngineAvailable: () -> Boolean = { NativePatchEngine.isAvailable() },
 ) {
   private val json =
     Json {
@@ -44,12 +61,55 @@ class UpdateManager(
     }
 
   suspend fun checkForUpdate(): Release? {
-    val release = getLatestRelease(STABLE_RELEASE_URL)
+    val release = getLatestRelease(trustConfig.releaseApiUrl)
     if (release.draft || release.prerelease) return null
     if (!isNewerStableVersion(release.tagName, BuildConfig.VERSION_NAME.substringBefore('-'))) return null
     if (selectUpdateAsset(release) == null) throw NoCompatiblePackage()
     return release
   }
+
+  /**
+   * Checks GitHub for the latest eligible stable release and produces a verified [UpdateSelectionPlan]
+   * (either Smart Differential Update or Full APK Update with explicit fallback reason).
+   */
+  suspend fun checkForUpdatePlan(forceFullApk: Boolean = false): UpdateSelectionPlan? {
+    val release = checkForUpdate() ?: return null
+    val plan = evaluateUpdatePlan(release, forceFullApk = forceFullApk)
+    // Reject manifest-declared downgrades or same-versionCode releases.
+    val installedVersionCode = installedVersionCode()
+    if (plan.targetVersionCode != null && plan.targetVersionCode <= installedVersionCode) {
+      return null
+    }
+    return plan
+  }
+
+  suspend fun evaluateUpdatePlan(
+    release: Release,
+    forceFullApk: Boolean = false,
+  ): UpdateSelectionPlan =
+    withContext(Dispatchers.IO) {
+      pruneExpiredArtifacts()
+      val installed = inspectInstalledApp()
+      val fullAsset =
+        selectUpdateAsset(release, preferredAbi = installed.installedAbi)
+          ?: throw NoCompatiblePackage()
+
+      val manifestResult = fetchAndVerifyManifest(release)
+      val updatesDir = updatesDirectory().apply { mkdirs() }
+      val usableSpace = runCatching { updatesDir.usableSpace }.getOrDefault(-1L)
+
+      SmartUpdateSelector.selectPlan(
+        release = release,
+        fullAsset = fullAsset,
+        manifestResult = manifestResult,
+        installed = installed,
+        patchEngineAvailable = patchEngineAvailable(),
+        usableStorageBytes = usableSpace,
+        failedPatchShas = failedPatchStore(),
+        minSavingsRatio = trustConfig.minSavingsRatio,
+        forceFullApk = forceFullApk,
+      )
+    }
 
   internal fun isInstalledRelease(release: Release): Boolean =
     release.tagName.removePrefix("v") == BuildConfig.VERSION_NAME.substringBefore('-')
@@ -69,123 +129,495 @@ class UpdateManager(
       }
     }
 
-  /** The exact APK this install would download: same distribution, and the same ABI package when known. */
-  fun selectUpdateAsset(release: Release): Asset? {
-    if (!BuildConfig.ENABLE_UPDATE_FEATURE) return null
-    return release.standardAsset(Build.SUPPORTED_ABIS.toList())
+  internal suspend fun fetchAndVerifyManifest(release: Release): ManifestVerificationResult? =
+    withContext(Dispatchers.IO) {
+      val manifestAsset =
+        release.namedAsset(UpdateTrustConfig.MANIFEST_ASSET_NAME, trustConfig.allowedDownloadUrlPrefix)
+          ?: return@withContext null
+      if (manifestAsset.size > UpdateTrustConfig.MAX_MANIFEST_BYTES) {
+        return@withContext ManifestVerificationResult.Rejected(
+          FallbackReason.MANIFEST_UNTRUSTED,
+          "Manifest exceeds maximum allowed size",
+        )
+      }
+      val sigAsset =
+        release.namedAsset(UpdateTrustConfig.MANIFEST_SIG_ASSET_NAME, trustConfig.allowedDownloadUrlPrefix)
+      if (trustConfig.requireManifestSignature && sigAsset == null) {
+        return@withContext ManifestVerificationResult.Rejected(
+          FallbackReason.MANIFEST_UNTRUSTED,
+          "Missing manifest signature asset",
+        )
+      }
+      if (sigAsset != null && sigAsset.size > UpdateTrustConfig.MAX_SIG_BYTES) {
+        return@withContext ManifestVerificationResult.Rejected(
+          FallbackReason.MANIFEST_UNTRUSTED,
+          "Manifest signature exceeds maximum allowed size",
+        )
+      }
+
+      val manifestBytes =
+        runCatching {
+          downloadSmallAssetBytes(manifestAsset, UpdateTrustConfig.MAX_MANIFEST_BYTES)
+        }.getOrElse { error ->
+          return@withContext ManifestVerificationResult.Rejected(
+            FallbackReason.MANIFEST_UNAVAILABLE,
+            "Failed to download update manifest: ${error.message}",
+          )
+        }
+
+      val sigString =
+        sigAsset?.let { asset ->
+          runCatching {
+            downloadSmallAssetBytes(asset, UpdateTrustConfig.MAX_SIG_BYTES).toString(Charsets.UTF_8)
+          }.getOrElse { error ->
+            return@withContext ManifestVerificationResult.Rejected(
+              FallbackReason.MANIFEST_UNTRUSTED,
+              "Failed to download manifest signature: ${error.message}",
+            )
+          }
+        }
+
+      UpdateManifestVerifier.verifyAndParse(
+        manifestBytes = manifestBytes,
+        signatureBase64 = sigString,
+        releaseTag = release.tagName,
+        deviceSdkInt = Build.VERSION.SDK_INT,
+        trustConfig = trustConfig,
+      )
+    }
+
+  private suspend fun downloadSmallAssetBytes(
+    asset: Asset,
+    maxBytes: Int,
+  ): ByteArray =
+    withContext(Dispatchers.IO) {
+      val request =
+        Request
+          .Builder()
+          .url(asset.downloadUrl)
+          .header("Cache-Control", "no-cache")
+          .build()
+      client.newCall(request).awaitResponse().use { response ->
+        if (!response.isSuccessful) throw IOException("Unexpected code ${response.code} for ${asset.name}")
+        val bytes =
+          response.body.byteStream().use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(4096)
+            var total = 0
+            while (true) {
+              val read = input.read(buf)
+              if (read == -1) break
+              total += read
+              if (total > maxBytes) throw IOException("${asset.name} exceeded $maxBytes bytes")
+              out.write(buf, 0, read)
+            }
+            out.toByteArray()
+          }
+        asset.expectedSha256?.let { expected ->
+          if (sha256OfBytes(bytes) != expected) {
+            throw IOException("${asset.name} digest mismatch")
+          }
+        }
+        bytes
+      }
+    }
+
+  @Suppress("DEPRECATION")
+  internal fun inspectInstalledApp(): InstalledAppIdentity {
+    val pm = context.packageManager
+    val flags =
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        PackageManager.GET_SIGNING_CERTIFICATES
+      } else {
+        PackageManager.GET_SIGNATURES
+      }
+    val packageInfo = pm.getPackageInfo(context.packageName, flags)
+    val appInfo = packageInfo.applicationInfo
+    val isSplit = !appInfo?.splitSourceDirs.isNullOrEmpty()
+    val baseApk = appInfo?.sourceDir?.let(::File)?.takeIf { it.isFile && it.canRead() && it.length() > 0L }
+    val baseSha = baseApk?.let { runCatching { sha256Of(it) }.getOrNull() }
+    val installedAbi = baseApk?.let { detectPackagedApkAbi(it) }
+    val signerSha = extractPrimarySignerSha256(packageInfo)
+    return InstalledAppIdentity(
+      packageName = context.packageName,
+      versionName = packageInfo.versionName?.substringBefore('-') ?: BuildConfig.VERSION_NAME.substringBefore('-'),
+      versionCode = PackageInfoCompat.getLongVersionCode(packageInfo),
+      variant = BuildConfig.UPDATE_APK_VARIANT,
+      installedAbi = installedAbi,
+      isSplitInstall = isSplit,
+      baseApkFile = baseApk,
+      baseApkSize = baseApk?.length() ?: 0L,
+      baseApkSha256 = baseSha,
+      signerCertSha256 = signerSha,
+    )
   }
 
+  private fun installedVersionCode(): Long =
+    runCatching {
+      val info = context.packageManager.getPackageInfo(context.packageName, 0)
+      PackageInfoCompat.getLongVersionCode(info)
+    }.getOrDefault(BuildConfig.VERSION_CODE.toLong())
+
+  /** The exact APK this install would download: same distribution, and the same ABI package when known. */
+  fun selectUpdateAsset(
+    release: Release,
+    preferredAbi: String? = null,
+  ): Asset? {
+    if (!BuildConfig.ENABLE_UPDATE_FEATURE) return null
+    val orderedAbis =
+      buildList {
+        if (!preferredAbi.isNullOrBlank()) add(preferredAbi)
+        addAll(Build.SUPPORTED_ABIS.toList())
+      }.distinct()
+    return release.standardAsset(orderedAbis, trustConfig.allowedDownloadUrlPrefix)
+  }
+
+  /** Backward-compatible full-APK download flow returning 0..100 progress. */
   fun downloadUpdate(release: Release): Flow<Float> {
-    // Return completed flow immediately if update feature is disabled
     if (!BuildConfig.ENABLE_UPDATE_FEATURE) {
       return flowOf(100f)
     }
-
     val asset =
       selectUpdateAsset(release)
         ?: throw Exception("No compatible APK asset found")
 
-    return downloadApk(asset, localApkFile(asset))
+    return downloadAssetWithResume(
+      asset = asset,
+      destination = localApkFile(asset),
+      expectedSha256Override = asset.expectedSha256,
+    ).map { it.progressPercent }
   }
+
+  /**
+   * Executes a verified [UpdateSelectionPlan]: either downloads + verifies + reconstructs a
+   * Smart Differential Update, or downloads + verifies the full APK.
+   */
+  fun downloadAndPrepareUpdate(
+    plan: UpdateSelectionPlan,
+    verifyPackageSignature: Boolean = true,
+  ): Flow<DownloadProgress> =
+    flow {
+      if (!BuildConfig.ENABLE_UPDATE_FEATURE) {
+        emit(DownloadProgress(UpdateStage.READY, 0L, 0L, 100f))
+        return@flow
+      }
+
+      val finalApk = localApkFile(plan.fullAsset)
+      if (finalApk.isFile && runCatching { verifyDownloadedFile(finalApk, plan.fullAsset, plan.fullAsset.expectedSha256, resumed = false) }.isSuccess) {
+        emit(DownloadProgress(UpdateStage.READY, plan.fullAsset.size, plan.fullAsset.size, 100f))
+        return@flow
+      }
+
+      if (plan.isSmartUpdate) {
+        val patchAsset = requireNotNull(plan.patchAsset)
+        val patchSpec = requireNotNull(plan.patchSpec)
+        val installed = inspectInstalledApp()
+        val baseApk = installed.baseApkFile
+
+        if (installed.isSplitInstall ||
+          baseApk == null ||
+          baseApk.length() != patchSpec.sourceSize ||
+          !patchSpec.sourceSha256.equals(installed.baseApkSha256, ignoreCase = true)
+        ) {
+          throw SmartPatchFallbackException(
+            reason = FallbackReason.SOURCE_HASH_MISMATCH,
+            patchSha256 = patchSpec.patchSha256,
+            message = "Installed APK no longer matches the expected source artifact.",
+          )
+        }
+
+        val patchFile = localPatchFile(patchAsset)
+        try {
+          emitAll(
+            downloadAssetWithResume(
+              asset = patchAsset,
+              destination = patchFile,
+              expectedSha256Override = patchSpec.patchSha256,
+            ),
+          )
+        } catch (error: IOException) {
+          // Network drops remain retryable; corrupt/mismatched patches trigger explicit fallback.
+          if (error is PatchVerificationException) {
+            patchFile.delete()
+            throw SmartPatchFallbackException(
+              reason = FallbackReason.PATCH_DOWNLOAD_OR_VERIFY_FAILED,
+              patchSha256 = patchSpec.patchSha256,
+              message = error.message ?: "Patch verification failed",
+              cause = error,
+            )
+          }
+          throw error
+        }
+
+        val updatesDir = updatesDirectory().apply { mkdirs() }
+        val usable = runCatching { updatesDir.usableSpace }.getOrDefault(-1L)
+        val requiredAfterDownload = plan.fullAsset.size + SmartUpdateSelector.TEMP_STORAGE_HEADROOM_BYTES
+        if (usable in 0 until requiredAfterDownload) {
+          patchFile.delete()
+          throw SmartPatchFallbackException(
+            reason = FallbackReason.INSUFFICIENT_STORAGE,
+            patchSha256 = patchSpec.patchSha256,
+            message = "Insufficient temporary storage to reconstruct the update APK.",
+          )
+        }
+
+        val reconstructTmp = File(updatesDir, "${finalApk.name}$RECONSTRUCT_TMP_SUFFIX")
+        reconstructTmp.delete()
+
+        emit(DownloadProgress(UpdateStage.PREPARING, patchAsset.size, patchAsset.size, 100f))
+        try {
+          currentCoroutineContext().ensureActive()
+          NativePatchEngine.applyPatch(
+            sourceApkFile = baseApk,
+            patchFile = patchFile,
+            outputFile = reconstructTmp,
+            expectedOldSize = patchSpec.sourceSize,
+            expectedNewSize = patchSpec.targetSize,
+            maxStepMemBytes = patchSpec.maxMemoryBytes.coerceAtMost(NativePatchEngine.MAX_STEP_MEM_BYTES),
+          )
+
+          emit(DownloadProgress(UpdateStage.VERIFYING, plan.fullAsset.size, plan.fullAsset.size, 100f))
+          currentCoroutineContext().ensureActive()
+
+          if (!reconstructTmp.isFile || reconstructTmp.length() != plan.fullAsset.size) {
+            throw IOException("Reconstructed APK size mismatch: ${reconstructTmp.length()} != ${plan.fullAsset.size}")
+          }
+          val actualTargetSha = sha256Of(reconstructTmp)
+          if (!actualTargetSha.equals(patchSpec.targetSha256, ignoreCase = true)) {
+            throw IOException("Reconstructed APK SHA-256 mismatch against manifest")
+          }
+          plan.fullAsset.expectedSha256?.let { publishedSha ->
+            if (!actualTargetSha.equals(publishedSha, ignoreCase = true)) {
+              throw IOException("Reconstructed APK SHA-256 mismatch against release asset digest")
+            }
+          }
+          if (verifyPackageSignature) {
+            UpdateInstaller.validatePackage(
+              context = context,
+              file = reconstructTmp,
+              expectedVersion = plan.release.tagName.removePrefix("v"),
+              expectedVersionCode = plan.targetVersionCode,
+            )
+          }
+
+          if (finalApk.exists()) finalApk.delete()
+          if (!reconstructTmp.renameTo(finalApk)) {
+            throw IOException("Could not finalize verified reconstructed APK")
+          }
+          patchFile.delete()
+          File(patchFile.absolutePath + PART_SUFFIX).delete()
+          File(patchFile.absolutePath + PART_META_SUFFIX).delete()
+          emit(DownloadProgress(UpdateStage.READY, plan.fullAsset.size, plan.fullAsset.size, 100f))
+        } catch (error: Exception) {
+          reconstructTmp.delete()
+          patchFile.delete()
+          if (error is kotlinx.coroutines.CancellationException) throw error
+          throw SmartPatchFallbackException(
+            reason = FallbackReason.RECONSTRUCTION_FAILED,
+            patchSha256 = patchSpec.patchSha256,
+            message = error.message ?: "Differential reconstruction verification failed",
+            cause = error,
+          )
+        }
+      } else {
+        val updatesDir = updatesDirectory().apply { mkdirs() }
+        val usable = runCatching { updatesDir.usableSpace }.getOrDefault(-1L)
+        if (usable in 0 until (plan.fullAsset.size + FULL_DOWNLOAD_HEADROOM_BYTES)) {
+          throw IOException("Insufficient storage space to download full APK")
+        }
+        emitAll(
+          downloadAssetWithResume(
+            asset = plan.fullAsset,
+            destination = finalApk,
+            expectedSha256Override = plan.fullAsset.expectedSha256,
+          ),
+        )
+        emit(DownloadProgress(UpdateStage.VERIFYING, plan.fullAsset.size, plan.fullAsset.size, 100f))
+        if (verifyPackageSignature) {
+          try {
+            UpdateInstaller.validatePackage(
+              context = context,
+              file = finalApk,
+              expectedVersion = plan.release.tagName.removePrefix("v"),
+              expectedVersionCode = plan.targetVersionCode,
+            )
+          } catch (error: Exception) {
+            finalApk.delete()
+            throw IOException("Downloaded APK failed package verification: ${error.message}", error)
+          }
+        }
+        emit(DownloadProgress(UpdateStage.READY, plan.fullAsset.size, plan.fullAsset.size, 100f))
+      }
+    }.flowOn(Dispatchers.IO)
+
+  private fun updatesDirectory(): File = File(context.externalCacheDir ?: context.cacheDir, "updates")
 
   /**
    * A re-uploaded asset can keep its name, so the published content hash keeps its downloads
    * (and resumable partials) from being mistaken for one another.
    */
-  private fun localApkFile(asset: Asset): File {
+  internal fun localApkFile(asset: Asset): File {
     val name =
       asset.expectedSha256?.let { sha -> "${asset.name.removeSuffix(".apk")}-${sha.take(LOCAL_HASH_LENGTH)}.apk" }
         ?: asset.name
-    return File(File(context.externalCacheDir ?: context.cacheDir, "updates"), File(name).name)
+    return File(updatesDirectory(), File(name).name)
   }
 
-  /**
-   * Downloads to a sidecar `.part` file and promotes it on success, so an interrupted download
-   * never leaves a truncated APK that [getApkFile] would happily offer to install. When a `.part`
-   * already exists the request asks for the remaining byte range, so closing and reopening the app
-   * continues where it stopped instead of starting over. Servers that ignore Range answer 200 with
-   * the whole body, which is detected and treated as a fresh start. The finished file must match the
-   * published size and SHA-256 before it can be installed.
-   */
-  private fun downloadApk(
+  private fun localPatchFile(asset: Asset): File {
+    val base = asset.name.removeSuffix(".hdiff")
+    val name =
+      asset.expectedSha256?.let { sha -> "$base-${sha.take(LOCAL_HASH_LENGTH)}.hdiff" }
+        ?: asset.name
+    return File(updatesDirectory(), File(name).name)
+  }
+
+  private fun downloadAssetWithResume(
     asset: Asset,
     destination: File,
-  ): Flow<Float> =
+    expectedSha256Override: String?,
+  ): Flow<DownloadProgress> =
     flow {
-      if (!destination.parentFile!!.isDirectory && !destination.parentFile!!.mkdirs()) {
+      val dir = destination.parentFile!!
+      if (!dir.isDirectory && !dir.mkdirs()) {
         throw IOException("Could not create the update download directory")
       }
       val partial = File(destination.absolutePath + PART_SUFFIX)
-      pruneOtherDownloads(keep = setOf(destination.name, partial.name))
+      val metaFile = File(destination.absolutePath + PART_META_SUFFIX)
+      pruneOtherDownloads(keep = setOf(destination.name, partial.name, metaFile.name))
       try {
-        emitAll(downloadAttempt(asset, destination, partial, allowResume = true))
+        emitAll(downloadAttempt(asset, destination, partial, metaFile, expectedSha256Override, allowResume = true))
         return@flow
       } catch (_: RetryWithoutRangeSignal) {
         // Stored partial is unusable; the attempt already discarded it, so start clean.
       }
-      emitAll(downloadAttempt(asset, destination, partial, allowResume = false))
+      emitAll(downloadAttempt(asset, destination, partial, metaFile, expectedSha256Override, allowResume = false))
     }.flowOn(Dispatchers.IO)
 
   private fun downloadAttempt(
     asset: Asset,
     destination: File,
     partial: File,
+    metaFile: File,
+    expectedSha256: String?,
     allowResume: Boolean,
-  ): Flow<Float> =
+  ): Flow<DownloadProgress> =
     flow {
-      val alreadyDownloaded = if (allowResume) partial.takeIf { it.isFile }?.length() ?: 0L else 0L
+      val storedMeta = if (allowResume) readResumeMeta(metaFile) else null
+      val partialValidForAsset =
+        allowResume &&
+          partial.isFile &&
+          partial.length() > 0L &&
+          (
+            storedMeta == null ||
+              (
+                storedMeta.url == asset.downloadUrl &&
+                  storedMeta.expectedSize == asset.size &&
+                  (expectedSha256 == null || storedMeta.expectedSha256 == null || storedMeta.expectedSha256 == expectedSha256)
+              )
+          )
 
-      val request =
-        Request
-          .Builder()
-          .url(asset.downloadUrl)
-          .apply { if (alreadyDownloaded > 0L) header("Range", "bytes=$alreadyDownloaded-") }
-          .build()
+      if (!partialValidForAsset && partial.exists()) {
+        partial.delete()
+        metaFile.delete()
+      }
 
-      client.newCall(request).awaitResponse().use { response ->
+      val alreadyDownloaded = if (partialValidForAsset) partial.length() else 0L
+      if (alreadyDownloaded > 0L && asset.size > 0L && alreadyDownloaded >= asset.size) {
+        if (alreadyDownloaded == asset.size) {
+          verifyDownloadedFile(partial, asset, expectedSha256, resumed = true)
+          promotePartial(partial, metaFile, destination)
+          emit(DownloadProgress(UpdateStage.DOWNLOADING, asset.size, asset.size, 100f))
+          return@flow
+        } else {
+          partial.delete()
+          metaFile.delete()
+          throw RetryWithoutRangeSignal
+        }
+      }
+
+      val requestBuilder = Request.Builder().url(asset.downloadUrl)
+      if (alreadyDownloaded > 0L) {
+        requestBuilder.header("Range", "bytes=$alreadyDownloaded-")
+        val strongEtag = storedMeta?.etag?.takeIf { !it.startsWith("W/", ignoreCase = true) }
+        val validator = strongEtag ?: storedMeta?.lastModified
+        if (!validator.isNullOrBlank()) {
+          requestBuilder.header("If-Range", validator)
+        }
+      }
+
+      client.newCall(requestBuilder.build()).awaitResponse().use { response ->
         if (response.code == HTTP_RANGE_NOT_SATISFIABLE && allowResume) {
           partial.delete()
+          metaFile.delete()
           throw RetryWithoutRangeSignal
         }
         if (!response.isSuccessful) throw IOException("Unexpected code $response")
 
         val body = response.body
-        // 206 means the server honoured our Range. A plain 200 means it ignored it and is sending
-        // the whole asset, so the stored partial must be discarded rather than appended to.
         val resuming = response.code == HTTP_PARTIAL_CONTENT
+        val responseEtag = response.header("ETag")
+        val responseLastMod = response.header("Last-Modified")
+
         if (resuming) {
           val range = CONTENT_RANGE_REGEX.matchEntire(response.header("Content-Range").orEmpty())
-          if (range == null || range.groupValues[1].toLongOrNull() != alreadyDownloaded) {
+          val rangeStart = range?.groupValues?.get(1)?.toLongOrNull()
+          val rangeTotal = range?.groupValues?.get(3)?.toLongOrNull()
+          val etagMismatch =
+            !storedMeta?.etag.isNullOrBlank() &&
+              !responseEtag.isNullOrBlank() &&
+              storedMeta?.etag != responseEtag
+          val totalMismatch = rangeTotal != null && asset.size > 0L && rangeTotal != asset.size
+          if (range == null || rangeStart != alreadyDownloaded || etagMismatch || totalMismatch) {
             partial.delete()
+            metaFile.delete()
             if (allowResume) throw RetryWithoutRangeSignal
-            throw IOException("Server returned an invalid download range")
+            throw IOException("Server returned an invalid or stale download range")
           }
         } else if (response.code != 200) {
           throw IOException("Unexpected download response: HTTP ${response.code}")
         }
+
         val appending = resuming && alreadyDownloaded > 0L
-        if (!appending) partial.delete()
+        if (!appending) {
+          partial.delete()
+          metaFile.delete()
+        }
+
+        writeResumeMeta(
+          metaFile,
+          DownloadResumeMeta(
+            url = asset.downloadUrl,
+            expectedSize = asset.size,
+            expectedSha256 = expectedSha256,
+            etag = responseEtag ?: storedMeta?.etag,
+            lastModified = responseLastMod ?: storedMeta?.lastModified,
+            createdAtMs = System.currentTimeMillis(),
+          ),
+        )
 
         val totalBytes =
           body.contentLength().takeIf { it > 0L }?.let { if (resuming) alreadyDownloaded + it else it }
+            ?: asset.size.takeIf { it > 0L }
         val inputStream = body.byteStream()
         val outputStream = FileOutputStream(partial, appending)
 
         try {
-          val buffer = ByteArray(8 * 1024)
+          val buffer = ByteArray(16 * 1024)
           var bytesRead: Int
           var totalBytesRead: Long = if (appending) alreadyDownloaded else 0L
 
-          if (totalBytesRead > 0L) emit(progressOf(totalBytesRead, totalBytes))
+          if (totalBytesRead > 0L) {
+            emit(DownloadProgress(UpdateStage.DOWNLOADING, totalBytesRead, totalBytes ?: -1L, progressOf(totalBytesRead, totalBytes)))
+          }
 
           while (inputStream.read(buffer).also { bytesRead = it } != -1) {
             currentCoroutineContext().ensureActive()
-            if (totalBytesRead > asset.size - bytesRead) {
-              throw IOException("Update exceeds the published APK size")
+            if (asset.size > 0L && totalBytesRead > asset.size - bytesRead) {
+              throw PatchVerificationException("Update exceeds the published asset size")
             }
             outputStream.write(buffer, 0, bytesRead)
             totalBytesRead += bytesRead
-            emit(progressOf(totalBytesRead, totalBytes))
+            emit(DownloadProgress(UpdateStage.DOWNLOADING, totalBytesRead, totalBytes ?: -1L, progressOf(totalBytesRead, totalBytes)))
           }
           outputStream.flush()
           outputStream.close()
@@ -193,12 +625,9 @@ class UpdateManager(
           if (totalBytes != null && totalBytesRead < totalBytes) {
             throw IOException("Incomplete download: $totalBytesRead of $totalBytes bytes")
           }
-          verifyDownload(partial, asset, resumed = appending)
-          if (destination.exists()) destination.delete()
-          if (!partial.renameTo(destination)) {
-            throw IOException("Could not move the downloaded APK into place")
-          }
-          emit(100f)
+          verifyDownloadedFile(partial, asset, expectedSha256, resumed = appending)
+          promotePartial(partial, metaFile, destination)
+          emit(DownloadProgress(UpdateStage.DOWNLOADING, totalBytesRead, totalBytes ?: totalBytesRead, 100f))
         } finally {
           runCatching { inputStream.close() }
           runCatching { outputStream.close() }
@@ -206,48 +635,73 @@ class UpdateManager(
       }
     }
 
-  /** Rejects truncated, stale-CDN, or mis-resumed files before they can be offered for install. */
-  private fun verifyDownload(
-    file: File,
-    asset: Asset,
-    resumed: Boolean,
+  private fun promotePartial(
+    partial: File,
+    metaFile: File,
+    destination: File,
   ) {
-    val expectedSha256 = asset.expectedSha256
-    val sizeMatches = asset.size <= 0L || file.length() == asset.size
-    if (sizeMatches && (expectedSha256 == null || sha256Of(file) == expectedSha256)) return
-
-    file.delete()
-    // A partial left by an earlier session may belong to different bytes; start over once.
-    if (resumed) throw RetryWithoutRangeSignal
-    throw IOException("Downloaded ${asset.name} does not match the published checksum")
+    if (destination.exists()) destination.delete()
+    if (!partial.renameTo(destination)) {
+      throw IOException("Could not move the downloaded artifact into place")
+    }
+    metaFile.delete()
   }
 
-  private fun sha256Of(file: File): String {
-    val digest = MessageDigest.getInstance("SHA-256")
-    file.inputStream().use { input ->
-      val buffer = ByteArray(64 * 1024)
-      while (true) {
-        val read = input.read(buffer)
-        if (read == -1) break
-        digest.update(buffer, 0, read)
-      }
+  private fun readResumeMeta(metaFile: File): DownloadResumeMeta? =
+    if (metaFile.isFile) {
+      runCatching { json.decodeFromString<DownloadResumeMeta>(metaFile.readText()) }.getOrNull()
+    } else {
+      null
     }
-    val bytes = digest.digest()
-    val hex = CharArray(bytes.size * 2)
-    bytes.forEachIndexed { index, byte ->
-      val value = byte.toInt() and 0xFF
-      hex[index * 2] = HEX_DIGITS[value ushr 4]
-      hex[index * 2 + 1] = HEX_DIGITS[value and 0x0F]
-    }
-    return String(hex)
+
+  private fun writeResumeMeta(
+    metaFile: File,
+    meta: DownloadResumeMeta,
+  ) {
+    runCatching { metaFile.writeText(json.encodeToString(meta)) }
+  }
+
+  /** Rejects truncated, stale-CDN, or mis-resumed files before they can be used. */
+  private fun verifyDownloadedFile(
+    file: File,
+    asset: Asset,
+    expectedSha256: String?,
+    resumed: Boolean,
+  ) {
+    val sizeMatches = asset.size <= 0L || file.length() == asset.size
+    if (sizeMatches && (expectedSha256 == null || sha256Of(file).equals(expectedSha256, ignoreCase = true))) return
+
+    file.delete()
+    File(file.absolutePath.removeSuffix(PART_SUFFIX) + PART_META_SUFFIX).delete()
+    if (resumed) throw RetryWithoutRangeSignal
+    throw PatchVerificationException("Downloaded ${asset.name} does not match the published checksum")
   }
 
   private fun pruneOtherDownloads(keep: Set<String>) {
-    File(context.externalCacheDir ?: context.cacheDir, "updates").listFiles()?.forEach { file ->
+    updatesDirectory().listFiles()?.forEach { file ->
       val isUpdateDownload =
         file.name.startsWith("Frame-", ignoreCase = true) &&
-          (file.name.endsWith(".apk") || file.name.endsWith(PART_SUFFIX))
+          (
+            file.name.endsWith(".apk") ||
+              file.name.endsWith(".hdiff") ||
+              file.name.endsWith(PART_SUFFIX) ||
+              file.name.endsWith(PART_META_SUFFIX) ||
+              file.name.endsWith(RECONSTRUCT_TMP_SUFFIX)
+          )
       if (isUpdateDownload && file.name !in keep) file.delete()
+    }
+  }
+
+  fun pruneExpiredArtifacts() {
+    val cutoff = System.currentTimeMillis() - PARTIAL_EXPIRATION_MS
+    updatesDirectory().listFiles()?.forEach { file ->
+      if (file.name.endsWith(RECONSTRUCT_TMP_SUFFIX)) {
+        file.delete()
+      } else if ((file.name.endsWith(PART_SUFFIX) || file.name.endsWith(PART_META_SUFFIX) || file.name.endsWith(".hdiff")) &&
+        file.lastModified() in 1 until cutoff
+      ) {
+        file.delete()
+      }
     }
   }
 
@@ -259,7 +713,6 @@ class UpdateManager(
 
   suspend fun getApkFile(release: Release): File? =
     withContext(Dispatchers.IO) {
-      // Return null if update feature is disabled
       if (!BuildConfig.ENABLE_UPDATE_FEATURE) {
         return@withContext null
       }
@@ -267,7 +720,7 @@ class UpdateManager(
       val asset = selectUpdateAsset(release) ?: return@withContext null
       val file = localApkFile(asset).takeIf { it.isFile } ?: return@withContext null
       try {
-        verifyDownload(file, asset, resumed = false)
+        verifyDownloadedFile(file, asset, asset.expectedSha256, resumed = false)
         file
       } catch (_: IOException) {
         null
@@ -275,21 +728,86 @@ class UpdateManager(
     }
 
   fun clearCache() {
-    // No-op if update feature is disabled
     if (!BuildConfig.ENABLE_UPDATE_FEATURE) {
       return
     }
-
     pruneOtherDownloads(emptySet())
   }
 
-  private companion object {
-    const val STABLE_RELEASE_URL = "https://api.github.com/repos/A67med/Frame-Mobile/releases/latest"
-    const val PART_SUFFIX = ".part"
-    const val LOCAL_HASH_LENGTH = 12
-    const val HTTP_PARTIAL_CONTENT = 206
-    const val HTTP_RANGE_NOT_SATISFIABLE = 416
-    val CONTENT_RANGE_REGEX = Regex("bytes (\\d+)-(\\d+)/(?:\\d+|\\*)")
-    val HEX_DIGITS = "0123456789abcdef".toCharArray()
+  private class PatchVerificationException(message: String) : IOException(message)
+
+  companion object {
+    private const val PART_SUFFIX = ".part"
+    private const val PART_META_SUFFIX = ".part.meta"
+    private const val RECONSTRUCT_TMP_SUFFIX = ".reconstruct.tmp"
+    private const val LOCAL_HASH_LENGTH = 12
+    private const val HTTP_PARTIAL_CONTENT = 206
+    private const val HTTP_RANGE_NOT_SATISFIABLE = 416
+    private const val FULL_DOWNLOAD_HEADROOM_BYTES = 16L * 1024L * 1024L
+    private val PARTIAL_EXPIRATION_MS = TimeUnit.DAYS.toMillis(7)
+    private val CONTENT_RANGE_REGEX = Regex("bytes (\\d+)-(\\d+)/(\\d+|\\*)")
+    private val HEX_DIGITS = "0123456789abcdef".toCharArray()
+    private val KNOWN_ABIS = setOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+
+    internal fun sha256Of(file: File): String {
+      val digest = MessageDigest.getInstance("SHA-256")
+      file.inputStream().use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+          val read = input.read(buffer)
+          if (read == -1) break
+          digest.update(buffer, 0, read)
+        }
+      }
+      return toLowerHex(digest.digest())
+    }
+
+    internal fun sha256OfBytes(bytes: ByteArray): String =
+      toLowerHex(MessageDigest.getInstance("SHA-256").digest(bytes))
+
+    private fun toLowerHex(bytes: ByteArray): String {
+      val hex = CharArray(bytes.size * 2)
+      bytes.forEachIndexed { index, byte ->
+        val value = byte.toInt() and 0xFF
+        hex[index * 2] = HEX_DIGITS[value ushr 4]
+        hex[index * 2 + 1] = HEX_DIGITS[value and 0x0F]
+      }
+      return String(hex)
+    }
+
+    /**
+     * Inspects `lib/<abi>/` inside the installed base APK to distinguish a single-ABI
+     * APK (e.g. `arm64-v8a`) from a multi-ABI `universal` APK.
+     */
+    internal fun detectPackagedApkAbi(apkFile: File): String? =
+      runCatching {
+        ZipFile(apkFile).use { zip ->
+          val abis = HashSet<String>()
+          val entries = zip.entries()
+          while (entries.hasMoreElements()) {
+            val name = entries.nextElement().name
+            if (name.startsWith("lib/")) {
+              val abi = name.substring(4).substringBefore('/')
+              if (abi in KNOWN_ABIS) abis.add(abi)
+            }
+          }
+          when {
+            abis.size == 1 -> abis.first()
+            abis.size > 1 -> "universal"
+            else -> null
+          }
+        }
+      }.getOrNull()
+
+    @Suppress("DEPRECATION")
+    internal fun extractPrimarySignerSha256(packageInfo: android.content.pm.PackageInfo): String? {
+      val certBytes =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+          packageInfo.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
+        } else {
+          packageInfo.signatures?.firstOrNull()?.toByteArray()
+        }
+      return certBytes?.let(::sha256OfBytes)
+    }
   }
 }

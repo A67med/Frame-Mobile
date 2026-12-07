@@ -10,6 +10,8 @@
 package app.gyrolet.mpvrx.ui.theme
 
 import android.animation.ValueAnimator
+import android.content.Context
+import android.provider.Settings
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -39,6 +41,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -59,12 +62,22 @@ data class MotionPolicy(
 
 val LocalMotionPolicy = staticCompositionLocalOf { MotionPolicy() }
 
+private fun isSystemMotionDisabled(context: Context): Boolean {
+  if (!ValueAnimator.areAnimatorsEnabled()) return true
+  val scale =
+    runCatching {
+      Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+    }.getOrDefault(1f)
+  return scale <= 0f
+}
+
 @Composable
 fun rememberMotionPolicy(): MotionPolicy {
+  val context = LocalContext.current
   val reducedByPreference by koinInject<PlayerPreferences>().reduceMotion.collectAsState()
-  var animationsDisabled by remember { mutableStateOf(!ValueAnimator.areAnimatorsEnabled()) }
+  var animationsDisabled by remember(context) { mutableStateOf(isSystemMotionDisabled(context)) }
   LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-    animationsDisabled = !ValueAnimator.areAnimatorsEnabled()
+    animationsDisabled = isSystemMotionDisabled(context)
   }
   return MotionPolicy(reduceMotion = animationsDisabled || reducedByPreference)
 }

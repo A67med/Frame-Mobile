@@ -10,14 +10,16 @@
 package app.gyrolet.mpvrx.ui.update
 
 import android.app.Application
-import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.gyrolet.mpvrx.BuildConfig
 import app.gyrolet.mpvrx.domain.update.Asset
+import app.gyrolet.mpvrx.domain.update.FallbackReason
 import app.gyrolet.mpvrx.domain.update.Release
+import app.gyrolet.mpvrx.domain.update.UpdateDownloadMode
 import app.gyrolet.mpvrx.domain.update.UpdateInstaller
 import app.gyrolet.mpvrx.domain.update.UpdateManager
+import app.gyrolet.mpvrx.domain.update.UpdateSelectionPlan
 import app.gyrolet.mpvrx.domain.update.UpdateStage
 import app.gyrolet.mpvrx.domain.update.UpdateTaskState
 import app.gyrolet.mpvrx.domain.update.UpdateWork
@@ -32,17 +34,22 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** One state keeps the download sheet mounted while checking, downloading and installing. */
+/** One state keeps the update sheet mounted while checking, downloading, reconstructing, verifying, and installing. */
 data class UpdateUiState(
   val visible: Boolean = false,
   val release: Release? = null,
   val asset: Asset? = null,
+  val plan: UpdateSelectionPlan? = null,
   val checking: Boolean = false,
   val checkError: String? = null,
   val noUpdate: Boolean = false,
   val selecting: Boolean = false,
   val isDownloading: Boolean = false,
+  val isPreparing: Boolean = false,
+  val isVerifying: Boolean = false,
   val progress: Float = 0f,
+  val downloadedBytes: Long = 0L,
+  val totalBytes: Long = -1L,
   val readyToInstall: Boolean = false,
   val downloadError: Boolean = false,
   val installError: Boolean = false,
@@ -50,7 +57,13 @@ data class UpdateUiState(
   val isInstalling: Boolean = false,
   val awaitingApproval: Boolean = false,
   val queued: Boolean = false,
-)
+  val cancelled: Boolean = false,
+  val fallbackRequired: Boolean = false,
+  val fallbackReason: FallbackReason? = null,
+  val fallbackMessage: String? = null,
+) {
+  val busy: Boolean get() = isDownloading || isPreparing || isVerifying || isInstalling
+}
 
 class UpdateViewModel(
   application: Application,
@@ -98,13 +111,20 @@ class UpdateViewModel(
     checkJob =
       viewModelScope.launch {
         try {
-          val release = updateManager.checkForUpdate()
+          val plan = updateManager.checkForUpdatePlan()
           ensureActive()
           if (busy()) return@launch
-          val asset = release?.let(updateManager::selectUpdateAsset)
-          if (release != null && asset != null) {
-            _uiState.value = UpdateUiState(visible = true, release = release, asset = asset, selecting = true)
-            val file = updateManager.getApkFile(release)
+          if (plan != null) {
+            _uiState.value =
+              UpdateUiState(
+                visible = true,
+                release = plan.release,
+                asset = plan.fullAsset,
+                plan = plan,
+                totalBytes = plan.activeDownloadSize,
+                selecting = true,
+              )
+            val file = updateManager.getApkFile(plan.release)
             ensureActive()
             _uiState.update { it.copy(readyToInstall = file != null, selecting = false) }
           } else if (manual) {
@@ -115,11 +135,13 @@ class UpdateViewModel(
         } catch (failure: Exception) {
           if (manual) {
             val network = getApplication<Application>().getSystemService(android.net.ConnectivityManager::class.java)
-            val message = when {
-              failure is app.gyrolet.mpvrx.domain.update.NoCompatiblePackage -> "No compatible Standard APK is available for this device."
-              network?.activeNetwork == null -> "No network connection."
-              else -> "Could not read the latest release from GitHub."
-            }
+            val message =
+              when {
+                failure is app.gyrolet.mpvrx.domain.update.NoCompatiblePackage ->
+                  "No compatible Standard APK is available for this device."
+                network?.activeNetwork == null -> "No network connection."
+                else -> "Could not read the latest release from GitHub."
+              }
             _uiState.value = UpdateUiState(visible = true, checkError = message)
           } else {
             _uiState.update { it.copy(selecting = false) }
@@ -128,17 +150,60 @@ class UpdateViewModel(
       }
   }
 
-  fun downloadUpdate() {
+  fun downloadUpdate() = startDownload(forceFullApk = false)
+
+  fun downloadFullApkInstead() = startDownload(forceFullApk = true)
+
+  fun confirmFallbackToFullApk() = startDownload(forceFullApk = true)
+
+  private fun startDownload(forceFullApk: Boolean) {
     val state = _uiState.value
     if (!BuildConfig.ENABLE_UPDATE_FEATURE || busy() || state.selecting || state.checking) return
     val release = state.release ?: return
-    if (state.asset == null) return
+    val fullAsset = state.asset ?: return
     checkJob?.cancel()
-    // Guard synchronously, before launching: repeated taps must never start parallel writers.
-    _uiState.update { it.copy(isDownloading = true, checking = false, progress = 0f, downloadError = false) }
+
+    val basePlan =
+      state.plan?.let { existing ->
+        if (forceFullApk) {
+          existing.copy(
+            mode = UpdateDownloadMode.FULL_APK,
+            patchAsset = null,
+            patchSpec = null,
+            savingsBytes = 0L,
+            savingsPercent = 0,
+            fallbackReason = existing.fallbackReason ?: FallbackReason.USER_REQUESTED_FULL,
+          )
+        } else {
+          existing
+        }
+      } ?: UpdateSelectionPlan(
+        release = release,
+        mode = UpdateDownloadMode.FULL_APK,
+        fullAsset = fullAsset,
+        fallbackReason = if (forceFullApk) FallbackReason.USER_REQUESTED_FULL else null,
+      )
+
+    // Guard synchronously before launching so repeated taps cannot start parallel downloads.
+    _uiState.update {
+      it.copy(
+        plan = basePlan,
+        isDownloading = true,
+        isPreparing = false,
+        isVerifying = false,
+        checking = false,
+        cancelled = false,
+        fallbackRequired = false,
+        fallbackMessage = null,
+        progress = 0f,
+        downloadedBytes = 0L,
+        totalBytes = basePlan.activeDownloadSize,
+        downloadError = false,
+      )
+    }
     viewModelScope.launch {
       try {
-        if (!UpdateWork.enqueue(getApplication(), release)) {
+        if (!UpdateWork.enqueue(getApplication(), basePlan)) {
           applyTask(UpdateWork.state(getApplication()).value)
         }
       } catch (cancellation: CancellationException) {
@@ -150,7 +215,7 @@ class UpdateViewModel(
   }
 
   fun cancelDownload() {
-    if (!_uiState.value.isDownloading) return
+    if (!(_uiState.value.isDownloading || _uiState.value.isPreparing || _uiState.value.isVerifying)) return
     viewModelScope.launch { UpdateWork.cancelDownload(getApplication()) }
   }
 
@@ -169,12 +234,10 @@ class UpdateViewModel(
             return@launch
           }
           withContext(Dispatchers.IO) {
-            if (UpdateWork
-                .state(getApplication())
-                .value.release
-                ?.tagName != release.tagName
-            ) {
-              UpdateWork.update(getApplication()) { UpdateTaskState(release = release, stage = UpdateStage.READY) }
+            if (UpdateWork.state(getApplication()).value.release?.tagName != release.tagName) {
+              UpdateWork.update(getApplication()) {
+                UpdateTaskState(release = release, plan = state.plan, stage = UpdateStage.READY)
+              }
             }
             UpdateInstaller.requestUserInstall(getApplication(), release)
           }
@@ -191,7 +254,6 @@ class UpdateViewModel(
   fun dismiss() {
     if (busy()) return
     stopChecking()
-    // Retain verified APKs and partials when closing; the next download prunes other versions.
     _uiState.update { it.copy(visible = false, checking = false, selecting = false) }
   }
 
@@ -200,7 +262,7 @@ class UpdateViewModel(
     selectionJob?.cancel()
   }
 
-  private fun busy() = _uiState.value.isDownloading || _uiState.value.isInstalling
+  private fun busy() = _uiState.value.busy
 
   private fun applyTask(task: UpdateTaskState) {
     if (task.stage == UpdateStage.COMPLETE) {
@@ -208,19 +270,29 @@ class UpdateViewModel(
       return
     }
     val release = task.release ?: return
+    val resolvedAsset = task.plan?.fullAsset ?: updateManager.selectUpdateAsset(release)
     _uiState.update { current ->
       current.copy(
         visible = current.visible || !task.automatic,
         release = release,
-        asset = updateManager.selectUpdateAsset(release),
+        asset = resolvedAsset,
+        plan = task.plan ?: current.plan,
         checking = false,
         checkError = null,
         noUpdate = false,
         isDownloading = task.stage == UpdateStage.DOWNLOADING || task.stage == UpdateStage.QUEUED,
+        isPreparing = task.stage == UpdateStage.PREPARING,
+        isVerifying = task.stage == UpdateStage.VERIFYING,
         isInstalling = task.stage == UpdateStage.INSTALLING,
         awaitingApproval = task.stage == UpdateStage.APPROVAL,
         queued = task.stage == UpdateStage.QUEUED,
+        cancelled = task.stage == UpdateStage.CANCELLED,
+        fallbackRequired = task.stage == UpdateStage.FALLBACK_REQUIRED,
+        fallbackReason = task.fallbackReason,
+        fallbackMessage = task.fallbackMessage,
         progress = task.progress,
+        downloadedBytes = task.downloadedBytes,
+        totalBytes = if (task.totalBytes > 0L) task.totalBytes else current.totalBytes,
         readyToInstall =
           task.stage in setOf(UpdateStage.READY, UpdateStage.APPROVAL, UpdateStage.PERMISSION) ||
             (task.stage == UpdateStage.FAILED && !task.downloadError),

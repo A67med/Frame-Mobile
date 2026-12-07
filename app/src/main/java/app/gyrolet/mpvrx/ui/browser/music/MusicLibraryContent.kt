@@ -96,6 +96,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
@@ -153,11 +154,14 @@ import app.gyrolet.mpvrx.ui.browser.dialogs.MusicSortDialog
 import app.gyrolet.mpvrx.ui.browser.dialogs.rememberSelectionInfoAction
 import app.gyrolet.mpvrx.ui.browser.dialogs.toPlaylistCandidates
 import app.gyrolet.mpvrx.ui.browser.fab.FabPlacement
-import app.gyrolet.mpvrx.ui.browser.fab.FabScrollHelper
 import app.gyrolet.mpvrx.ui.browser.folderlist.FolderListScreen
 import app.gyrolet.mpvrx.ui.browser.playlist.PlaylistDetailScreen
 import app.gyrolet.mpvrx.ui.browser.selection.rememberSelectionManager
 import app.gyrolet.mpvrx.ui.components.InlineSearchBar
+import com.a67med.frame.ui.FrameFloatingActionButton
+import com.a67med.frame.ui.FrameSegmentedTabsRow
+import com.a67med.frame.ui.frameFloatingButtonPlacement
+import com.a67med.frame.ui.rememberScrollAwareFabState
 import app.gyrolet.mpvrx.ui.components.focusableWhen
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
@@ -373,8 +377,8 @@ private fun MusicLibraryContentBody(
 
   val appearancePreferences = koinInject<AppearancePreferences>()
   val showQuickPlayFab by appearancePreferences.showQuickPlayFab.collectAsState()
-  val isFabVisible = remember { mutableStateOf(true) }
   val navigationBarHeight = LocalNavigationBarHeight.current
+  var lastTabTapUptime by remember { mutableStateOf(0L) }
 
   val initialPageIndex =
     remember(selectedTab, visibleTabs) {
@@ -386,10 +390,22 @@ private fun MusicLibraryContentBody(
   LaunchedEffect(pagerState, visibleTabs) {
     if (visibleTabs.isEmpty()) return@LaunchedEffect
     // Restore by tab identity before publishing page indices after tabs are hidden/reordered.
-    pagerState.scrollToPage(visibleTabs.indexOf(selectedTab).coerceAtLeast(0))
+    val initialIdx = visibleTabs.indexOf(selectedTab).coerceAtLeast(0)
+    pagerState.scrollToPage(initialIdx)
+    var previousSettled = initialIdx
     snapshotFlow { pagerState.settledPage to pagerState.isScrollInProgress }
       .collect { (page, scrolling) ->
-        if (!scrolling) visibleTabs.getOrNull(page)?.let(musicViewModel::setTab)
+        if (!scrolling) {
+          if (page != previousSettled) {
+            // Fire subtle haptic only when user swiped to a different tab (not duplicating a tap).
+            val elapsedSinceTap = android.os.SystemClock.uptimeMillis() - lastTabTapUptime
+            if (elapsedSinceTap > 450L) {
+              navigationHaptics.tick()
+            }
+            previousSettled = page
+          }
+          visibleTabs.getOrNull(page)?.let(musicViewModel::setTab)
+        }
       }
   }
 
@@ -431,13 +447,18 @@ private fun MusicLibraryContentBody(
       else -> null
     }
 
-  FabScrollHelper.trackScrollForFabVisibility(
-    listState = activeListState,
-    gridState = activeGridState,
-    isFabVisible = isFabVisible,
-    expanded = false,
-    onExpandedChange = {},
-  )
+  val activeCanScrollBackward =
+    when (activeTab) {
+      MusicTab.ALBUMS -> albumsGridState.canScrollBackward
+      MusicTab.ARTISTS -> artistsGridState.canScrollBackward
+      else -> activeListState.canScrollBackward
+    }
+
+  val fabScrollState =
+    rememberScrollAwareFabState(
+      resetKey = activeTab,
+      canScrollBackward = activeCanScrollBackward,
+    )
 
   app.gyrolet.mpvrx.ui.browser.NavigationBarSelectionEffect(
     inSelectionMode = activeSelectionManager.isInSelectionMode,
@@ -469,7 +490,12 @@ private fun MusicLibraryContentBody(
   val reduceMotion = AppMotion.shouldReduceMotion()
   val openMusicSettings = { backStack.navigateTo(FrameMusicSettingsScreen) }
 
-  Box(modifier = modifier.fillMaxSize()) {
+  Box(
+    modifier =
+      modifier
+        .fillMaxSize()
+        .nestedScroll(fabScrollState.nestedScrollConnection),
+  ) {
     Scaffold(
       contentWindowInsets = FabPlacement.scaffoldInsets(),
       modifier = Modifier.fillMaxSize().captureLiquidGlassBackdrop(bottomBarBackdrop),
@@ -580,71 +606,17 @@ private fun MusicLibraryContentBody(
             MusicSectionTabsRow(
               tabs = visibleTabs,
               selectedIndex = pagerState.currentPage.coerceIn(0, (visibleTabs.size - 1).coerceAtLeast(0)),
+              continuousPosition = pagerState.currentPage + pagerState.currentPageOffsetFraction,
+              isSwiping = pagerState.isScrollInProgress,
               onTabSelected = { tab ->
-                if (selectedTab != tab) navigationHaptics.selection(true)
+                if (selectedTab != tab) {
+                  lastTabTapUptime = android.os.SystemClock.uptimeMillis()
+                  navigationHaptics.tick()
+                }
                 musicViewModel.setTab(tab)
               },
             )
           }
-        }
-      },
-      floatingActionButton = {
-        val isPlaylistsTab = activeTab == MusicTab.PLAYLISTS
-        val canShowFab =
-          showQuickPlayFab &&
-            !activeSelectionManager.isInSelectionMode &&
-            !isSearchActive &&
-            isFabVisible.value &&
-            (isPlaylistsTab || songs.isNotEmpty())
-
-        AnimatedVisibility(
-          visible = canShowFab,
-          enter =
-            if (reduceMotion) {
-              EnterTransition.None
-            } else {
-              fadeIn(tween(180)) + scaleIn(initialScale = 0.88f, animationSpec = tween(200, easing = FastOutSlowInEasing))
-            },
-          exit =
-            if (reduceMotion) {
-              ExitTransition.None
-            } else {
-              fadeOut(tween(140)) + scaleOut(targetScale = 0.88f, animationSpec = tween(160))
-            },
-          modifier = Modifier.padding(bottom = navigationBarHeight),
-        ) {
-          ExtendedFloatingActionButton(
-            onClick = {
-              if (isPlaylistsTab) {
-                showCreatePlaylistDialog = true
-              } else {
-                musicViewModel.playAllSongs(context, songs, shuffle = true)
-              }
-            },
-            modifier =
-              Modifier.border(
-                1.dp,
-                com.a67med.frame.theme.FrameTheme.colors.borderSubtle,
-                CircleShape,
-              ),
-            shape = CircleShape,
-            containerColor = com.a67med.frame.theme.FrameTheme.colors.surfacePanel,
-            contentColor = com.a67med.frame.theme.FrameTheme.colors.textPrimary,
-            icon = {
-              Icon(
-                imageVector = if (isPlaylistsTab) Icons.RoundedFilled.Add else Icons.RoundedFilled.Shuffle,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-              )
-            },
-            text = {
-              Text(
-                text = if (isPlaylistsTab) "New playlist" else "Shuffle",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-              )
-            },
-          )
         }
       },
     ) { innerPadding ->
@@ -1189,6 +1161,50 @@ private fun MusicLibraryContentBody(
         }
 
       }
+    }
+
+    // Unified scroll-aware Shuffle / New Playlist floating button sharing identical placement with Library Resume.
+    val isPlaylistsTab = activeTab == MusicTab.PLAYLISTS
+    val canShowFab =
+      showQuickPlayFab &&
+        !activeSelectionManager.isInSelectionMode &&
+        !isSearchActive &&
+        (isPlaylistsTab || songs.isNotEmpty())
+
+    AnimatedVisibility(
+      visible = canShowFab,
+      enter =
+        if (reduceMotion) {
+          EnterTransition.None
+        } else {
+          fadeIn(tween(180)) + scaleIn(initialScale = 0.88f, animationSpec = tween(200, easing = FastOutSlowInEasing))
+        },
+      exit =
+        if (reduceMotion) {
+          ExitTransition.None
+        } else {
+          fadeOut(tween(140)) + scaleOut(targetScale = 0.88f, animationSpec = tween(160))
+        },
+      modifier =
+        Modifier
+          .align(Alignment.BottomEnd)
+          .frameFloatingButtonPlacement(),
+    ) {
+      FrameFloatingActionButton(
+        icon = if (isPlaylistsTab) Icons.RoundedFilled.Add else Icons.RoundedFilled.Shuffle,
+        label = if (isPlaylistsTab) "New playlist" else "Shuffle",
+        contentDescription = if (isPlaylistsTab) "New playlist" else "Shuffle songs",
+        extended = fabScrollState.extended,
+        onClick = {
+          if (isPlaylistsTab) {
+            navigationHaptics.tick()
+            showCreatePlaylistDialog = true
+          } else {
+            navigationHaptics.confirm()
+            musicViewModel.playAllSongs(context, songs, shuffle = true)
+          }
+        },
+      )
     }
 
     AnimatedVisibility(
@@ -3131,52 +3147,20 @@ private fun MusicBrandedTopBar(
 private fun MusicSectionTabsRow(
   tabs: List<MusicTab>,
   selectedIndex: Int,
+  continuousPosition: Float,
+  isSwiping: Boolean,
   onTabSelected: (MusicTab) -> Unit,
 ) {
-  val colors = MaterialTheme.colorScheme
-  val frameColors = com.a67med.frame.theme.FrameTheme.colors
-  val reduceMotion = AppMotion.shouldReduceMotion()
-  LazyRow(
-    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+  FrameSegmentedTabsRow(
+    items = tabs,
+    selectedIndex = selectedIndex,
+    labelSelector = { tab -> stringResource(tab.titleRes) },
+    onSelect = { _, tab -> onTabSelected(tab) },
     contentPadding = PaddingValues(horizontal = 16.dp),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    itemsIndexed(tabs, key = { _, tab -> tab.name }) { index, tab ->
-      val active = index == selectedIndex
-      val containerColor by animateColorAsState(
-        targetValue = if (active) colors.primary else frameColors.surfacePanel,
-        animationSpec = tween(if (reduceMotion) 0 else 160),
-        label = "music_tab_bg",
-      )
-      val textColor by animateColorAsState(
-        targetValue = if (active) colors.onPrimary else frameColors.textPrimary,
-        animationSpec = tween(if (reduceMotion) 0 else 160),
-        label = "music_tab_fg",
-      )
-      Surface(
-        onClick = { onTabSelected(tab) },
-        shape = CircleShape,
-        color = containerColor,
-        border =
-          if (active) {
-            null
-          } else {
-            androidx.compose.foundation.BorderStroke(1.dp, frameColors.borderSubtle)
-          },
-      ) {
-        Text(
-          text = stringResource(tab.titleRes),
-          style = MaterialTheme.typography.labelLarge,
-          fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-          color = textColor,
-          maxLines = 1,
-          softWrap = false,
-          modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
-        )
-      }
-    }
-  }
+    continuousPosition = continuousPosition,
+    isSwiping = isSwiping,
+    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+  )
 }
 
 @OptIn(ExperimentalFoundationApi::class)

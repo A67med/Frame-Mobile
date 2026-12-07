@@ -48,7 +48,8 @@ val activeAbis =
 // AGP cannot build an app bundle while ABI splits produce multiple APKs (issuetracker 402800800).
 val isBundleBuild =
   gradle.startParameter.taskNames.any { it.substringAfterLast(':').startsWith("bundle") }
-val stableVersionCode = 8
+val stableVersionCode = project.findProperty("versionCodeOverride")?.toString()?.toIntOrNull() ?: 9
+val stableVersionName = project.findProperty("versionNameOverride")?.toString()?.takeIf { it.isNotBlank() } ?: "0.7.5"
 
 plugins {
   alias(libs.plugins.android.application)
@@ -62,11 +63,19 @@ plugins {
 
 android {
   namespace = "app.gyrolet.mpvrx"
+  ndkVersion = "27.3.13750724"
   compileSdk {
     version =
       release(37) {
         minorApiLevel = 2
       }
+  }
+
+  externalNativeBuild {
+    cmake {
+      path = file("src/main/cpp/CMakeLists.txt")
+      version = "3.22.1"
+    }
   }
 
   sourceSets.getByName("androidTest").assets.srcDir("schemas")
@@ -77,7 +86,7 @@ android {
     minSdk = 26
     targetSdk = 36
     versionCode = stableVersionCode
-    versionName = "0.7.0"
+    versionName = stableVersionName
 
     vectorDrawables {
       useSupportLibrary = true

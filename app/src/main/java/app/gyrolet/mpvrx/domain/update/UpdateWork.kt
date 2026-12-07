@@ -2,23 +2,18 @@
 package app.gyrolet.mpvrx.domain.update
 
 import android.content.Context
-import android.os.Build
 import android.os.SystemClock
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
-import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import app.gyrolet.mpvrx.App
 import app.gyrolet.mpvrx.BuildConfig
-import app.gyrolet.mpvrx.ui.player.PlaybackSession
 import app.gyrolet.mpvrx.utils.logging.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -27,7 +22,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -42,6 +36,9 @@ enum class UpdateStage {
   IDLE,
   QUEUED,
   DOWNLOADING,
+  PREPARING,
+  VERIFYING,
+  FALLBACK_REQUIRED,
   READY,
   INSTALLING,
   APPROVAL,
@@ -54,23 +51,38 @@ enum class UpdateStage {
 @Serializable
 data class UpdateTaskState(
   val release: Release? = null,
+  val plan: UpdateSelectionPlan? = null,
   val requestId: String = "",
   val stage: UpdateStage = UpdateStage.IDLE,
   val automatic: Boolean = false,
   val progress: Float = 0f,
+  val downloadedBytes: Long = 0L,
+  val totalBytes: Long = -1L,
   val downloadError: Boolean = false,
+  val fallbackReason: FallbackReason? = null,
+  val fallbackMessage: String? = null,
   val sessionId: Int = -1,
   val sessionToken: String = "",
   val sessionStartedAt: Long = 0L,
   val useSystemInstaller: Boolean = false,
 ) {
-  val busy: Boolean get() = stage in setOf(UpdateStage.QUEUED, UpdateStage.DOWNLOADING, UpdateStage.INSTALLING)
+  val busy: Boolean
+    get() =
+      stage in
+        setOf(
+          UpdateStage.QUEUED,
+          UpdateStage.DOWNLOADING,
+          UpdateStage.PREPARING,
+          UpdateStage.VERIFYING,
+          UpdateStage.INSTALLING,
+        )
 }
 
-/** WorkManager owns the download; the persisted record also survives PackageInstaller killing us. */
+/** WorkManager owns the download & reconstruction; persisted state survives process death and installer handoff. */
 object UpdateWork {
   const val DOWNLOAD_WORK = "app-update-download"
   private const val CHECK_WORK = "app-update-check"
+  private const val KEY_FAILED_PATCHES = "failed_patch_shas"
   private val json = Json { ignoreUnknownKeys = true }
   private val enqueueMutex = Mutex()
   internal val downloadMutex = Mutex()
@@ -115,6 +127,20 @@ object UpdateWork {
     mutableState.value = next
   }
 
+  @Synchronized
+  fun failedPatchShas(context: Context): Set<String> =
+    storage(context).getStringSet(KEY_FAILED_PATCHES, emptySet())?.toSet().orEmpty()
+
+  @Synchronized
+  fun recordFailedPatch(
+    context: Context,
+    patchSha256: String?,
+  ) {
+    val normalized = patchSha256?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return
+    val updated = (failedPatchShas(context) + normalized).toList().takeLast(32).toSet()
+    storage(context).edit().putStringSet(KEY_FAILED_PATCHES, updated).commit()
+  }
+
   suspend fun cancelDownload(context: Context) =
     withContext(Dispatchers.IO) {
       WorkManager
@@ -122,11 +148,20 @@ object UpdateWork {
         .cancelUniqueWork(DOWNLOAD_WORK)
         .result
         .get()
+      UpdateManager(context).pruneExpiredArtifacts()
     }
 
   suspend fun enqueue(
     context: Context,
     release: Release,
+  ): Boolean {
+    val plan = UpdateManager(context).evaluateUpdatePlan(release)
+    return enqueue(context, plan)
+  }
+
+  suspend fun enqueue(
+    context: Context,
+    plan: UpdateSelectionPlan,
   ): Boolean =
     withContext(Dispatchers.IO) {
       if (!BuildConfig.ENABLE_UPDATE_FEATURE) return@withContext false
@@ -152,8 +187,16 @@ object UpdateWork {
                 .build(),
             ).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
-        // Work Data is limited to 10 KB: keep release notes in our private record, not in Data.
-        update(context) { UpdateTaskState(release, request.id.toString(), UpdateStage.QUEUED) }
+        // Work Data is limited to 10 KB: keep release notes and manifest plan in private durable storage.
+        update(context) {
+          UpdateTaskState(
+            release = plan.release,
+            plan = plan,
+            requestId = request.id.toString(),
+            stage = UpdateStage.QUEUED,
+            totalBytes = plan.activeDownloadSize,
+          )
+        }
         try {
           manager.enqueueUniqueWork(DOWNLOAD_WORK, ExistingWorkPolicy.KEEP, request).result.get()
           true
@@ -172,9 +215,9 @@ object UpdateWork {
     WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(DOWNLOAD_WORK).collect {
       enqueueMutex.withLock {
         val current = state(context).value
-        if (current.stage != UpdateStage.QUEUED && current.stage != UpdateStage.DOWNLOADING) return@withLock
-        // The flow may have queued a snapshot while enqueue held the lock. Query again before
-        // declaring an interrupted enqueue; otherwise a brand-new download could appear failed.
+        if (current.stage !in setOf(UpdateStage.QUEUED, UpdateStage.DOWNLOADING, UpdateStage.PREPARING, UpdateStage.VERIFYING)) {
+          return@withLock
+        }
         val info =
           WorkManager
             .getInstance(context)
@@ -184,17 +227,13 @@ object UpdateWork {
         if (info == null || info.state == WorkInfo.State.CANCELLED || info.state == WorkInfo.State.FAILED) {
           val cached = current.release?.let { UpdateManager(context).getApkFile(it) } != null
           update(context) {
-            if (it.requestId == current.requestId) {
+            if (it.requestId == current.requestId && it.stage != UpdateStage.FALLBACK_REQUIRED) {
               it.copy(
                 stage =
-                  if (cached) {
-                    UpdateStage.READY
-                  } else if (info?.state ==
-                    WorkInfo.State.CANCELLED
-                  ) {
-                    UpdateStage.CANCELLED
-                  } else {
-                    UpdateStage.FAILED
+                  when {
+                    cached -> UpdateStage.READY
+                    info?.state == WorkInfo.State.CANCELLED -> UpdateStage.CANCELLED
+                    else -> UpdateStage.FAILED
                   },
                 downloadError = !cached && info?.state != WorkInfo.State.CANCELLED,
               )
@@ -227,41 +266,54 @@ class UpdateDownloadWorker(
         val release = initial.release ?: return@withContext Result.failure()
         if (initial.requestId != id.toString()) return@withContext Result.success()
         if (initial.stage in
-          setOf(UpdateStage.INSTALLING, UpdateStage.APPROVAL, UpdateStage.COMPLETE)
+          setOf(UpdateStage.INSTALLING, UpdateStage.APPROVAL, UpdateStage.COMPLETE, UpdateStage.FALLBACK_REQUIRED)
         ) {
           return@withContext Result.success()
         }
         if (initial.automatic) return@withContext Result.success()
         val manager = UpdateManager(context)
+        val plan = initial.plan ?: runCatching { manager.evaluateUpdatePlan(release) }.getOrNull() ?: return@withContext Result.failure()
         try {
           if (manager.getApkFile(release) == null) {
-            UpdateWork.update(context) { it.copy(stage = UpdateStage.DOWNLOADING, downloadError = false) }
-            // Only explicit downloads promote to a foreground service. Scheduled downloads respect
-            // background FGS restrictions and use ordinary WorkManager execution/constraints.
+            UpdateWork.update(context) {
+              it.copy(
+                plan = plan,
+                stage = UpdateStage.DOWNLOADING,
+                downloadError = false,
+                fallbackReason = null,
+                fallbackMessage = null,
+                totalBytes = plan.activeDownloadSize,
+              )
+            }
             if (!initial.automatic) {
               try {
                 setForeground(UpdateNotifications.foreground(context, id, 0f))
-              } catch (
-                cancelled: CancellationException,
-              ) {
+              } catch (cancelled: CancellationException) {
                 throw cancelled
-              } catch (
-                _: IllegalStateException,
-              ) {
-                // Resume as ordinary work if foreground promotion is restricted.
-              } catch (
-                _: SecurityException,
-              ) {
-                // The sheet remains usable when notification/FGS access is denied.
+              } catch (_: IllegalStateException) {
+              } catch (_: SecurityException) {
               }
             }
             var lastProgressTime = 0L
-            manager.downloadUpdate(release).collect { progress ->
-              UpdateWork.update(context, persist = false) { it.copy(progress = progress) }
-              if (SystemClock.elapsedRealtime() - lastProgressTime >= 1000 || progress == 100f) {
-                lastProgressTime = SystemClock.elapsedRealtime()
-                setProgress(workDataOf("progress" to progress))
-                UpdateNotifications.progress(context, id, progress)
+            manager.downloadAndPrepareUpdate(plan).collect { updateProgress ->
+              UpdateWork.update(context, persist = updateProgress.stage != UpdateStage.DOWNLOADING) {
+                it.copy(
+                  stage = updateProgress.stage,
+                  progress = updateProgress.progressPercent,
+                  downloadedBytes = updateProgress.downloadedBytes,
+                  totalBytes = if (updateProgress.totalBytes > 0L) updateProgress.totalBytes else it.totalBytes,
+                )
+              }
+              val now = SystemClock.elapsedRealtime()
+              if (now - lastProgressTime >= 750 || updateProgress.stage != UpdateStage.DOWNLOADING || updateProgress.progressPercent >= 100f) {
+                lastProgressTime = now
+                setProgress(workDataOf("progress" to updateProgress.progressPercent))
+                UpdateNotifications.progress(
+                  context = context,
+                  id = id,
+                  progress = updateProgress.progressPercent,
+                  stage = updateProgress.stage,
+                )
               }
             }
           }
@@ -280,6 +332,32 @@ class UpdateDownloadWorker(
           Result.success()
         } catch (cancelled: CancellationException) {
           throw cancelled
+        } catch (fallback: SmartPatchFallbackException) {
+          // Never loop on a broken patch or silently download a much larger full APK without consent.
+          UpdateWork.recordFailedPatch(context, fallback.patchSha256)
+          val fullFallbackPlan =
+            UpdateSelectionPlan(
+              release = plan.release,
+              mode = UpdateDownloadMode.FULL_APK,
+              fullAsset = plan.fullAsset,
+              targetVersionCode = plan.targetVersionCode,
+              installedSha256 = plan.installedSha256,
+              fallbackReason = fallback.reason,
+            )
+          UpdateWork.update(context) {
+            it.copy(
+              plan = fullFallbackPlan,
+              stage = UpdateStage.FALLBACK_REQUIRED,
+              progress = 0f,
+              downloadedBytes = 0L,
+              totalBytes = plan.fullAsset.size,
+              downloadError = false,
+              fallbackReason = fallback.reason,
+              fallbackMessage = fallback.reason.userMessage,
+            )
+          }
+          UpdateNotifications.status(context, UpdateStage.FALLBACK_REQUIRED)
+          Result.failure()
         } catch (_: Exception) {
           currentCoroutineContext().ensureActive()
           if (runAttemptCount < 3) {

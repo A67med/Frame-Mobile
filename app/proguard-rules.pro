@@ -30,6 +30,7 @@
 # Keep private members too; they are entry points that are invisible to R8's Java call graph.
 -keep class is.xyz.mpv.** { *; }
 -keep class net.mediaarea.mediainfo.lib.** { *; }
+-keep class app.gyrolet.mpvrx.domain.update.NativePatchEngine { *; }
 -dontwarn org.xmlpull.v1.**
 -dontnote org.xmlpull.v1.**
 -dontwarn org.slf4j.impl.StaticLoggerBinder
@@ -53,9 +54,16 @@
 # Frame — Preserve Room entities/DAOs/Database, Navigation3 Screen routes, and kotlinx.serialization DTOs
 -keep class com.a67med.frame.data.** { *; }
 -keep @kotlinx.serialization.Serializable class com.a67med.frame.** { *; }
+-keep @kotlinx.serialization.Serializable class app.gyrolet.mpvrx.domain.update.** { *; }
 -keepclassmembers class com.a67med.frame.** {
     *** Companion;
 }
+-keepclassmembers class app.gyrolet.mpvrx.domain.update.** {
+    *** Companion;
+}
 -keepclasseswithmembers class com.a67med.frame.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-keepclasseswithmembers class app.gyrolet.mpvrx.domain.update.** {
     kotlinx.serialization.KSerializer serializer(...);
 }

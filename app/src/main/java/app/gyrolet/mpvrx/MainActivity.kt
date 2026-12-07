@@ -639,6 +639,8 @@ open class MainActivity : AppCompatActivity() {
           currentVersion = currentVersion,
           onDismiss = updateViewModel::dismiss,
           onDownload = updateViewModel::downloadUpdate,
+          onDownloadFullInstead = updateViewModel::downloadFullApkInstead,
+          onConfirmFallback = updateViewModel::confirmFallbackToFullApk,
           onCancelDownload = updateViewModel::cancelDownload,
           onInstall = updateViewModel::installUpdate,
           onRetryCheck = updateViewModel::retryCheck,
