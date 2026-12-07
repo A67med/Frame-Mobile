@@ -22,17 +22,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
+import app.gyrolet.mpvrx.ui.theme.AppTheme
 import app.gyrolet.mpvrx.ui.theme.accessibleContentColor
 import app.gyrolet.mpvrx.ui.theme.systemColorScheme
 
 /**
  * Appearance mode for Frame Mobile.
  *
- * - [FRAME_BLACK]: True AMOLED black default with pure white primary text/icons and neutral charcoal surfaces.
+ * - [FRAME]: Signature branded cinema slate (#0C1217) with warm Frame amber (#F3AE69) accents (default).
+ * - [FRAME_BLACK]: True AMOLED black with pure white primary text/icons and neutral charcoal surfaces.
  * - [MATERIAL_YOU]: Preserves AMOLED black canvas, neutral dark surfaces, and white inactive icons,
  *   while applying system dynamic color to active icons, selected capsules, progress indicators, and accents.
  */
 enum class FrameAppearanceMode(val label: String) {
+  FRAME("Frame"),
   FRAME_BLACK("Frame Black"),
   MATERIAL_YOU("Material You"),
 }
@@ -46,6 +49,36 @@ enum class FrameAppearanceMode(val label: String) {
 enum class FrameNavBarStyle(val label: String) {
   STANDARD_BAR("Navigation Bar"),
   NAVIGATION_ISLAND("Navigation Island"),
+}
+
+/**
+ * Authentic Frame brand palette tokens recovered from Frame's original cinema identity:
+ * deep cinema slate (#0C1217), warm amber gold (#F3AE69), and cool slate mist (#A9BAC5 / #7FA6BE).
+ */
+object FrameBrandTokens {
+  val Background = Color(0xFF0C1217)
+  val SurfaceSecondary = Color(0xFF121A21)
+  val SurfacePanel = Color(0xFF17222B)
+  val SelectedCapsule = Color(0xFF212E39)
+  val SurfaceElevated = Color(0xFF283642)
+  val TextPrimary = Color(0xFFF3F6F9)
+  val TextSecondary = Color(0xFFA2B2BE)
+  val TextTertiary = Color(0xFF6E808E)
+  val IconInactive = Color(0xFFDCE5EC)
+  val Accent = Color(0xFFF3AE69)
+  val OnAccent = Color(0xFF1A1208)
+  val AccentContainer = Color(0xFF2B241C)
+  val OnAccentContainer = Color(0xFFF3AE69)
+  val Secondary = Color(0xFFA9BAC5)
+  val Tertiary = Color(0xFF7FA6BE)
+  val ProgressTrack = Color(0xFF24313C)
+  val BorderSubtle = Color(0xFF22303B)
+  val Divider = Color(0xFF1A252F)
+  val Error = Color(0xFFFF6B6B)
+  val ErrorContainer = Color(0xFF3A161A)
+  val OnErrorContainer = Color(0xFFFFD8D8)
+  val Success = Color(0xFF34D399)
+  val Warning = Color(0xFFFBBF24)
 }
 
 /**
@@ -71,6 +104,7 @@ object FrameBlackTokens {
 
 @Immutable
 data class FrameColors(
+  val appearanceMode: FrameAppearanceMode = FrameAppearanceMode.FRAME_BLACK,
   val isMaterialYou: Boolean,
   val background: Color,
   val surfaceSecondary: Color,
@@ -100,8 +134,41 @@ data class FrameColors(
   val scrim: Color,
 )
 
+val DefaultFrameBrandColors =
+  FrameColors(
+    appearanceMode = FrameAppearanceMode.FRAME,
+    isMaterialYou = false,
+    background = FrameBrandTokens.Background,
+    surfaceSecondary = FrameBrandTokens.SurfaceSecondary,
+    surfacePanel = FrameBrandTokens.SurfacePanel,
+    selectedCapsule = FrameBrandTokens.SelectedCapsule,
+    surfaceElevated = FrameBrandTokens.SurfaceElevated,
+    textPrimary = FrameBrandTokens.TextPrimary,
+    textSecondary = FrameBrandTokens.TextSecondary,
+    textTertiary = FrameBrandTokens.TextTertiary,
+    iconPrimary = FrameBrandTokens.TextPrimary,
+    iconInactive = FrameBrandTokens.IconInactive,
+    iconActive = FrameBrandTokens.Accent,
+    accent = FrameBrandTokens.Accent,
+    onAccent = FrameBrandTokens.OnAccent,
+    accentContainer = FrameBrandTokens.AccentContainer,
+    onAccentContainer = FrameBrandTokens.OnAccentContainer,
+    progressActive = FrameBrandTokens.Accent,
+    progressTrack = FrameBrandTokens.ProgressTrack,
+    borderSubtle = FrameBrandTokens.BorderSubtle,
+    divider = FrameBrandTokens.Divider,
+    error = FrameBrandTokens.Error,
+    onError = FrameBrandTokens.Background,
+    errorContainer = FrameBrandTokens.ErrorContainer,
+    onErrorContainer = FrameBrandTokens.OnErrorContainer,
+    success = FrameBrandTokens.Success,
+    warning = FrameBrandTokens.Warning,
+    scrim = Color.Black,
+  )
+
 val DefaultFrameBlackColors =
   FrameColors(
+    appearanceMode = FrameAppearanceMode.FRAME_BLACK,
     isMaterialYou = false,
     background = FrameBlackTokens.Background,
     surfaceSecondary = FrameBlackTokens.SurfaceSecondary,
@@ -132,14 +199,31 @@ val DefaultFrameBlackColors =
   )
 
 /**
- * Single shared resolver for Frame Black and Material You colors across the entire app,
+ * Single shared resolver for Frame, Frame Black, and Material You colors across the entire app,
  * players, settings, and home-screen widgets.
  */
 fun resolveFrameColors(
   context: Context,
+  appTheme: AppTheme,
+): FrameColors =
+  when (appTheme) {
+    AppTheme.FrameBrand -> DefaultFrameBrandColors
+    AppTheme.Frame -> DefaultFrameBlackColors
+    AppTheme.Dynamic -> resolveMaterialYouFrameColors(context)
+  }
+
+fun resolveFrameColors(
+  context: Context,
   useMaterialYou: Boolean,
-): FrameColors {
-  if (!useMaterialYou || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+): FrameColors =
+  if (useMaterialYou) {
+    resolveMaterialYouFrameColors(context)
+  } else {
+    DefaultFrameBlackColors
+  }
+
+private fun resolveMaterialYouFrameColors(context: Context): FrameColors {
+  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
     return DefaultFrameBlackColors
   }
   val dynamic = systemColorScheme(context, dark = true) ?: return DefaultFrameBlackColors
@@ -150,6 +234,7 @@ fun resolveFrameColors(
   val rawCapsule = safeAccent.copy(alpha = 0.22f).compositeOver(FrameBlackTokens.SurfacePanel)
   val activeOnCapsule = ensureContrast(safeAccent, rawCapsule, minRatio = 4.5f)
   return DefaultFrameBlackColors.copy(
+    appearanceMode = FrameAppearanceMode.MATERIAL_YOU,
     isMaterialYou = true,
     selectedCapsule = rawCapsule,
     iconActive = activeOnCapsule,
@@ -174,11 +259,26 @@ fun FrameColors.toMaterialColorScheme(): ColorScheme =
     primaryContainer = accentContainer,
     onPrimaryContainer = onAccentContainer,
     inversePrimary = accent,
-    secondary = if (isMaterialYou) accent.copy(alpha = 0.85f).compositeOver(surfacePanel) else textPrimary,
+    secondary =
+      when (appearanceMode) {
+        FrameAppearanceMode.FRAME -> FrameBrandTokens.Secondary
+        FrameAppearanceMode.MATERIAL_YOU -> accent.copy(alpha = 0.85f).compositeOver(surfacePanel)
+        FrameAppearanceMode.FRAME_BLACK -> textPrimary
+      },
     onSecondary = onAccent,
     secondaryContainer = selectedCapsule,
-    onSecondaryContainer = if (isMaterialYou) iconActive else textPrimary,
-    tertiary = if (isMaterialYou) accent else textSecondary,
+    onSecondaryContainer =
+      when (appearanceMode) {
+        FrameAppearanceMode.FRAME -> textPrimary
+        FrameAppearanceMode.MATERIAL_YOU -> iconActive
+        FrameAppearanceMode.FRAME_BLACK -> textPrimary
+      },
+    tertiary =
+      when (appearanceMode) {
+        FrameAppearanceMode.FRAME -> FrameBrandTokens.Tertiary
+        FrameAppearanceMode.MATERIAL_YOU -> accent
+        FrameAppearanceMode.FRAME_BLACK -> textSecondary
+      },
     onTertiary = onAccent,
     tertiaryContainer = surfacePanel,
     onTertiaryContainer = textPrimary,
@@ -206,6 +306,11 @@ fun FrameColors.toMaterialColorScheme(): ColorScheme =
     surfaceContainerHigh = surfacePanel,
     surfaceContainerHighest = selectedCapsule,
   )
+
+fun resolveFrameColorScheme(
+  context: Context,
+  appTheme: AppTheme,
+): ColorScheme = resolveFrameColors(context, appTheme).toMaterialColorScheme()
 
 fun resolveFrameColorScheme(
   context: Context,
@@ -296,7 +401,7 @@ object FrameSizes {
   val TopBarHeight = 56.dp
 }
 
-val LocalFrameColors = staticCompositionLocalOf { DefaultFrameBlackColors }
+val LocalFrameColors = staticCompositionLocalOf { DefaultFrameBrandColors }
 
 object FrameTheme {
   val colors: FrameColors
@@ -308,7 +413,7 @@ object FrameTheme {
 @OptIn(ExperimentalMaterial3Api::class)
 fun frameRippleConfiguration(colors: FrameColors): RippleConfiguration =
   RippleConfiguration(
-    color = if (colors.isMaterialYou) colors.accent else colors.textPrimary,
+    color = if (colors.appearanceMode != FrameAppearanceMode.FRAME_BLACK) colors.accent else colors.textPrimary,
     rippleAlpha =
       RippleAlpha(
         draggedAlpha = 0.08f,

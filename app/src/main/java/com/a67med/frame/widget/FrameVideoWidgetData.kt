@@ -24,6 +24,7 @@ import com.a67med.frame.data.LibraryMediaEntity
 import com.a67med.frame.data.LocalMediaKind
 import com.a67med.frame.data.SeriesEntity
 import com.a67med.frame.data.WatchProgressEntity
+import com.a67med.frame.library.ContinueWatchingEligibility
 import com.a67med.frame.library.SmartLibraryManager
 import com.a67med.frame.library.localShowGroups
 import com.a67med.frame.library.nextLocalEpisode
@@ -65,33 +66,28 @@ object FrameVideoWidgetSelector {
 
   /**
    * Resolves the ordered list of unfinished locally available items for Continue Watching widgets.
-   * Excludes completed, unavailable, or inaccessible items.
+   * Excludes completed, hidden, unavailable, or inaccessible items using shared eligibility rules.
    */
   fun selectContinueWatchingList(
     history: List<WatchProgressEntity>,
     availableMedia: List<LibraryMediaEntity>,
     limit: Int = 3,
+    hiddenUris: Set<String> = emptySet(),
     isUriReadable: (String) -> Boolean = { true },
   ): List<WidgetMediaItem> {
-    if (limit <= 0) return emptyList()
-    val byUri = availableMedia.filter { it.available }.associateBy { it.documentUri }
-    val byKey = availableMedia.filter { it.available }.associateBy { SmartLibraryManager.mediaKeyFor(it) }
-    val seen = mutableSetOf<String>()
-    val result = mutableListOf<WidgetMediaItem>()
-
-    val unfinished =
-      history
-        .filter { !it.watched && it.positionMs >= 10_000L }
-        .sortedByDescending { it.lastWatchedAt }
-
-    for (record in unfinished) {
-      val local = byUri[record.documentUri] ?: byKey[record.mediaKey]
-      val uri = local?.documentUri ?: record.documentUri
-      // Only include items that are locally indexed and available (or readable direct local files).
-      if (local == null && !record.mediaKey.startsWith("direct:")) continue
-      if (!isUriReadable(uri)) continue
-      if (!seen.add(uri)) continue
-
+    val candidates =
+      ContinueWatchingEligibility.resolveCandidates(
+        history = history,
+        media = availableMedia,
+        hiddenUris = hiddenUris,
+        limit = limit,
+        moviesOnly = false,
+        canRead = isUriReadable,
+      )
+    return candidates.map { candidate ->
+      val record = candidate.progress
+      val local = candidate.media
+      val uri = candidate.resolvedUri
       val season = local?.seasonNumber ?: record.seasonNumber
       val episode = local?.episodeNumber ?: record.episodeNumber
       val episodeSubtitle =
@@ -106,29 +102,27 @@ object FrameVideoWidgetSelector {
       val backdropPath = local?.backdropPath ?: record.backdropPath ?: local?.stillPath
       val posterPath = local?.posterPath ?: record.posterPath
 
-      result.add(
-        WidgetMediaItem(
-          mediaKey = record.mediaKey,
-          mediaId = local?.id,
-          documentUri = uri,
-          title = local?.title?.takeIf(String::isNotBlank) ?: record.title,
-          subtitle = episodeSubtitle,
-          remainingText = formatRemainingTime(record.positionMs, record.durationMs),
-          progressPercent = computeProgressPercent(record.positionMs, record.durationMs),
-          positionMs = record.positionMs,
-          backdropUrl = FrameTmdbClient.backdropUrl(backdropPath, "w780"),
-          posterUrl = FrameTmdbClient.posterUrl(posterPath, "w342"),
-          seasonNumber = season,
-          episodeNumber = episode,
-        ),
+      WidgetMediaItem(
+        mediaKey = record.mediaKey,
+        mediaId = local?.id,
+        documentUri = uri,
+        title = local?.title?.takeIf(String::isNotBlank) ?: record.title,
+        subtitle = episodeSubtitle,
+        remainingText = formatRemainingTime(record.positionMs, record.durationMs),
+        progressPercent = computeProgressPercent(record.positionMs, record.durationMs),
+        positionMs = record.positionMs,
+        backdropUrl = FrameTmdbClient.backdropUrl(backdropPath, "w780"),
+        posterUrl = FrameTmdbClient.posterUrl(posterPath, "w342"),
+        seasonNumber = season,
+        episodeNumber = episode,
       )
-      if (result.size >= limit) break
     }
-    return result
   }
 
   /**
-   * Resolves the next locally available episode from the user's most recently watched TV series.
+   * Resolves the next episode action from the user's most recently watched TV series:
+   * - If the most recent episode is accessible and unfinished, prioritize resuming it first.
+   * - After completion (or if the unfinished episode is unavailable), offer the next locally available episode.
    * Never returns missing or unavailable local episodes.
    */
   fun selectNextEpisode(
@@ -137,7 +131,8 @@ object FrameVideoWidgetSelector {
     seriesByTmdbId: Map<Int, SeriesEntity>,
     isUriReadable: (String) -> Boolean = { true },
   ): WidgetMediaItem? {
-    val activeMedia = availableMedia.filter { it.available && isUriReadable(it.documentUri) }
+    val activeMedia =
+      availableMedia.filter { ContinueWatchingEligibility.isEligibleMedia(it) && isUriReadable(it.documentUri) }
     val showGroups = localShowGroups(activeMedia)
     if (showGroups.isEmpty()) return null
 
@@ -175,16 +170,13 @@ object FrameVideoWidgetSelector {
           .firstOrNull { ep ->
             val es = ep.seasonNumber ?: return@firstOrNull false
             val ee = ep.episodeNumber ?: return@firstOrNull false
-            ep.available && (es > sNow || (es == sNow && ee > eNow))
+            ContinueWatchingEligibility.isEligibleMedia(ep) && (es > sNow || (es == sNow && ee > eNow))
           }
 
+      val resumingCurrent = watchedEp != null && ContinueWatchingEligibility.isUnfinished(record)
       val targetEpisode =
         when {
-          watchedEp != null && !record.watched && record.positionMs >= 10_000L -> {
-            // If current episode is unfinished, offer the next local episode after it if available,
-            // otherwise resume the current episode.
-            nextLocalEpisode(watchedEp, groupEpisodes, seasonCounts) ?: nextAvailableAfterCurrent ?: watchedEp
-          }
+          resumingCurrent -> watchedEp
           watchedEp != null -> nextLocalEpisode(watchedEp, groupEpisodes, seasonCounts) ?: nextAvailableAfterCurrent
           else -> nextAvailableAfterCurrent
         } ?: continue
@@ -202,8 +194,8 @@ object FrameVideoWidgetSelector {
         title = series?.title?.takeIf(String::isNotBlank) ?: targetEpisode.title,
         subtitle = subtitle,
         remainingText = epCode,
-        progressPercent = 0,
-        positionMs = 0L,
+        progressPercent = if (resumingCurrent) computeProgressPercent(record.positionMs, record.durationMs) else 0,
+        positionMs = if (resumingCurrent) record.positionMs else 0L,
         backdropUrl = FrameTmdbClient.backdropUrl(targetEpisode.stillPath ?: series?.backdropPath ?: targetEpisode.backdropPath, "w780"),
         posterUrl = FrameTmdbClient.posterUrl(series?.posterPath ?: targetEpisode.posterPath, "w342"),
         seasonNumber = s,
@@ -214,7 +206,7 @@ object FrameVideoWidgetSelector {
   }
 
   /**
-   * Picks an eligible unwatched local movie for the Surprise Me widget.
+   * Picks an eligible unwatched, non-hidden local movie for the Surprise Me widget.
    */
   fun selectSurpriseMeMovie(
     availableMedia: List<LibraryMediaEntity>,
@@ -227,7 +219,7 @@ object FrameVideoWidgetSelector {
     val watchedKeys = history.filter { it.watched }.map { it.mediaKey }.toSet()
     val eligible =
       availableMedia.filter { item ->
-        item.available &&
+        ContinueWatchingEligibility.isEligibleMedia(item) &&
           item.mediaKind == LocalMediaKind.MOVIE.name &&
           item.documentUri !in watchedUris &&
           SmartLibraryManager.mediaKeyFor(item) !in watchedKeys &&
@@ -288,7 +280,7 @@ internal object FrameWidgetRenderer {
     context: Context,
     appearancePrefs: AppearancePreferences,
   ): FrameWidgetPalette {
-    val colors = resolveFrameColors(context, useMaterialYou = appearancePrefs.appTheme.get().isDynamic)
+    val colors = resolveFrameColors(context, appTheme = appearancePrefs.appTheme.get())
     return FrameWidgetPalette(
       isMaterialYou = colors.isMaterialYou,
       background = colors.background.toArgb(),

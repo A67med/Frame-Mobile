@@ -41,8 +41,30 @@ class FrameDesignSystemTest {
   }
 
   @Test
-  fun supportedAppThemesContainOnlyFrameBlackAndMaterialYou() {
-    assertEquals(listOf(AppTheme.Frame, AppTheme.Dynamic), AppTheme.entries)
+  fun frameBrandDefaultTokensMatchAuthenticPalette() {
+    assertEquals(Color(0xFF0C1217), FrameBrandTokens.Background)
+    assertEquals(Color(0xFFF3AE69), FrameBrandTokens.Accent)
+    assertEquals(Color(0xFFA9BAC5), FrameBrandTokens.Secondary)
+    assertEquals(Color(0xFF7FA6BE), FrameBrandTokens.Tertiary)
+
+    val colors = DefaultFrameBrandColors
+    assertEquals(FrameAppearanceMode.FRAME, colors.appearanceMode)
+    assertFalse(colors.isMaterialYou)
+    assertEquals(Color(0xFF0C1217), colors.background)
+    assertEquals(Color(0xFFF3AE69), colors.accent)
+    assertEquals(Color(0xFFF3AE69), colors.iconActive)
+
+    val scheme = colors.toMaterialColorScheme()
+    assertEquals(Color(0xFF0C1217), scheme.background)
+    assertEquals(Color(0xFF0C1217), scheme.surface)
+    assertEquals(Color(0xFFF3AE69), scheme.primary)
+  }
+
+  @Test
+  fun supportedAppThemesContainFrameFrameBlackAndMaterialYouInOrder() {
+    assertEquals(listOf(AppTheme.FrameBrand, AppTheme.Frame, AppTheme.Dynamic), AppTheme.entries)
+    assertEquals("Frame", AppTheme.Frame.name)
+    assertEquals("Dynamic", AppTheme.Dynamic.name)
   }
 
   @Test

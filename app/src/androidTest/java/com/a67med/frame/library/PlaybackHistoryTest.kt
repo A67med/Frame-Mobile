@@ -153,7 +153,10 @@ class PlaybackHistoryTest {
         old.execSQL("INSERT INTO frame_watch_progress VALUES ('direct:key','file:///demo',NULL,NULL,'MOVIE','Film','',NULL,NULL,NULL,NULL,12500,30000,0,1)")
         old.version = 4
       }
-      val migrated = Room.databaseBuilder(context, FrameDatabase::class.java, name).addMigrations(FrameDatabase.MIGRATION_4_5).build()
+      val migrated =
+        Room.databaseBuilder(context, FrameDatabase::class.java, name)
+          .addMigrations(FrameDatabase.MIGRATION_4_5, FrameDatabase.MIGRATION_5_6)
+          .build()
       try {
         assertEquals(12500L, migrated.watchHistoryDao().getProgress("direct:key")!!.positionMs)
         assertNull(migrated.watchHistoryDao().getProgress("direct:key")!!.nativeIdentity)
@@ -161,5 +164,49 @@ class PlaybackHistoryTest {
         assertTrue(migrated.watchHistoryDao().pendingResets().isEmpty())
       } finally { migrated.close() }
     } finally { context.deleteDatabase(name) }
+  }
+
+  @Test fun hideUnhideAndDeleteMoviePreserveWatchHistoryAndOnlyDeleteTargetFile() = runBlocking {
+    val movieFile = File(directory, "Blade Runner 2049 (2017).mkv").apply { writeText("movie-bytes") }
+    val subtitleFile = File(directory, "Blade Runner 2049 (2017).srt").apply { writeText("sub-bytes") }
+    val otherFile = File(directory, "Arrival (2016).mkv").apply { writeText("other-bytes") }
+    val movie =
+      LibraryMediaEntity(
+        folderId = folder,
+        documentUri = Uri.fromFile(movieFile).toString(),
+        fileName = movieFile.name,
+        relativePath = movieFile.name,
+        mediaKind = LocalMediaKind.MOVIE.name,
+        parsedTitle = "Blade Runner 2049",
+        parsedYear = 2017,
+        title = "Blade Runner 2049",
+      ).let { it.copy(id = library.upsertMedia(it)) }
+    save(movie, position = 45)
+
+    val koin = GlobalContext.get()
+    val manager = SmartLibraryManager(context, library, history, koin.get(), koin.get(), native, koin.get(), sync)
+
+    // Hide removes from active library and resumable movies without deleting file or watch progress.
+    assertTrue(manager.hideMovie(movie.id))
+    assertTrue(library.observeAvailableMedia().first().none { it.id == movie.id })
+    assertTrue(manager.observeResumableMovies().first().isEmpty())
+    assertEquals(listOf(movie.id), library.observeHiddenMovies().first().map { it.id })
+    assertTrue(movieFile.exists())
+    assertEquals(45_000L, history.getProgressByDocumentUri(movie.documentUri)!!.positionMs)
+
+    // Unhide restores to Library with progress intact.
+    assertTrue(manager.unhideMovie(movie.id))
+    assertEquals(listOf(movie.id), library.observeAvailableMedia().first().map { it.id })
+    assertEquals(listOf(movie.id), manager.observeResumableMovies().first().mapNotNull { it.media?.id })
+    assertEquals(45_000L, history.getProgressByDocumentUri(movie.documentUri)!!.positionMs)
+
+    // Delete from device removes only the target movie file and its Library row, keeping subtitles, siblings, and watch history.
+    assertEquals(DeleteMovieResult.Deleted, manager.deleteMovieFromDevice(movie.id))
+    assertFalse(movieFile.exists())
+    assertTrue(subtitleFile.exists())
+    assertTrue(otherFile.exists())
+    assertNull(library.getMediaById(movie.id))
+    assertTrue(manager.observeResumableMovies().first().isEmpty())
+    assertEquals(45_000L, history.getProgressByDocumentUri(movie.documentUri)!!.positionMs)
   }
 }

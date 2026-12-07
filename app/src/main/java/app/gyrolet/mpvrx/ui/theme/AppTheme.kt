@@ -299,6 +299,17 @@ enum class AppTheme(
   val darkRoles: Map<ThemeColorRole, Color> = emptyMap(),
   val isDynamic: Boolean = false,
 ) {
+  FrameBrand(
+    titleRes = R.string.theme_frame_brand,
+    primaryLight = Color(0xFFB56E25),
+    primaryDark = Color(0xFFF3AE69),
+    secondaryLight = Color(0xFF455A68),
+    secondaryDark = Color(0xFFA9BAC5),
+    tertiaryLight = Color(0xFF2B4657),
+    tertiaryDark = Color(0xFF7FA6BE),
+    backgroundLight = Color(0xFFF5F7F9),
+    backgroundDark = Color(0xFF0C1217),
+  ),
   Frame(
     titleRes = R.string.theme_frame,
     primaryLight = Color(0xFFFFFFFF),

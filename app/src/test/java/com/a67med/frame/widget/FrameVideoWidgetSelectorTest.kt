@@ -24,6 +24,7 @@ class FrameVideoWidgetSelectorTest {
     title: String,
     uri: String = "content://frame/movie/$id",
     available: Boolean = true,
+    hidden: Boolean = false,
     year: Int = 2024,
   ): LibraryMediaEntity =
     LibraryMediaEntity(
@@ -39,6 +40,7 @@ class FrameVideoWidgetSelectorTest {
       releaseDate = "$year-05-01",
       runtimeMinutes = 122,
       available = available,
+      hidden = hidden,
     )
 
   private fun episode(
@@ -157,6 +159,73 @@ class FrameVideoWidgetSelectorTest {
     // When no later local episode exists, returns null gracefully
     val none = FrameVideoWidgetSelector.selectNextEpisode(history, listOf(ep1, ep2Missing), seriesMap)
     assertNull(none)
+  }
+
+  @Test
+  fun nextEpisodePrioritizesUnfinishedAccessibleEpisodeBeforeNextEpisode() {
+    val ep1 = episode(20L, 101, "Andor", season = 1, episode = 1, epTitle = "Kassa")
+    val ep2 = episode(21L, 101, "Andor", season = 1, episode = 2, epTitle = "That Would Be Me")
+    val seriesMap = mapOf(101 to SeriesEntity(tmdbId = 101, title = "Andor", seasonEpisodeCountsJson = """{"1":12}"""))
+
+    val unfinishedHistory =
+      listOf(
+        WatchProgressEntity(
+          mediaKey = SmartLibraryManager.mediaKeyFor(ep1),
+          documentUri = ep1.documentUri,
+          seriesTmdbId = 101,
+          mediaKind = LocalMediaKind.EPISODE.name,
+          title = "Andor",
+          seasonNumber = 1,
+          episodeNumber = 1,
+          positionMs = 600_000L,
+          durationMs = 2_400_000L,
+          watched = false,
+          lastWatchedAt = 2_000L,
+        ),
+      )
+
+    // Unfinished accessible ep1 must be offered for resume before ep2.
+    val resumeFirst = FrameVideoWidgetSelector.selectNextEpisode(unfinishedHistory, listOf(ep1, ep2), seriesMap)
+    assertNotNull(resumeFirst)
+    assertEquals(1, resumeFirst!!.episodeNumber)
+    assertEquals(ep1.documentUri, resumeFirst.documentUri)
+    assertEquals(600_000L, resumeFirst.positionMs)
+    assertEquals(25, resumeFirst.progressPercent)
+
+    // If unfinished ep1 is unavailable locally, fall back gracefully to the next locally available episode.
+    val fallbackNext =
+      FrameVideoWidgetSelector.selectNextEpisode(
+        unfinishedHistory,
+        listOf(ep1.copy(available = false), ep2),
+        seriesMap,
+      )
+    assertNotNull(fallbackNext)
+    assertEquals(2, fallbackNext!!.episodeNumber)
+    assertEquals(0L, fallbackNext.positionMs)
+  }
+
+  @Test
+  fun hiddenMoviesAreExcludedFromContinueWatchingAndSurpriseMe() {
+    val hiddenMovie = movie(30L, "Secret Movie", hidden = true)
+    val visibleMovie = movie(31L, "Visible Movie", hidden = false)
+    val history =
+      listOf(
+        WatchProgressEntity(
+          mediaKey = SmartLibraryManager.mediaKeyFor(hiddenMovie),
+          documentUri = hiddenMovie.documentUri,
+          title = hiddenMovie.title,
+          positionMs = 500_000L,
+          durationMs = 3_600_000L,
+          watched = false,
+          lastWatchedAt = 5_000L,
+        ),
+      )
+    assertTrue(
+      FrameVideoWidgetSelector.selectContinueWatchingList(history, listOf(hiddenMovie, visibleMovie), limit = 3).isEmpty(),
+    )
+    val surprise = FrameVideoWidgetSelector.selectSurpriseMeMovie(listOf(hiddenMovie, visibleMovie), emptyList())
+    assertNotNull(surprise)
+    assertEquals("Visible Movie", surprise!!.title)
   }
 
   @Test

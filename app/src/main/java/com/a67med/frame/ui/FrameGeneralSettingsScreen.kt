@@ -149,29 +149,44 @@ object FrameGeneralSettingsScreen : Screen {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 36.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
       ) {
-        // 1. Appearance Mode (Frame Black vs Material You) + Live Preview
+        // 1. Appearance Mode (Frame, Frame Black, Material You) + Live Preview
         item(key = "appearance_mode") {
           GeneralSectionCard(title = "Appearance") {
             Column(
               modifier = Modifier.fillMaxWidth().padding(14.dp),
-              verticalArrangement = Arrangement.spacedBy(12.dp),
+              verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+              val frameBrandPreview =
+                remember(context) {
+                  resolveFrameColors(context, appTheme = AppTheme.FrameBrand)
+                }
+              val frameBlackPreview =
+                remember(context) {
+                  resolveFrameColors(context, appTheme = AppTheme.Frame)
+                }
+              val materialYouPreview =
+                remember(context) {
+                  resolveFrameColors(context, appTheme = AppTheme.Dynamic)
+                }
+              AppearanceModeOptionCard(
+                title = "Frame",
+                subtitle = "Cinematic slate & amber · Default",
+                selected = appTheme == AppTheme.FrameBrand,
+                previewColors = frameBrandPreview,
+                onClick = {
+                  appearancePrefs.appTheme.set(AppTheme.FrameBrand)
+                  notifyAppearanceWidgets()
+                },
+                modifier = Modifier.fillMaxWidth(),
+              )
               Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
               ) {
-                val frameBlackPreview =
-                  remember(context) {
-                    resolveFrameColors(context, useMaterialYou = false)
-                  }
-                val materialYouPreview =
-                  remember(context) {
-                    resolveFrameColors(context, useMaterialYou = true)
-                  }
                 AppearanceModeOptionCard(
                   title = "Frame Black",
                   subtitle = "Pure AMOLED black",
-                  selected = appTheme != AppTheme.Dynamic,
+                  selected = appTheme == AppTheme.Frame,
                   previewColors = frameBlackPreview,
                   onClick = {
                     appearancePrefs.appTheme.set(AppTheme.Frame)
@@ -374,7 +389,7 @@ object FrameGeneralSettingsScreen : Screen {
                   color = frameColors.textPrimary,
                 )
                 Text(
-                  text = "Restore Frame Black, Navigation Bar, visible tabs and scale",
+                  text = "Restore Frame theme, Navigation Bar, visible tabs and scale",
                   style = MaterialTheme.typography.bodySmall,
                   color = frameColors.textSecondary,
                 )
@@ -390,12 +405,12 @@ object FrameGeneralSettingsScreen : Screen {
         onDismissRequest = { showResetDialog = false },
         title = "Reset General settings?",
         subtitle =
-          "Restores Frame Black appearance, standard Navigation Bar, scroll-aware navigation off, all navigation tabs, and default interface scale. Your media library, watch history, and API keys are never touched.",
+          "Restores Frame appearance, standard Navigation Bar, scroll-aware navigation off, all navigation tabs, and default interface scale. Your media library, watch history, and API keys are never touched.",
         confirmLabel = "Reset",
         dismissLabel = "Cancel",
         onConfirm = {
           showResetDialog = false
-          appearancePrefs.appTheme.set(AppTheme.Frame)
+          appearancePrefs.appTheme.set(AppTheme.FrameBrand)
           appearancePrefs.appUiScale.set(0.95f)
           framePrefs.navBarStyle.set(FrameNavBarStyle.STANDARD_BAR)
           framePrefs.scrollAwareNavigation.set(false)
@@ -568,7 +583,7 @@ private fun LiveAppearancePreviewStrip(colors: FrameColors) {
       }
       Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(
-          text = if (colors.isMaterialYou) "Material You Active" else "Frame Black Active",
+          text = "${colors.appearanceMode.label} Active",
           style = MaterialTheme.typography.labelLarge,
           fontWeight = FontWeight.SemiBold,
           color = colors.textPrimary,

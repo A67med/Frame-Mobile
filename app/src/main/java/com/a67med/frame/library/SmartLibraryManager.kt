@@ -84,6 +84,9 @@ class SmartLibraryManager(
 ) {
   private val resumeMutex = Mutex()
   private var lastResumeLaunch = -2_000L
+  private val deletingIdsLock = Any()
+  private val deletingMediaIds = HashSet<Long>()
+  private val deletionExecutor = MovieDeletionExecutor(context)
   private val accessibilityChange = MutableStateFlow(0L)
   private val scanMutex = Mutex()
   private val json = Json { ignoreUnknownKeys = true }
@@ -95,13 +98,25 @@ class SmartLibraryManager(
   private var lastScanFinished = 0L
   private val resolver get() = context.contentResolver
   private val readGrant = Intent.FLAG_GRANT_READ_URI_PERMISSION
+  private val readWriteGrant = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+
+  private fun takeBestPersistableFolderGrant(treeUri: Uri) {
+    val persistedWrite =
+      runCatching {
+        resolver.takePersistableUriPermission(treeUri, readWriteGrant)
+        true
+      }.getOrDefault(false)
+    if (!persistedWrite) {
+      resolver.takePersistableUriPermission(treeUri, readGrant)
+    }
+  }
 
   suspend fun addSelectedFolder(treeUri: Uri): Result<LibraryFolderEntity> =
     withContext(Dispatchers.IO) {
       scanMutex.withLock {
         runCatching {
           val key = requireNotNull(DocumentKey.from(treeUri))
-          resolver.takePersistableUriPermission(treeUri, readGrant)
+          takeBestPersistableFolderGrant(treeUri)
           val existing = libraryDao.getFolders().firstOrNull { DocumentKey.from(it.treeUri.toUri()) == key }
           if (existing != null) {
             val updated = existing.copy(treeUri = treeUri.toString(), enabled = true)
@@ -110,6 +125,31 @@ class SmartLibraryManager(
           }
           val entity = LibraryFolderEntity(treeUri = treeUri.toString(), displayName = folderName(treeUri.toString()))
           entity.copy(id = libraryDao.insertFolder(entity))
+        }
+      }
+    }
+
+  suspend fun upgradeFolderWritePermission(
+    expectedTreeUri: Uri?,
+    grantedTreeUri: Uri,
+  ): Result<Boolean> =
+    withContext(Dispatchers.IO) {
+      scanMutex.withLock {
+        runCatching {
+          val grantedKey = requireNotNull(DocumentKey.from(grantedTreeUri))
+          val expectedKey = expectedTreeUri?.let(DocumentKey::from)
+          if (expectedKey != null && grantedKey != expectedKey && !expectedKey.isIn(grantedKey)) {
+            return@runCatching false
+          }
+          takeBestPersistableFolderGrant(grantedTreeUri)
+          val hasWrite = resolver.persistedUriPermissions.any { it.uri == grantedTreeUri && it.isWritePermission }
+          if (hasWrite) {
+            val existing = libraryDao.getFolders().firstOrNull { DocumentKey.from(it.treeUri.toUri()) == grantedKey }
+            if (existing != null && existing.treeUri != grantedTreeUri.toString()) {
+              libraryDao.updateFolder(existing.copy(treeUri = grantedTreeUri.toString()))
+            }
+          }
+          hasWrite
         }
       }
     }
@@ -239,6 +279,7 @@ class SmartLibraryManager(
               fileSize = file.size,
               lastModified = file.modified,
               available = true,
+              hidden = candidates.any { it.hidden },
               addedAt = previous?.addedAt ?: System.currentTimeMillis(),
             )
             if (metadata?.tmdbId == null && metadata?.matchedManually != true) {
@@ -410,9 +451,143 @@ class SmartLibraryManager(
 
   suspend fun setWatched(record: WatchProgressEntity, watched: Boolean) = sync.setWatched(record, watched)
 
+  suspend fun hideMovie(mediaId: Long): Boolean =
+    withContext(Dispatchers.IO) {
+      scanMutex.withLock {
+        val media = libraryDao.getMediaById(mediaId) ?: return@withLock false
+        if (media.mediaKind == LocalMediaKind.EPISODE.name || media.hidden) return@withLock false
+        libraryDao.setMediaHidden(mediaId, hidden = true)
+        accessibilityChange.value++
+        com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
+        true
+      }
+    }
+
+  suspend fun unhideMovie(mediaId: Long): Boolean =
+    withContext(Dispatchers.IO) {
+      scanMutex.withLock {
+        val media = libraryDao.getMediaById(mediaId) ?: return@withLock false
+        if (!media.hidden) return@withLock false
+        libraryDao.setMediaHidden(mediaId, hidden = false)
+        accessibilityChange.value++
+        com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
+        true
+      }
+    }
+
+  suspend fun deleteMovieFromDevice(mediaId: Long): DeleteMovieResult {
+    val acquired = synchronized(deletingIdsLock) { deletingMediaIds.add(mediaId) }
+    if (!acquired) return DeleteMovieResult.Failed("Deletion is already in progress")
+    return try {
+      withContext(Dispatchers.IO) {
+        scanMutex.withLock {
+          val media = libraryDao.getMediaById(mediaId)
+            ?: return@withLock DeleteMovieResult.Failed("Movie is no longer in your library")
+          val folder = libraryDao.getFolders().firstOrNull { it.id == media.folderId }
+          val result = deletionExecutor.deleteSingleMovie(media, folder)
+          if (result is DeleteMovieResult.Deleted) {
+            finalizeDeletedMovieLocked(media, folder)
+          }
+          result
+        }
+      }
+    } finally {
+      synchronized(deletingIdsLock) { deletingMediaIds.remove(mediaId) }
+    }
+  }
+
+  /**
+   * Called only after an OS-confirmed deletion (e.g. MediaStore.createDeleteRequest returned RESULT_OK).
+   * Verifies the physical file is actually gone before removing the movie from Library.
+   */
+  suspend fun completeAuthorizedMovieDeletion(mediaId: Long): DeleteMovieResult {
+    val acquired = synchronized(deletingIdsLock) { deletingMediaIds.add(mediaId) }
+    if (!acquired) return DeleteMovieResult.Failed("Deletion is already in progress")
+    return try {
+      withContext(Dispatchers.IO) {
+        scanMutex.withLock {
+          val media = libraryDao.getMediaById(mediaId)
+            ?: return@withLock DeleteMovieResult.Failed("Movie is no longer in your library")
+          if (!deletionExecutor.isFileGone(media.documentUri)) {
+            return@withLock DeleteMovieResult.Failed("Movie file was not deleted from storage")
+          }
+          val folder = libraryDao.getFolders().firstOrNull { it.id == media.folderId }
+          finalizeDeletedMovieLocked(media, folder)
+          DeleteMovieResult.Deleted
+        }
+      }
+    } finally {
+      synchronized(deletingIdsLock) { deletingMediaIds.remove(mediaId) }
+    }
+  }
+
+  private suspend fun finalizeDeletedMovieLocked(
+    media: LibraryMediaEntity,
+    folder: LibraryFolderEntity?,
+  ) {
+    // Remove ONLY the library index row; preserve historical watch records in frame_watch_progress.
+    libraryDao.deleteMediaById(media.id)
+    if (folder != null) {
+      val remaining = libraryDao.countAvailableInFolder(folder.id)
+      if (folder.mediaCount != remaining) {
+        libraryDao.updateFolder(folder.copy(mediaCount = remaining))
+      }
+    }
+    accessibilityChange.value++
+    com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
+  }
+
   fun observeContinueWatching() = combine(
-    watchHistoryDao.observeContinueWatching(), libraryDao.observeAvailableMedia(), accessibilityChange,
-  ) { history, media, _ -> playableHistory(history, media, ::canRead) }.flowOn(Dispatchers.IO)
+    watchHistoryDao.observeContinueWatching(),
+    libraryDao.observeAvailableMedia(),
+    libraryDao.observeHiddenDocumentUris(),
+    accessibilityChange,
+  ) { history, media, hiddenUris, _ ->
+    ContinueWatchingEligibility
+      .resolveCandidates(
+        history = history,
+        media = media,
+        hiddenUris = hiddenUris.toSet(),
+        limit = 25,
+        moviesOnly = false,
+        canRead = ::canRead,
+      ).map { it.progress }
+  }.flowOn(Dispatchers.IO)
+
+  fun observeResumableMovies() = combine(
+    watchHistoryDao.observeContinueWatching(),
+    libraryDao.observeAvailableMedia(),
+    libraryDao.observeHiddenDocumentUris(),
+    accessibilityChange,
+  ) { history, media, hiddenUris, _ ->
+    ContinueWatchingEligibility.resolveCandidates(
+      history = history,
+      media = media,
+      hiddenUris = hiddenUris.toSet(),
+      limit = 25,
+      moviesOnly = true,
+      canRead = ::canRead,
+    )
+  }.flowOn(Dispatchers.IO)
+
+  suspend fun resumeMovie(
+    activityContext: Context,
+    candidate: ResumableCandidate,
+  ): Boolean {
+    if (!resumeMutex.tryLock()) return false
+    try {
+      if (SystemClock.elapsedRealtime() - lastResumeLaunch < 1_000) return false
+      if (launchRecord(activityContext, candidate.progress, unfinishedOnly = true)) {
+        lastResumeLaunch = SystemClock.elapsedRealtime()
+        return true
+      }
+      accessibilityChange.value++
+      Toast.makeText(activityContext, "This movie is no longer accessible", Toast.LENGTH_SHORT).show()
+      return false
+    } finally {
+      resumeMutex.unlock()
+    }
+  }
 
   suspend fun quickResume(activityContext: Context): Boolean {
     if (!resumeMutex.tryLock()) return false
@@ -454,12 +629,14 @@ class SmartLibraryManager(
 
   private suspend fun launchRecord(context: Context, record: WatchProgressEntity, unfinishedOnly: Boolean = false): Boolean {
     val fresh = watchHistoryDao.getProgress(record.mediaKey) ?: return false
-    if (unfinishedOnly && !fresh.resumable()) return false
+    if (unfinishedOnly && !ContinueWatchingEligibility.isUnfinished(fresh)) return false
     val available = libraryDao.getAvailableMedia()
     val local = available.firstOrNull { it.documentUri == fresh.documentUri }
       ?: available.firstOrNull { mediaKeyFor(it) == fresh.mediaKey }
-    val position = fresh.positionMs.takeIf { !fresh.watched && it >= 10_000 }
+    val position = fresh.positionMs.takeIf { !fresh.watched && it >= ContinueWatchingEligibility.MIN_RESUME_POSITION_MS }
     if (local != null) return launchPlayback(context, local, position, reportMissing = false)
+    val hiddenUris = libraryDao.getHiddenDocumentUris().toSet()
+    if (fresh.documentUri in hiddenUris) return false
     if (!fresh.mediaKey.startsWith("direct:") || !withContext(Dispatchers.IO) { canRead(fresh.documentUri) }) return false
     launchDirectUri(context, fresh.documentUri.toUri(), fresh.title, position)
     return true
@@ -693,26 +870,16 @@ class SmartLibraryManager(
   }
 }
 
-private fun WatchProgressEntity.resumable() =
-  !watched && positionMs >= 10_000L && (durationMs <= 0L || positionMs < durationMs)
-
 internal fun playableHistory(
   history: List<WatchProgressEntity>,
   media: List<LibraryMediaEntity>,
   canRead: (String) -> Boolean,
-): List<WatchProgressEntity> {
-  val indexedUris = media.mapTo(hashSetOf()) { it.documentUri }
-  val byKey = media.associateBy(SmartLibraryManager::mediaKeyFor)
-  return history.asSequence()
-    .filter { it.resumable() }
-    .sortedByDescending { it.lastWatchedAt }
-    .filter { entry ->
-      val uri = when {
-        entry.documentUri in indexedUris -> entry.documentUri
-        entry.mediaKey in byKey -> byKey.getValue(entry.mediaKey).documentUri
-        entry.mediaKey.startsWith("direct:") -> entry.documentUri
-        else -> null
-      }
-      uri != null && canRead(uri)
-    }.take(25).toList()
-}
+): List<WatchProgressEntity> =
+  ContinueWatchingEligibility
+    .resolveCandidates(
+      history = history,
+      media = media,
+      limit = 25,
+      moviesOnly = false,
+      canRead = canRead,
+    ).map { it.progress }

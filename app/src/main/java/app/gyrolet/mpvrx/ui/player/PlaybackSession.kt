@@ -1369,6 +1369,36 @@ object PlaybackSession : MPVLib.EventObserver {
       true
     }
 
+  fun moveQueueEntry(
+    fromEntryId: Long,
+    toIndex: Int,
+  ): Boolean =
+    nativeLock.withLock {
+      val next = PlaybackQueueReducer.moveByEntryId(_queue.value, fromEntryId, toIndex) ?: return@withLock false
+      _queue.value = next
+      updateState { it.copy(currentItem = next.currentItem) }
+      true
+    }
+
+  internal fun removeQueueEntry(queueEntryId: Long): PlaybackQueueReducer.QueueRemovalResult? =
+    nativeLock.withLock {
+      val result = PlaybackQueueReducer.removeByEntryId(_queue.value, queueEntryId) ?: return@withLock null
+      _queue.value = result.state
+      updateState { it.copy(currentItem = result.state.currentItem) }
+      result
+    }
+
+  fun restoreQueueEntry(
+    item: PlaybackItem,
+    targetIndex: Int,
+  ): Boolean =
+    nativeLock.withLock {
+      val next = PlaybackQueueReducer.restoreItem(_queue.value, item, targetIndex) ?: return@withLock false
+      _queue.value = next
+      updateState { it.copy(currentItem = next.currentItem) }
+      true
+    }
+
   fun insertQueueItemsNext(items: List<PlaybackItem>): Boolean =
     nativeLock.withLock {
       val next = PlaybackQueueReducer.insertNext(_queue.value, items) ?: return@withLock false

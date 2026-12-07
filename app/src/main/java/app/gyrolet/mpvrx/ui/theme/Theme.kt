@@ -316,10 +316,9 @@ fun MpvrxTheme(
     }
   val emphasizedTypography = remember(typography) { emphasizedTypography(typography) }
 
-  val useMaterialYou = appTheme.isDynamic
   val frameColors: FrameColors =
-    remember(context, configuration, useMaterialYou) {
-      resolveFrameColors(context, useMaterialYou = useMaterialYou)
+    remember(context, configuration, appTheme) {
+      resolveFrameColors(context, appTheme = appTheme)
     }
   val colorScheme =
     remember(frameColors) {
@@ -367,7 +366,7 @@ internal fun resolveAppColorScheme(
   customTheme: CustomThemeDefinition?,
   useDarkTheme: Boolean,
   amoledMode: Boolean,
-): ColorScheme = resolveFrameColors(context, useMaterialYou = appTheme.isDynamic).toMaterialColorScheme()
+): ColorScheme = resolveFrameColors(context, appTheme = appTheme).toMaterialColorScheme()
 
 enum class DarkMode(
   @StringRes val titleRes: Int,

@@ -15,7 +15,7 @@ import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 private const val ACTIVE_MEDIA =
-  "available = 1 AND folderId IN (SELECT id FROM frame_library_folders WHERE enabled = 1 AND isAvailable = 1)"
+  "available = 1 AND hidden = 0 AND folderId IN (SELECT id FROM frame_library_folders WHERE enabled = 1 AND isAvailable = 1)"
 
 @Dao
 interface LibraryDao {
@@ -76,6 +76,37 @@ interface LibraryDao {
     available: Boolean,
     now: Long = System.currentTimeMillis(),
   )
+
+  @Query("UPDATE frame_library_media SET hidden = :hidden, updatedAt = :now WHERE id = :id")
+  suspend fun setMediaHidden(
+    id: Long,
+    hidden: Boolean,
+    now: Long = System.currentTimeMillis(),
+  )
+
+  @Query("DELETE FROM frame_library_media WHERE id = :id")
+  suspend fun deleteMediaById(id: Long)
+
+  @Query(
+    "SELECT * FROM frame_library_media WHERE hidden = 1 AND available = 1 AND mediaKind != 'EPISODE' " +
+      "AND folderId IN (SELECT id FROM frame_library_folders WHERE enabled = 1) ORDER BY updatedAt DESC, title ASC",
+  )
+  fun observeHiddenMovies(): Flow<List<LibraryMediaEntity>>
+
+  @Query("SELECT documentUri FROM frame_library_media WHERE hidden = 1")
+  fun observeHiddenDocumentUris(): Flow<List<String>>
+
+  @Query("SELECT documentUri FROM frame_library_media WHERE hidden = 1")
+  suspend fun getHiddenDocumentUris(): List<String>
+
+  @Query(
+    "SELECT COUNT(*) FROM frame_library_media WHERE hidden = 1 AND available = 1 AND mediaKind != 'EPISODE' " +
+      "AND folderId IN (SELECT id FROM frame_library_folders WHERE enabled = 1)",
+  )
+  fun observeHiddenMovieCount(): Flow<Int>
+
+  @Query("SELECT COUNT(*) FROM frame_library_media WHERE folderId = :folderId AND available = 1")
+  suspend fun countAvailableInFolder(folderId: Long): Int
 
   @Query("SELECT * FROM frame_series ORDER BY title ASC")
   fun observeAllSeries(): Flow<List<SeriesEntity>>

@@ -26,6 +26,7 @@ class FrameBrandingTest {
     val instrument = InstrumentationRegistry.getInstrumentation()
     val context = instrument.targetContext
     val schemes = buildList {
+      add(resolveAppColorScheme(context, AppTheme.FrameBrand, null, true, false))
       add(resolveAppColorScheme(context, AppTheme.Frame, null, true, true))
       if (Build.VERSION.SDK_INT >= 31) add(resolveAppColorScheme(context, AppTheme.Dynamic, null, true, true))
     }

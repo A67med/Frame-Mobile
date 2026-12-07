@@ -35,6 +35,7 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -52,6 +53,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -84,10 +86,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -170,8 +175,10 @@ import app.gyrolet.mpvrx.ui.player.EmbeddedMotionArtwork
 import app.gyrolet.mpvrx.ui.player.InAppMusicSheetState
 import app.gyrolet.mpvrx.ui.player.MotionArtworkImage
 import app.gyrolet.mpvrx.ui.player.Panels
+import app.gyrolet.mpvrx.ui.player.PlaybackItem
 import app.gyrolet.mpvrx.ui.player.PlaybackPhase
 import app.gyrolet.mpvrx.ui.player.PlaybackQueueReducer
+import app.gyrolet.mpvrx.ui.player.PlaybackQueueState
 import app.gyrolet.mpvrx.ui.player.PlaybackSession
 import app.gyrolet.mpvrx.ui.player.PlayerSheetDestination
 import app.gyrolet.mpvrx.ui.player.PlayerViewModel
@@ -986,6 +993,27 @@ fun AudioPlayerControls(
   val dualPaneLandscape = !isPortrait && useDualPane
   val dualPanePortrait = isPortrait && useDualPane
 
+  // Integrated portrait queue scroll & undo state (lazy, keyed by stable queueEntryId).
+  val portraitQueueListState = rememberLazyListState()
+  val isPortraitAtPlayerTop by remember {
+    derivedStateOf {
+      portraitQueueListState.firstVisibleItemIndex == 0 && portraitQueueListState.firstVisibleItemScrollOffset == 0
+    }
+  }
+  var isPortraitQueueDragging by remember { mutableStateOf(false) }
+  var pendingQueueUndo by remember { mutableStateOf<PlaybackQueueReducer.QueueRemovalResult?>(null) }
+
+  LaunchedEffect(pendingQueueUndo) {
+    if (pendingQueueUndo != null) {
+      kotlinx.coroutines.delay(4_500L)
+      pendingQueueUndo = null
+    }
+  }
+
+  BackHandler(enabled = isPortrait && !useDualPane && !showInPlaceLyrics && !isLyricsFullscreen && !isPortraitAtPlayerTop) {
+    coroutineScope.launch { portraitQueueListState.animateScrollToItem(0) }
+  }
+
   LaunchedEffect(useDualPane) {
     if (useDualPane) {
       if (showInPlaceLyrics || restoreInPlaceLyrics) {
@@ -1221,21 +1249,28 @@ fun AudioPlayerControls(
           .artworkHeaderVignette(immersiveSurface, headerFadeHeight),
       )
     }
+    val allowSheetCollapse =
+      !isSheetOpen &&
+        !showInPlaceLyrics &&
+        !isLyricsFullscreen &&
+        (!isPortrait || useDualPane || (isPortraitAtPlayerTop && !isPortraitQueueDragging))
     BoxWithConstraints(
       modifier =
         Modifier
           .then(
             if (inAppSheet != null) {
               // The live sheet moves with the finger, so it tracks the drag itself in window space.
+              // Disabled while scrolled into the integrated Queue or dragging a queue row so
+              // downward swipes scroll back up to the player instead of collapsing the sheet.
               Modifier.inAppMusicSheetDrag(
                 state = inAppSheet,
                 collapsing = true,
-                enabled = !isSheetOpen && !showInPlaceLyrics && !isLyricsFullscreen,
+                enabled = allowSheetCollapse,
               )
             } else {
               Modifier.swipeDownToMiniPlayer(
                 mediaId = currentItem?.stableId,
-                enabled = !isSheetOpen && !showInPlaceLyrics && !isLyricsFullscreen,
+                enabled = allowSheetCollapse,
                 onMinimize = viewModel::minimizeToMiniPlayer,
               )
             },
@@ -2227,7 +2262,13 @@ fun AudioPlayerControls(
       val bottomActionRow = @Composable {
         val equalizerEnabled by audioPreferences.equalizerEnabled.collectAsState()
         val showPlaylistButton = !useDualPane
-        val isQueueActive = showPlaylistButton && sheetShown == Sheets.Playlist
+        val isPortraitIntegratedQueue = isPortrait && !useDualPane
+        val isQueueActive =
+          if (isPortraitIntegratedQueue) {
+            !isPortraitAtPlayerTop && !showInPlaceLyrics
+          } else {
+            showPlaylistButton && sheetShown == Sheets.Playlist
+          }
         val isLyricsActive = if (useDualPane) tabletDualPaneTab == 1 else showInPlaceLyrics
 
         Row(
@@ -2271,7 +2312,18 @@ fun AudioPlayerControls(
           if (showPlaylistButton) {
             com.a67med.frame.theme.FrameIconButton(
               onClick = {
-                onOpenSheet(Sheets.Playlist)
+                if (isPortraitIntegratedQueue) {
+                  if (showInPlaceLyrics) {
+                    showInPlaceLyrics = false
+                    coroutineScope.launch { portraitQueueListState.animateScrollToItem(1) }
+                  } else if (isPortraitAtPlayerTop) {
+                    coroutineScope.launch { portraitQueueListState.animateScrollToItem(1) }
+                  } else {
+                    coroutineScope.launch { portraitQueueListState.animateScrollToItem(0) }
+                  }
+                } else {
+                  onOpenSheet(Sheets.Playlist)
+                }
                 actionHaptics.confirm()
               },
               icon = Icons.RoundedFilled.QueueMusic,
@@ -2348,73 +2400,313 @@ fun AudioPlayerControls(
           ) {
             DualPaneSidePanel(
               viewModel = viewModel,
-              playlist = filteredPlaylist,
+              queueState = queueState,
               selectedTab = tabletDualPaneTab,
               onTabSelected = { tabletDualPaneTab = it },
+              onTrackRemoved = { removed -> pendingQueueUndo = removed },
             )
           }
         }
       } else if (isPortrait) {
-        Column(
-          modifier =
-            Modifier
-              .fillMaxSize()
-              .clickable(
-                enabled = showInPlaceLyrics,
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-              ) { resetInactivityTimer() },
-          horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-          androidx.compose.animation.AnimatedVisibility(
-            visible = !isLyricsFullscreen,
-            enter =
-              fadeIn(animationSpec = tween(300)) +
-                androidx.compose.animation.expandVertically(animationSpec = tween(300)),
-            exit =
-              fadeOut(animationSpec = tween(300)) +
-                androidx.compose.animation.shrinkVertically(animationSpec = tween(300)),
+        if (showInPlaceLyrics) {
+          Column(
+            modifier =
+              Modifier
+                .fillMaxSize()
+                .clickable(
+                  enabled = true,
+                  interactionSource = remember { MutableInteractionSource() },
+                  indication = null,
+                ) { resetInactivityTimer() },
+            horizontalAlignment = Alignment.CenterHorizontally,
           ) {
-            Column(
-              modifier = Modifier.fillMaxWidth().then(headerContentPadding),
-              horizontalAlignment = Alignment.CenterHorizontally,
+            androidx.compose.animation.AnimatedVisibility(
+              visible = !isLyricsFullscreen,
+              enter =
+                fadeIn(animationSpec = tween(300)) +
+                  androidx.compose.animation.expandVertically(animationSpec = tween(300)),
+              exit =
+                fadeOut(animationSpec = tween(300)) +
+                  androidx.compose.animation.shrinkVertically(animationSpec = tween(300)),
             ) {
-              headerBar()
-              if (!showInPlaceLyrics) Spacer(modifier = Modifier.height(16.dp))
+              Column(
+                modifier = Modifier.fillMaxWidth().then(headerContentPadding),
+                horizontalAlignment = Alignment.CenterHorizontally,
+              ) {
+                headerBar()
+              }
             }
-          }
 
-          centerArtworkView(Modifier.weight(1f).fillMaxWidth())
+            centerArtworkView(Modifier.weight(1f).fillMaxWidth())
 
-          androidx.compose.animation.AnimatedVisibility(
-            visible = !isLyricsFullscreen,
-            enter =
-              fadeIn(animationSpec = tween(300)) +
-                androidx.compose.animation.expandVertically(animationSpec = tween(300)),
-            exit =
-              fadeOut(animationSpec = tween(300)) +
-                androidx.compose.animation.shrinkVertically(animationSpec = tween(300)),
-          ) {
-            Column(
-              modifier = Modifier.padding(horizontal = controlsSidePadding),
-              horizontalAlignment = Alignment.CenterHorizontally,
+            androidx.compose.animation.AnimatedVisibility(
+              visible = !isLyricsFullscreen,
+              enter =
+                fadeIn(animationSpec = tween(300)) +
+                  androidx.compose.animation.expandVertically(animationSpec = tween(300)),
+              exit =
+                fadeOut(animationSpec = tween(300)) +
+                  androidx.compose.animation.shrinkVertically(animationSpec = tween(300)),
             ) {
-              Spacer(modifier = Modifier.height(4.dp))
-              trackMetadataView()
-              if (!showInPlaceLyrics) {
-                Spacer(modifier = Modifier.height(6.dp))
-                currentLyricStripView()
+              Column(
+                modifier = Modifier.padding(horizontal = controlsSidePadding),
+                horizontalAlignment = Alignment.CenterHorizontally,
+              ) {
                 Spacer(modifier = Modifier.height(4.dp))
-              } else {
+                trackMetadataView()
                 Spacer(modifier = Modifier.height(6.dp))
                 lyricsSourceLineView()
                 Spacer(modifier = Modifier.height(4.dp))
+                seekbarView()
+                Spacer(modifier = Modifier.height(22.dp))
+                playbackControlsRow()
+                Spacer(modifier = Modifier.height(18.dp))
+                bottomActionRow()
               }
-              seekbarView()
-              Spacer(modifier = Modifier.height(22.dp))
-              playbackControlsRow()
-              Spacer(modifier = Modifier.height(18.dp))
-              bottomActionRow()
+            }
+          }
+        } else {
+          // Integrated scrollable portrait player + active Queue directly beneath it (single LazyColumn).
+          val canReorderQueue = !queueState.isM3u && queueState.items.size > 1
+          val currentQueueEntryId = queueState.currentItem?.queueEntryId
+          var dragPreviewItems by remember { mutableStateOf<List<PlaybackItem>?>(null) }
+          var draggedEntryId by remember { mutableLongStateOf(-1L) }
+          var dragTargetQueueIndex by remember { mutableIntStateOf(-1) }
+          val reorderFeedback = rememberReorderFeedback()
+
+          val displayedQueueItems = dragPreviewItems ?: queueState.items
+
+          val reorderablePortraitState =
+            rememberReorderableLazyListState(portraitQueueListState) { from, to ->
+              if (!canReorderQueue) return@rememberReorderableLazyListState
+              val fromQueue = from.index - INTEGRATED_QUEUE_HEADER_COUNT
+              val toQueue = to.index - INTEGRATED_QUEUE_HEADER_COUNT
+              val working = (dragPreviewItems ?: queueState.items)
+              if (fromQueue !in working.indices || toQueue !in working.indices) return@rememberReorderableLazyListState
+              if (draggedEntryId == -1L) {
+                draggedEntryId = working[fromQueue].queueEntryId
+              }
+              dragTargetQueueIndex = toQueue
+              dragPreviewItems =
+                working.toMutableList().apply {
+                  add(toQueue, removeAt(fromQueue))
+                }
+              reorderFeedback.move(fromQueue, toQueue)
+            }
+
+          LazyColumn(
+            state = portraitQueueListState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            item(key = INTEGRATED_PLAYER_HERO_KEY, contentType = "player_hero") {
+              Column(
+                modifier =
+                  Modifier
+                    .fillParentMaxHeight()
+                    .fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+              ) {
+                Column(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                  headerBar()
+                  Spacer(modifier = Modifier.height(16.dp))
+                }
+
+                centerArtworkView(Modifier.weight(1f).fillMaxWidth())
+
+                Column(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                  Spacer(modifier = Modifier.height(4.dp))
+                  trackMetadataView()
+                  Spacer(modifier = Modifier.height(6.dp))
+                  currentLyricStripView()
+                  Spacer(modifier = Modifier.height(4.dp))
+                  seekbarView()
+                  Spacer(modifier = Modifier.height(22.dp))
+                  playbackControlsRow()
+                  Spacer(modifier = Modifier.height(16.dp))
+                  bottomActionRow()
+                  if (displayedQueueItems.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                      modifier =
+                        Modifier
+                          .clip(CircleShape)
+                          .clickable {
+                            actionHaptics.tick()
+                            coroutineScope.launch { portraitQueueListState.animateScrollToItem(1) }
+                          }.padding(horizontal = 12.dp, vertical = 4.dp),
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                      Text(
+                        text = "Up Next · ${displayedQueueItems.size}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = frameColors.textSecondary,
+                      )
+                      Icon(
+                        imageVector = Icons.RoundedFilled.ExpandMore,
+                        contentDescription = "Scroll to queue",
+                        tint = frameColors.textSecondary,
+                        modifier = Modifier.size(14.dp),
+                      )
+                    }
+                  }
+                }
+              }
+            }
+
+            item(key = INTEGRATED_QUEUE_HEADER_KEY, contentType = "queue_header") {
+              Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Box(
+                  modifier =
+                    Modifier
+                      .align(Alignment.CenterHorizontally)
+                      .width(36.dp)
+                      .height(4.dp)
+                      .clip(CircleShape)
+                      .background(frameColors.borderSubtle),
+                )
+                Row(
+                  modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                  Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f),
+                  ) {
+                    Text(
+                      text = stringResource(R.string.player_up_next_title),
+                      style = MaterialTheme.typography.titleMedium,
+                      fontWeight = FontWeight.SemiBold,
+                      color = frameColors.textPrimary,
+                    )
+                    Surface(
+                      shape = CircleShape,
+                      color = frameColors.selectedCapsule,
+                    ) {
+                      Text(
+                        text = "${displayedQueueItems.size}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = frameColors.textSecondary,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                      )
+                    }
+                  }
+                  if (displayedQueueItems.size > 10 && queueState.currentIndex in displayedQueueItems.indices) {
+                    Surface(
+                      onClick = {
+                        val target = (queueState.currentIndex + INTEGRATED_QUEUE_HEADER_COUNT).coerceAtLeast(1)
+                        coroutineScope.launch { portraitQueueListState.animateScrollToItem(target) }
+                      },
+                      shape = CircleShape,
+                      color = frameColors.surfacePanel,
+                      border = BorderStroke(1.dp, frameColors.borderSubtle),
+                    ) {
+                      Text(
+                        text = "Now playing",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = frameColors.accent,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                      )
+                    }
+                  }
+                }
+              }
+            }
+
+            if (displayedQueueItems.isEmpty()) {
+              item(key = "__frame_queue_empty__", contentType = "queue_empty") {
+                Box(
+                  modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Text(
+                    text = "No tracks in queue",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = frameColors.textSecondary,
+                  )
+                }
+              }
+            } else {
+              items(
+                count = displayedQueueItems.size,
+                key = { index -> displayedQueueItems[index].queueEntryId },
+                contentType = { "queue_row" },
+              ) { queueIndex ->
+                val queueItem = displayedQueueItems[queueIndex]
+                val isCurrent = queueItem.queueEntryId == currentQueueEntryId
+                val allowRemove = !isCurrent && !queueState.isM3u
+
+                val rowContent: @Composable (ReorderableCollectionItemScope?, Boolean) -> Unit = { dragScope, dragging ->
+                  SwipeableSessionQueueRow(
+                    item = queueItem,
+                    isPlaying = isCurrent,
+                    isPlaybackActive = isPlaying,
+                    canRemove = allowRemove,
+                    onClick = {
+                      val liveIndex =
+                        PlaybackSession.queue.value.items.indexOfFirst { it.queueEntryId == queueItem.queueEntryId }
+                      if (liveIndex >= 0) viewModel.playPlaylistItem(liveIndex)
+                    },
+                    onRemove = {
+                      val removed = PlaybackSession.removeQueueEntry(queueItem.queueEntryId)
+                      if (removed != null) {
+                        actionHaptics.tick()
+                        pendingQueueUndo = removed
+                        true
+                      } else {
+                        false
+                      }
+                    },
+                    dragScope = dragScope,
+                    isDragging = dragging,
+                    reorderFeedback = reorderFeedback,
+                    modifier = Modifier.animateItem(),
+                  )
+                }
+
+                if (canReorderQueue) {
+                  ReorderableItem(
+                    reorderablePortraitState,
+                    key = queueItem.queueEntryId,
+                    animateItemModifier = Modifier,
+                  ) { isDragging ->
+                    val wasDragging = remember { mutableStateOf(false) }
+                    LaunchedEffect(isDragging) {
+                      isPortraitQueueDragging = isDragging
+                      if (wasDragging.value && !isDragging) {
+                        val movedId = draggedEntryId
+                        val targetIdx = dragTargetQueueIndex
+                        if (movedId != -1L && targetIdx >= 0) {
+                          PlaybackSession.moveQueueEntry(movedId, targetIdx)
+                        }
+                        dragPreviewItems = null
+                        draggedEntryId = -1L
+                        dragTargetQueueIndex = -1
+                      }
+                      wasDragging.value = isDragging
+                    }
+                    rowContent(this, isDragging)
+                  }
+                } else {
+                  rowContent(null, false)
+                }
+              }
             }
           }
         }
@@ -2458,6 +2750,71 @@ fun AudioPlayerControls(
             seekbarView()
             playbackControlsRow()
             bottomActionRow()
+          }
+        }
+      }
+
+      // Floating Undo pill for queue entry removals (never blocks playback or player controls)
+      AnimatedVisibility(
+        visible = pendingQueueUndo != null,
+        enter =
+          if (AppMotion.playerReducedMotion()) {
+            fadeIn(tween(0))
+          } else {
+            slideInVertically(tween(200, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(160))
+          },
+        exit =
+          if (AppMotion.playerReducedMotion()) {
+            fadeOut(tween(0))
+          } else {
+            slideOutVertically(tween(160)) { it } + fadeOut(tween(120))
+          },
+        modifier =
+          Modifier
+            .align(Alignment.BottomCenter)
+            .padding(horizontal = 8.dp, vertical = 12.dp),
+      ) {
+        pendingQueueUndo?.let { removed ->
+          val removedTitle =
+            (removed.removedItem.title ?: "Track").stripAudioExtension()
+          Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = frameColors.surfaceElevated,
+            border = BorderStroke(1.dp, frameColors.borderSubtle),
+            shadowElevation = 6.dp,
+            modifier = Modifier.fillMaxWidth().widthIn(max = 420.dp),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              Text(
+                text = "Removed \"$removedTitle\"",
+                style = MaterialTheme.typography.bodySmall,
+                color = frameColors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+              )
+              Surface(
+                onClick = {
+                  PlaybackSession.restoreQueueEntry(removed.removedItem, removed.removedIndex)
+                  pendingQueueUndo = null
+                  actionHaptics.confirm()
+                },
+                shape = CircleShape,
+                color = frameColors.selectedCapsule,
+              ) {
+                Text(
+                  text = "Undo",
+                  style = MaterialTheme.typography.labelLarge,
+                  fontWeight = FontWeight.SemiBold,
+                  color = frameColors.accent,
+                  modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+              }
+            }
           }
         }
       }
@@ -2507,12 +2864,17 @@ fun AudioPlayerControls(
   }
 }
 
+private const val INTEGRATED_PLAYER_HERO_KEY = "__frame_player_hero__"
+private const val INTEGRATED_QUEUE_HEADER_KEY = "__frame_queue_header__"
+private const val INTEGRATED_QUEUE_HEADER_COUNT = 2
+
 @Composable
 private fun DualPaneSidePanel(
   viewModel: PlayerViewModel,
-  playlist: List<PlaylistItem>,
+  queueState: PlaybackQueueState,
   selectedTab: Int = 0,
   onTabSelected: (Int) -> Unit = {},
+  onTrackRemoved: (PlaybackQueueReducer.QueueRemovalResult) -> Unit = {},
 ) {
   Column(
     modifier =
@@ -2567,7 +2929,8 @@ private fun DualPaneSidePanel(
       if (selectedTab == 0) {
         UpNextPlaylistContent(
           viewModel = viewModel,
-          playlist = playlist,
+          queueState = queueState,
+          onTrackRemoved = onTrackRemoved,
         )
       } else {
         app.gyrolet.mpvrx.ui.player.controls.components.LyricsView(
@@ -2582,46 +2945,42 @@ private fun DualPaneSidePanel(
 @Composable
 private fun UpNextPlaylistContent(
   viewModel: PlayerViewModel,
-  playlist: List<PlaylistItem>,
+  queueState: PlaybackQueueState,
+  onTrackRemoved: (PlaybackQueueReducer.QueueRemovalResult) -> Unit = {},
 ) {
   val lazyListState = rememberLazyListState()
-  val isM3U = viewModel.isPlaylistM3U()
+  val paused by PlaybackSession.propBoolean["pause"].collectAsState()
+  val isPlaybackActive = paused != true
+  val canReorder = !queueState.isM3u && queueState.items.size > 1
+  val currentEntryId = queueState.currentItem?.queueEntryId
 
-  var displayPlaylist by remember(playlist) { mutableStateOf(playlist) }
-  LaunchedEffect(playlist) {
-    displayPlaylist = playlist
-  }
+  var dragPreviewItems by remember { mutableStateOf<List<PlaybackItem>?>(null) }
+  var draggedEntryId by remember { mutableLongStateOf(-1L) }
+  var dragTargetIndex by remember { mutableIntStateOf(-1) }
+  val displayItems = dragPreviewItems ?: queueState.items
 
-  val showDragHandle = !isM3U && displayPlaylist.size > 1
-
-  val playingItemIndex by remember(displayPlaylist) {
-    derivedStateOf { displayPlaylist.indexOfFirst { it.isPlaying } }
-  }
-  val playingItemKey = displayPlaylist.getOrNull(playingItemIndex)?.queueEntryId
-
-  LaunchedEffect(playingItemKey) {
-    if (playingItemIndex >= 0) {
-      lazyListState.animateScrollToItem(playingItemIndex)
+  LaunchedEffect(currentEntryId) {
+    val activeIdx = queueState.currentIndex
+    if (activeIdx in displayItems.indices) {
+      lazyListState.animateScrollToItem(activeIdx)
     }
   }
 
-  var dragStartIndex by remember { mutableIntStateOf(-1) }
-  var dragEndIndex by remember { mutableIntStateOf(-1) }
   val reorderFeedback = rememberReorderFeedback()
-
   val reorderableLazyListState =
     rememberReorderableLazyListState(lazyListState) { from, to ->
-      if (showDragHandle) {
-        if (dragStartIndex == -1) {
-          dragStartIndex = from.index
-        }
-        dragEndIndex = to.index
-        displayPlaylist =
-          displayPlaylist.toMutableList().apply {
-            add(to.index, removeAt(from.index))
-          }
-        reorderFeedback.move(from.index, to.index)
+      if (!canReorder) return@rememberReorderableLazyListState
+      val working = dragPreviewItems ?: queueState.items
+      if (from.index !in working.indices || to.index !in working.indices) return@rememberReorderableLazyListState
+      if (draggedEntryId == -1L) {
+        draggedEntryId = working[from.index].queueEntryId
       }
+      dragTargetIndex = to.index
+      dragPreviewItems =
+        working.toMutableList().apply {
+          add(to.index, removeAt(from.index))
+        }
+      reorderFeedback.move(from.index, to.index)
     }
 
   Column(modifier = Modifier.fillMaxSize()) {
@@ -2645,7 +3004,7 @@ private fun UpNextPlaylistContent(
         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
       ) {
         Text(
-          text = "${displayPlaylist.size} tracks",
+          text = "${displayItems.size} tracks",
           style = MaterialTheme.typography.labelSmall,
           fontWeight = FontWeight.SemiBold,
           color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -2654,7 +3013,7 @@ private fun UpNextPlaylistContent(
       }
     }
 
-    if (displayPlaylist.isEmpty()) {
+    if (displayItems.isEmpty()) {
       Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
@@ -2671,10 +3030,16 @@ private fun UpNextPlaylistContent(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        // Queue entry IDs stay with rows when positions change, including duplicate URIs.
-        items(displayPlaylist.size, key = { index -> displayPlaylist[index].queueEntryId }) { index ->
-          val item = displayPlaylist[index]
-          if (showDragHandle) {
+        items(
+          count = displayItems.size,
+          key = { index -> displayItems[index].queueEntryId },
+          contentType = { "queue_row" },
+        ) { index ->
+          val item = displayItems[index]
+          val isCurrent = item.queueEntryId == currentEntryId
+          val allowRemove = !isCurrent && !queueState.isM3u
+
+          if (canReorder) {
             ReorderableItem(
               reorderableLazyListState,
               key = item.queueEntryId,
@@ -2683,30 +3048,65 @@ private fun UpNextPlaylistContent(
               val isDraggingPrev = remember { mutableStateOf(false) }
               LaunchedEffect(isDragging) {
                 if (isDraggingPrev.value && !isDragging) {
-                  if (dragStartIndex != -1 && dragEndIndex != -1 && dragStartIndex != dragEndIndex) {
-                    viewModel.reorderPlaylistItem(dragStartIndex, dragEndIndex)
+                  val movedId = draggedEntryId
+                  val targetIdx = dragTargetIndex
+                  if (movedId != -1L && targetIdx >= 0) {
+                    PlaybackSession.moveQueueEntry(movedId, targetIdx)
                   }
-                  dragStartIndex = -1
-                  dragEndIndex = -1
+                  dragPreviewItems = null
+                  draggedEntryId = -1L
+                  dragTargetIndex = -1
                 }
                 isDraggingPrev.value = isDragging
               }
 
-              UpNextPlaylistItemRow(
+              SwipeableSessionQueueRow(
                 item = item,
-                isPlaying = item.isPlaying,
-                onClick = { viewModel.playPlaylistItem(index) },
-                scope = this,
+                isPlaying = isCurrent,
+                isPlaybackActive = isPlaybackActive,
+                canRemove = allowRemove,
+                onClick = {
+                  val liveIdx = PlaybackSession.queue.value.items.indexOfFirst { it.queueEntryId == item.queueEntryId }
+                  if (liveIdx >= 0) viewModel.playPlaylistItem(liveIdx)
+                },
+                onRemove = {
+                  val removed = PlaybackSession.removeQueueEntry(item.queueEntryId)
+                  if (removed != null) {
+                    onTrackRemoved(removed)
+                    true
+                  } else {
+                    false
+                  }
+                },
+                dragScope = this,
                 isDragging = isDragging,
                 reorderFeedback = reorderFeedback,
+                modifier = Modifier.animateItem(),
               )
             }
           } else {
-            UpNextPlaylistItemRow(
+            SwipeableSessionQueueRow(
               item = item,
-              isPlaying = item.isPlaying,
-              onClick = { viewModel.playPlaylistItem(index) },
-              scope = null,
+              isPlaying = isCurrent,
+              isPlaybackActive = isPlaybackActive,
+              canRemove = allowRemove,
+              onClick = {
+                val liveIdx = PlaybackSession.queue.value.items.indexOfFirst { it.queueEntryId == item.queueEntryId }
+                if (liveIdx >= 0) viewModel.playPlaylistItem(liveIdx)
+              },
+              onRemove = {
+                val removed = PlaybackSession.removeQueueEntry(item.queueEntryId)
+                if (removed != null) {
+                  onTrackRemoved(removed)
+                  true
+                } else {
+                  false
+                }
+              },
+              dragScope = null,
+              isDragging = false,
+              reorderFeedback = null,
+              modifier = Modifier.animateItem(),
             )
           }
         }
@@ -2715,33 +3115,124 @@ private fun UpNextPlaylistContent(
   }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun UpNextPlaylistItemRow(
-  item: PlaylistItem,
+private fun SwipeableSessionQueueRow(
+  item: PlaybackItem,
   isPlaying: Boolean,
+  isPlaybackActive: Boolean,
+  canRemove: Boolean,
+  onClick: () -> Unit,
+  onRemove: () -> Boolean,
+  dragScope: ReorderableCollectionItemScope?,
+  isDragging: Boolean,
+  reorderFeedback: ReorderFeedback?,
+  modifier: Modifier = Modifier,
+) {
+  if (!canRemove || isDragging) {
+    SessionQueueItemRow(
+      item = item,
+      isPlaying = isPlaying,
+      isPlaybackActive = isPlaybackActive,
+      onClick = onClick,
+      scope = dragScope,
+      isDragging = isDragging,
+      reorderFeedback = reorderFeedback,
+      modifier = modifier,
+    )
+    return
+  }
+
+  val frameColors = FrameTheme.colors
+  val latestOnRemove by rememberUpdatedState(onRemove)
+  val dismissState =
+    rememberSwipeToDismissBoxState(
+      confirmValueChange = { target ->
+        if (target == SwipeToDismissBoxValue.Settled) {
+          false
+        } else {
+          latestOnRemove()
+        }
+      },
+    )
+
+  SwipeToDismissBox(
+    state = dismissState,
+    modifier = modifier,
+    enableDismissFromStartToEnd = true,
+    enableDismissFromEndToStart = true,
+    backgroundContent = {
+      val align =
+        when (dismissState.dismissDirection) {
+          SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
+          else -> Alignment.CenterEnd
+        }
+      Box(
+        modifier =
+          Modifier
+            .fillMaxSize()
+            .clip(RoundedCornerShape(14.dp))
+            .background(frameColors.errorContainer)
+            .padding(horizontal = 18.dp),
+        contentAlignment = align,
+      ) {
+        Icon(
+          imageVector = Icons.RoundedFilled.Delete,
+          contentDescription = "Remove from queue",
+          tint = frameColors.error,
+          modifier = Modifier.size(20.dp),
+        )
+      }
+    },
+  ) {
+    SessionQueueItemRow(
+      item = item,
+      isPlaying = isPlaying,
+      isPlaybackActive = isPlaybackActive,
+      onClick = onClick,
+      scope = dragScope,
+      isDragging = false,
+      reorderFeedback = reorderFeedback,
+    )
+  }
+}
+
+@Composable
+private fun SessionQueueItemRow(
+  item: PlaybackItem,
+  isPlaying: Boolean,
+  isPlaybackActive: Boolean,
   onClick: () -> Unit,
   scope: ReorderableCollectionItemScope?,
   isDragging: Boolean = false,
   reorderFeedback: ReorderFeedback? = null,
+  modifier: Modifier = Modifier,
 ) {
   val frameColors = FrameTheme.colors
-  val bgColor =
-    if (isPlaying) {
-      frameColors.selectedCapsule
-    } else {
-      frameColors.surfacePanel
-    }
-
+  val bgColor = if (isPlaying) frameColors.selectedCapsule else frameColors.surfacePanel
+  val sourcePath = item.originalUri.ifBlank { item.playableUri }
+  val artworkUri = item.artworkUri
   val itemCoverArt =
     rememberAudioAlbumArt(
-      pathOrUri = item.path.ifBlank { item.uri.toString() },
-      artworkUri = item.tvgLogo,
+      pathOrUri = sourcePath,
+      artworkUri = artworkUri,
     )
+  val rawTitle =
+    remember(item.title, sourcePath) {
+      item.title?.takeIf(String::isNotBlank)
+        ?: Uri.parse(sourcePath).lastPathSegment?.substringAfterLast('/')
+        ?: "Track"
+    }
+  val cleanTitle = remember(rawTitle) { rawTitle.stripAudioExtension() }
+  val durationText =
+    remember(item.durationSeconds) {
+      item.durationSeconds?.takeIf { it > 0 }?.let { formatSec(it.toLong()) }.orEmpty()
+    }
 
   Surface(
     onClick = onClick,
     modifier =
-      Modifier
+      modifier
         .fillMaxWidth()
         .outsideShadow(
           RoundedCornerShape(14.dp),
@@ -2756,9 +3247,9 @@ private fun UpNextPlaylistItemRow(
     color = bgColor,
     border =
       if (isPlaying) {
-        androidx.compose.foundation.BorderStroke(1.dp, frameColors.accent.copy(alpha = 0.35f))
+        BorderStroke(1.dp, frameColors.accent.copy(alpha = 0.4f))
       } else {
-        null
+        BorderStroke(1.dp, frameColors.borderSubtle.copy(alpha = 0.5f))
       },
   ) {
     Row(
@@ -2793,10 +3284,10 @@ private fun UpNextPlaylistItemRow(
       ) {
         val itemImageBitmap = remember(itemCoverArt) { itemCoverArt?.asImageBitmap() }
         val hasRemoteImage =
-          item.tvgLogo.isNotBlank() &&
+          !artworkUri.isNullOrBlank() &&
             (
-              item.tvgLogo.startsWith("http://", ignoreCase = true) ||
-                item.tvgLogo.startsWith("https://", ignoreCase = true)
+              artworkUri.startsWith("http://", ignoreCase = true) ||
+                artworkUri.startsWith("https://", ignoreCase = true)
             )
         if (itemImageBitmap != null || hasRemoteImage) {
           if (itemImageBitmap != null) {
@@ -2808,15 +3299,13 @@ private fun UpNextPlaylistItemRow(
             )
           } else {
             RemoteImage(
-              url = item.tvgLogo,
+              url = artworkUri.orEmpty(),
               contentDescription = null,
               contentScale = ContentScale.Crop,
               modifier = Modifier.fillMaxSize(),
             )
           }
           if (isPlaying) {
-            val paused by PlaybackSession.propBoolean["pause"].collectAsState()
-            val isPlaybackActive = paused != true
             Box(
               modifier =
                 Modifier
@@ -2834,8 +3323,6 @@ private fun UpNextPlaylistItemRow(
           }
         } else {
           if (isPlaying) {
-            val paused by PlaybackSession.propBoolean["pause"].collectAsState()
-            val isPlaybackActive = paused != true
             Box(
               modifier = Modifier.fillMaxSize(),
               contentAlignment = Alignment.Center,
@@ -2848,12 +3335,17 @@ private fun UpNextPlaylistItemRow(
               )
             }
           } else {
-            Icon(
-              imageVector = Icons.RoundedFilled.Audiotrack,
-              contentDescription = null,
-              tint = frameColors.textSecondary,
-              modifier = Modifier.size(20.dp),
-            )
+            Box(
+              modifier = Modifier.fillMaxSize(),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                imageVector = Icons.RoundedFilled.Audiotrack,
+                contentDescription = null,
+                tint = frameColors.textSecondary,
+                modifier = Modifier.size(20.dp),
+              )
+            }
           }
         }
       }
@@ -2861,7 +3353,6 @@ private fun UpNextPlaylistItemRow(
       Spacer(modifier = Modifier.width(12.dp))
 
       Column(modifier = Modifier.weight(1f)) {
-        val cleanTitle = item.title.stripAudioExtension()
         Text(
           text = cleanTitle,
           style = MaterialTheme.typography.bodyMedium,
@@ -2871,8 +3362,9 @@ private fun UpNextPlaylistItemRow(
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
-        if (item.artist.isNotBlank() || item.duration.isNotBlank()) {
-          val subtitle = listOf(item.artist, item.duration).filter { it.isNotBlank() }.joinToString(" • ")
+        val artistText = item.artist?.trim().orEmpty()
+        if (artistText.isNotBlank() || durationText.isNotBlank()) {
+          val subtitle = listOf(artistText, durationText).filter { it.isNotBlank() }.joinToString(" • ")
           Text(
             text = subtitle,
             style = MaterialTheme.typography.labelSmall,

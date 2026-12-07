@@ -6,17 +6,30 @@
 
 package com.a67med.frame.ui
 
+import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -33,12 +46,14 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -56,6 +71,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -107,12 +123,17 @@ import app.gyrolet.mpvrx.ui.utils.rememberAppHaptics
 import com.a67med.frame.core.FrameAsyncImage
 import com.a67med.frame.core.FrameTmdbClient
 import com.a67med.frame.data.LibraryDao
+import com.a67med.frame.data.LibraryMediaEntity
 import com.a67med.frame.data.LocalMediaKind
 import com.a67med.frame.data.WatchHistoryDao
-import com.a67med.frame.data.WatchProgressEntity
+import com.a67med.frame.library.DeleteMovieResult
 import com.a67med.frame.library.FramePlaybackSync
+import com.a67med.frame.library.ResumableCandidate
 import com.a67med.frame.library.SmartLibraryManager
 import com.a67med.frame.library.localShowGroups
+import com.a67med.frame.theme.FrameDialog
+import com.a67med.frame.theme.FrameTheme
+import com.a67med.frame.widget.FrameVideoWidgetSelector
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -152,16 +173,25 @@ fun FrameLibraryTab(
   var showUnmatchedOnly by rememberSaveable { mutableStateOf(false) }
 
   val sync = koinInject<FramePlaybackSync>()
-  val resumable by remember(libraryManager) { libraryManager.observeContinueWatching() }.collectAsState(initial = emptyList())
+  val resumableMovies by remember(libraryManager) { libraryManager.observeResumableMovies() }.collectAsState(initial = emptyList())
   val snack = remember { SnackbarHostState() }
   var selected by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
   var confirmClear by rememberSaveable { mutableStateOf(false) }
   var sortMenu by remember { mutableStateOf(false) }
   var showManageSheet by rememberSaveable { mutableStateOf(false) }
+  var resumeChooserExpanded by rememberSaveable { mutableStateOf(false) }
+  var pendingDeleteConfirm by remember { mutableStateOf<LibraryMediaEntity?>(null) }
+  var pendingDeleteAuth by remember { mutableStateOf<DeleteMovieResult.NeedsAuthorization?>(null) }
+  var isDeletingMovie by remember { mutableStateOf(false) }
   val selecting = selectedSection == 2 && selected.isNotEmpty()
   val isImeClosed = WindowInsets.ime.getBottom(LocalDensity.current) == 0
-  val resumableItem = resumable.firstOrNull()
-  val showResume = !selecting && resumableItem != null && isImeClosed
+  val showResume = !selecting && resumableMovies.isNotEmpty() && isImeClosed
+
+  LaunchedEffect(resumableMovies.size, selecting, selectedSection) {
+    if (resumableMovies.size <= 1 || selecting) {
+      resumeChooserExpanded = false
+    }
+  }
 
   // Scroll-aware controls: minimize floating header & Quick Resume capsule while scrolling down.
   var controlsVisible by remember { mutableStateOf(true) }
@@ -194,7 +224,8 @@ fun FrameLibraryTab(
     scrollDeltaAccum = 0f
   }
 
-  val listBottom = bottomContentPadding + if (showResume) 78.dp else 18.dp
+  val listBottom = bottomContentPadding + if (showResume) 84.dp else 18.dp
+  NavigationBackHandler(resumeChooserExpanded) { resumeChooserExpanded = false }
   NavigationBackHandler(selecting) { selected = emptyList() }
 
   fun toggle(key: String) {
@@ -246,6 +277,113 @@ fun FrameLibraryTab(
     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
       if (uri != null) libraryManager.launchPickedVideo(context, uri)
     }
+
+  val mediaStoreDeleteLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+      val auth = pendingDeleteAuth
+      pendingDeleteAuth = null
+      if (auth == null) return@rememberLauncherForActivityResult
+      scope.launch {
+        isDeletingMovie = true
+        try {
+          if (result.resultCode == Activity.RESULT_OK) {
+            when (val completed = libraryManager.completeAuthorizedMovieDeletion(auth.mediaId)) {
+              is DeleteMovieResult.Deleted -> snack.showSnackbar("Deleted \"${auth.title}\" from device")
+              is DeleteMovieResult.Failed -> snack.showSnackbar(completed.message)
+              is DeleteMovieResult.NeedsAuthorization -> snack.showSnackbar("Could not complete deleting \"${auth.title}\"")
+            }
+          } else {
+            snack.showSnackbar("Deletion canceled")
+          }
+        } finally {
+          isDeletingMovie = false
+        }
+      }
+    }
+
+  val folderWriteAuthLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+      val auth = pendingDeleteAuth
+      pendingDeleteAuth = null
+      if (auth == null) return@rememberLauncherForActivityResult
+      if (uri == null) {
+        scope.launch { snack.showSnackbar("Deletion canceled") }
+        return@rememberLauncherForActivityResult
+      }
+      scope.launch {
+        isDeletingMovie = true
+        try {
+          val upgraded =
+            libraryManager.upgradeFolderWritePermission(auth.folderTreeUri, uri).getOrDefault(false)
+          if (!upgraded) {
+            val folderHint = auth.folderDisplayName?.let { "\"$it\"" } ?: "the movie's source folder"
+            snack.showSnackbar("Select $folderHint to allow deleting \"${auth.title}\"")
+            return@launch
+          }
+          when (val retried = libraryManager.deleteMovieFromDevice(auth.mediaId)) {
+            is DeleteMovieResult.Deleted -> snack.showSnackbar("Deleted \"${auth.title}\" from device")
+            is DeleteMovieResult.Failed -> snack.showSnackbar(retried.message)
+            is DeleteMovieResult.NeedsAuthorization -> {
+              if (retried.mediaStoreIntentSender != null) {
+                pendingDeleteAuth = retried
+                mediaStoreDeleteLauncher.launch(IntentSenderRequest.Builder(retried.mediaStoreIntentSender).build())
+              } else {
+                snack.showSnackbar("Storage denied deleting \"${auth.title}\"")
+              }
+            }
+          }
+        } finally {
+          isDeletingMovie = false
+        }
+      }
+    }
+
+  fun performMovieDelete(movie: LibraryMediaEntity) {
+    if (isDeletingMovie) return
+    scope.launch {
+      isDeletingMovie = true
+      try {
+        when (val outcome = libraryManager.deleteMovieFromDevice(movie.id)) {
+          is DeleteMovieResult.Deleted -> snack.showSnackbar("Deleted \"${movie.title}\" from device")
+          is DeleteMovieResult.Failed -> snack.showSnackbar(outcome.message)
+          is DeleteMovieResult.NeedsAuthorization -> {
+            pendingDeleteAuth = outcome
+            when {
+              outcome.mediaStoreIntentSender != null -> {
+                mediaStoreDeleteLauncher.launch(
+                  IntentSenderRequest.Builder(outcome.mediaStoreIntentSender).build(),
+                )
+              }
+              outcome.folderTreeUri != null -> {
+                folderWriteAuthLauncher.launch(outcome.folderTreeUri)
+              }
+              else -> {
+                pendingDeleteAuth = null
+                snack.showSnackbar("Write permission is required to delete \"${movie.title}\"")
+              }
+            }
+          }
+        }
+      } finally {
+        isDeletingMovie = false
+      }
+    }
+  }
+
+  pendingDeleteConfirm?.let { target ->
+    FrameDialog(
+      onDismissRequest = { pendingDeleteConfirm = null },
+      title = "Delete \"${target.title}\" from device?",
+      subtitle = "This permanently deletes the video file from your device storage. Subtitles, other files, and your watch history are kept.",
+      confirmLabel = "Delete",
+      dismissLabel = "Cancel",
+      confirmDestructive = true,
+      onConfirm = {
+        pendingDeleteConfirm = null
+        performMovieDelete(target)
+      },
+    )
+  }
 
   val filteredMovies =
     remember(allMedia, sortMode, showUnmatchedOnly) {
@@ -443,6 +581,25 @@ fun FrameLibraryTab(
                     watched = entry?.watched == true,
                     sharedElementKey = "poster-movie-${movie.tmdbId ?: movie.id}",
                     onClick = { backStack.navigateTo(movie.detailsScreen()) },
+                    onHideFromLibrary = {
+                      scope.launch {
+                        if (libraryManager.hideMovie(movie.id)) {
+                          val action =
+                            snack.showSnackbar(
+                              message = "Hidden \"${movie.title}\" from Library",
+                              actionLabel = "Undo",
+                              withDismissAction = true,
+                              duration = androidx.compose.material3.SnackbarDuration.Long,
+                            )
+                          if (action == SnackbarResult.ActionPerformed) {
+                            libraryManager.unhideMovie(movie.id)
+                          }
+                        }
+                      }
+                    },
+                    onDeleteFromDevice = {
+                      if (!isDeletingMovie) pendingDeleteConfirm = movie
+                    },
                   )
                 }
               }
@@ -710,27 +867,66 @@ fun FrameLibraryTab(
         }
       }
 
-      // Quick Resume Cinematic Capsule — positioned cleanly above Navigation Island & Music Mini-Player
+      // Dismiss scrim when Smart Resume selection surface is expanded
       AnimatedVisibility(
-        visible = showResume && controlsVisible,
+        visible = resumeChooserExpanded && showResume,
+        enter = if (reduceMotion) EnterTransition.None else fadeIn(tween(180)),
+        exit = if (reduceMotion) ExitTransition.None else fadeOut(tween(140)),
+        modifier = Modifier.fillMaxSize(),
+      ) {
+        Box(
+          modifier =
+            Modifier
+              .fillMaxSize()
+              .background(Color.Black.copy(alpha = 0.45f))
+              .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = { resumeChooserExpanded = false },
+              ),
+        )
+      }
+
+      // Smart Resume button & morphing upward chooser — matches Music Shuffle FAB placement & tokens
+      AnimatedVisibility(
+        visible = showResume && (controlsVisible || resumeChooserExpanded),
         enter =
-          if (reduceMotion) fadeIn(tween(0)) else slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(180)),
+          if (reduceMotion) {
+            EnterTransition.None
+          } else {
+            fadeIn(tween(180)) + scaleIn(initialScale = 0.88f, animationSpec = tween(200, easing = FastOutSlowInEasing))
+          },
         exit =
-          if (reduceMotion) fadeOut(tween(0)) else slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(140)),
+          if (reduceMotion) {
+            ExitTransition.None
+          } else {
+            fadeOut(tween(140)) + scaleOut(targetScale = 0.88f, animationSpec = tween(160))
+          },
         modifier =
           Modifier
             .align(Alignment.BottomEnd)
-            .padding(end = 16.dp, bottom = bottomContentPadding + 10.dp),
+            .padding(end = 16.dp, bottom = bottomContentPadding + 16.dp),
       ) {
-        if (resumableItem != null) {
-          QuickResumeCapsule(
-            item = resumableItem,
-            onClick = {
+        SmartResumeFloatingControl(
+          candidates = resumableMovies,
+          expanded = resumeChooserExpanded && resumableMovies.size > 1,
+          reduceMotion = reduceMotion,
+          onResumeButtonClick = {
+            if (resumableMovies.size == 1) {
               haptics.confirm()
-              scope.launch { libraryManager.quickResume(context) }
-            },
-          )
-        }
+              scope.launch { libraryManager.resumeMovie(context, resumableMovies.first()) }
+            } else if (resumableMovies.size > 1) {
+              haptics.tick()
+              resumeChooserExpanded = true
+            }
+          },
+          onCollapse = { resumeChooserExpanded = false },
+          onSelectCandidate = { candidate ->
+            haptics.confirm()
+            resumeChooserExpanded = false
+            scope.launch { libraryManager.resumeMovie(context, candidate) }
+          },
+        )
       }
     }
   }
@@ -841,56 +1037,229 @@ fun FrameLibraryTab(
 }
 
 @Composable
-private fun QuickResumeCapsule(
-  item: WatchProgressEntity,
+private fun SmartResumeFloatingControl(
+  candidates: List<ResumableCandidate>,
+  expanded: Boolean,
+  reduceMotion: Boolean,
+  onResumeButtonClick: () -> Unit,
+  onCollapse: () -> Unit,
+  onSelectCandidate: (ResumableCandidate) -> Unit,
+) {
+  val frameColors = FrameTheme.colors
+
+  AnimatedContent(
+    targetState = expanded,
+    contentAlignment = Alignment.BottomEnd,
+    transitionSpec = {
+      val transition =
+        if (reduceMotion) {
+          EnterTransition.None togetherWith ExitTransition.None
+        } else {
+          (fadeIn(tween(180)) + scaleIn(tween(220, easing = FastOutSlowInEasing), initialScale = 0.92f)) togetherWith
+            (fadeOut(tween(120)) + scaleOut(tween(140), targetScale = 0.95f))
+        }
+      transition.using(
+        SizeTransform(
+          clip = true,
+          sizeAnimationSpec = { _, _ ->
+            if (reduceMotion) {
+              tween(0)
+            } else {
+              spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow,
+              )
+            }
+          },
+        ),
+      )
+    },
+    label = "smart_resume_morph",
+  ) { isExpanded ->
+    if (!isExpanded) {
+      val interactionSource = remember { MutableInteractionSource() }
+      ExtendedFloatingActionButton(
+        onClick = onResumeButtonClick,
+        interactionSource = interactionSource,
+        modifier =
+          Modifier
+            .appPressFeedback(interactionSource, enabled = true, pressedScale = 0.94f, reduceMotion = reduceMotion)
+            .border(1.dp, frameColors.borderSubtle, CircleShape),
+        shape = CircleShape,
+        containerColor = frameColors.surfacePanel,
+        contentColor = frameColors.textPrimary,
+        icon = {
+          Icon(
+            imageVector = Icons.RoundedFilled.PlayArrow,
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+          )
+        },
+        text = {
+          Text(
+            text = "Resume",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+          )
+        },
+      )
+    } else {
+      Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = frameColors.surfacePanel,
+        border = BorderStroke(1.dp, frameColors.borderSubtle),
+        shadowElevation = 8.dp,
+        modifier = Modifier.widthIn(min = 264.dp, max = 336.dp),
+      ) {
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Icon(
+                imageVector = Icons.RoundedFilled.PlayArrow,
+                contentDescription = null,
+                tint = frameColors.accent,
+                modifier = Modifier.size(18.dp),
+              )
+              Text(
+                text = "Resume",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = frameColors.textPrimary,
+              )
+              Surface(
+                shape = CircleShape,
+                color = frameColors.selectedCapsule,
+              ) {
+                Text(
+                  text = candidates.size.toString(),
+                  style = MaterialTheme.typography.labelSmall,
+                  fontWeight = FontWeight.SemiBold,
+                  color = frameColors.textSecondary,
+                  modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                )
+              }
+            }
+            IconButton(
+              onClick = onCollapse,
+              modifier = Modifier.size(34.dp),
+            ) {
+              Icon(
+                imageVector = Icons.RoundedFilled.Close,
+                contentDescription = "Close resume list",
+                tint = frameColors.textSecondary,
+                modifier = Modifier.size(18.dp),
+              )
+            }
+          }
+
+          HorizontalDivider(color = frameColors.divider)
+
+          LazyColumn(
+            modifier = Modifier.fillMaxWidth().heightIn(max = 310.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            items(candidates, key = { it.progress.mediaKey }) { candidate ->
+              SmartResumeCandidateRow(
+                candidate = candidate,
+                onClick = { onSelectCandidate(candidate) },
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun SmartResumeCandidateRow(
+  candidate: ResumableCandidate,
   onClick: () -> Unit,
 ) {
-  val interactionSource = remember { MutableInteractionSource() }
-  val reduceMotion = AppMotion.shouldReduceMotion()
-  FrameAdaptiveGlassSurface(
-    shape = CircleShape,
-    containerColor = MaterialTheme.colorScheme.primaryContainer,
-    borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-    modifier =
-      Modifier
-        .appPressFeedback(interactionSource, enabled = true, pressedScale = 0.94f, reduceMotion = reduceMotion)
-        .clickable(
-          interactionSource = interactionSource,
-          indication = null,
-          onClickLabel = "Resume ${item.title}",
-          onClick = onClick,
-        ),
+  val frameColors = FrameTheme.colors
+  val entry = candidate.progress
+  val media = candidate.media
+  val title = media?.title?.takeIf(String::isNotBlank) ?: entry.title
+  val posterPath = media?.posterPath ?: entry.posterPath
+  val progress = entry.posterProgress()
+  val remainingText = FrameVideoWidgetSelector.formatRemainingTime(entry.positionMs, entry.durationMs)
+  val progressPercent = FrameVideoWidgetSelector.computeProgressPercent(entry.positionMs, entry.durationMs)
+  val subtitle =
+    when {
+      remainingText.isNotBlank() -> remainingText
+      progressPercent > 0 -> "$progressPercent% watched"
+      else -> "In progress"
+    }
+
+  Surface(
+    onClick = onClick,
+    shape = RoundedCornerShape(14.dp),
+    color = frameColors.surfaceSecondary,
+    border = BorderStroke(1.dp, frameColors.borderSubtle.copy(alpha = 0.7f)),
+    modifier = Modifier.fillMaxWidth(),
   ) {
     Row(
-      modifier = Modifier.padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       FrameAsyncImage(
-        url = FrameTmdbClient.posterUrl(item.posterPath, "w154") ?: FrameTmdbClient.backdropUrl(item.backdropPath, "w300"),
-        localUri = item.documentUri,
-        contentDescription = item.title,
-        modifier = Modifier.size(width = 28.dp, height = 38.dp).clip(RoundedCornerShape(10.dp)),
+        url = FrameTmdbClient.posterUrl(posterPath, "w154") ?: FrameTmdbClient.backdropUrl(entry.backdropPath, "w300"),
+        localUri = candidate.resolvedUri,
+        contentDescription = title,
+        modifier = Modifier.width(38.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(7.dp)),
+        placeholderContent = { FrameMark(Modifier.size(18.dp)) },
       )
-      Text(
-        text = "Resume",
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onPrimaryContainer,
-        maxLines = 1,
-      )
+      Column(
+        modifier = Modifier.weight(1f),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+      ) {
+        Text(
+          text = title,
+          style = MaterialTheme.typography.bodyMedium,
+          fontWeight = FontWeight.Medium,
+          color = frameColors.textPrimary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+          text = subtitle,
+          style = MaterialTheme.typography.labelSmall,
+          color = frameColors.textSecondary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        if (progress != null && progress > 0f) {
+          LinearProgressIndicator(
+            progress = { progress },
+            modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape),
+            color = frameColors.progressActive,
+            trackColor = frameColors.progressTrack,
+          )
+        }
+      }
       Box(
         modifier =
           Modifier
-            .size(26.dp)
+            .size(32.dp)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primary),
+            .background(frameColors.selectedCapsule),
         contentAlignment = Alignment.Center,
       ) {
         Icon(
           imageVector = Icons.RoundedFilled.PlayArrow,
-          contentDescription = null,
-          tint = MaterialTheme.colorScheme.onPrimary,
+          contentDescription = "Resume $title",
+          tint = frameColors.accent,
           modifier = Modifier.size(16.dp),
         )
       }

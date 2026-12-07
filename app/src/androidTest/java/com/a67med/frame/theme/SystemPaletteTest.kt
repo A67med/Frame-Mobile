@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
+import androidx.core.graphics.ColorUtils
 import androidx.test.core.app.ActivityScenario
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
@@ -18,10 +19,10 @@ import app.gyrolet.mpvrx.preferences.AppearancePreferences
 import app.gyrolet.mpvrx.preferences.preference.AndroidPreferenceStore
 import app.gyrolet.mpvrx.ui.player.controls.components.playerButtonColorScheme
 import app.gyrolet.mpvrx.ui.theme.AppTheme
-import app.gyrolet.mpvrx.ui.theme.DarkMode
 import app.gyrolet.mpvrx.ui.theme.MpvrxTheme
 import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.koin.core.context.GlobalContext
 
@@ -40,15 +41,23 @@ class SystemPaletteTest {
     val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
     val store = AndroidPreferenceStore(context, prefs)
     try {
+      // Fresh install defaults to the branded Frame theme.
+      assertEquals(AppTheme.FrameBrand, AppearancePreferences(store, context).appTheme.get())
+
       val presets = AppTheme.entries.filterNot { it.isDynamic }
-      assertEquals(listOf("Frame Black"), presets.map { context.getString(it.titleRes) })
+      assertEquals(listOf("Frame", "Frame Black"), presets.map { context.getString(it.titleRes) })
+
+      // Existing persisted Frame Black ("Frame") selection is preserved across upgrade/restart.
+      prefs.edit().putString("app_theme", AppTheme.Frame.name).commit()
+      assertEquals(AppTheme.Frame, AppearancePreferences(AndroidPreferenceStore(context, prefs), context).appTheme.get())
+
       for (obsolete in listOf("CinemaLaLaLand", "ClassicDracula", "ArcticBloom", "VerdantAtelier", "Dune", "unknown")) {
         prefs.edit().putString("app_theme", obsolete).putInt("frame_theme_corner_radius_dp", 19).commit()
-        assertEquals(AppTheme.Frame, AppearancePreferences(store, context).appTheme.get())
-        assertEquals("Frame", prefs.getString("app_theme", null))
+        assertEquals(AppTheme.FrameBrand, AppearancePreferences(store, context).appTheme.get())
+        assertEquals(AppTheme.FrameBrand.name, prefs.getString("app_theme", null))
         assertEquals(19, prefs.getInt("frame_theme_corner_radius_dp", 0))
       }
-      for (preset in presets) {
+      for (preset in AppTheme.entries) {
         AppearancePreferences(store, context).appTheme.set(preset)
         assertEquals(preset, AppearancePreferences(AndroidPreferenceStore(context, prefs), context).appTheme.get())
       }
@@ -79,18 +88,15 @@ class SystemPaletteTest {
   }
 
   @Test fun appAndPlayerUseTheActiveSystemAccents() {
-    val darkAccent = systemAccent(200)
-    val lightAccent = systemAccent(600)
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val darkSystemAccent = systemAccent(200)
     ActivityScenario.launch(MainActivity::class.java).use { scenario ->
       val prefs = GlobalContext.get().get<AppearancePreferences>()
       val previousTheme = prefs.appTheme.get()
       val previousCustom = prefs.selectedCustomThemeName.get()
-      val previousMode = prefs.darkMode.get()
-      val previousAmoled = prefs.amoledMode.get()
       val actual = AtomicReference<List<Int>>()
       try {
         prefs.selectedCustomThemeName.set("")
-        prefs.appTheme.set(AppTheme.Dynamic)
         scenario.onActivity { activity ->
           val probe = ComposeView(activity).apply {
             setContent {
@@ -106,25 +112,41 @@ class SystemPaletteTest {
           }
           activity.addContentView(probe, ViewGroup.LayoutParams(1, 1))
         }
-        for ((mode, amoled) in listOf(DarkMode.Light to false, DarkMode.Dark to false, DarkMode.Dark to true)) {
-          prefs.darkMode.set(mode)
-          prefs.amoledMode.set(amoled)
-          val accent = if (mode == DarkMode.Light) lightAccent else darkAccent
-          val expected = listOf(accent, accent, darkAccent)
+
+        // 1. Frame (branded default): warm amber accent on deep cinema slate background.
+        // 2. Frame Black: pure white accent on AMOLED black background.
+        // 3. Material You: system dynamic dark accent (contrast-ensured) on AMOLED black background.
+        val cases =
+          listOf(
+            Triple(AppTheme.FrameBrand, FrameBrandTokens.Accent.toArgb(), FrameBrandTokens.Background.toArgb()),
+            Triple(AppTheme.Frame, FrameBlackTokens.TextPrimary.toArgb(), Color.BLACK),
+            Triple(AppTheme.Dynamic, resolveFrameColors(context, AppTheme.Dynamic).accent.toArgb(), Color.BLACK),
+          )
+
+        for ((theme, expectedAccent, expectedSurface) in cases) {
+          prefs.appTheme.set(theme)
+          val expected = listOf(expectedAccent, expectedAccent, expectedAccent, expectedSurface)
           val deadline = SystemClock.elapsedRealtime() + 6000
           do {
-            val colors = actual.get()
-            if (colors?.take(3) == expected && (!amoled || colors.last() == Color.BLACK)) break
+            if (actual.get() == expected) break
             SystemClock.sleep(25)
           } while (SystemClock.elapsedRealtime() < deadline)
-          assertEquals("System accents in $mode, AMOLED=$amoled", expected, actual.get()?.take(3))
-          if (amoled) assertEquals(Color.BLACK, actual.get().last())
+          assertEquals("Resolved palette for $theme", expected, actual.get())
+        }
+
+        // Verify Material You accent is genuinely derived from Android's system dark accent and meets contrast >= 4.5:1.
+        val resolvedDynamic = resolveFrameColors(context, AppTheme.Dynamic).accent.toArgb()
+        val panelArgb = FrameBlackTokens.SurfacePanel.toArgb()
+        assertTrue(
+          "Dynamic accent must meet 4.5:1 contrast against SurfacePanel",
+          ColorUtils.calculateContrast(resolvedDynamic, panelArgb) >= 4.5,
+        )
+        if (ColorUtils.calculateContrast(darkSystemAccent, panelArgb) >= 4.5) {
+          assertEquals("Material You uses system_accent1_200 directly when contrast is sufficient", darkSystemAccent, resolvedDynamic)
         }
       } finally {
         prefs.appTheme.set(previousTheme)
         prefs.selectedCustomThemeName.set(previousCustom)
-        prefs.darkMode.set(previousMode)
-        prefs.amoledMode.set(previousAmoled)
       }
     }
   }

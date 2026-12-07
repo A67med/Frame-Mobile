@@ -78,6 +78,7 @@ data class LibraryMediaEntity(
   val genresCsv: String = "",
   val castJson: String = "[]",
   val available: Boolean = true,
+  @ColumnInfo(defaultValue = "0") val hidden: Boolean = false,
   val matchedManually: Boolean = false,
   val addedAt: Long = System.currentTimeMillis(),
   val updatedAt: Long = System.currentTimeMillis(),

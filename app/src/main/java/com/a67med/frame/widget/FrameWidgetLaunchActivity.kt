@@ -94,6 +94,8 @@ class FrameWidgetLaunchActivity : Activity() {
     }
 
     if (history != null && history.mediaKey.startsWith("direct:")) {
+      val hiddenUris = withContext(Dispatchers.IO) { libraryDao.getHiddenDocumentUris().toSet() }
+      if (history.documentUri in hiddenUris) return false
       val uri = history.documentUri.toUri()
       val canRead =
         withContext(Dispatchers.IO) {

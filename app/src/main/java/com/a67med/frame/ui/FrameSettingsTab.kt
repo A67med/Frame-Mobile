@@ -47,6 +47,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -98,6 +99,7 @@ import app.gyrolet.mpvrx.ui.utils.navigateTo
 import app.gyrolet.mpvrx.ui.utils.popSafely
 import com.a67med.frame.core.FrameImageCache
 import com.a67med.frame.core.FramePreferences
+import com.a67med.frame.data.LibraryDao
 import com.a67med.frame.data.RadarCacheDao
 import com.a67med.frame.theme.FrameDialog
 import com.a67med.frame.theme.FrameDivider
@@ -140,11 +142,13 @@ fun FrameSettingsTab(
   val frameColors = FrameTheme.colors
   val framePrefs = koinInject<FramePreferences>()
   val appearancePrefs = koinInject<AppearancePreferences>()
+  val libraryDao = koinInject<LibraryDao>()
   val radarCacheDao = koinInject<RadarCacheDao>()
   val settingsManager = koinInject<app.gyrolet.mpvrx.preferences.SettingsManager>()
   val recovery = koinInject<app.gyrolet.mpvrx.database.repository.SecureFolderRepository>()
 
   val appTheme by appearancePrefs.appTheme.collectAsState()
+  val hiddenMovieCount by libraryDao.observeHiddenMovieCount().collectAsState(initial = 0)
   val navBarStyle by framePrefs.navBarStyle.collectAsState()
   val offlineOnly by framePrefs.offlineModeOnly.collectAsState()
   val autoScan by framePrefs.autoScanOnLaunch.collectAsState()
@@ -169,7 +173,12 @@ fun FrameSettingsTab(
   LaunchedEffect(Unit) { updateCacheSize() }
   LaunchedEffect(recovery) { pendingRecovery = recovery.pending(context) }
 
-  val appearanceLabel = if (appTheme == AppTheme.Dynamic) "Material You" else "Frame Black"
+  val appearanceLabel =
+    when (appTheme) {
+      AppTheme.FrameBrand -> "Frame"
+      AppTheme.Frame -> "Frame Black"
+      AppTheme.Dynamic -> "Material You"
+    }
   val navLabel = if (navBarStyle == FrameNavBarStyle.NAVIGATION_ISLAND) "Navigation Island" else "Navigation Bar"
   val cacheSubtitle =
     artworkSize?.let {
@@ -204,6 +213,18 @@ fun FrameSettingsTab(
               title = "Video source folders",
               subtitle = "Choose and exclude folders for movies and TV shows",
               action = { backStack.navigateTo(FrameSourceFoldersScreen) },
+            ),
+            SettingsRowModel(
+              id = "hidden_movies",
+              icon = Icons.RoundedFilled.VisibilityOff,
+              title = "Hidden Movies",
+              subtitle =
+                when (hiddenMovieCount) {
+                  0 -> "No hidden movies"
+                  1 -> "1 hidden movie · restore anytime"
+                  else -> "$hiddenMovieCount hidden movies · restore anytime"
+                },
+              action = { backStack.navigateTo(FrameHiddenMoviesScreen) },
             ),
             SettingsRowModel(
               id = "auto_scan",
@@ -498,7 +519,7 @@ fun FrameSettingsTab(
                 framePrefs.musicDynamicAlbumColors.set(false)
                 framePrefs.showMusicTab.set(true)
                 framePrefs.showRadarTab.set(true)
-                appearancePrefs.appTheme.set(AppTheme.Frame)
+                appearancePrefs.appTheme.set(AppTheme.FrameBrand)
               }.fold({ "Settings reset to defaults" }, { "Could not reset settings" })
             }
           FrameVideoWidgetUpdater.requestUpdateAll(context)
@@ -596,6 +617,7 @@ internal enum class FrameSettingsSearchAction {
   OPEN_MUSIC_SETTINGS,
   OPEN_AUDIO_PREFS,
   OPEN_VIDEO_FOLDERS,
+  OPEN_HIDDEN_MOVIES,
   OPEN_PLAYER_PREFS,
   OPEN_DECODER_PREFS,
   OPEN_GESTURE_PREFS,
@@ -628,14 +650,14 @@ internal data class FrameSettingsCatalogEntry(
 internal object FrameSettingsSearchCatalog {
   val quickSuggestions: List<String> =
     listOf(
+      "Frame",
       "Frame Black",
       "Material You",
+      "Hidden Movies",
       "Navigation",
       "AI subtitles",
       "Music folders",
-      "Dynamic album",
       "Equalizer",
-      "Gestures",
       "TMDB",
     )
 
@@ -643,10 +665,10 @@ internal object FrameSettingsSearchCatalog {
     listOf(
       FrameSettingsCatalogEntry(
         id = "appearance_mode",
-        title = "Appearance (Frame Black & Material You)",
-        subtitle = "Switch between Frame Black default and dynamic Material You accents",
+        title = "Appearance (Frame, Frame Black & Material You)",
+        subtitle = "Switch between Frame, Frame Black AMOLED, and dynamic Material You accents",
         section = "General",
-        keywords = listOf("appearance", "theme", "frame black", "amoled", "dark", "material you", "dynamic", "color", "accent"),
+        keywords = listOf("appearance", "theme", "frame", "frame black", "amber", "amoled", "dark", "material you", "dynamic", "color", "accent"),
         action = FrameSettingsSearchAction.OPEN_GENERAL_SETTINGS,
       ),
       FrameSettingsCatalogEntry(
@@ -696,6 +718,14 @@ internal object FrameSettingsSearchCatalog {
         section = "Library",
         keywords = listOf("video", "folders", "movies", "shows", "exclude", "library", "storage"),
         action = FrameSettingsSearchAction.OPEN_VIDEO_FOLDERS,
+      ),
+      FrameSettingsCatalogEntry(
+        id = "hidden_movies",
+        title = "Hidden Movies",
+        subtitle = "View and restore movies hidden from your Library",
+        section = "Library",
+        keywords = listOf("hidden", "hide", "unhide", "restore", "movies", "library"),
+        action = FrameSettingsSearchAction.OPEN_HIDDEN_MOVIES,
       ),
       FrameSettingsCatalogEntry(
         id = "auto_scan",
@@ -977,6 +1007,10 @@ object FrameSettingsSearchScreen : Screen {
         FrameSettingsSearchAction.OPEN_VIDEO_FOLDERS -> {
           keyboard?.hide()
           backStack.navigateTo(FrameSourceFoldersScreen)
+        }
+        FrameSettingsSearchAction.OPEN_HIDDEN_MOVIES -> {
+          keyboard?.hide()
+          backStack.navigateTo(FrameHiddenMoviesScreen)
         }
         FrameSettingsSearchAction.OPEN_PLAYER_PREFS -> {
           keyboard?.hide()
@@ -1373,7 +1407,7 @@ object FrameSettingsSearchScreen : Screen {
                   framePrefs.musicDynamicAlbumColors.set(false)
                   framePrefs.showMusicTab.set(true)
                   framePrefs.showRadarTab.set(true)
-                  appearancePrefs.appTheme.set(AppTheme.Frame)
+                  appearancePrefs.appTheme.set(AppTheme.FrameBrand)
                 }.fold({ "Settings reset to defaults" }, { "Could not reset settings" })
               }
             FrameVideoWidgetUpdater.requestUpdateAll(context)

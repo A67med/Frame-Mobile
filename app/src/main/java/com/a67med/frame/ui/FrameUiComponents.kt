@@ -456,6 +456,8 @@ fun FrameLocalPosterCard(
   progress: Float? = null,
   watched: Boolean = false,
   sharedElementKey: String? = null,
+  onHideFromLibrary: (() -> Unit)? = null,
+  onDeleteFromDevice: (() -> Unit)? = null,
 ) {
   val manager = koinInject<SmartLibraryManager>()
   val context = LocalContext.current
@@ -498,6 +500,29 @@ fun FrameLocalPosterCard(
             scope.launch { manager.markWatched(media) }
           },
         )
+        if (onHideFromLibrary != null) {
+          DropdownMenuItem(
+            text = { Text("Hide from Library") },
+            onClick = {
+              showMenu = false
+              onHideFromLibrary()
+            },
+          )
+        }
+        if (onDeleteFromDevice != null) {
+          DropdownMenuItem(
+            text = {
+              Text(
+                text = "Delete from device",
+                color = MaterialTheme.colorScheme.error,
+              )
+            },
+            onClick = {
+              showMenu = false
+              onDeleteFromDevice()
+            },
+          )
+        }
       }
     }
   }

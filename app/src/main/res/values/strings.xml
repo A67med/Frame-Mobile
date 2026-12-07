@@ -126,6 +126,7 @@
   <string name="video_action_mark_watched">Mark watched</string>
   <string name="video_action_mark_unwatched">Mark unwatched</string>
   <!-- Theme names -->
+  <string name="theme_frame_brand">Frame</string>
   <string name="theme_frame">Frame Black</string>
   <string name="theme_la_la_land">La La Land</string>
   <string name="theme_default">Default</string>

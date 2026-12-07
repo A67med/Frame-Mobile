@@ -182,9 +182,10 @@ class ContinueWatchingWidget : BaseFrameVideoWidgetProvider() {
     val palette = FrameWidgetRenderer.resolvePalette(context, appearancePrefs)
     val history = withContext(Dispatchers.IO) { historyDao.allHistory() }
     val available = withContext(Dispatchers.IO) { libraryDao.getAvailableMedia() }
+    val hiddenUris = withContext(Dispatchers.IO) { libraryDao.getHiddenDocumentUris().toSet() }
     val item =
       FrameVideoWidgetSelector
-        .selectContinueWatchingList(history, available, limit = 1) { uri -> canReadUri(context, uri) }
+        .selectContinueWatchingList(history, available, limit = 1, hiddenUris = hiddenUris) { uri -> canReadUri(context, uri) }
         .firstOrNull()
 
     val artwork =
@@ -260,8 +261,9 @@ class ContinueWatchingCollectionWidget : BaseFrameVideoWidgetProvider() {
     val palette = FrameWidgetRenderer.resolvePalette(context, appearancePrefs)
     val history = withContext(Dispatchers.IO) { historyDao.allHistory() }
     val available = withContext(Dispatchers.IO) { libraryDao.getAvailableMedia() }
+    val hiddenUris = withContext(Dispatchers.IO) { libraryDao.getHiddenDocumentUris().toSet() }
     val items =
-      FrameVideoWidgetSelector.selectContinueWatchingList(history, available, limit = 3) { uri ->
+      FrameVideoWidgetSelector.selectContinueWatchingList(history, available, limit = 3, hiddenUris = hiddenUris) { uri ->
         canReadUri(context, uri)
       }
 
@@ -428,7 +430,7 @@ class SurpriseMeWidget : BaseFrameVideoWidgetProvider() {
 
     val kept =
       if (!shuffle && previousId != null) {
-        available.firstOrNull { it.id == previousId && it.available && canReadUri(context, it.documentUri) }
+        available.firstOrNull { it.id == previousId && it.available && !it.hidden && canReadUri(context, it.documentUri) }
           ?.takeIf { item -> history.none { it.watched && it.documentUri == item.documentUri } }
           ?.let { chosen ->
             val year = chosen.releaseDate?.take(4) ?: chosen.parsedYear?.toString().orEmpty()

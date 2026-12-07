@@ -61,7 +61,7 @@ class AppearancePreferences(
 
 
   val darkMode = preferenceStore.getEnum("dark_mode", DarkMode.Dark)
-  val appTheme = preferenceStore.getEnum("app_theme", AppTheme.Frame)
+  val appTheme = preferenceStore.getEnum("app_theme", AppTheme.FrameBrand)
   val customTheme = preferenceStore.getString("custom_theme", "")
   val selectedCustomThemeName = preferenceStore.getString("selected_custom_theme_name", "")
   val customWallpaperUri = preferenceStore.getString(CUSTOM_WALLPAPER_URI_KEY, "")
@@ -198,10 +198,11 @@ class AppearancePreferences(
       liquidGlassEnabled.set(false)
     }
 
-    // Safely migrate any retired theme preset or custom theme to Frame Black while keeping Material You.
-    val storedTheme = preferenceStore.getString("app_theme", AppTheme.Frame.name)
+    // Safely migrate any retired theme preset or custom theme to the default Frame theme while
+    // preserving existing Frame Black ("Frame") and Material You ("Dynamic") selections.
+    val storedTheme = preferenceStore.getString("app_theme", AppTheme.FrameBrand.name)
     if (storedTheme.isSet() && AppTheme.entries.none { it.name == storedTheme.get() }) {
-      appTheme.set(AppTheme.Frame)
+      appTheme.set(AppTheme.FrameBrand)
     }
     preferenceStore.getString("frame_theme_active_id", "").delete()
     if (selectedCustomThemeName.get().isNotBlank()) {
