@@ -1,11 +1,13 @@
-/* SPDX-License-Identifier: AGPL-3.0-or-later */
+// SPDX-License-Identifier: AGPL-3.0-or-later
 package com.a67med.frame.ui
 
 import com.a67med.frame.data.LibraryMediaEntity
 import com.a67med.frame.data.LocalMediaKind
 import com.a67med.frame.library.localShowGroups
 
-internal enum class LibrarySort(val label: String) {
+internal enum class LibrarySort(
+  val label: String,
+) {
   RECENT("Recently Added"),
   TITLE("Title A–Z"),
   YEAR("Release Year"),
@@ -41,8 +43,11 @@ internal fun libraryContent(
   val groupedShows =
     run {
       val groups =
-        localShowGroups(allMedia).entries
-          .map { (key, episodes) -> Triple(key, episodes.firstOrNull { it.seriesTmdbId != null } ?: episodes.first(), episodes) }
+        localShowGroups(allMedia)
+          .entries
+          .map { (key, episodes) ->
+            Triple(key, episodes.firstOrNull { it.seriesTmdbId != null } ?: episodes.first(), episodes)
+          }
       when (sortMode) {
         LibrarySort.RECENT -> groups.sortedByDescending { (_, _, list) -> list.maxOf { it.addedAt } }
         LibrarySort.TITLE -> groups.sortedBy { (_, head, _) -> head.title.lowercase() }
@@ -61,7 +66,12 @@ internal data class HomeContent(
 
 internal fun homeContent(media: List<LibraryMediaEntity>): HomeContent {
   val shows = localShowGroups(media).values.map { episodes -> episodes.maxBy { it.addedAt } }
-  val movies = media.asSequence().filter { it.mediaKind != LocalMediaKind.EPISODE.name }.take(16).toList()
+  val movies =
+    media
+      .asSequence()
+      .filter { it.mediaKind != LocalMediaKind.EPISODE.name }
+      .take(16)
+      .toList()
   val newest = (movies + shows).sortedByDescending { it.addedAt }.take(16)
   return HomeContent(newest, media.associateBy { it.documentUri })
 }

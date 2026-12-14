@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: AGPL-3.0-or-later */
+// SPDX-License-Identifier: AGPL-3.0-or-later
 package com.a67med.frame.music
 
 import app.gyrolet.mpvrx.ui.player.PlaybackItem
@@ -13,14 +13,15 @@ import org.junit.Test
 class MusicOwnershipTest {
   @Test
   fun rapidLaunchRetainsExactShuffleAndOnlyNewestExitCanConsumeIt() {
-    val queue = PlaybackQueueState(
-      items = List(3) { PlaybackItem("track", "file:///track.mp3") },
-      currentIndex = 2,
-      repeatMode = RepeatMode.ALL,
-      shuffleEnabled = true,
-      shuffleOrder = listOf(1, 2, 0),
-      shufflePosition = 1,
-    )
+    val queue =
+      PlaybackQueueState(
+        items = List(3) { PlaybackItem("track", "file:///track.mp3") },
+        currentIndex = 2,
+        repeatMode = RepeatMode.ALL,
+        shuffleEnabled = true,
+        shuffleOrder = listOf(1, 2, 0),
+        shufflePosition = 1,
+      )
     val pending = MusicSuspension<PlaybackQueueState>()
     pending.capture(queue)
     val old = requireNotNull(pending.ticket())

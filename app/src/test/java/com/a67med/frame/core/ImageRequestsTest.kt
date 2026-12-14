@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: AGPL-3.0-or-later */
+// SPDX-License-Identifier: AGPL-3.0-or-later
 package com.a67med.frame.core
 
 import kotlinx.coroutines.async
@@ -18,36 +18,40 @@ import java.nio.file.Files
 
 class ImageRequestsTest {
   @Test
-  fun sharedDownloadSurvivesOneCancellationAndStopsAfterLastSubscriber() = runTest {
-    val requests = ImageRequests<Int>(this)
-    var calls = 0
-    suspend fun get() = requests.join("url") {
-      calls++
-      delay(50)
-      42
-    }
-    val first = async { get() }
-    val second = async { get() }
-    yield()
-    first.cancelAndJoin()
-    assertEquals(42, second.await())
-    assertEquals(1, calls)
-    var cancelled = false
-    val last = async {
-      requests.join("another") {
-        try {
-          awaitCancellation()
-        } finally {
-          cancelled = true
+  fun sharedDownloadSurvivesOneCancellationAndStopsAfterLastSubscriber() =
+    runTest {
+      val requests = ImageRequests<Int>(this)
+      var calls = 0
+
+      suspend fun get() =
+        requests.join("url") {
+          calls++
+          delay(50)
+          42
         }
-      }
+      val first = async { get() }
+      val second = async { get() }
+      yield()
+      first.cancelAndJoin()
+      assertEquals(42, second.await())
+      assertEquals(1, calls)
+      var cancelled = false
+      val last =
+        async {
+          requests.join("another") {
+            try {
+              awaitCancellation()
+            } finally {
+              cancelled = true
+            }
+          }
+        }
+      yield()
+      yield()
+      last.cancelAndJoin()
+      yield()
+      assertTrue(cancelled)
     }
-    yield()
-    yield()
-    last.cancelAndJoin()
-    yield()
-    assertTrue(cancelled)
-  }
 
   @Test
   fun rejectTruncatedEmptyOrOversizedStreamsIncludingUnknownLengths() {

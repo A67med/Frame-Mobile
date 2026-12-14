@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: AGPL-3.0-or-later */
+// SPDX-License-Identifier: AGPL-3.0-or-later
 package com.a67med.frame.ui
 
 import com.a67med.frame.data.LibraryMediaEntity
@@ -6,10 +6,19 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class LibraryContentTest {
-  private fun media(id: Int) = LibraryMediaEntity(
-    id.toLong(), 1, "uri$id", "$id.mkv", "", parsedTitle = "Film $id", title = "Film $id",
-    mediaKind = "MOVIE", addedAt = id.toLong(), tmdbId = id.takeIf { it % 2 == 0 },
-  )
+  private fun media(id: Int) =
+    LibraryMediaEntity(
+      id.toLong(),
+      1,
+      "uri$id",
+      "$id.mkv",
+      "",
+      parsedTitle = "Film $id",
+      title = "Film $id",
+      mediaKind = "MOVIE",
+      addedAt = id.toLong(),
+      tmdbId = id.takeIf { it % 2 == 0 },
+    )
 
   @Test
   fun newestShelfCombinesShowsOnceAndIndexesOlderResumeItems() {

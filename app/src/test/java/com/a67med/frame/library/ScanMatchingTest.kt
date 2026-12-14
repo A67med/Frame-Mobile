@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: AGPL-3.0-or-later */
+// SPDX-License-Identifier: AGPL-3.0-or-later
 package com.a67med.frame.library
 
 import com.a67med.frame.core.TmdbMediaSummary
@@ -31,41 +31,56 @@ class ScanMatchingTest {
   }
 
   @Test
-  fun simultaneousNegativeLookupsShareWorkAndCancellationAllowsRetry() = runTest {
-    val cache = ScanMemo<String, Int?>()
-    var calls = 0
-    val answers = List(100) {
-      async { cache.get("a") { calls++; delay(10); null } }
-    }.awaitAll()
-    assertEquals(1, calls)
-    assertEquals(100, answers.count { it == null })
-    val pending = launch { cache.get("b") { awaitCancellation() } }
-    yield()
-    pending.cancelAndJoin()
-    assertEquals(42, cache.get("b") { 42 })
-    assertEquals(42, cache.get("b") { error("duplicate") })
-  }
+  fun simultaneousNegativeLookupsShareWorkAndCancellationAllowsRetry() =
+    runTest {
+      val cache = ScanMemo<String, Int?>()
+      var calls = 0
+      val answers =
+        List(100) {
+          async {
+            cache.get("a") {
+              calls++
+              delay(10)
+              null
+            }
+          }
+        }.awaitAll()
+      assertEquals(1, calls)
+      assertEquals(100, answers.count { it == null })
+      val pending = launch { cache.get("b") { awaitCancellation() } }
+      yield()
+      pending.cancelAndJoin()
+      assertEquals(42, cache.get("b") { 42 })
+      assertEquals(42, cache.get("b") { error("duplicate") })
+    }
 
   @Test
   fun largeOverlappingListingsPreferExistingUriAndOnlyCompleteSourcesCanLoseRecords() {
     val folder = LibraryFolderEntity(1, "tree", "Movies")
     val existing = LibraryMediaEntity(10, 1, "original", "a.mp4", "", parsedTitle = "a", title = "a")
     val key = DocumentKey("provider", "0")
-    val index = ScanIndex(
-      mapOf(
-        key to listOf(existing),
-        DocumentKey("provider", "gone") to listOf(existing.copy(id = 11, folderId = 2)),
-        DocumentKey("provider", "revoked") to listOf(existing.copy(id = 12, folderId = 3)),
-      ),
-    )
-    val files = (0 until 5000).associate {
-      DocumentKey("provider", it.toString()) to LocalDocument("uri$it", "$it.mp4", "", 0, 0)
-    }
+    val index =
+      ScanIndex(
+        mapOf(
+          key to listOf(existing),
+          DocumentKey("provider", "gone") to listOf(existing.copy(id = 11, folderId = 2)),
+          DocumentKey("provider", "revoked") to listOf(existing.copy(id = 12, folderId = 3)),
+        ),
+      )
+    val files =
+      (0 until 5000).associate {
+        DocumentKey("provider", it.toString()) to LocalDocument("uri$it", "$it.mp4", "", 0, 0)
+      }
     index.include(folder.copy(id = 4), files)
     index.include(folder, files + (key to files.getValue(key).copy(uri = "original")))
     index.include(folder.copy(id = 2), emptyMap())
     assertEquals(5000, index.discovered.size)
-    assertEquals("original", index.discovered.getValue(key).second.uri)
+    assertEquals(
+      "original",
+      index.discovered
+        .getValue(key)
+        .second.uri,
+    )
     assertEquals(listOf(11L), index.missing().map { it.id }.toList())
   }
 
@@ -74,10 +89,21 @@ class ScanMatchingTest {
     val key = DocumentKey("provider", "123")
     val folder = LibraryFolderEntity(1, "tree", "Movies")
     val file = LocalDocument("uri", "new.mkv", "", 100, 120)
-    val previous = LibraryMediaEntity(
-      5, 1, "uri", "old.mkv", "", 100, 120,
-      parsedTitle = "old", title = "My match", tmdbId = 8, matchedManually = true, hidden = true,
-    )
+    val previous =
+      LibraryMediaEntity(
+        5,
+        1,
+        "uri",
+        "old.mkv",
+        "",
+        100,
+        120,
+        parsedTitle = "old",
+        title = "My match",
+        tmdbId = 8,
+        matchedManually = true,
+        hidden = true,
+      )
     val updated = prepareScanItem(key, folder, file, listOf(previous)).second
     assertEquals(previous.copy(fileName = "new.mkv"), updated)
     org.junit.Assert.assertSame(updated, prepareScanItem(key, folder, file, listOf(updated)).second)
@@ -90,10 +116,21 @@ class ScanMatchingTest {
   fun pathRenameRequiresUniqueSizeTimeFolderAndTitleEvidence() {
     val key = DocumentKey("com.android.externalstorage.documents", "old")
     val folder = LibraryFolderEntity(1, "tree", "Movies")
-    val previous = LibraryMediaEntity(
-      6, 1, "uri", "Dune.2021.mkv", "", 70000, 125,
-      parsedTitle = "Dune", title = "My match", tmdbId = 8, matchedManually = true, hidden = true,
-    )
+    val previous =
+      LibraryMediaEntity(
+        6,
+        1,
+        "uri",
+        "Dune.2021.mkv",
+        "",
+        70000,
+        125,
+        parsedTitle = "Dune",
+        title = "My match",
+        tmdbId = 8,
+        matchedManually = true,
+        hidden = true,
+      )
     val file = LocalDocument("new", "Dune (2021).mkv", "", 70000, 125)
     val newKey = key.copy(id = "new")
     val index = ScanIndex(mapOf(key to listOf(previous)))

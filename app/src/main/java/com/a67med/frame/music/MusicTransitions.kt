@@ -1,9 +1,12 @@
-/* SPDX-License-Identifier: AGPL-3.0-or-later */
+// SPDX-License-Identifier: AGPL-3.0-or-later
 package com.a67med.frame.music
 
 /** Only the latest video exit can consume a snapshot, even if URI preparation completes out of order. */
 internal class MusicSuspension<T : Any> {
-  data class Ticket<T>(val snapshot: T, val epoch: Long)
+  data class Ticket<T>(
+    val snapshot: T,
+    val epoch: Long,
+  )
 
   private var epoch = 0L
   private var snapshot: T? = null
@@ -40,7 +43,10 @@ internal class MusicFade {
   private var expectedNext: Long? = null
   private var fadingIn = false
 
-  fun begin(generation: Long, entry: Long?) {
+  fun begin(
+    generation: Long,
+    entry: Long?,
+  ) {
     if (generation == lastGeneration) return
     fadingIn = generation == lastGeneration + 1 && entry != null && entry == expectedNext
     lastGeneration = generation
@@ -52,7 +58,13 @@ internal class MusicFade {
     fadingIn = false
   }
 
-  fun gain(seconds: Int, position: Double, duration: Double, next: Long?, seeking: Boolean): Double? {
+  fun gain(
+    seconds: Int,
+    position: Double,
+    duration: Double,
+    next: Long?,
+    seeking: Boolean,
+  ): Double? {
     if (seeking || seconds <= 0 || !position.isFinite()) {
       reset()
       return null
