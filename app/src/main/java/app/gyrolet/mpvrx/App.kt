@@ -212,12 +212,14 @@ class App :
 
   override fun onTrimMemory(level: Int) {
     super.onTrimMemory(level)
+    com.a67med.frame.core.FrameImageCache.trimMemory()
     BitmapMemoryCaches.trimMemory(level)
   }
 
   @Suppress("DEPRECATION")
   override fun onLowMemory() {
     super.onLowMemory()
+    com.a67med.frame.core.FrameImageCache.trimMemory()
     BitmapMemoryCaches.trimMemory(ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
   }
 
