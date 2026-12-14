@@ -1338,6 +1338,31 @@ object PlaybackSession : MPVLib.EventObserver {
       shutdownPositionRestore?.takeIf { it.first == stableId }?.second.also { shutdownPositionRestore = null }
     }
 
+  /** Resolve the URI off-lock, then publish the original queue only if the video still owns the core. */
+  internal fun restoreMusic(
+    generation: Long,
+    expected: PlaybackQueueState,
+    snapshot: PlaybackQueueState,
+    positionSeconds: Double,
+    claim: () -> Boolean,
+  ): Long {
+    val item = snapshot.currentItem ?: return -1L
+    return load(item, initialPositionSeconds = positionSeconds) { commit ->
+      PlaybackActivityOwner.whenDetached {
+        nativeLock.withLock {
+          if (!initialized || _state.value.generation != generation || _queue.value !== expected ||
+            _state.value.surfaceAttached || _state.value.phase == PlaybackPhase.STOPPING || !claim()
+          ) {
+            return@withLock -1L
+          }
+          val loaded = commit()
+          if (loaded >= 0L) _queue.value = snapshot
+          loaded
+        }
+      }
+    }
+  }
+
   fun replaceQueue(
     items: List<PlaybackItem>,
     currentIndex: Int,

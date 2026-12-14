@@ -13,7 +13,8 @@ import app.gyrolet.mpvrx.ui.player.PlaybackSession
 import app.gyrolet.mpvrx.ui.player.declaredMediaKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import app.gyrolet.mpvrx.ui.player.PlaybackQueueReducer
+import app.gyrolet.mpvrx.ui.player.PlaybackQueueState
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -36,14 +37,9 @@ class MusicCrossfadeController(
   private val audioPreferences: AudioPreferences,
 ) {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-  private var fadeMonitorJob: Job? = null
   private var started = false
 
-  @Volatile private var baselineVolume: Double = 100.0
-  @Volatile private var isAttenuated: Boolean = false
-  @Volatile private var lastGeneration: Long = -1L
-  @Volatile private var shouldFadeInNextTrack: Boolean = false
-
+  @Synchronized
   fun start() {
     if (started) return
     started = true
@@ -61,95 +57,72 @@ class MusicCrossfadeController(
           if (phase == PlaybackPhase.UNINITIALIZED || phase == PlaybackPhase.INITIALIZING) return@collectLatest
           val enableGapless = gapless && crossfadeSec == 0
           PlaybackSession.setPropertyString("gapless-audio", if (enableGapless) "yes" else "no")
-          if (crossfadeSec == 0) restoreVolumeIfNeeded()
         }
     }
 
-    // Monitor active audio track timeline for smooth fade-out / fade-in transitions.
-    fadeMonitorJob =
-      scope.launch {
-        combine(
-          audioPreferences.musicCrossfadeSeconds.changes(),
-          PlaybackSession.state,
-        ) { crossfadeSec, state ->
-          crossfadeSec.coerceIn(0, 12) to state
-        }.collectLatest { (crossfadeSec, state) ->
-          val item = state.currentItem
-          val isAudio = item?.declaredMediaKind() == DeclaredPlaybackMediaKind.AUDIO
-          val isPlaying =
-            !state.paused &&
-              (state.phase == PlaybackPhase.READY || state.phase == PlaybackPhase.BACKGROUND)
-
-          if (crossfadeSec <= 0 || !isAudio || !isPlaying) {
-            if (!isAudio || crossfadeSec <= 0) {
-              shouldFadeInNextTrack = false
-              restoreVolumeIfNeeded()
-            }
-            return@collectLatest
-          }
-
-          val isNewGeneration = state.generation != lastGeneration
-          lastGeneration = state.generation
-          if (isNewGeneration && shouldFadeInNextTrack) {
-            shouldFadeInNextTrack = false
-            runFadeIn(crossfadeSec.toDouble())
-          } else if (isNewGeneration) {
-            restoreVolumeIfNeeded()
-          }
-
-          while (isActive) {
-            val duration = PlaybackSession.getPropertyDouble("duration") ?: 0.0
+    // collectLatest joins the previous monitor (including its volume cleanup) before starting another.
+    scope.launch {
+      val fade = MusicFade()
+      combine(
+        audioPreferences.musicCrossfadeSeconds.changes(),
+        PlaybackSession.state,
+        PlaybackSession.queue,
+      ) { seconds, state, queue ->
+        Monitor(
+          seconds.coerceIn(0, 12),
+          state.generation,
+          state.currentItem?.queueEntryId,
+          state.currentItem?.declaredMediaKind() == DeclaredPlaybackMediaKind.AUDIO,
+          state.phase,
+          state.paused,
+          queue,
+        )
+      }.distinctUntilChanged().collectLatest { monitor ->
+        val (seconds, generation, entry, audio, phase, paused, queue) = monitor
+        if (seconds == 0 || !audio || phase in setOf(PlaybackPhase.STOPPING, PlaybackPhase.ERROR, PlaybackPhase.IDLE)) {
+          fade.reset()
+          return@collectLatest
+        }
+        if (phase == PlaybackPhase.LOADING || entry != queue.currentItem?.queueEntryId) return@collectLatest
+        if (paused || phase != PlaybackPhase.READY && phase != PlaybackPhase.BACKGROUND) {
+          fade.reset()
+          return@collectLatest
+        }
+        val next = PlaybackQueueReducer.peekNext(queue)?.queueEntryId
+        fade.begin(generation, entry)
+        var baseline: Double? = null
+        try {
+          while (isActive && PlaybackSession.isCurrentGeneration(generation) && PlaybackSession.queue.value === queue) {
             val position = PlaybackSession.getPropertyDouble("time-pos") ?: 0.0
-            val hasNext =
-              PlaybackSession.hasNext() ||
-                PlaybackSession.queue.value.repeatMode != app.gyrolet.mpvrx.ui.player.RepeatMode.OFF
-
-            if (duration > crossfadeSec * 2.5 && position > 0.0 && hasNext) {
-              val remaining = duration - position
-              if (remaining in 0.05..crossfadeSec.toDouble()) {
-                if (!isAttenuated) {
-                  baselineVolume = (PlaybackSession.getPropertyDouble("volume") ?: 100.0).coerceAtLeast(10.0)
-                  isAttenuated = true
-                }
-                val fraction = (remaining / crossfadeSec.toDouble()).coerceIn(0.02, 1.0)
-                // Smooth equal-power-like curve (fraction^1.4)
-                val targetVol = (baselineVolume * Math.pow(fraction, 1.4)).coerceIn(0.0, baselineVolume)
-                PlaybackSession.setPropertyDouble("volume", targetVol)
-                shouldFadeInNextTrack = true
-                delay(65L)
-                continue
-              } else if (isAttenuated && remaining > crossfadeSec + 0.5) {
-                // User scrubbed back out of the fade-out zone -> restore immediately.
-                shouldFadeInNextTrack = false
-                restoreVolumeIfNeeded()
+            val duration = PlaybackSession.getPropertyDouble("duration") ?: 0.0
+            val seeking = PlaybackSession.getPropertyBoolean("seeking") == true
+            val gain = fade.gain(seconds, position, duration, next, seeking)
+            if (gain == null) {
+              baseline?.let { PlaybackSession.setPropertyDouble("volume", it) }
+              baseline = null
+            } else {
+              val volume = baseline ?: PlaybackSession.getPropertyDouble("volume")
+              if (volume != null && volume.isFinite() && volume >= 0.0) {
+                baseline = volume
+                PlaybackSession.setPropertyDouble("volume", volume * gain)
               }
-            } else if (isAttenuated) {
-              restoreVolumeIfNeeded()
             }
-            delay(250L)
+            delay(if (gain == null) 250L else 65L)
           }
+        } finally {
+          baseline?.let { PlaybackSession.setPropertyDouble("volume", it) }
         }
       }
-  }
-
-  private suspend fun runFadeIn(fadeSeconds: Double) {
-    val target = baselineVolume.coerceAtLeast(10.0)
-    isAttenuated = true
-    val steps = (fadeSeconds * 15).toInt().coerceIn(8, 120)
-    val stepDelayMs = ((fadeSeconds * 1000.0) / steps).toLong().coerceAtLeast(40L)
-    for (i in 1..steps) {
-      val state = PlaybackSession.state.value
-      if (state.paused || state.currentItem?.declaredMediaKind() != DeclaredPlaybackMediaKind.AUDIO) break
-      val fraction = (i.toDouble() / steps.toDouble()).coerceIn(0.0, 1.0)
-      PlaybackSession.setPropertyDouble("volume", target * Math.pow(fraction, 0.85))
-      delay(stepDelayMs)
     }
-    restoreVolumeIfNeeded()
   }
 
-  private fun restoreVolumeIfNeeded() {
-    if (!isAttenuated) return
-    isAttenuated = false
-    PlaybackSession.setPropertyDouble("volume", baselineVolume.coerceAtLeast(10.0))
-  }
+  private data class Monitor(
+    val seconds: Int,
+    val generation: Long,
+    val entry: Long?,
+    val audio: Boolean,
+    val phase: PlaybackPhase,
+    val paused: Boolean,
+    val queue: PlaybackQueueState,
+  )
 }

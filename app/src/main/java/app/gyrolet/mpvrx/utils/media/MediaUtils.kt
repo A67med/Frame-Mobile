@@ -79,6 +79,7 @@ object MediaUtils {
     startIndex: Int = 0,
   ) {
     if (queueItems.isEmpty()) return
+    com.a67med.frame.music.MusicPlaybackCoordinator.clearSuspendedSession()
     val selectedIndex = startIndex.coerceIn(queueItems.indices)
     if (userScriptRuntimeNeedsReload()) {
       val token = PreparedPlaybackLaunchStore.stage(queueItems, selectedIndex, isExplicitQueue = true)

@@ -53,6 +53,9 @@ internal object PlaybackActivityOwner {
       true
     }
 
+  fun whenDetached(action: () -> Long): Long =
+    ownershipLock.read { if (activeToken == 0L) action() else -1L }
+
   fun <T> runIfOwner(
     token: Long,
     staleValue: T,

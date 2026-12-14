@@ -712,7 +712,9 @@ class PlayerActivity :
     isSecureFolderLaunch = intent.getStringExtra("launch_source") == "secure_folder"
     // Decide whether a live background core is being adopted before native initialization can
     // change session state, then overlap MPVLib.init() with the remaining Android window setup.
-    if (!isKnownAudioLaunch(intent) && intent.action != MediaPlaybackService.ACTION_OPEN_PLAYER) {
+    if (isKnownAudioLaunch(intent)) {
+      com.a67med.frame.music.MusicPlaybackCoordinator.clearSuspendedSession()
+    } else if (intent.action != MediaPlaybackService.ACTION_OPEN_PLAYER) {
       com.a67med.frame.music.MusicPlaybackCoordinator.onVideoPlaybackStarting()
     }
     releaseDetachedBackgroundPlaybackBeforeFreshLaunch()
@@ -1985,14 +1987,14 @@ class PlayerActivity :
     // do we detach the renderer and enqueue native destruction on the dedicated worker.
     runCatching { cleanupMPV(keepBackgroundPlaybackAlive || shouldResumeSuspendedMusic, ownsPlaybackSession, pipDismissalCommitted) }
       .onFailure { e -> Log.e(TAG, "Error during MPV teardown", e) }
-    if (shouldResumeSuspendedMusic) {
-      com.a67med.frame.music.MusicPlaybackCoordinator.onVideoPlaybackFinished(applicationContext)
-    }
     if (viewModelHostAttached) {
       viewModel.detachHost(this)
       viewModelHostAttached = false
     }
     PlaybackActivityOwner.release(playbackOwnerToken)
+    if (shouldResumeSuspendedMusic) {
+      com.a67med.frame.music.MusicPlaybackCoordinator.onVideoPlaybackFinished(applicationContext)
+    }
   }
 
   private fun restorePendingPlayerHandoff(): Boolean {
@@ -6074,6 +6076,7 @@ class PlayerActivity :
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     if (isKnownAudioLaunch(intent)) {
+      com.a67med.frame.music.MusicPlaybackCoordinator.clearSuspendedSession()
       coverVideoForAudioLoad()
     } else if (intent.action != MediaPlaybackService.ACTION_OPEN_PLAYER) {
       com.a67med.frame.music.MusicPlaybackCoordinator.onVideoPlaybackStarting()

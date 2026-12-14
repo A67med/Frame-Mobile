@@ -19,7 +19,8 @@ import com.a67med.frame.core.FramePreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.koin.core.context.GlobalContext
 
@@ -45,11 +46,9 @@ object MusicPlaybackCoordinator {
 
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-  @Volatile
-  private var suspendedMusic: SuspendedMusicSession? = null
+  private val pending = MusicSuspension<SuspendedMusicSession>()
 
-  /** True if a playing music session was suspended for video playback and should resume after video ends. */
-  fun hasSuspendedMusic(): Boolean = suspendedMusic?.wasPlaying == true
+  fun hasSuspendedMusic(): Boolean = pending.hasSnapshot()
 
   /** True if the active [PlaybackSession] currently holds an audio-only music item. */
   fun isMusicSessionActive(): Boolean {
@@ -70,25 +69,28 @@ object MusicPlaybackCoordinator {
    * and pauses it cleanly so audio and video never play simultaneously.
    */
   fun onVideoPlaybackStarting() {
-    if (!isMusicSessionActive()) return
+    pending.supersede()
+    // A second video may arrive after our pause but before the first video load.
+    if (pending.hasSnapshot() || !isMusicSessionActive()) return
     val state = PlaybackSession.state.value
     val queue = PlaybackSession.queue.value
-    if (queue.items.isEmpty() || queue.currentItem == null) return
+    if (queue.currentItem == null || queue.currentItem?.queueEntryId != state.currentItem?.queueEntryId) return
 
     val isCurrentlyPlaying = !state.paused && PlaybackSession.getPropertyBoolean("pause") != true
     val position = (PlaybackSession.getPropertyDouble("time-pos") ?: 0.0).coerceAtLeast(0.0)
 
     // Only keep a resume snapshot if music was actively playing before the video interrupted it.
     if (isCurrentlyPlaying) {
-      suspendedMusic =
+      pending.capture(
         SuspendedMusicSession(
           queue = queue,
           positionSeconds = position,
           wasPlaying = true,
-        )
+        ),
+      )
       Log.d(TAG, "Suspended active music '${queue.currentItem?.title}' at ${position}s for video playback")
     } else {
-      suspendedMusic = null
+      pending.clear()
       Log.d(TAG, "Music was already paused; will not auto-resume after video playback")
     }
 
@@ -101,59 +103,56 @@ object MusicPlaybackCoordinator {
    * without continuing video in the background or Picture-in-Picture.
    */
   fun onVideoPlaybackFinished(context: Context) {
-    val snapshot = suspendedMusic ?: return
-    suspendedMusic = null
-    if (!snapshot.wasPlaying) return
-
-    val showMusic =
-      runCatching {
-        GlobalContext.get().get<FramePreferences>().showMusicTab.get()
-      }.getOrDefault(true)
-    if (!showMusic) return
-
+    val ticket = pending.ticket() ?: return
+    val snapshot = ticket.snapshot
     val currentItem = snapshot.queue.currentItem ?: return
     val appContext = context.applicationContext
-    Log.d(TAG, "Resuming suspended music '${currentItem.title}' at ${snapshot.positionSeconds}s")
-
+    val generation = PlaybackSession.state.value.generation
+    val exitingQueue = PlaybackSession.queue.value
+    val stopping = PlaybackSession.state.value.phase == PlaybackPhase.STOPPING
     scope.launch {
-      // Allow PlayerActivity teardown to settle before taking detached audio ownership.
-      delay(180L)
-      if (!PlaybackSession.isInitialized) return@launch
-      PlaybackSession.replaceQueue(
-        items = snapshot.queue.items,
-        currentIndex = snapshot.queue.currentIndex,
-        isExplicitQueue = snapshot.queue.isExplicitQueue,
-        isM3u = snapshot.queue.isM3u,
-      )
-      PlaybackSession.setRepeatMode(snapshot.queue.repeatMode)
-      if (snapshot.queue.shuffleEnabled) {
-        PlaybackSession.setShuffleEnabled(true)
-      }
-      PlaybackSession.load(
-        item = currentItem,
-        restoreSavedPosition = false,
-        initialPositionSeconds = snapshot.positionSeconds.takeIf { it > 1.0 },
-      )
-      PlaybackSession.setPropertyBoolean("pause", false)
-      PlaybackSession.markBackground()
-      app.gyrolet.mpvrx.ui.browser.NavigationBarState.isMiniPlayerVisible = true
-      val intent =
-        Intent(appContext, MediaPlaybackService::class.java).apply {
-          putExtra("media_identifier", currentItem.stableId)
-          putExtra("media_uri", currentItem.originalUri)
-          putExtra("media_title", currentItem.title)
-          putExtra("media_artist", currentItem.artist)
-          putExtra("audio_background_playback", true)
-          putExtra("is_audio", true)
+      try {
+        if (!PlaybackSession.awaitStopCompletion() || !pending.valid(ticket)) return@launch
+        val expected = if (stopping && PlaybackSession.queue.value.items.isEmpty()) PlaybackSession.queue.value else exitingQueue
+        val restored = withContext(Dispatchers.IO) {
+          PlaybackSession.restoreMusic(
+            generation, expected, snapshot.queue, snapshot.positionSeconds,
+          ) {
+            pending.consume(ticket) && GlobalContext.get().get<FramePreferences>().showMusicTab.get()
+          }
         }
-      MediaPlaybackService.startBackground(appContext, intent)
-      MediaPlaybackService.takeAudioOwnershipForDetachedPlayback()
+        if (restored < 0 || !PlaybackSession.isCurrentGeneration(restored) ||
+          app.gyrolet.mpvrx.ui.player.PlaybackActivityOwner.hasOwner.value
+        ) return@launch
+        PlaybackSession.markBackground()
+        val intent =
+          Intent(appContext, MediaPlaybackService::class.java).apply {
+            putExtra("media_identifier", currentItem.stableId)
+            putExtra("media_uri", currentItem.originalUri)
+            putExtra("media_title", currentItem.title)
+            putExtra("media_artist", currentItem.artist)
+            putExtra("audio_background_playback", true)
+            putExtra("is_audio", true)
+          }
+        if (MediaPlaybackService.startBackground(appContext, intent)) {
+          app.gyrolet.mpvrx.ui.browser.NavigationBarState.isMiniPlayerVisible = true
+          MediaPlaybackService.takeAudioOwnershipForDetachedPlayback()
+        } else if (PlaybackSession.isCurrentGeneration(restored)) {
+          PlaybackSession.setPropertyBoolean("pause", true)
+        }
+      } catch (cancelled: CancellationException) {
+        throw cancelled
+      } catch (error: Exception) {
+        Log.e(TAG, "Unable to restore suspended music", error)
+      } finally {
+        pending.consume(ticket)
+      }
     }
   }
 
   /** Clears any pending music resume snapshot (e.g. when the user explicitly stops music). */
   fun clearSuspendedSession() {
-    suspendedMusic = null
+    pending.clear()
   }
 
   /**
@@ -161,7 +160,7 @@ object MusicPlaybackCoordinator {
    * Preserves all stored music folders, playlists, favorites, and preferences.
    */
   fun disableActiveMusic(context: Context) {
-    suspendedMusic = null
+    pending.clear()
     if (isMusicSessionActive()) {
       Log.d(TAG, "Music tab hidden — stopping active music playback")
       PlaybackSession.setPropertyBoolean("pause", true)

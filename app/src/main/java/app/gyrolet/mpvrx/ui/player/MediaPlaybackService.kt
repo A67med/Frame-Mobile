@@ -1029,6 +1029,7 @@ class MediaPlaybackService :
     when (gesturePreferences.mediaPlayGesture.get()) {
       SingleActionGesture.PlayPause -> {
         if (shouldPlay && !PlaybackSession.state.value.surfaceAttached && !takeAudioOwnership(reclaim = true)) return
+        if (!shouldPlay && notificationIsAudio) com.a67med.frame.music.MusicPlaybackCoordinator.clearSuspendedSession()
         PlaybackSession.setPropertyBoolean("pause", !shouldPlay)
         refreshTransportControls()
       }
@@ -1208,6 +1209,7 @@ class MediaPlaybackService :
     if (!canHandleTransportAction()) return
     val shouldPlay = PlaybackSession.getPropertyBoolean("pause") != false
     if (shouldPlay && !PlaybackSession.state.value.surfaceAttached && !takeAudioOwnership(reclaim = true)) return
+    if (!shouldPlay && notificationIsAudio) com.a67med.frame.music.MusicPlaybackCoordinator.clearSuspendedSession()
     paused = !shouldPlay
     PlaybackSession.setPropertyBoolean("pause", paused)
     refreshTransportControls()
@@ -1304,14 +1306,20 @@ class MediaPlaybackService :
             if (!canHandleDetachedTransport() || !PlaybackSession.isCurrentGeneration(expectedGeneration) ||
               PlaybackQueueReducer.peekNext(PlaybackSession.queue.value)?.queueEntryId != next.queueEntryId
             ) return@launch
-            if (!available || !playNextFromSession()) stopPlaybackAndService()
+            if (!available || !playNextFromSession()) finishDetachedPlayback()
           }
         } else if (!playNextFromSession()) {
-          stopPlaybackAndService()
+          finishDetachedPlayback()
         }
       }
-      else -> stopPlaybackAndService()
+      else -> finishDetachedPlayback()
     }
+  }
+
+  private fun finishDetachedPlayback() {
+    val resumeMusic = !notificationIsAudio && com.a67med.frame.music.MusicPlaybackCoordinator.hasSuspendedMusic()
+    stopPlaybackAndService()
+    if (resumeMusic) com.a67med.frame.music.MusicPlaybackCoordinator.onVideoPlaybackFinished(applicationContext)
   }
 
   private fun setupMediaSession() {
@@ -2162,6 +2170,7 @@ class MediaPlaybackService :
     }
     // Clearing mpvRx from Recents ends its background playback, music as well as video.
     Log.d(TAG, "Task removed - ending playback")
+    com.a67med.frame.music.MusicPlaybackCoordinator.clearSuspendedSession()
     savePlaybackStateBeforeTaskRemoval()
     if (::mediaSession.isInitialized && !mpvAccessReleased) {
       stopPlaybackAndService(force = true)
