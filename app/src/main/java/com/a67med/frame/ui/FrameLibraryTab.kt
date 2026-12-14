@@ -72,6 +72,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -116,7 +117,6 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import com.a67med.frame.theme.FrameDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -142,9 +142,8 @@ fun FrameLibraryTab(
   val series by remember(libraryDao) { libraryDao.observeAllSeries() }.collectAsState(initial = emptyList())
   val seriesById = remember(series) { series.associateBy { it.tmdbId } }
   val history by remember(watchHistoryDao) { watchHistoryDao.observeHistory() }.collectAsState(initial = emptyList())
-  val scanning by remember(libraryManager) {
-    libraryManager.scanState.map { it.isScanning }
-  }.collectAsState(initial = libraryManager.scanState.value.isScanning)
+  val scan = libraryManager.scanState.collectAsState()
+  val scanning by remember(scan) { derivedStateOf { scan.value.isScanning } }
   val progressByUri = remember(history) { history.associateBy { it.documentUri } }
 
   var sortMode by rememberSaveable { mutableStateOf(LibrarySort.RECENT) }

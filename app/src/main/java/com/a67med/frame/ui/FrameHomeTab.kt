@@ -51,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -94,9 +95,9 @@ fun FrameHomeTab(
     library.observeAvailableMedia().map(::homeContent).flowOn(Dispatchers.Default)
   }.collectAsState(initial = null)
   val unfinished by remember(manager) { manager.observeContinueWatching() }.collectAsState(initial = emptyList())
-  val scan by remember(manager) {
-    manager.scanState.map { it.copy(statusMessage = "", scannedCount = 0, matchedCount = 0) }
-  }.collectAsState(initial = manager.scanState.value)
+  val scan = manager.scanState.collectAsState()
+  val scanning by remember(scan) { derivedStateOf { scan.value.isScanning } }
+  val scanError by remember(scan) { derivedStateOf { scan.value.lastError } }
   val spacing = rememberFrameSpacingScale()
   var streamDialog by remember { mutableStateOf(false) }
 
@@ -153,7 +154,7 @@ fun FrameHomeTab(
           Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow)
             .padding(start = 20.dp, end = 20.dp, top = topInset + 80.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (mediaState == null || scan.isScanning) {
+            if (mediaState == null || scanning) {
               LinearProgressIndicator(Modifier.fillMaxWidth())
             } else {
               Text("Start your library", style = MaterialTheme.typography.headlineMedium)
@@ -203,11 +204,11 @@ fun FrameHomeTab(
         }
       }
     }
-    if (scan.isScanning || scan.lastError != null) {
+    if (scanning || scanError != null) {
       item {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-          if (scan.isScanning) LinearProgressIndicator(Modifier.fillMaxWidth())
-          scan.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+          if (scanning) LinearProgressIndicator(Modifier.fillMaxWidth())
+          scanError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         }
       }
     }
