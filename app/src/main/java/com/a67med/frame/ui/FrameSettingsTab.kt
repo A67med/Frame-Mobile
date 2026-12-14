@@ -148,7 +148,7 @@ fun FrameSettingsTab(
   val recovery = koinInject<app.gyrolet.mpvrx.database.repository.SecureFolderRepository>()
 
   val appTheme by appearancePrefs.appTheme.collectAsState()
-  val hiddenMovieCount by libraryDao.observeHiddenMovieCount().collectAsState(initial = 0)
+  val hiddenMovieCount by remember(libraryDao) { libraryDao.observeHiddenMovieCount() }.collectAsState(initial = 0)
   val navBarStyle by framePrefs.navBarStyle.collectAsState()
   val offlineOnly by framePrefs.offlineModeOnly.collectAsState()
   val autoScan by framePrefs.autoScanOnLaunch.collectAsState()

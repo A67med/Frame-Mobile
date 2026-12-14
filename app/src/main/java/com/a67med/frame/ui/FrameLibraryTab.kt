@@ -108,23 +108,19 @@ import com.a67med.frame.core.FrameAsyncImage
 import com.a67med.frame.core.FrameTmdbClient
 import com.a67med.frame.data.LibraryDao
 import com.a67med.frame.data.LibraryMediaEntity
-import com.a67med.frame.data.LocalMediaKind
 import com.a67med.frame.data.WatchHistoryDao
 import com.a67med.frame.library.DeleteMovieResult
 import com.a67med.frame.library.FramePlaybackSync
 import com.a67med.frame.library.SmartLibraryManager
-import com.a67med.frame.library.localShowGroups
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import com.a67med.frame.theme.FrameDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
-
-private enum class LibrarySort(val label: String) {
-  RECENT("Recently Added"),
-  TITLE("Title A–Z"),
-  YEAR("Release Year"),
-  RATING("Rating"),
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -142,16 +138,26 @@ fun FrameLibraryTab(
   val watchHistoryDao = koinInject<WatchHistoryDao>()
   val libraryManager = koinInject<SmartLibraryManager>()
 
-  val allMedia by libraryDao.observeAvailableMedia().collectAsState(initial = emptyList())
-  val folders by libraryDao.observeFolders().collectAsState(initial = emptyList())
-  val series by libraryDao.observeAllSeries().collectAsState(initial = emptyList())
+  val folders by remember(libraryDao) { libraryDao.observeFolders() }.collectAsState(initial = emptyList())
+  val series by remember(libraryDao) { libraryDao.observeAllSeries() }.collectAsState(initial = emptyList())
   val seriesById = remember(series) { series.associateBy { it.tmdbId } }
-  val history by watchHistoryDao.observeHistory().collectAsState(initial = emptyList())
-  val scanState by libraryManager.scanState.collectAsState()
+  val history by remember(watchHistoryDao) { watchHistoryDao.observeHistory() }.collectAsState(initial = emptyList())
+  val scanning by remember(libraryManager) {
+    libraryManager.scanState.map { it.isScanning }
+  }.collectAsState(initial = libraryManager.scanState.value.isScanning)
   val progressByUri = remember(history) { history.associateBy { it.documentUri } }
 
   var sortMode by rememberSaveable { mutableStateOf(LibrarySort.RECENT) }
   var showUnmatchedOnly by rememberSaveable { mutableStateOf(false) }
+
+  val content by remember(libraryDao) {
+    combine(
+      libraryDao.observeAvailableMedia(),
+      snapshotFlow { sortMode to showUnmatchedOnly },
+    ) { media, (sort, unmatched) ->
+      libraryContent(media, sort, unmatched)
+    }.flowOn(Dispatchers.Default)
+  }.collectAsState(initial = LibraryContent())
 
   val sync = koinInject<FramePlaybackSync>()
   val resumableMovies by remember(libraryManager) { libraryManager.observeResumableMovies() }.collectAsState(initial = emptyList())
@@ -388,32 +394,8 @@ fun FrameLibraryTab(
     )
   }
 
-  val filteredMovies =
-    remember(allMedia, sortMode, showUnmatchedOnly) {
-      val base =
-        allMedia
-          .filter { it.mediaKind == LocalMediaKind.MOVIE.name || it.mediaKind == LocalMediaKind.UNMATCHED.name }
-          .filter { !showUnmatchedOnly || it.tmdbId == null }
-      when (sortMode) {
-        LibrarySort.RECENT -> base.sortedByDescending { it.addedAt }
-        LibrarySort.TITLE -> base.sortedBy { it.title.lowercase() }
-        LibrarySort.YEAR -> base.sortedByDescending { it.releaseDate ?: it.parsedYear?.toString().orEmpty() }
-        LibrarySort.RATING -> base.sortedByDescending { it.voteAverage }
-      }
-    }
-
-  val groupedShows =
-    remember(allMedia, sortMode) {
-      val groups =
-        localShowGroups(allMedia).entries
-          .map { (key, episodes) -> Triple(key, episodes.firstOrNull { it.seriesTmdbId != null } ?: episodes.first(), episodes) }
-      when (sortMode) {
-        LibrarySort.RECENT -> groups.sortedByDescending { (_, _, list) -> list.maxOf { it.addedAt } }
-        LibrarySort.TITLE -> groups.sortedBy { (_, head, _) -> head.title.lowercase() }
-        LibrarySort.YEAR -> groups.sortedByDescending { (_, head, _) -> head.releaseDate.orEmpty() }
-        LibrarySort.RATING -> groups.sortedByDescending { (_, head, _) -> head.voteAverage }
-      }
-    }
+  val filteredMovies = content.movies
+  val groupedShows = content.shows
 
   val topOverlayHeight = 56.dp
   val statusTopPadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
@@ -440,7 +422,7 @@ fun FrameLibraryTab(
       ) {
         Spacer(Modifier.height(topOverlayHeight))
 
-        if (scanState.isScanning) {
+        if (scanning) {
           LinearProgressIndicator(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
           )
@@ -900,7 +882,7 @@ fun FrameLibraryTab(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
             LibrarySheetActionRow(
               icon = Icons.RoundedFilled.Refresh,
-              title = if (scanState.isScanning) "Scanning library…" else "Refresh & rescan library",
+              title = if (scanning) "Scanning library…" else "Refresh & rescan library",
               subtitle = "Detect added, moved or renamed video files and retry unmatched titles",
               onClick = {
                 showManageSheet = false

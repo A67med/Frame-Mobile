@@ -112,6 +112,9 @@ import kotlinx.serialization.json.Json
 import org.koin.compose.koinInject
 import java.util.Locale
 
+private val castJson = Json { ignoreUnknownKeys = true }
+
+
 @Serializable
 data class FrameMovieDetailScreen(
   val tmdbId: Int? = null,
@@ -128,7 +131,7 @@ data class FrameMovieDetailScreen(
     val libraryManager = koinInject<SmartLibraryManager>()
     val prefs = koinInject<FramePreferences>()
 
-    val watchHistory by watchHistoryDao.observeHistory().collectAsState(initial = emptyList())
+    val watchHistory by remember(watchHistoryDao) { watchHistoryDao.observeHistory() }.collectAsState(initial = emptyList())
     var localMedia by remember { mutableStateOf<LibraryMediaEntity?>(null) }
     var tmdbDetail by remember { mutableStateOf<TmdbMovieDetail?>(null) }
     var isLoading by remember { mutableStateOf(true) }
@@ -170,13 +173,14 @@ data class FrameMovieDetailScreen(
     val genres =
       tmdbDetail?.genres?.map { it.name }
         ?: localMedia?.genresCsv?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
-    val cast: List<TmdbCastMember> =
+    val cast = remember(tmdbDetail, localMedia?.castJson) {
       tmdbDetail?.credits?.cast?.take(15)
         ?: localMedia?.castJson?.let { raw ->
-          runCatching { Json { ignoreUnknownKeys = true }.decodeFromString<List<LocalCastSummary>>(raw) }
+          runCatching { castJson.decodeFromString<List<LocalCastSummary>>(raw) }
             .getOrNull()
             ?.map { TmdbCastMember(it.id, it.name, it.character, it.profilePath) }
         }.orEmpty()
+    }
 
     val digitalDates =
       remember(tmdbDetail) {
@@ -465,10 +469,11 @@ data class FrameSeriesDetailScreen(
     val libraryDao = koinInject<LibraryDao>()
     val tmdbClient = koinInject<FrameTmdbClient>()
     val libraryManager = koinInject<SmartLibraryManager>()
-    val localMedia by libraryDao.observeAvailableMedia().collectAsState(initial = emptyList())
-    val progress by koinInject<WatchHistoryDao>().observeHistory().collectAsState(initial = emptyList())
+    val localMedia by remember(libraryDao) { libraryDao.observeAvailableMedia() }.collectAsState(initial = emptyList())
+    val historyDao = koinInject<WatchHistoryDao>()
+    val progress by remember(historyDao) { historyDao.observeHistory() }.collectAsState(initial = emptyList())
     val byUri = remember(progress) { progress.associateBy { it.documentUri } }
-    val cachedSeries by libraryDao.observeAllSeries().collectAsState(initial = emptyList())
+    val cachedSeries by remember(libraryDao) { libraryDao.observeAllSeries() }.collectAsState(initial = emptyList())
     val filteredLocal = remember(localMedia, seriesTmdbId, localSeriesKey, localSeriesTitle) {
       val groups = localShowGroups(localMedia)
       val key = localSeriesKey ?: seriesTmdbId?.let { "tmdb:$it" }
@@ -828,7 +833,7 @@ object FrameSearchScreen : Screen {
     var searchFailed by remember { mutableStateOf(false) }
     var isSearching by remember { mutableStateOf(false) }
 
-    LaunchedEffect(query) {
+    LaunchedEffect(query.trim()) {
       searchFailed = false
       val trimmed = query.trim()
       if (trimmed.length < 2) {
@@ -839,9 +844,13 @@ object FrameSearchScreen : Screen {
       }
       isSearching = true
       onlineHits = emptyList()
+      localHits = emptyList()
+      kotlinx.coroutines.delay(100)
       localHits = libraryDao.searchLocalMedia(trimmed)
       if (tmdbClient.hasApiKey()) {
-        onlineHits = tmdbClient.searchMulti(trimmed).onFailure { searchFailed = true }.getOrNull()?.results.orEmpty().take(24)
+        kotlinx.coroutines.delay(200)
+        onlineHits = tmdbClient.searchMulti(trimmed).onFailure { searchFailed = true }.getOrNull()
+          ?.results.orEmpty().distinctBy { it.mediaType to it.id }.take(24)
       }
       isSearching = false
     }

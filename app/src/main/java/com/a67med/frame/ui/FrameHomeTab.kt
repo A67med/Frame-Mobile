@@ -71,7 +71,9 @@ import com.a67med.frame.data.LibraryDao
 import com.a67med.frame.data.LibraryMediaEntity
 import com.a67med.frame.data.LocalMediaKind
 import com.a67med.frame.library.SmartLibraryManager
-import com.a67med.frame.library.localShowGroups
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
 import com.a67med.frame.library.localShowNameKey
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -87,11 +89,14 @@ fun FrameHomeTab(
   val scope = rememberCoroutineScope()
   val library = koinInject<LibraryDao>()
   val manager = koinInject<SmartLibraryManager>()
-  val folders by library.observeFolders().collectAsState(initial = emptyList())
-  val mediaState by remember(library) { library.observeAvailableMedia() }.collectAsState(initial = null)
-  val media = mediaState.orEmpty()
+  val folders by remember(library) { library.observeFolders() }.collectAsState(initial = emptyList())
+  val mediaState by remember(library) {
+    library.observeAvailableMedia().map(::homeContent).flowOn(Dispatchers.Default)
+  }.collectAsState(initial = null)
   val unfinished by remember(manager) { manager.observeContinueWatching() }.collectAsState(initial = emptyList())
-  val scan by manager.scanState.collectAsState()
+  val scan by remember(manager) {
+    manager.scanState.map { it.copy(statusMessage = "", scannedCount = 0, matchedCount = 0) }
+  }.collectAsState(initial = manager.scanState.value)
   val spacing = rememberFrameSpacingScale()
   var streamDialog by remember { mutableStateOf(false) }
 
@@ -99,12 +104,9 @@ fun FrameHomeTab(
     if (uri != null) manager.launchPickedVideo(context, uri)
   }
 
-  val newTitles = remember(media) {
-    val shows = localShowGroups(media).values.map { episodes -> episodes.maxBy { it.addedAt } }
-    (media.filter { it.mediaKind != LocalMediaKind.EPISODE.name } + shows).sortedByDescending { it.addedAt }.take(16)
-  }
-  val featured = remember(newTitles, media, unfinished) {
-    val resume = unfinished.mapNotNull { entry -> media.firstOrNull { it.documentUri == entry.documentUri } }
+  val newTitles = mediaState?.newest.orEmpty()
+  val featured = remember(mediaState, unfinished) {
+    val resume = unfinished.mapNotNull { entry -> mediaState?.byUri?.get(entry.documentUri) }
     (resume + newTitles.sortedByDescending { it.backdropPath != null }).distinctBy { it.id }.take(5)
   }
 

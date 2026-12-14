@@ -63,6 +63,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -171,7 +172,6 @@ fun FrameMainShell() {
   var scrollDeltaAccum by remember { mutableFloatStateOf(0f) }
 
   LaunchedEffect(destination, scrollAwareNav) {
-    lastActiveDestination = destination
     scrollHidden = false
     scrollDeltaAccum = 0f
   }
@@ -179,8 +179,9 @@ fun FrameMainShell() {
   // Keep the user anchored on the same logical tab when Music or Radar visibility changes.
   LaunchedEffect(visibleDestinations) {
     val targetIndex = visibleDestinations.indexOf(lastActiveDestination).takeIf { it >= 0 } ?: 0
-    if (pager.currentPage != targetIndex) {
-      pager.scrollToPage(targetIndex)
+    if (pager.currentPage != targetIndex) pager.scrollToPage(targetIndex)
+    snapshotFlow { pager.settledPage }.collect { page ->
+      visibleDestinations.getOrNull(page)?.let { lastActiveDestination = it }
     }
   }
 

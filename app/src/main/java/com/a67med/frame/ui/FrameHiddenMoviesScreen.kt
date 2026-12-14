@@ -77,8 +77,8 @@ object FrameHiddenMoviesScreen : Screen {
     val watchHistoryDao = koinInject<WatchHistoryDao>()
     val libraryManager = koinInject<SmartLibraryManager>()
 
-    val hiddenMovies by libraryDao.observeHiddenMovies().collectAsState(initial = emptyList())
-    val history by watchHistoryDao.observeHistory().collectAsState(initial = emptyList())
+    val hiddenMovies by remember(libraryDao) { libraryDao.observeHiddenMovies() }.collectAsState(initial = emptyList())
+    val history by remember(watchHistoryDao) { watchHistoryDao.observeHistory() }.collectAsState(initial = emptyList())
     val progressByUri = remember(history) { history.associateBy { it.documentUri } }
     val progressByKey = remember(history) { history.associateBy { it.mediaKey } }
     val snackbar = remember { SnackbarHostState() }
