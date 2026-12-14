@@ -11,6 +11,8 @@ import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 internal data class DocumentKey(
   val authority: String,
@@ -44,10 +46,11 @@ internal data class LocalDocument(
   val modified: Long,
 )
 
-internal fun ContentResolver.readVideos(
+internal suspend fun ContentResolver.readVideos(
   tree: Uri,
   exclusions: Set<String>,
 ): Map<DocumentKey, LocalDocument> {
+  val context = currentCoroutineContext()
   val rootKey = requireNotNull(DocumentKey.from(tree))
   val root = DocumentsContract.buildDocumentUriUsingTree(tree, rootKey.id)
   val excluded = exclusions.mapNotNull { value ->
@@ -80,6 +83,7 @@ internal fun ContentResolver.readVideos(
   val found = mutableMapOf<DocumentKey, LocalDocument>()
   pending.add(rootKey.id to "")
   while (pending.isNotEmpty()) {
+    context.ensureActive()
     val (directory, path) = pending.removeLast()
     if (!visited.add(directory)) continue
     val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, directory)
@@ -87,6 +91,7 @@ internal fun ContentResolver.readVideos(
       check(cursor.extras?.getBoolean(DocumentsContract.EXTRA_LOADING) != true &&
         cursor.extras?.getString(DocumentsContract.EXTRA_ERROR).isNullOrEmpty()) { "Folder listing is incomplete" }
       while (cursor.moveToNext()) {
+        context.ensureActive()
         val id = checkNotNull(cursor.getString(0))
         val name = checkNotNull(cursor.getString(1))
         val key = DocumentKey(rootKey.authority, id)

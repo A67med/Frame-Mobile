@@ -34,7 +34,12 @@ import com.a67med.frame.data.WatchHistoryDao
 import com.a67med.frame.data.WatchProgressEntity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -95,6 +100,7 @@ class SmartLibraryManager(
   val scanState: StateFlow<LibraryScanState> = _scanState.asStateFlow()
 
 
+  private val matchMisses = java.util.concurrent.ConcurrentHashMap<ScanQuery, Long>()
   private var lastScanFinished = 0L
   private val resolver get() = context.contentResolver
   private val readGrant = Intent.FLAG_GRANT_READ_URI_PERMISSION
@@ -220,8 +226,8 @@ class SmartLibraryManager(
         val failed = mutableListOf<String>()
         try {
           val existing = libraryDao.getAllMedia().groupBy { DocumentKey.from(it.documentUri.toUri()) }
-          val discovered = linkedMapOf<DocumentKey, Pair<LibraryFolderEntity, LocalDocument>>()
-          val successful = mutableSetOf<Long>()
+          val index = ScanIndex(existing)
+          val discovered = index.discovered
           val exclusions = preferences.excludedFolders.get()
           val grants = resolver.persistedUriPermissions.filter { it.isReadPermission }.map { it.uri }.toSet()
 
@@ -238,86 +244,57 @@ class SmartLibraryManager(
               if (folder.isAvailable) libraryDao.updateFolder(folder.copy(isAvailable = false))
               continue
             }
-            successful.add(folder.id)
-            for ((key, file) in files) {
-              if (key !in discovered || existing[key]?.any { it.documentUri == file.uri && it.available } == true) {
-                discovered[key] = folder to file
-              }
-            }
+            index.include(folder, files)
             if (!folder.isAvailable || folder.mediaCount != files.size || folder.lastScannedAt == 0L) {
               libraryDao.updateFolder(folder.copy(isAvailable = true, lastScannedAt = System.currentTimeMillis(), mediaCount = files.size))
             }
           }
 
-          val seriesCache = TvScanCache()
+          val cache = ScanCache()
           val canMatch = preferences.autoMatchWithTmdb.get() && tmdbClient.hasApiKey() && !preferences.offlineModeOnly.get()
-          for ((index, entry) in discovered.entries.withIndex()) {
-            currentCoroutineContext().ensureActive()
-            val (key, source) = entry
-            val (folder, file) = source
-            val candidates = existing[key].orEmpty()
-            val previous = candidates.firstOrNull { it.documentUri == file.uri }
-              ?: candidates.firstOrNull { it.available } ?: candidates.firstOrNull()
-            val metadata = candidates.firstOrNull { it.matchedManually } ?: previous
-            val path = key.takeIf { it.authority == "com.android.externalstorage.documents" }
-              ?.id?.substringAfter(':')?.substringBeforeLast('/', "")
-              ?: listOf(folder.displayName, file.relativePath).filter(String::isNotBlank).joinToString("/")
-            val parsed = MediaFilenameParser.parse(file.name, path)
-            var item = (metadata ?: LibraryMediaEntity(
-              folderId = folder.id,
-              documentUri = file.uri,
-              fileName = file.name,
-              relativePath = file.relativePath,
-              parsedTitle = parsed.title,
-              title = parsed.title,
-            )).copy(
-              id = previous?.id ?: 0,
-              folderId = folder.id,
-              documentUri = file.uri,
-              fileName = file.name,
-              relativePath = file.relativePath,
-              fileSize = file.size,
-              lastModified = file.modified,
-              available = true,
-              hidden = candidates.any { it.hidden },
-              addedAt = previous?.addedAt ?: System.currentTimeMillis(),
-            )
-            if (metadata?.tmdbId == null && metadata?.matchedManually != true) {
-              item = item.copy(
-                mediaKind = parsed.mediaKind.name,
-                parsedTitle = parsed.title,
-                parsedYear = parsed.year,
-                seasonNumber = parsed.season,
-                episodeNumber = parsed.episode,
-                title = parsed.title,
-              )
-              if (canMatch && (previous == null || forceRematchUnmatched || previous.fileSize != file.size ||
-                  previous.lastModified != file.modified || previous.fileName != file.name)) {
-                item = enrichWithTmdb(item, seriesCache)
-                if (item.tmdbId != null) matched++
-              }
+          val workers = Semaphore(3)
+          val now = SystemClock.elapsedRealtime()
+          if (forceRematchUnmatched || matchMisses.size > 4096) matchMisses.clear()
+          matchMisses.entries.removeIf { it.value <= now }
+          var processed = 0
+          for (batch in discovered.entries.asSequence().chunked(24)) {
+            val changes = coroutineScope {
+              batch.map { entry ->
+                async {
+                  val (key, source) = entry
+                  val (folder, file) = source
+                  val candidates = existing[key].orEmpty()
+                  val (previous, local) = prepareScanItem(key, folder, file, candidates)
+                  var item = local
+                  if (canMatch && item.tmdbId == null && !item.matchedManually && !item.hidden) {
+                    item = workers.withPermit { enrichWithTmdb(item, cache) }
+                  }
+                  Triple(previous, item, candidates)
+                }
+              }.awaitAll()
             }
-            if (item != previous) {
-              val updated = item.copy(updatedAt = System.currentTimeMillis())
-              if (previous != null && previous.documentUri != updated.documentUri) {
-                libraryDao.replaceMediaUri(updated, previous.documentUri)
-              } else {
-                libraryDao.upsertMedia(updated)
+            for ((previous, item, candidates) in changes) {
+              currentCoroutineContext().ensureActive()
+              if (item.tmdbId != null) matched++
+              if (item != previous) {
+                val updated = item.copy(updatedAt = System.currentTimeMillis())
+                if (previous != null && previous.documentUri != updated.documentUri) {
+                  libraryDao.replaceMediaUri(updated, previous.documentUri)
+                } else {
+                  libraryDao.upsertMedia(updated)
+                }
               }
-            }
-            candidates.filter { it.available && it.id != previous?.id }.forEach { libraryDao.setMediaAvailable(it.id, false) }
-            if (index % 50 == 49) _scanState.value = _scanState.value.copy(scannedCount = index + 1)
-          }
-
-          for ((key, entries) in existing) {
-            if (key !in discovered) {
-              entries.filter { it.available && it.folderId in successful }
+              candidates.filter { it.available && it.id != previous?.id }
                 .forEach { libraryDao.setMediaAvailable(it.id, false) }
             }
+            processed += changes.size
+            _scanState.value = LibraryScanState(true, "Indexed $processed of ${discovered.size} videos", processed, matched)
           }
+
+          index.missing().forEach { libraryDao.setMediaAvailable(it.id, false) }
           lastScanFinished = SystemClock.elapsedRealtime()
           _scanState.value = LibraryScanState(
-            statusMessage = "Indexed ${discovered.size} videos",
+            statusMessage = if (index.successful.isEmpty()) "No readable source folders" else "Indexed ${discovered.size} videos",
             scannedCount = discovered.size,
             matchedCount = matched,
             lastError = failed.takeIf { it.isNotEmpty() }?.joinToString(prefix = "Couldn’t read "),
@@ -346,80 +323,82 @@ class SmartLibraryManager(
     episodeNumber: Int? = null,
   ): Result<LibraryMediaEntity> =
     withContext(Dispatchers.IO) {
-      runCatching {
-        val current = libraryDao.getMediaById(mediaId) ?: error("Media item not found")
-        val updated =
-          when (mediaKind) {
-            LocalMediaKind.MOVIE -> {
-              val detail = tmdbClient.getMovieDetails(tmdbId).getOrThrow()
-              current.copy(
-                mediaKind = LocalMediaKind.MOVIE.name,
-                tmdbId = detail.id,
-                seriesTmdbId = null,
-                imdbId = detail.externalIds?.imdbId,
-                title = detail.title.ifBlank { current.parsedTitle },
-                overview = detail.overview.orEmpty(),
-                posterPath = detail.posterPath,
-                backdropPath = detail.backdropPath,
-                releaseDate = detail.releaseDate,
-                runtimeMinutes = detail.runtime,
-                voteAverage = detail.voteAverage,
-                genresCsv = detail.genres.joinToString(", ") { it.name },
-                castJson = encodeCast(detail.credits?.cast.orEmpty()),
-                seasonNumber = null,
-                episodeNumber = null,
-                episodeTitle = null,
-                matchedManually = true,
-                updatedAt = System.currentTimeMillis(),
-              )
+      scanMutex.withLock {
+        runCatching {
+          val current = libraryDao.getMediaById(mediaId) ?: error("Media item not found")
+          val updated =
+            when (mediaKind) {
+              LocalMediaKind.MOVIE -> {
+                val detail = tmdbClient.getMovieDetails(tmdbId).getOrThrow()
+                current.copy(
+                  mediaKind = LocalMediaKind.MOVIE.name,
+                  tmdbId = detail.id,
+                  seriesTmdbId = null,
+                  imdbId = detail.externalIds?.imdbId,
+                  title = detail.title.ifBlank { current.parsedTitle },
+                  overview = detail.overview.orEmpty(),
+                  posterPath = detail.posterPath,
+                  backdropPath = detail.backdropPath,
+                  releaseDate = detail.releaseDate,
+                  runtimeMinutes = detail.runtime,
+                  voteAverage = detail.voteAverage,
+                  genresCsv = detail.genres.joinToString(", ") { it.name },
+                  castJson = encodeCast(detail.credits?.cast.orEmpty()),
+                  seasonNumber = null,
+                  episodeNumber = null,
+                  episodeTitle = null,
+                  matchedManually = true,
+                  updatedAt = System.currentTimeMillis(),
+                )
+              }
+              LocalMediaKind.EPISODE -> {
+                val sNum = seasonNumber ?: current.seasonNumber ?: 1
+                val eNum = episodeNumber ?: current.episodeNumber ?: 1
+                val series = tmdbClient.getTvDetails(tmdbId).getOrThrow()
+                upsertSeriesRecord(series)
+                val season = tmdbClient.getTvSeason(tmdbId, sNum).getOrNull()
+                val ep = season?.episodes?.firstOrNull { it.episodeNumber == eNum }
+                current.copy(
+                  mediaKind = LocalMediaKind.EPISODE.name,
+                  tmdbId = ep?.id ?: series.id,
+                  seriesTmdbId = series.id,
+                  imdbId = series.externalIds?.imdbId,
+                  title = series.name.ifBlank { current.parsedTitle },
+                  episodeTitle = ep?.name,
+                  overview = ep?.overview?.takeIf { it.isNotBlank() } ?: series.overview.orEmpty(),
+                  posterPath = season?.posterPath ?: series.posterPath,
+                  backdropPath = series.backdropPath,
+                  stillPath = ep?.stillPath,
+                  releaseDate = ep?.airDate ?: series.firstAirDate,
+                  runtimeMinutes = ep?.runtime,
+                  voteAverage = ep?.voteAverage?.takeIf { it > 0.0 } ?: series.voteAverage,
+                  genresCsv = series.genres.joinToString(", ") { it.name },
+                  castJson = encodeCast(series.credits?.cast.orEmpty()),
+                  seasonNumber = sNum,
+                  episodeNumber = eNum,
+                  matchedManually = true,
+                  updatedAt = System.currentTimeMillis(),
+                )
+              }
+              LocalMediaKind.UNMATCHED -> {
+                current.copy(
+                  mediaKind = LocalMediaKind.UNMATCHED.name,
+                  tmdbId = null,
+                  seriesTmdbId = null,
+                  imdbId = null,
+                  title = current.parsedTitle,
+                  overview = "",
+                  posterPath = null,
+                  backdropPath = null,
+                  stillPath = null,
+                  matchedManually = false,
+                  updatedAt = System.currentTimeMillis(),
+                )
+              }
             }
-            LocalMediaKind.EPISODE -> {
-              val sNum = seasonNumber ?: current.seasonNumber ?: 1
-              val eNum = episodeNumber ?: current.episodeNumber ?: 1
-              val series = tmdbClient.getTvDetails(tmdbId).getOrThrow()
-              upsertSeriesRecord(series)
-              val season = tmdbClient.getTvSeason(tmdbId, sNum).getOrNull()
-              val ep = season?.episodes?.firstOrNull { it.episodeNumber == eNum }
-              current.copy(
-                mediaKind = LocalMediaKind.EPISODE.name,
-                tmdbId = ep?.id ?: series.id,
-                seriesTmdbId = series.id,
-                imdbId = series.externalIds?.imdbId,
-                title = series.name.ifBlank { current.parsedTitle },
-                episodeTitle = ep?.name,
-                overview = ep?.overview?.takeIf { it.isNotBlank() } ?: series.overview.orEmpty(),
-                posterPath = season?.posterPath ?: series.posterPath,
-                backdropPath = series.backdropPath,
-                stillPath = ep?.stillPath,
-                releaseDate = ep?.airDate ?: series.firstAirDate,
-                runtimeMinutes = ep?.runtime,
-                voteAverage = ep?.voteAverage?.takeIf { it > 0.0 } ?: series.voteAverage,
-                genresCsv = series.genres.joinToString(", ") { it.name },
-                castJson = encodeCast(series.credits?.cast.orEmpty()),
-                seasonNumber = sNum,
-                episodeNumber = eNum,
-                matchedManually = true,
-                updatedAt = System.currentTimeMillis(),
-              )
-            }
-            LocalMediaKind.UNMATCHED -> {
-              current.copy(
-                mediaKind = LocalMediaKind.UNMATCHED.name,
-                tmdbId = null,
-                seriesTmdbId = null,
-                imdbId = null,
-                title = current.parsedTitle,
-                overview = "",
-                posterPath = null,
-                backdropPath = null,
-                stillPath = null,
-                matchedManually = false,
-                updatedAt = System.currentTimeMillis(),
-              )
-            }
-          }
-        libraryDao.updateMedia(updated)
-        updated
+          libraryDao.updateMedia(updated)
+          updated
+        }.onFailure { if (it is CancellationException) throw it }
       }
     }
 
@@ -432,10 +411,15 @@ class SmartLibraryManager(
         manualMatchMedia(mediaId, LocalMediaKind.EPISODE, item.seriesTmdbId, item.seasonNumber, item.episodeNumber)
       else ->
         withContext(Dispatchers.IO) {
-          runCatching {
-            val enriched = enrichWithTmdb(item.copy(matchedManually = false), TvScanCache())
-            libraryDao.updateMedia(enriched)
-            enriched
+          scanMutex.withLock {
+            runCatching {
+              val current = requireNotNull(libraryDao.getMediaById(mediaId))
+              if (current.matchedManually || current.tmdbId != null) return@runCatching current
+              matchMisses.remove(current.scanQuery())
+              val enriched = enrichWithTmdb(current, ScanCache())
+              libraryDao.updateMedia(enriched)
+              enriched
+            }.onFailure { if (it is CancellationException) throw it }
           }
         }
     }
@@ -742,71 +726,69 @@ class SmartLibraryManager(
     launchDirectUri(activityContext, uri)
   }
 
-  private class TvScanCache {
-    val ids = mutableMapOf<String, Int?>()
-    val shows = mutableMapOf<Int, TmdbTvDetail?>()
-    val seasons = mutableMapOf<Pair<Int, Int>, TmdbSeasonDetail?>()
+  private class ScanCache {
+    val ids = ScanMemo<ScanQuery, Int?>()
+    val movies = ScanMemo<Int, com.a67med.frame.core.TmdbMovieDetail?>()
+    val shows = ScanMemo<Int, TmdbTvDetail?>()
+    val seasons = ScanMemo<Pair<Int, Int>, TmdbSeasonDetail?>()
+    val pacer = ScanPacer()
   }
 
   private suspend fun enrichWithTmdb(
     item: LibraryMediaEntity,
-    seriesCache: TvScanCache,
+    cache: ScanCache,
   ): LibraryMediaEntity {
-    val kind = runCatching { LocalMediaKind.valueOf(item.mediaKind) }.getOrDefault(LocalMediaKind.MOVIE)
-    return if (kind == LocalMediaKind.EPISODE) {
-      val cacheKey = "${item.parsedTitle.lowercase()}|${item.parsedYear ?: ""}"
-      val seriesId =
-        if (cacheKey in seriesCache.ids) {
-          seriesCache.ids[cacheKey]
-        } else {
-          val match =
-            tmdbClient.searchTv(item.parsedTitle, item.parsedYear).getOrNull()?.results?.firstOrNull()
-              ?: tmdbClient.searchTv(item.parsedTitle, null).getOrNull()?.results?.firstOrNull()
-          val id = match?.id
-          seriesCache.ids[cacheKey] = id
-          id
-        }
-
-      if (seriesId == null) return item
-      if (seriesId !in seriesCache.shows) {
-        seriesCache.shows[seriesId] = tmdbClient.getTvDetails(seriesId).getOrNull()?.also { upsertSeriesRecord(it) }
+    val query = item.scanQuery()
+    if (query.title.isBlank()) return item
+    val id = cache.ids.get(query) {
+      if (query in matchMisses.keys) return@get null
+      val response = cache.pacer.request {
+        if (query.tv) tmdbClient.searchTv(item.parsedTitle, query.year)
+        else tmdbClient.searchMovies(item.parsedTitle, query.year)
       }
-      val series = seriesCache.shows[seriesId] ?: return item
-
-      val sNum = item.seasonNumber ?: 1
-      val eNum = item.episodeNumber ?: 1
-      val seasonKey = seriesId to sNum
-      if (seasonKey !in seriesCache.seasons) {
-        seriesCache.seasons[seasonKey] = tmdbClient.getTvSeason(seriesId, sNum).getOrNull()
+      val match = response.getOrNull()?.let { query.choose(it.results) }
+      if (match == null) {
+        val ttl = if (response.isSuccess) 6 * 60 * 60_000L else 60_000L
+        matchMisses[query] = SystemClock.elapsedRealtime() + ttl
       }
-      val season = seriesCache.seasons[seasonKey]
-      val ep = season?.episodes?.firstOrNull { it.episodeNumber == eNum }
+      match
+    } ?: return item
+    return if (query.tv) {
+      val sNum = item.seasonNumber ?: return item
+      val eNum = item.episodeNumber ?: return item
+      val series = cache.shows.get(id) {
+        cache.pacer.request { tmdbClient.getTvDetails(id) }.getOrNull()?.takeIf { it.id == id }
+          ?.also { upsertSeriesRecord(it) }
+      } ?: return item
+      val season = cache.seasons.get(id to sNum) {
+        cache.pacer.request { tmdbClient.getTvSeason(id, sNum) }.getOrNull()
+      } ?: return item
+      val ep = season.episodes.singleOrNull {
+        it.seasonNumber == sNum && it.episodeNumber == eNum && it.id > 0
+      } ?: return item
 
       item.copy(
         mediaKind = LocalMediaKind.EPISODE.name,
-        tmdbId = ep?.id ?: series.id,
+        tmdbId = ep.id,
         seriesTmdbId = series.id,
         imdbId = series.externalIds?.imdbId,
         title = series.name.ifBlank { item.parsedTitle },
-        episodeTitle = ep?.name,
-        overview = ep?.overview?.takeIf { it.isNotBlank() } ?: series.overview.orEmpty(),
-        posterPath = season?.posterPath ?: series.posterPath,
+        episodeTitle = ep.name,
+        overview = ep.overview?.takeIf { it.isNotBlank() } ?: series.overview.orEmpty(),
+        posterPath = season.posterPath ?: series.posterPath,
         backdropPath = series.backdropPath,
-        stillPath = ep?.stillPath,
-        releaseDate = ep?.airDate ?: series.firstAirDate,
-        runtimeMinutes = ep?.runtime,
-        voteAverage = ep?.voteAverage?.takeIf { it > 0.0 } ?: series.voteAverage,
+        stillPath = ep.stillPath,
+        releaseDate = ep.airDate ?: series.firstAirDate,
+        runtimeMinutes = ep.runtime,
+        voteAverage = ep.voteAverage?.takeIf { it > 0.0 } ?: series.voteAverage,
         genresCsv = series.genres.joinToString(", ") { it.name },
         castJson = encodeCast(series.credits?.cast.orEmpty()),
         updatedAt = System.currentTimeMillis(),
       )
     } else {
-      val match =
-        tmdbClient.searchMovies(item.parsedTitle, item.parsedYear).getOrNull()?.results?.firstOrNull()
-          ?: tmdbClient.searchMovies(item.parsedTitle, null).getOrNull()?.results?.firstOrNull()
-          ?: return item
-
-      val detail = tmdbClient.getMovieDetails(match.id).getOrNull() ?: return item
+      val detail = cache.movies.get(id) {
+        cache.pacer.request { tmdbClient.getMovieDetails(id) }.getOrNull()?.takeIf { it.id == id }
+      } ?: return item
       item.copy(
         mediaKind = LocalMediaKind.MOVIE.name,
         tmdbId = detail.id,

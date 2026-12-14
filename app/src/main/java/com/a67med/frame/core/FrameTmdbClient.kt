@@ -6,6 +6,7 @@
 
 package com.a67med.frame.core
 
+import app.gyrolet.mpvrx.network.awaitResponse
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -473,7 +474,7 @@ class FrameTmdbClient(
           var attempt = 0
           while (true) {
             attempt++
-            httpClient.newCall(request).execute().use { response ->
+            httpClient.newCall(request).awaitResponse().use { response ->
               if (response.code == 429 && attempt <= 2) {
                 val retryAfterSec = response.header("Retry-After")?.toLongOrNull()?.coerceIn(1L, 5L) ?: 1L
                 delay(retryAfterSec * 1_000L)
@@ -494,7 +495,7 @@ class FrameTmdbClient(
           }
           @Suppress("UNREACHABLE_CODE")
           throw IOException("Unreachable")
-        }
+        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
       }
     }
 

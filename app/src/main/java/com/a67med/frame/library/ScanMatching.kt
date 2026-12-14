@@ -1,0 +1,160 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+package com.a67med.frame.library
+
+import com.a67med.frame.core.TmdbMediaSummary
+import com.a67med.frame.data.LibraryFolderEntity
+import com.a67med.frame.data.LibraryMediaEntity
+import com.a67med.frame.data.LocalMediaKind
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.text.Normalizer
+import java.util.concurrent.ConcurrentHashMap
+
+private val separators = Regex("""[^\p{L}\p{N}]+""")
+private val accents = Regex("""\p{Mn}+""")
+
+internal fun normalizedTitle(title: String): String =
+  Normalizer.normalize(title.lowercase(), Normalizer.Form.NFD)
+    .replace(accents, "").replace(separators, " ").trim()
+
+internal data class ScanQuery(val title: String, val year: Int?, val tv: Boolean) {
+  fun choose(results: List<TmdbMediaSummary>): Int? {
+    if (title.isBlank()) return null
+    val words = title.split(" ").sorted()
+    val ranked = results.distinctBy { it.id }.mapNotNull { hit ->
+      if (hit.id <= 0 || hit.adult || hit.mediaType != null && hit.mediaType != (if (tv) "tv" else "movie")) {
+        return@mapNotNull null
+      }
+      val date = if (tv) hit.firstAirDate else hit.releaseDate
+      val actualYear = date?.take(4)?.toIntOrNull()
+      if (year != null && year != actualYear) return@mapNotNull null
+      val names = if (tv) listOfNotNull(hit.name, hit.originalName) else listOfNotNull(hit.title, hit.originalTitle)
+      val score = names.maxOfOrNull { name ->
+        val normalized = normalizedTitle(name)
+        when {
+          normalized == title -> 100
+          normalized.replace(" ", "") == title.replace(" ", "") && title.length >= 6 -> 95
+          year != null && words.size >= 3 && normalized.split(" ").sorted() == words -> 85
+          else -> 0
+        }
+      } ?: 0
+      if (score == 0) null else hit.id to score
+    }.sortedByDescending { it.second }
+    val best = ranked.firstOrNull() ?: return null
+    return best.first.takeIf { best.second - (ranked.getOrNull(1)?.second ?: 0) >= 10 }
+  }
+}
+
+internal fun LibraryMediaEntity.scanQuery() =
+  ScanQuery(normalizedTitle(parsedTitle), parsedYear, mediaKind == LocalMediaKind.EPISODE.name)
+
+// Per-scan memoization includes negative answers. Cancellation never publishes an incomplete entry.
+internal class ScanMemo<K : Any, V> {
+  private class Entry<V> {
+    val lock = Mutex()
+    var value: V? = null
+    var complete = false
+  }
+
+  private val entries = ConcurrentHashMap<K, Entry<V>>()
+
+  suspend fun get(key: K, fetch: suspend () -> V): V {
+    val entry = entries.computeIfAbsent(key) { Entry() }
+    return entry.lock.withLock {
+      if (!entry.complete) {
+        entry.value = fetch()
+        entry.complete = true
+      }
+      @Suppress("UNCHECKED_CAST")
+      entry.value as V
+    }
+  }
+}
+
+internal class ScanPacer {
+  private val mutex = Mutex()
+  private var lastStart: Long? = null
+
+  suspend fun <T> request(fetch: suspend () -> Result<T>): Result<T> {
+    mutex.withLock {
+      lastStart?.let { delay(150L - (System.nanoTime() - it) / 1_000_000L) }
+      lastStart = System.nanoTime()
+    }
+    return fetch()
+  }
+}
+
+internal class ScanIndex(val existing: Map<DocumentKey?, List<LibraryMediaEntity>>) {
+  val discovered = linkedMapOf<DocumentKey, Pair<LibraryFolderEntity, LocalDocument>>()
+  val successful = mutableSetOf<Long>()
+
+  // Only complete listings can supply negative evidence. A failed listing is never added.
+  fun include(folder: LibraryFolderEntity, files: Map<DocumentKey, LocalDocument>) {
+    successful.add(folder.id)
+    for ((key, file) in files) {
+      if (key !in discovered || existing[key]?.any { it.documentUri == file.uri && it.available } == true) {
+        discovered[key] = folder to file
+      }
+    }
+  }
+
+  fun missing() = existing.asSequence()
+    .filter { (key, _) -> key != null && key !in discovered }
+    .flatMap { it.value.asSequence() }
+    .filter { it.available && it.folderId in successful }
+}
+
+internal fun prepareScanItem(
+  key: DocumentKey,
+  folder: LibraryFolderEntity,
+  file: LocalDocument,
+  candidates: List<LibraryMediaEntity>,
+): Pair<LibraryMediaEntity?, LibraryMediaEntity> {
+  val previous = candidates.firstOrNull { it.documentUri == file.uri }
+    ?: candidates.firstOrNull { it.available } ?: candidates.firstOrNull()
+  val metadata = previous?.takeIf { it.matchedManually }
+    ?: candidates.firstOrNull { it.matchedManually } ?: previous
+  val path = key.takeIf { it.authority == "com.android.externalstorage.documents" }
+    ?.id?.substringAfter(':')?.substringBeforeLast('/', "")
+    ?: listOf(folder.displayName, file.relativePath).filter(String::isNotBlank).joinToString("/")
+  val unchanged = previous != null && previous.fileName == file.name &&
+    previous.relativePath == file.relativePath && previous.fileSize == file.size &&
+    previous.lastModified == file.modified
+  if (unchanged && previous != null && previous == metadata && previous.available && previous.documentUri == file.uri &&
+    previous.folderId == folder.id && previous.hidden == candidates.any { it.hidden }
+  ) {
+    return previous to previous
+  }
+  val parsed = MediaFilenameParser.parse(file.name, path)
+  var item = (metadata ?: LibraryMediaEntity(
+    folderId = folder.id,
+    documentUri = file.uri,
+    fileName = file.name,
+    relativePath = file.relativePath,
+    parsedTitle = parsed.title,
+    title = parsed.title,
+  )).copy(
+    id = previous?.id ?: 0,
+    folderId = folder.id,
+    documentUri = file.uri,
+    fileName = file.name,
+    relativePath = file.relativePath,
+    fileSize = file.size,
+    lastModified = file.modified,
+    available = true,
+    hidden = candidates.any { it.hidden },
+    addedAt = previous?.addedAt ?: System.currentTimeMillis(),
+  )
+  if (metadata?.tmdbId == null && metadata?.matchedManually != true) {
+    item = item.copy(
+      mediaKind = parsed.mediaKind.name,
+      parsedTitle = parsed.title,
+      parsedYear = parsed.year,
+      seasonNumber = parsed.season,
+      episodeNumber = parsed.episode,
+      title = parsed.title,
+    )
+  }
+  return previous to item
+}
