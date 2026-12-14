@@ -250,6 +250,8 @@ class SmartLibraryManager(
             }
           }
 
+          val renamed = index.renames()
+          val retained = renamed.values.mapTo(hashSetOf()) { it.id }
           val cache = ScanCache()
           val canMatch = preferences.autoMatchWithTmdb.get() && tmdbClient.hasApiKey() && !preferences.offlineModeOnly.get()
           val workers = Semaphore(3)
@@ -263,7 +265,7 @@ class SmartLibraryManager(
                 async {
                   val (key, source) = entry
                   val (folder, file) = source
-                  val candidates = existing[key].orEmpty()
+                  val candidates = existing[key] ?: listOfNotNull(renamed[key])
                   val (previous, local) = prepareScanItem(key, folder, file, candidates)
                   var item = local
                   if (canMatch && item.tmdbId == null && !item.matchedManually && !item.hidden) {
@@ -279,7 +281,7 @@ class SmartLibraryManager(
               if (item != previous) {
                 val updated = item.copy(updatedAt = System.currentTimeMillis())
                 if (previous != null && previous.documentUri != updated.documentUri) {
-                  libraryDao.replaceMediaUri(updated, previous.documentUri)
+                  sync.moveMedia(updated, previous.documentUri)
                 } else {
                   libraryDao.upsertMedia(updated)
                 }
@@ -291,7 +293,9 @@ class SmartLibraryManager(
             _scanState.value = LibraryScanState(true, "Indexed $processed of ${discovered.size} videos", processed, matched)
           }
 
-          index.missing().forEach { libraryDao.setMediaAvailable(it.id, false) }
+          index.missing().filterNot { it.id in retained }.map { it.id }.chunked(500).forEach {
+            libraryDao.markMissing(it)
+          }
           lastScanFinished = SystemClock.elapsedRealtime()
           _scanState.value = LibraryScanState(
             statusMessage = if (index.successful.isEmpty()) "No readable source folders" else "Indexed ${discovered.size} videos",
@@ -452,7 +456,11 @@ class SmartLibraryManager(
       scanMutex.withLock {
         val media = libraryDao.getMediaById(mediaId) ?: return@withLock false
         if (!media.hidden) return@withLock false
-        libraryDao.setMediaHidden(mediaId, hidden = false)
+        val key = DocumentKey.from(media.documentUri.toUri())
+        val aliases = if (key == null) emptyList() else libraryDao.getHiddenDocumentUris().filter {
+          DocumentKey.from(it.toUri()) == key
+        }
+        libraryDao.unhideAliases(aliases.ifEmpty { listOf(media.documentUri) })
         accessibilityChange.value++
         com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
         true
@@ -510,13 +518,7 @@ class SmartLibraryManager(
     folder: LibraryFolderEntity?,
   ) {
     // Remove ONLY the library index row; preserve historical watch records in frame_watch_progress.
-    libraryDao.deleteMediaById(media.id)
-    if (folder != null) {
-      val remaining = libraryDao.countAvailableInFolder(folder.id)
-      if (folder.mediaCount != remaining) {
-        libraryDao.updateFolder(folder.copy(mediaCount = remaining))
-      }
-    }
+    libraryDao.removeIndexedMovie(media.id, folder)
     accessibilityChange.value++
     com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
   }
@@ -841,14 +843,10 @@ class SmartLibraryManager(
     )
 
   companion object {
+    // TMDB describes a work, not a particular copy. Existing history keeps its original
+    // key and is resolved by document URI. New records follow the stable Room row.
     fun mediaKeyFor(media: LibraryMediaEntity): String =
-      when {
-        media.mediaKind == LocalMediaKind.EPISODE.name && media.seriesTmdbId != null && media.seasonNumber != null && media.episodeNumber != null ->
-          "tv:${media.seriesTmdbId}:s${media.seasonNumber}:e${media.episodeNumber}"
-        media.mediaKind == LocalMediaKind.MOVIE.name && media.tmdbId != null ->
-          "movie:${media.tmdbId}"
-        else -> "uri:${media.documentUri}"
-      }
+      if (media.id > 0) "local:" + media.id else "uri:" + media.documentUri
   }
 }
 

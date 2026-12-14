@@ -56,6 +56,15 @@ class FramePlaybackSync(
   private val removedThrough = mutableMapOf<String, Long>()
   private var revision = 0L
 
+  private val movedUris = LinkedHashMap<String, Long>()
+
+  internal suspend fun moveMedia(item: LibraryMediaEntity, oldUri: String) = mutex.withLock {
+    library.replaceMediaUri(item, oldUri)
+    movedUris[oldUri] = item.id
+    if (movedUris.size > 512) movedUris.remove(movedUris.keys.first())
+    revision++
+  }
+
   internal data class Removal(
     val entry: WatchProgressEntity,
     val states: List<PlaybackStateEntity>,
@@ -68,7 +77,7 @@ class FramePlaybackSync(
     if (generation <= (removedThrough[identity] ?: -1L)) return@withLock
     val state = build()
     native.upsert(state)
-    record(uri, title, state, audio)
+    if (!audio) db.withTransaction { record(uri, title, state, audio) }
     PlaybackStateEvents.notifyChanged(identity)
     revision++
     if (!audio) com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
@@ -129,9 +138,8 @@ class FramePlaybackSync(
 
   private suspend fun record(sourceUri: String?, title: String, state: PlaybackStateEntity, isAudio: Boolean) {
     if (isAudio || sourceUri == null || sourceUri.toUri().scheme !in setOf("content", "file")) return
-    val local = library.getMediaByUri(sourceUri)
-    val existing = history.getProgressByDocumentUri(sourceUri)
-      ?: local?.let { history.getProgress(SmartLibraryManager.mediaKeyFor(it)) }
+    val local = library.getMediaByUri(sourceUri) ?: movedUris[sourceUri]?.let { library.getMediaById(it) }
+    val existing = history.getProgressByDocumentUri(local?.documentUri ?: sourceUri)
     val parsed = MediaFilenameParser.parse(title)
     val record = local?.watchRecord()?.let { if (existing == null) it else it.copy(mediaKey = existing.mediaKey) }
       ?: existing

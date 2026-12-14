@@ -85,4 +85,24 @@ class ScanMatchingTest {
     assertNull(offline.tmdbId)
     assertEquals("new", offline.parsedTitle.lowercase())
   }
+
+  @Test
+  fun pathRenameRequiresUniqueSizeTimeFolderAndTitleEvidence() {
+    val key = DocumentKey("com.android.externalstorage.documents", "old")
+    val folder = LibraryFolderEntity(1, "tree", "Movies")
+    val previous = LibraryMediaEntity(
+      6, 1, "uri", "Dune.2021.mkv", "", 70000, 125,
+      parsedTitle = "Dune", title = "My match", tmdbId = 8, matchedManually = true, hidden = true,
+    )
+    val file = LocalDocument("new", "Dune (2021).mkv", "", 70000, 125)
+    val newKey = key.copy(id = "new")
+    val index = ScanIndex(mapOf(key to listOf(previous)))
+    index.include(folder, mapOf(newKey to file))
+    assertEquals(previous, index.renames()[newKey])
+    index.include(folder, mapOf(key.copy(id = "copy") to file.copy(uri = "copy")))
+    assertEquals(emptyMap<DocumentKey, LibraryMediaEntity>(), index.renames())
+    val unrelated = ScanIndex(mapOf(key to listOf(previous)))
+    unrelated.include(folder, mapOf(newKey to file.copy(name = "Dune 1984.mkv")))
+    assertEquals(emptyMap<DocumentKey, LibraryMediaEntity>(), unrelated.renames())
+  }
 }

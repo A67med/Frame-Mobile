@@ -99,6 +99,36 @@ internal class ScanIndex(val existing: Map<DocumentKey?, List<LibraryMediaEntity
     }
   }
 
+  // Path-backed providers change the document ID on rename. Require independent evidence
+  // within one directory, and reject collisions even when one copy is still present.
+  private data class Signature(val folder: Long, val path: String, val bytes: Long, val modified: Long)
+
+  fun renames(): Map<DocumentKey, LibraryMediaEntity> {
+    if (discovered.keys.all { it in existing }) return emptyMap()
+    val old = existing.values.flatten().filter { it.available && it.fileSize > 0 && it.lastModified > 0 }
+      .groupBy { Signature(it.folderId, it.relativePath, it.fileSize, it.lastModified) }
+    val current = discovered.entries.groupBy { (_, source) ->
+      val (folder, file) = source
+      Signature(folder.id, file.relativePath, file.size, file.modified)
+    }
+    val missing = missing().mapTo(hashSetOf()) { it.id }
+    return buildMap {
+      for ((signature, files) in current) {
+        val (key, source) = files.singleOrNull() ?: continue
+        if (key in existing || key.authority != "com.android.externalstorage.documents") continue
+        val previous = old[signature]?.singleOrNull() ?: continue
+        if (previous.id !in missing) continue
+        val before = MediaFilenameParser.parse(previous.fileName, previous.relativePath)
+        val after = MediaFilenameParser.parse(source.second.name, source.second.relativePath)
+        if (before.title.isNotBlank() && before.copy(title = normalizedTitle(before.title)) ==
+          after.copy(title = normalizedTitle(after.title))
+        ) {
+          put(key, previous)
+        }
+      }
+    }
+  }
+
   fun missing() = existing.asSequence()
     .filter { (key, _) -> key != null && key !in discovered }
     .flatMap { it.value.asSequence() }
@@ -121,7 +151,7 @@ internal fun prepareScanItem(
   val unchanged = previous != null && previous.fileName == file.name &&
     previous.relativePath == file.relativePath && previous.fileSize == file.size &&
     previous.lastModified == file.modified
-  if (unchanged && previous != null && previous == metadata && previous.available && previous.documentUri == file.uri &&
+  if (unchanged && previous == metadata && previous.available && previous.documentUri == file.uri &&
     previous.folderId == folder.id && previous.hidden == candidates.any { it.hidden }
   ) {
     return previous to previous

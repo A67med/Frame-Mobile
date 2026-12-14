@@ -61,6 +61,23 @@ class PlaybackHistoryTest {
     }
   }
 
+  @Test fun separateCopiesAndLateSavesFollowTheirOwnRoomRows() = runBlocking {
+    val first = episode(1).copy(seriesTmdbId = 42)
+    val copy = episode(2).copy(seriesTmdbId = 42, episodeNumber = 1)
+    library.updateMedia(first)
+    library.updateMedia(copy)
+    save(first, position = 20)
+    save(copy, position = 40)
+    val moved = first.copy(documentUri = first.documentUri + ".renamed", hidden = true)
+    sync.moveMedia(moved, first.documentUri)
+    save(first, position = 23)
+    assertNull(history.getProgressByDocumentUri(first.documentUri))
+    assertEquals(23000L, history.getProgressByDocumentUri(moved.documentUri)!!.positionMs)
+    assertEquals(40000L, history.getProgressByDocumentUri(copy.documentUri)!!.positionMs)
+    assertTrue(library.getMediaById(first.id)!!.hidden)
+    assertEquals(2, history.allHistory().size)
+  }
+
   @Test fun removeResetsBothStoresAndUndoRespectsNewPlayback() = runBlocking {
     val media = episode(1)
     val other = episode(2)

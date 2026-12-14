@@ -63,8 +63,22 @@ interface LibraryDao {
 
   @Transaction
   suspend fun replaceMediaUri(item: LibraryMediaEntity, oldUri: String) {
-    upsertMedia(item)
+    check(getMediaById(item.id)?.documentUri == oldUri)
+    updateMedia(item)
     moveProgressToUri(oldUri, item.documentUri)
+    moveUriKey("uri:$oldUri", "uri:" + item.documentUri)
+  }
+
+  @Query("UPDATE OR IGNORE frame_watch_progress SET mediaKey = :newKey WHERE mediaKey = :oldKey")
+  suspend fun moveUriKey(oldKey: String, newKey: String)
+
+  @Query("UPDATE frame_library_media SET available = 0, updatedAt = :now WHERE id IN (:ids)")
+  suspend fun markMissing(ids: List<Long>, now: Long = System.currentTimeMillis())
+
+  @Transaction
+  suspend fun removeIndexedMovie(id: Long, folder: LibraryFolderEntity?) {
+    deleteMediaById(id)
+    if (folder != null) updateFolder(folder.copy(mediaCount = countAvailableInFolder(folder.id)))
   }
 
   @Update
@@ -83,6 +97,9 @@ interface LibraryDao {
     hidden: Boolean,
     now: Long = System.currentTimeMillis(),
   )
+
+  @Query("UPDATE frame_library_media SET hidden = 0, updatedAt = :now WHERE documentUri IN (:uris)")
+  suspend fun unhideAliases(uris: List<String>, now: Long = System.currentTimeMillis())
 
   @Query("DELETE FROM frame_library_media WHERE id = :id")
   suspend fun deleteMediaById(id: Long)
