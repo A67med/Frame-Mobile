@@ -214,13 +214,6 @@ fun PlayerSheet(
       latestOnDismissRequest()
     }
   }
-  val surfaceAlpha: () -> Float = {
-    when {
-      sheetTravelPx <= 0 -> 0f
-      fadeOnly -> (1f - anchoredDraggableState.offset / sheetTravelPx).coerceIn(0f, 1f)
-      else -> 1f
-    }
-  }
   val isImeVisible = WindowInsets.ime.getBottom(density) > 0
   val decayAnimationSpec = rememberSplineBasedDecay<Float>()
   val anchoredDraggableState =
@@ -233,6 +226,14 @@ fun PlayerSheet(
         velocityThreshold = { with(density) { 125.dp.toPx() } },
       )
     }
+
+  val surfaceAlpha: () -> Float = {
+    when {
+      sheetTravelPx <= 0 -> 0f
+      fadeOnly -> (1f - anchoredDraggableState.offset / sheetTravelPx).coerceIn(0f, 1f)
+      else -> 1f
+    }
+  }
 
   val sheetOffscreen: () -> Boolean = {
     val offset = anchoredDraggableState.offset
