@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.test.assertHeightIsEqualTo
-import androidx.compose.ui.test.assertWidthIsEqualTo
-import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -15,12 +13,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import app.gyrolet.mpvrx.MainActivity
 import app.gyrolet.mpvrx.ui.browser.NavigationBarState
@@ -63,9 +63,14 @@ class FrameV075UiMotionTest {
   @Test
   fun islandKeepsEqualTouchTargetsAcrossSelectionChanges() {
     var selected by mutableStateOf(FrameDestination.HOME)
+    var rowWidthPx = 0
     withHostedContent(
       content = {
         MpvrxTheme {
+          // Activity density includes Frame's UI scale. Both padding layers round separately.
+          rowWidthPx = with(LocalDensity.current) {
+            308.dp.roundToPx() - 2 * (15.dp.roundToPx() + 4.dp.roundToPx())
+          }
           FrameBottomNavigation(
             destination = selected,
             onDestinationSelected = { selected = it },
@@ -76,14 +81,13 @@ class FrameV075UiMotionTest {
         }
       },
       block = {
-        // 308 dp minus 15 dp outer and 4 dp inner padding on each side.
-        FrameDestination.entries.forEach { tab ->
-          compose.onNodeWithContentDescription(tab.label)
-            .assertHeightIsEqualTo(58.dp)
-            .assertWidthIsEqualTo(54.dp)
-            .performClick()
-            .assertIsSelected()
+        val widths = FrameDestination.entries.map { tab ->
+          val target = compose.onNodeWithContentDescription(tab.label)
+          target.assertHeightIsEqualTo(58.dp).performClick().assertIsSelected()
+          target.fetchSemanticsNode().boundsInRoot.width
         }
+        assertEquals(rowWidthPx.toFloat(), widths.sum(), 0.01f)
+        assertTrue("Uneven tab widths in pixels: $widths", widths.max() - widths.min() <= 1f)
       },
     )
   }

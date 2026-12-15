@@ -108,23 +108,17 @@ def sha256_file(path: Path) -> str:
 
 
 def find_sdk_tool(tool_base: str, sdk_dir: Path | None) -> str:
-    candidates = []
-    if sdk_dir:
-        bt_root = sdk_dir / "build-tools"
-        if bt_root.is_dir():
-            for version_dir in sorted(bt_root.iterdir(), reverse=True):
-                if platform.system() == "Windows":
-                    candidates.append(version_dir / f"{tool_base}.bat")
-                    candidates.append(version_dir / f"{tool_base}.exe")
-                else:
-                    candidates.append(version_dir / tool_base)
-    for c in candidates:
-        if c.is_file():
-            return str(c)
-    on_path = shutil.which(tool_base)
-    if on_path:
-        return on_path
-    raise FileNotFoundError(f"Required Android build-tool '{tool_base}' not found (sdk_dir={sdk_dir})")
+    # Hosted runners also include newer preview tools with different signer output.
+    # Use exactly the same toolchain as the workflow's signature and alignment checks.
+    if sdk_dir is None:
+        raise FileNotFoundError("Set ANDROID_HOME or --sdk-dir to the Android SDK root")
+    directory = sdk_dir / "build-tools" / "36.0.0"
+    suffixes = (".bat", ".exe") if platform.system() == "Windows" else ("",)
+    for suffix in suffixes:
+        tool = directory / f"{tool_base}{suffix}"
+        if tool.is_file():
+            return str(tool)
+    raise FileNotFoundError(f"Missing {tool_base} in {directory}. Install Android Build-Tools 36.0.0.")
 
 
 def detect_sdk_dir(repo_root: Path, explicit: str | None) -> Path | None:

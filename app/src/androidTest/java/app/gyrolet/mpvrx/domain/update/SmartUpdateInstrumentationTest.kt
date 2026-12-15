@@ -5,6 +5,7 @@ import android.content.ContextWrapper
 import android.os.Build
 import androidx.core.content.pm.PackageInfoCompat
 import androidx.test.platform.app.InstrumentationRegistry
+import app.gyrolet.mpvrx.BuildConfig
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
@@ -276,12 +277,16 @@ class SmartUpdateInstrumentationTest {
    */
   @Test
   fun reconstructsRealSignedApkWhenStagedDeltaArtifactsPresent() = runBlocking {
+    val requestedTag = InstrumentationRegistry.getArguments().getString("releaseTag")
     val stagedDir =
       listOfNotNull(
         File(app.cacheDir, "e2e-delta"),
         app.externalCacheDir?.let { File(it, "e2e-delta") },
       ).firstOrNull { File(it, UpdateTrustConfig.MANIFEST_ASSET_NAME).isFile }
-        ?: return@runBlocking
+    if (stagedDir == null) {
+      check(requestedTag == null) { "No staged manifest for $requestedTag" }
+      return@runBlocking
+    }
     val manifestFile = File(stagedDir, UpdateTrustConfig.MANIFEST_ASSET_NAME)
     val sigFile = File(stagedDir, UpdateTrustConfig.MANIFEST_SIG_ASSET_NAME)
     assertTrue("Staged manifest needs a detached signature", sigFile.isFile)
@@ -293,7 +298,7 @@ class SmartUpdateInstrumentationTest {
         UpdateManifestVerifier.verifyAndParse(
           manifestBytes = manifestBytes,
           signatureBase64 = sigText,
-          releaseTag = InstrumentationRegistry.getArguments().getString("releaseTag", "v0.7.6"),
+          releaseTag = requestedTag ?: "v" + BuildConfig.VERSION_NAME.substringBefore('-'),
           deviceSdkInt = Build.VERSION.SDK_INT,
           trustConfig = UpdateTrustConfig(expectedPackageName = UpdateTrustConfig.OFFICIAL_PACKAGE_NAME),
         ) as ManifestVerificationResult.Verified
