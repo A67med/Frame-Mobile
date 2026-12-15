@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0
+
+- The optional Navigation Island now sits 16 dp above the system navigation area. A filled icon and a light spring mark the active tab. Content, Resume, Shuffle and the mini-player clear the taller island.
+- Smart Updates require a known installed ABI, matching package and certificate, confirmed free space and at least 30% savings. If a patch download exhausts its retries, Frame asks before downloading the larger APK.
+- Release automation checks the official signing key before building and compares every draft asset with its staged digest and size. This release uses the full APK for v0.7.5 and earlier.
+- The new project gallery shows the real Android interface with an isolated demonstration library.
+
 ## 0.7.7
 
 - Refined the video controls, panel typography, icons, spacing, sliders, menus and transitions across Frame Black and Material You.

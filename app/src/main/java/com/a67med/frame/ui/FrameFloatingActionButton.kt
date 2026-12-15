@@ -101,7 +101,7 @@ internal fun computeFrameFloatingButtonBottomOffset(
     if (isStandardNavBar) {
       FrameSizes.NavBarHeight
     } else {
-      FrameSizes.NavIslandHeight + 8.dp
+      FrameSizes.NavIslandHeight + FrameSizes.NavIslandBottom
     }
   val effectiveMiniHeight = miniPlayerHeight.coerceAtLeast(FrameSizes.MiniPlayerHeight)
   val miniTop =
@@ -109,7 +109,7 @@ internal fun computeFrameFloatingButtonBottomOffset(
       !isMiniPlayerVisible -> 0.dp
       isMiniPlayerBesideNavigation -> 12.dp + effectiveMiniHeight
       isStandardNavBar -> FrameSizes.NavBarHeight + effectiveMiniHeight
-      else -> FrameSizes.NavIslandHeight + 16.dp + effectiveMiniHeight
+      else -> FrameSizes.NavIslandClearance + effectiveMiniHeight
     }
   return safeBottomInset + maxOf(navTop, miniTop) + FrameFloatingButtonDefaults.BottomMargin
 }

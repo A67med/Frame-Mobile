@@ -55,7 +55,7 @@ object SmartUpdateSelector {
       return fullFallback(FallbackReason.MANIFEST_UNTRUSTED, manifest.targetVersionCode)
     }
 
-    if (installed.signerCertSha256 != null &&
+    if (installed.packageName != manifest.packageId ||
       !installed.signerCertSha256.equals(manifest.signerCertSha256, ignoreCase = true)
     ) {
       return fullFallback(FallbackReason.MANIFEST_UNTRUSTED, manifest.targetVersionCode)
@@ -77,7 +77,7 @@ object SmartUpdateSelector {
           candidate.downloadUrl == fullAsset.downloadUrl &&
           candidate.size == fullAsset.size &&
           (fullAsset.expectedSha256 == null || candidate.sha256.equals(fullAsset.expectedSha256, ignoreCase = true)) &&
-          (installed.installedAbi == null || candidate.abi == installed.installedAbi)
+          candidate.abi == installed.installedAbi
       } ?: return fullFallback(FallbackReason.NO_COMPATIBLE_PATCH, manifest.targetVersionCode)
 
     if (artifact.patches.isEmpty()) {
@@ -116,7 +116,7 @@ object SmartUpdateSelector {
     }
 
     // Pair each eligible patch with its actual published GitHub Release asset and pick the smallest safe option.
-    val effectiveMinRatio = maxOf(minSavingsRatio, manifest.minimumSavingsPercent / 100.0)
+    val effectiveMinRatio = maxOf(UpdateTrustConfig.DEFAULT_MIN_SAVINGS_RATIO, minSavingsRatio, manifest.minimumSavingsPercent / 100.0)
     var sawBelowThreshold = false
     var sawInsufficientStorage = false
 
@@ -143,7 +143,7 @@ object SmartUpdateSelector {
               patch.requiredTempBytes,
               fullAsset.size + patch.patchSize + TEMP_STORAGE_HEADROOM_BYTES,
             )
-          if (usableStorageBytes in 0 until requiredSpace) {
+          if (usableStorageBytes < requiredSpace) {
             sawInsufficientStorage = true
             return@mapNotNull null
           }

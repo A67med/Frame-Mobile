@@ -253,6 +253,8 @@ object UpdateWork {
   private fun storage(context: Context) = context.getSharedPreferences("app_update_task", Context.MODE_PRIVATE)
 }
 
+private const val MAX_DOWNLOAD_RETRIES = 3
+
 class UpdateDownloadWorker(
   context: Context,
   params: WorkerParameters,
@@ -295,7 +297,7 @@ class UpdateDownloadWorker(
               }
             }
             var lastProgressTime = 0L
-            manager.downloadAndPrepareUpdate(plan).collect { updateProgress ->
+            manager.downloadAndPrepareUpdate(plan, patchRetriesExhausted = runAttemptCount >= MAX_DOWNLOAD_RETRIES).collect { updateProgress ->
               UpdateWork.update(context, persist = updateProgress.stage != UpdateStage.DOWNLOADING) {
                 it.copy(
                   stage = updateProgress.stage,
@@ -360,7 +362,7 @@ class UpdateDownloadWorker(
           Result.failure()
         } catch (_: Exception) {
           currentCoroutineContext().ensureActive()
-          if (runAttemptCount < 3) {
+          if (runAttemptCount < MAX_DOWNLOAD_RETRIES) {
             UpdateWork.update(context) { it.copy(stage = UpdateStage.QUEUED) }
             Result.retry()
           } else {

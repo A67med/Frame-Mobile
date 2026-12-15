@@ -392,7 +392,9 @@ object FrameSizes {
   val IconMd = 22.dp
   val IconLg = 26.dp
   val NavBarHeight = 56.dp
-  val NavIslandHeight = 56.dp
+  val NavIslandHeight = 58.dp
+  val NavIslandBottom = 16.dp
+  val NavIslandClearance = NavIslandHeight + NavIslandBottom + 8.dp
   val NavCapsuleWidth = 52.dp
   val NavCapsuleHeight = 36.dp
   val MiniPlayerHeight = 60.dp

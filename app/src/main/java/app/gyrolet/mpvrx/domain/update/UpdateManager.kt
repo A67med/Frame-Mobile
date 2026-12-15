@@ -295,6 +295,7 @@ class UpdateManager(
   fun downloadAndPrepareUpdate(
     plan: UpdateSelectionPlan,
     verifyPackageSignature: Boolean = true,
+    patchRetriesExhausted: Boolean = false,
   ): Flow<DownloadProgress> =
     flow {
       if (!BuildConfig.ENABLE_UPDATE_FEATURE) {
@@ -316,6 +317,7 @@ class UpdateManager(
 
         if (installed.isSplitInstall ||
           baseApk == null ||
+          installed.versionCode != patchSpec.sourceVersionCode ||
           baseApk.length() != patchSpec.sourceSize ||
           !patchSpec.sourceSha256.equals(installed.baseApkSha256, ignoreCase = true)
         ) {
@@ -337,7 +339,7 @@ class UpdateManager(
           )
         } catch (error: IOException) {
           // Network drops remain retryable; corrupt/mismatched patches trigger explicit fallback.
-          if (error is PatchVerificationException) {
+          if (error is PatchVerificationException || patchRetriesExhausted) {
             patchFile.delete()
             throw SmartPatchFallbackException(
               reason = FallbackReason.PATCH_DOWNLOAD_OR_VERIFY_FAILED,
@@ -352,7 +354,7 @@ class UpdateManager(
         val updatesDir = updatesDirectory().apply { mkdirs() }
         val usable = runCatching { updatesDir.usableSpace }.getOrDefault(-1L)
         val requiredAfterDownload = plan.fullAsset.size + SmartUpdateSelector.TEMP_STORAGE_HEADROOM_BYTES
-        if (usable in 0 until requiredAfterDownload) {
+        if (usable < requiredAfterDownload) {
           patchFile.delete()
           throw SmartPatchFallbackException(
             reason = FallbackReason.INSUFFICIENT_STORAGE,

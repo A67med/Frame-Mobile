@@ -1,115 +1,115 @@
+<div align="center">
+
 # Frame Mobile
 
-**A local-first Android cinema and music player built on libmpv.** Organize the folders you already have, pick up right where you left off, and enjoy movies, TV shows, and local music inside a minimal, AMOLED-first Frame interface.
+**Movies, series and music from your own folders, together on Android.**
 
-**[Download for Android][latest]** · [Release notes][releases]
+[![Frame v0.8.0](https://img.shields.io/badge/Frame-v0.8.0-f3ae69?style=flat-square)](https://github.com/A67med/Frame-Mobile/releases/tag/v0.8.0)
+[![Frame Android CI](https://github.com/A67med/Frame-Mobile/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/A67med/Frame-Mobile/actions/workflows/build.yml)
+[![AGPL 3.0 or later](https://img.shields.io/badge/license-AGPL--3.0--or--later-506171?style=flat-square)](LICENSE)
 
-![Frame Mobile overview showing Home, Library, and Radar in Frame Black](docs/assets/readme/showcase/hero-overview.webp)
+[**Download for Android**][apk] &nbsp; · &nbsp; [Release notes][release] &nbsp; · &nbsp; [Gallery](docs/assets/readme/originals) &nbsp; · &nbsp; [Build from source](#build-from-source)
 
-## Design language
+</div>
 
-Frame Mobile uses a custom **Frame Black** design system built for AMOLED displays (`#000000` background, restrained neutral charcoal panels, white primary text and icons) paired with **Inter** typography (with automatic Arabic and non-Latin fallback) and a unified **Lucide** icon system across every screen, dialog, player, notification, and widget.
+![Frame Home and movie grid, with artwork, watch progress and the floating navigation island](docs/assets/readme/showcase/overview.webp)
 
-- **Appearance modes:** Signature **Frame** branded cinema slate (`#0C1217` with `#F3AE69` amber accents) by default on fresh installs, plus **Frame Black** true AMOLED black and optional **Material You** dynamic system accents.
-- **Navigation & motion:** Minimal icon-only **Navigation Bar** (`Home → Music → Library → Radar → Settings`) with sliding active capsules, optional floating **Navigation Island**, optional **Scroll-aware navigation**, animated segmented tab indicators in Library and Music, scroll-aware floating action buttons that adapt smoothly above the Mini Player, and a reversible morphing Smart Resume chooser — all respecting Android reduced-motion and accessibility settings.
+Frame turns the folders you choose into a personal media library. Browse by poster, jump back into an episode, or queue an album while you decide what to watch. Frame is a local player. It doesn’t offer a streaming service or include the media shown here.
 
-## Get started
+## Start with your files
 
-1. Download the signed **ARM64 Standard APK** from the [latest release][latest]. Frame requires Android 8.0 or later and an ARM64 device.
-2. From **Home**, use **Open file** to play a local video immediately or **Stream URL** for a direct link.
-3. Grant access to your movie and TV folders during setup or in **Settings → Library → Video source folders**. Add local audio folders separately in **Settings → Music → Source folders**.
-
-Your library, watch history, playlists, and playback progress stay on your device. Local playback works completely offline; optional online services are used only when configured and available.
+1. Install the [signed v0.8.0 APK][apk] on an **ARM64 device running Android 8.0 or later**. If Android asks, allow the app you used to open the APK to install it, then confirm.
+2. Choose **Open file** on Home, or add a folder under **Settings → Library → Video source folders**. For music, choose **Settings → Music → Source folders**.
+3. Open **Settings → Integrations** to add artwork, title information or online subtitle search. Local playback works without API keys.
 
 ## Watch
 
-Home surfaces unfinished titles and recently added media. Library groups TV episodes by show, separates Movies, TV Shows, and History, and provides a compact **Quick Resume** action.
+![Series posters and Severance episode list in Frame](docs/assets/readme/showcase/series.webp)
 
-![Frame Mobile landscape video player with minimal controls, thin seekbar, and MX-style right-edge AI Subtitle Translation side panel](docs/assets/readme/showcase/video-player.webp)
+**Library** separates films, series and history. Frame groups episodes by season, lets you correct a title match and remembers progress for each local copy. **Continue watching** brings unfinished titles back to Home. Use **Resume** in Library to pick one directly.
 
-- **MX-style side panels:** In landscape playback, **Audio**, **Subtitles**, and **More** slide open as opaque right-edge panels without pausing playback (adapting cleanly to dark bottom drawers in portrait).
-- **AI Subtitle Translation:** Translate subtitle tracks directly inside the video player's **Subtitles** side panel with source track selection, target language picker, cached translation reuse, and direct Settings configuration when unconfigured.
-- **libmpv playback engine:** Hardware decoding, HDR support on compatible displays, configurable shaders (Anime4K, HDR Toys), dual subtitles, gestures, and picture-in-picture.
+| From the library | During playback |
+| --- | --- |
+| Search titles, sort the grid and rescan selected folders. | Seek with gestures, select audio tracks or switch to picture-in-picture. |
+| Keep downloaded artwork and saved metadata available offline. | Load external subtitles, pair two tracks and tune font, timing and line spacing. |
+| Explore trending and upcoming films in Radar with TMDB. | Use **Stream URL** on Home for a direct media link you provide. |
+
+![Frame landscape video player showing transport controls over a still-image test clip](docs/assets/readme/showcase/playback.webp)
+
+The libmpv player keeps audio, subtitle and playback options within reach. Controls open in side panels in landscape and bottom sheets in portrait. Hardware decoding and HDR depend on device support.
+
+**AI subtitle translation** works from the Subtitles panel. Choose the source track and target language, then reuse a cached translation when available. Translation sends subtitle text to the provider you configure.
 
 ## Listen
 
-Browse your selected music folders by Songs, Albums, Artists, Playlists, or Folders—each section toggleable independently.
+![Album covers in the music library and the full-screen music player](docs/assets/readme/showcase/music.webp)
 
-![Frame Mobile local Music Library and redesigned AMOLED Now Playing screen with Arabic metadata and interactive progress bar](docs/assets/readme/showcase/music-experience.webp)
+Browse songs, albums, artists, folders and playlists. Drag tracks to reorder the [queue](docs/assets/readme/originals/queue.png), follow synchronized or plain lyrics when available, and choose gapless playback or a crossfade. The [mini-player](docs/assets/readme/originals/tracks.png) keeps transport controls visible as you browse. Starting a video pauses music and preserves your queue.
 
-- **Redesigned Now Playing:** Minimal AMOLED layout (with optional dark **Dynamic album colors**), crisp square artwork, Arabic and RTL metadata support, an interactive sculpted progress bar, clean transport controls, synchronized and plain lyrics with manual-scroll yield, and drag-to-reorder Queue.
-- **Adaptive Mini-Player & coordinated audio:** Integrates with both the Navigation Bar and Navigation Island. Starting a video pauses active music and restores the track, queue, and position after leaving the video player. Includes gapless playback, configurable crossfade (0–12s), equalizer, MusicBrainz enrichment, and Cover Art Archive fallback.
+## Make it yours
 
-## Home-screen widgets
+![Movie details and the organized Settings screen](docs/assets/readme/showcase/details.webp)
 
-Frame ships four Android home-screen video widgets alongside its independent music widgets, all following your Frame Black or Material You appearance:
+- **Appearance** — Choose the default slate and amber Frame theme, pure black Frame Black or Material You. Adjust interface scale, hide Music or Radar and preview navigation styles in **Settings → General**.
+- **Navigation Island** — The optional floating bar uses filled icons to mark the current tab. Turn on scroll-aware navigation to hide the bar while browsing.
+- **Widgets** — Resume a title, see up to three unfinished videos, open the next local episode or let Surprise Me pick an unwatched movie. Separate music widgets control playback.
 
-- **Continue Watching (4×2):** Resume your latest unfinished movie or episode directly at its saved timestamp.
-- **Continue Watching Collection (4×2):** Quick access to up to three unfinished local titles.
-- **Next Episode (2×2):** Jump straight into the next locally available episode of your current series.
-- **Surprise Me (2×2):** Pick an unwatched local movie with one-tap shuffle and play.
+[View the original Android captures](docs/assets/readme/originals) · [See what changed in v0.8.0](CHANGELOG.md)
 
-## Explore
+## Optional services
 
-Radar surfaces trending films, worldwide digital releases, and upcoming titles. Title detail screens present overview metadata, cast and credits, recommendations, and direct links to IMDb, Letterboxd, and Rotten Tomatoes.
+| Service | Configuration |
+| --- | --- |
+| TMDB | In **Settings → Integrations → TMDB**, enter a [v3 API key or v4 Read Access Token](https://developer.themoviedb.org/docs/getting-started) for metadata, artwork, credits and Radar. |
+| OpenSubtitles | In **Settings → Integrations → OpenSubtitles**, enter a [consumer API key](https://opensubtitles.tawk.help/article/getting-started). Account login is optional. |
+| AI subtitles | In **Settings → Subtitles → AI subtitle translation**, select a provider, configure its credentials and choose a model. |
+| Music metadata | MusicBrainz and Cover Art Archive can fill gaps in local tags and cover art. |
 
-![Frame Mobile Radar discovery feed and Movie Details screen with cast and external links](docs/assets/readme/showcase/radar-details.webp)
+## Installation and Smart Updates
 
-### Optional integrations
+**[Frame Mobile v0.8.0][release]** ships as a [full signed Standard APK][apk]. To upgrade, install it over your existing official copy. Uninstalling first can erase local settings and history.
 
-- **TMDB:** Adds video metadata, posters, backdrops, and Radar browsing via **Settings → Integrations → TMDB** (v3 API key or v4 Read Access Token). [TMDB API settings](https://www.themoviedb.org/settings/api)
-- **OpenSubtitles:** Adds online subtitle search via **Settings → Integrations → OpenSubtitles** (consumer API key and optional account login). [Manage OpenSubtitles API consumers](https://www.opensubtitles.com/en/consumers)
-- **AI Subtitle Translation:** Configure your AI provider and model in **Settings → Subtitles → AI subtitle translation**.
-
-## Settings & personalization
-
-Settings are organized into eight focused categories—**General**, **Library**, **Video Player**, **Subtitles**, **Music**, **Integrations**, **Storage & Data**, and **About Frame**—with section-specific resets (preserving media, library, watch history, and API credentials) and fast **Settings Search**.
-
-![Frame Mobile 8-category Settings and General screen comparing Frame Black Navigation Bar with Material You Navigation Island live previews](docs/assets/readme/showcase/settings-themes.webp)
-
-In **Settings → General → Appearance & navigation**, switch between **Frame Black** and **Material You**, preview **Navigation Bar** vs **Navigation Island** interactively with the live component, toggle **Scroll-aware navigation**, adjust interface scale, or hide the Music and Radar tabs independently.
-
-## Smart Updates (Differential APK Updates)
-
-Starting with **v0.7.5**, Frame Mobile includes a secure, GitHub-hosted differential updater that extends the existing full-APK updater so compatible updates download only the binary differences between the installed APK and the latest official release.
-
-- **How it works:** During release packaging, `scripts/smart_update_release.py` builds direct source-to-target binary patches (`hdiffpatch-zlib`, powered by **HDiffPatch v5.1.3**) from final signed historical APKs to the final signed target APK. On device, Frame downloads the verified patch and reconstructs the exact signed target APK byte-for-byte in an app-private temporary directory using bounded streaming memory (~2 MB I/O cache + Android system `libz.so`), without ever modifying the installed APK or re-signing the output.
-- **Legacy upgrade path:** `v0.7.5` is the first release containing the native patch engine (`libframepatch.so`) and authenticated manifest verifier. Installations running older releases (`<= v0.7.0`) automatically receive `Frame-v0.7.5-arm64-v8a.apk` through the existing full-APK updater; once updated to `v0.7.5`, they become eligible for Smart Updates in subsequent compatible releases (`v0.7.6+`).
-- **Supported version history & patch eligibility:** Release automation generates direct (non-chained) patches from up to the **5 most recent eligible stable releases** (`>= v0.7.5`, configurable via `--max-history`). A Smart Update is offered only when the installed APK is a single-APK install whose exact SHA-256 hash, byte size, ABI, and variant match a published patch, the device has sufficient temporary disk space, and the patch saves at least **30%** compared to the full APK (configurable via `--min-savings`).
-- **Security & trust model:** Every release publishes `update-manifest.json` alongside a detached RSA-4096 signature (`update-manifest.json.sig`) signed over the domain-separated payload `"Frame-Update-Manifest-v1\0" + manifestBytes`. Frame verifies the signature against its pinned official release public key before trusting any manifest field, enforces GitHub release URL allowlists and `versionCode` anti-downgrade checks, verifies the patch SHA-256 before native code runs, enforces pre-patch header size/memory limits inside `libframepatch.so`, verifies the reconstructed APK's byte-for-byte SHA-256 against both the manifest and GitHub Release digest, and validates package ID, `versionCode`, and Android signing certificates via `PackageManager` before handing off to Android's `PackageInstaller`.
-- **Reliable full-APK fallback:** If the manifest is missing or untrusted, the installed APK was modified or installed as split APKs, the version is older than the 5-release window, savings are below 30%, temporary storage is low, or reconstruction fails, Frame cleanly falls back to the verified full APK. If a Smart Update fails after starting, Frame records that patch hash so it is never retried in a loop and asks for explicit user confirmation before downloading the larger full APK.
-- **Known limitations:** Split-APK installations and modified/re-signed builds cannot use differential reconstruction and always use the full APK path. Patch generation operates on final signed APKs, so releases that replace large bundled native libraries (such as `libmpv`/`libavcodec`) may fall below the 30% savings threshold and automatically serve the full APK instead.
-- **Release automation & troubleshooting:** `.github/workflows/release.yml` builds signed release APKs, runs `scripts/smart_update_release.py` (which reconstructs and `apksigner`-verifies every generated patch before emitting the manifest), signs `update-manifest.json.sig` via `scripts/ManifestSigner.java`, and stages assets in a draft GitHub release before publication. Maintainers can run `python3 scripts/smart_update_release.py --tag vX.Y.Z --apk <signed.apk> --output-dir <dir>` locally to inspect rejected patches, verify signatures with `java scripts/ManifestSigner.java verify`, or check on-device diagnostics under **Settings → About Frame → Debug logs** (`AppUpdate` / `UpdateWork` tags).
-
-## Build from source
-
-Use **JDK 21**, Android SDK platform **37.2**, and build tools **36.0.0**. Set `ANDROID_HOME` or `sdk.dir` in `local.properties` and run the Gradle wrapper from the repository root (`gradlew.bat` on Windows).
-
-```sh
-./gradlew :app:assembleStandardDebug -PtargetAbi=arm64-v8a
-./gradlew :app:testStandardDebugUnitTest :app:lintStandardRelease
-```
+Check for updates under **Settings → About Frame**. When a verified direct patch for your exact installed APK saves at least 30%, Frame shows **Smart Update** with the smaller download size. You can always choose the complete APK. For v0.7.5 and earlier, use the full APK to reach v0.8.0.
 
 <details>
-<summary>Device tests and release builds</summary>
+<summary>How Frame checks a Smart Update</summary>
 
-Run `:app:connectedStandardDebugAndroidTest` with a connected device or emulator (`-PtargetAbi=x86_64` for x86_64 emulators).
+Frame checks a signed manifest against its pinned release key and matches the installed APK by SHA-256, size, version code, ABI and variant. A missing manifest, split install, changed base file, unavailable patch engine or insufficient temporary space selects the full download.
 
-For a signed release build, configure `storeFile`, `storePassword`, `keyAlias`, and `keyPassword` in local `keystore.properties`, or set `FRAME_KEYSTORE_PATH`, `FRAME_KEYSTORE_PASSWORD`, `FRAME_KEY_ALIAS`, and `FRAME_KEY_PASSWORD`:
+Frame verifies the patch, reconstructs a separate APK in private storage and checks its digest, package, version and signing certificate. Android asks you to confirm installation. If a patch fails after downloading begins, Frame asks before switching to the larger download.
 
-```sh
-./gradlew :app:assembleStandardRelease -PtargetAbi=arm64-v8a
-```
-
-APKs are written under `app/build/outputs/apk/standard/`. The in-app updater in **Settings → About Frame** matches signed `Frame-v<version>-<abi>.apk` assets to stable GitHub tags.
+The [release workflow](.github/workflows/release.yml) uses [HDiffPatch](https://github.com/sisong/HDiffPatch) to create direct patches from up to five eligible stable versions. Each patch must reconstruct the exact signed APK. The full APK, manifest and detached signature accompany eligible patches on the [release page][release]. Patch files are for the in-app updater.
 
 </details>
 
-## License and credits
+## Build from source
 
-Frame Mobile is built with Kotlin, Jetpack Compose, Room, Lucide Icons, Inter, and libmpv. It is derived from [mpvRx](https://github.com/Riteshp2001/mpvRx) and distributed under the [GNU Affero General Public License v3.0 or later](LICENSE). See [third-party and upstream notices](NOTICE.md).
+Frame uses Kotlin, Jetpack Compose, Room, libmpv and a small native HDiffPatch bridge. Install **JDK 21**, Android SDK **37.2**, Build-Tools **36.0.0**, NDK **27.3.13750724** and CMake **3.22.1**. Set `ANDROID_HOME` or `sdk.dir` in `local.properties`.
+
+```sh
+./gradlew :app:assembleStandardDebug -PtargetAbi=arm64-v8a
+./gradlew :app:testStandardDebugUnitTest :app:lintStandardRelease -PtargetAbi=arm64-v8a
+./gradlew :app:connectedStandardDebugAndroidTest -PtargetAbi=x86_64
+```
+
+Use `gradlew.bat` on Windows. The last command requires a running x86_64 emulator. Find builds under `app/build/outputs/apk/standard/`.
+
+<details>
+<summary>Signing and packaging</summary>
+
+For a signed build, supply `storeFile`, `storePassword`, `keyAlias` and `keyPassword` in a private `keystore.properties`, or set `FRAME_KEYSTORE_PATH`, `FRAME_KEYSTORE_PASSWORD`, `FRAME_KEY_ALIAS` and `FRAME_KEY_PASSWORD`. Run `./gradlew :app:assembleStandardRelease -PtargetAbi=arm64-v8a`. Keep signing material out of Git.
+
+GitHub Actions takes the keystore as `FRAME_KEYSTORE_BASE64` and requires the other three secrets. The [packaging script](scripts/smart_update_release.py) checks the official signing identity. The workflow verifies uploaded asset sizes and hashes before promotion.
+
+</details>
+
+## Credits and license
+
+Frame is derived from [mpvRx](https://github.com/Riteshp2001/mpvRx) and distributed under the [GNU Affero General Public License v3.0 or later](LICENSE). The interface uses Inter and Lucide icons. See [third-party notices](NOTICE.md).
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 
-[latest]: https://github.com/A67med/Frame-Mobile/releases/latest
-[releases]: https://github.com/A67med/Frame-Mobile/releases
+The gallery shows Frame running on an isolated Android emulator. Demonstration entries use artwork and metadata from Cinemeta, MetaHub, [TVmaze](https://www.tvmaze.com/shows/44933/severance) and Deezer. Playback examples use a locally generated still-image clip and silent audio. Artwork belongs to its respective rights holders.
+
+[release]: https://github.com/A67med/Frame-Mobile/releases/tag/v0.8.0
+[apk]: https://github.com/A67med/Frame-Mobile/releases/download/v0.8.0/Frame-v0.8.0-arm64-v8a.apk

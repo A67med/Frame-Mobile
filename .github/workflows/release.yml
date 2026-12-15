@@ -28,6 +28,9 @@ on:
 
 permissions:
   contents: write
+  actions: read
+
+concurrency: frame-release-${{ inputs.tag || github.ref_name }}
 
 jobs:
   release:
@@ -35,6 +38,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
 
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      APK: app/build/outputs/apk/standard/release/app-standard-arm64-v8a-release.apk
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -42,14 +48,11 @@ jobs:
           fetch-depth: 0
 
       - name: Determine release tag
-        id: meta
         run: |
-          TAG="${{ github.event.inputs.tag || github.ref_name }}"
-          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Invalid stable release tag: $TAG" >&2
-            exit 1
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          if git rev-parse --verify "refs/tags/$TAG" >/dev/null 2>&1; then
+            test "$(git rev-list -1 "refs/tags/$TAG")" = "$GITHUB_SHA"
           fi
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
       - name: Validate release signing secrets
         env:
@@ -70,6 +73,27 @@ jobs:
           java-version: '21'
           cache: gradle
 
+      - name: Verify private key and official signing identity before building
+        env:
+          FRAME_KEYSTORE_BASE64: ${{ secrets.FRAME_KEYSTORE_BASE64 }}
+          FRAME_KEYSTORE_PATH: ${{ runner.temp }}/frame-release.jks
+          FRAME_KEYSTORE_PASSWORD: ${{ secrets.FRAME_KEYSTORE_PASSWORD }}
+          FRAME_KEY_ALIAS: ${{ secrets.FRAME_KEY_ALIAS }}
+          FRAME_KEY_PASSWORD: ${{ secrets.FRAME_KEY_PASSWORD }}
+        run: |
+          umask 077
+          printf '%s' "$FRAME_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/frame-release.jks"
+          java scripts/ManifestSigner.java pubkey > "$RUNNER_TEMP/identity"
+          python3 - <<'PY'
+          from pathlib import Path
+          from scripts.smart_update_release import official_identity
+          import os
+          cert, key = official_identity(Path.cwd())
+          fields = dict(line.split("=", 1) for line in (Path(os.environ["RUNNER_TEMP"]) / "identity").read_text().splitlines())
+          if fields["CERT_SHA256"] != cert or fields["SPKI_B64"] != key:
+              raise SystemExit("Signing key does not match the Frame release pins")
+          PY
+
       - name: Install Android Compile SDK 37.2, NDK 27.3, CMake 3.22.1, Build-Tools 36.0.0
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
@@ -77,13 +101,6 @@ jobs:
             "build-tools;36.0.0" \
             "ndk;27.3.13750724" \
             "cmake;3.22.1"
-
-      - name: Restore release keystore into runner temp directory
-        env:
-          FRAME_KEYSTORE_BASE64: ${{ secrets.FRAME_KEYSTORE_BASE64 }}
-        run: |
-          printf '%s' "$FRAME_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/frame-release.jks"
-          chmod 600 "$RUNNER_TEMP/frame-release.jks"
 
       - name: Build signed Standard Release APK (arm64-v8a)
         env:
@@ -98,12 +115,17 @@ jobs:
 
       - name: Verify APK alignment and signature
         run: |
-          APK="app/build/outputs/apk/standard/release/app-standard-arm64-v8a-release.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$APK" > "$RUNNER_TEMP/badging"
+          grep -F "package: name='com.a67med.frame'" "$RUNNER_TEMP/badging"
+          grep -Fx "native-code: 'arm64-v8a'" "$RUNNER_TEMP/badging"
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$APK"
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/signature"
+          grep -F "Signer #1 certificate SHA-256 digest: $(sed -n 's/^CERT_SHA256=//p' "$RUNNER_TEMP/identity")" "$RUNNER_TEMP/signature"
 
       - name: Generate and verify Smart Update patches and signed manifest
         env:
+          HISTORY: ${{ inputs.max_history || '5' }}
+          SAVINGS: ${{ inputs.min_savings || '0.30' }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           FRAME_KEYSTORE_PATH: ${{ runner.temp }}/frame-release.jks
           FRAME_KEYSTORE_PASSWORD: ${{ secrets.FRAME_KEYSTORE_PASSWORD }}
@@ -111,31 +133,61 @@ jobs:
           FRAME_KEY_PASSWORD: ${{ secrets.FRAME_KEY_PASSWORD }}
         run: |
           python3 scripts/smart_update_release.py \
-            --tag "${{ steps.meta.outputs.tag }}" \
-            --apk app/build/outputs/apk/standard/release/app-standard-arm64-v8a-release.apk \
+            --tag "$TAG" \
+            --apk "$APK" \
             --output-dir "$RUNNER_TEMP/release-assets" \
             --repo "${{ github.repository }}" \
-            --max-history "${{ github.event.inputs.max_history || '5' }}" \
-            --min-savings "${{ github.event.inputs.min_savings || '0.30' }}" \
+            --max-history "$HISTORY" \
+            --min-savings "$SAVINGS" \
             --min-source-version "0.7.5"
 
-      - name: Stage draft GitHub release and upload validated assets
+          python3 - "$RUNNER_TEMP/release-assets/update-manifest.json" <<'PY'
+          import json, os, sys
+          artifact = json.load(open(sys.argv[1]))["artifacts"][0]
+          sources = ", ".join("v" + patch["sourceVersionName"] for patch in artifact["patches"])
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as report:
+              print("Verified direct patches from " + sources if sources else "Full APK only. No eligible patches.", file=report)
+          PY
+
+      - name: Stage draft and upload verified assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="${{ steps.meta.outputs.tag }}"
-          if gh release view "$TAG" >/dev/null 2>&1; then
+          if gh release view "$TAG" --json isDraft > "$RUNNER_TEMP/existing.json"; then
+            jq -e '.isDraft == true' "$RUNNER_TEMP/existing.json"
             gh release upload "$TAG" "$RUNNER_TEMP/release-assets/"* --clobber
           else
-            gh release create "$TAG" \
-              --draft \
-              --title "Frame Mobile $TAG" \
-              --generate-notes \
-              "$RUNNER_TEMP/release-assets/"*
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" \
+              --title "Frame Mobile $TAG" --generate-notes "$RUNNER_TEMP/release-assets/"*
           fi
-          if [ "${{ github.event.inputs.publish }}" = "true" ]; then
-            gh release edit "$TAG" --draft=false --latest
-          fi
+
+      - name: Verify every uploaded file against its staged size and SHA-256
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view "$TAG" --json assets,isDraft > "$RUNNER_TEMP/release.json"
+          python3 - "$RUNNER_TEMP" <<'PY'
+          import json, sys
+          from pathlib import Path
+          from scripts.smart_update_release import sha256_file
+          root = Path(sys.argv[1])
+          release = json.loads((root / "release.json").read_bytes())
+          staged = {p.name: (p.stat().st_size, "sha256:" + sha256_file(p)) for p in (root / "release-assets").iterdir()}
+          uploaded = {a["name"]: (a["size"], a["digest"]) for a in release["assets"]}
+          if not release["isDraft"] or uploaded != staged:
+              raise SystemExit("Draft assets differ from verified release files")
+          print("Verified", *sorted(staged))
+          PY
+
+      - name: Publish verified draft after Frame Android CI passes on this commit
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?head_sha=$GITHUB_SHA&branch=main&status=success" \
+            --jq '.workflow_runs[0].id' | grep -E '^[0-9]+$'
+          gh release edit "$TAG" --draft=false --latest --target "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$TAG"
 
       - name: Scrub temporary keystore from runner
         if: always()

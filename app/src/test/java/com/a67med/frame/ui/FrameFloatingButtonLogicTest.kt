@@ -7,7 +7,7 @@ import org.junit.Test
 
 class FrameFloatingButtonLogicTest {
   @Test
-  fun computesIdenticalSpacingForStandardBarAndIslandWithAndWithoutMiniPlayer() {
+  fun reservesClearanceForStandardBarAndIslandWithAndWithoutMiniPlayer() {
     // Standard Bar (56dp) + 16dp margin + 24dp gesture inset = 96dp
     assertEquals(
       96.dp,
@@ -32,9 +32,9 @@ class FrameFloatingButtonLogicTest {
       ),
     )
 
-    // Navigation Island (56dp + 8dp bottom pad = 64dp) + 16dp margin + 24dp inset = 104dp
+    // Navigation Island (58dp + 16dp bottom pad = 74dp) + 16dp margin + 24dp inset = 114dp
     assertEquals(
-      104.dp,
+      114.dp,
       computeFrameFloatingButtonBottomOffset(
         safeBottomInset = 24.dp,
         isStandardNavBar = false,
@@ -44,9 +44,9 @@ class FrameFloatingButtonLogicTest {
       ),
     )
 
-    // Navigation Island + stacked MiniPlayer (56+16+60 = 132dp) + 16dp margin + 24dp inset = 172dp
+    // Navigation Island + stacked MiniPlayer (58+16+8+60 = 142dp) + 16dp margin + 24dp inset = 182dp
     assertEquals(
-      172.dp,
+      182.dp,
       computeFrameFloatingButtonBottomOffset(
         safeBottomInset = 24.dp,
         isStandardNavBar = false,
@@ -56,9 +56,9 @@ class FrameFloatingButtonLogicTest {
       ),
     )
 
-    // Wide tablet: MiniPlayer beside Navigation Island (12+60 = 72dp > 64dp) + 16dp margin = 88dp
+    // Wide tablet: MiniPlayer beside Navigation Island (12+60 = 72dp < 74dp) + 16dp margin = 90dp
     assertEquals(
-      88.dp,
+      90.dp,
       computeFrameFloatingButtonBottomOffset(
         safeBottomInset = 0.dp,
         isStandardNavBar = false,

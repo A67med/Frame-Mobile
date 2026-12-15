@@ -81,6 +81,21 @@ def parse_semver(tag: str) -> tuple[int, int, int] | None:
     return (int(m.group(1)), int(m.group(2)), int(m.group(3)))
 
 
+def eligible_source(version: tuple[int, int, int], minimum: tuple[int, int, int], target: tuple[int, int, int]) -> bool:
+    # The first 0.7.5 rollout is full-APK only, even when an engine is present.
+    return max(minimum, (0, 7, 5)) <= version < target and version != (0, 7, 5)
+
+
+def official_identity(repo_root: Path) -> tuple[str, str]:
+    verifier = (repo_root / "app/src/main/java/app/gyrolet/mpvrx/domain/update/UpdateManifestVerifier.kt").read_text(encoding="utf-8")
+    key_block = verifier.split("const val OFFICIAL_PUBLIC_KEY_SPKI_B64 =", 1)[1].split("const val OFFICIAL_CERT_SHA256", 1)[0]
+    public_key = "".join(re.findall(r'"([A-Za-z0-9+/=]+)"', key_block))
+    cert = re.search(r'OFFICIAL_CERT_SHA256 = "([a-f0-9]{64})"', verifier)
+    if not cert or not public_key:
+        raise RuntimeError("Missing official signing pins")
+    return cert.group(1), public_key
+
+
 def sha256_file(path: Path) -> str:
     h = hashlib.sha256()
     with path.open("rb") as f:
@@ -150,7 +165,7 @@ def inspect_apk(apk_path: Path, aapt2: str, apksigner: str) -> dict[str, Any]:
         "path": apk_path,
         "packageId": pkg_match.group(1),
         "versionCode": int(pkg_match.group(2)),
-        "versionName": pkg_match.group(3).split("-")[0],
+        "versionName": pkg_match.group(3),
         "minSdk": min_sdk,
         "signerCertSha256": cert_match.group(1).lower(),
         "abi": abi,
@@ -283,6 +298,10 @@ def main() -> int:
     parser.add_argument("--keystore-props", default="keystore.properties", help="Path to keystore.properties for signing manifest")
     parser.add_argument("--no-sign", action="store_true", help="Skip signing manifest (testing only)")
     args = parser.parse_args()
+    if not 0 <= args.max_history <= 5 or not 0.30 <= args.min_savings <= 1.0:
+        parser.error("Use 0–5 history entries and a savings threshold of 0.30–1.00")
+    if args.variant != "standard":
+        parser.error("Only Standard release APKs are supported")
 
     target_semver = parse_semver(args.tag)
     if target_semver is None:
@@ -292,6 +311,7 @@ def main() -> int:
         raise SystemExit(f"Invalid --min-source-version: {args.min_source_version}")
 
     repo_root = Path(__file__).resolve().parent.parent
+    official_cert, official_key = official_identity(repo_root)
     sdk_dir = detect_sdk_dir(repo_root, args.sdk_dir)
     aapt2 = find_sdk_tool("aapt2", sdk_dir)
     apksigner = find_sdk_tool("apksigner", sdk_dir)
@@ -315,6 +335,10 @@ def main() -> int:
         if not apk_src.is_file():
             raise SystemExit(f"Target APK not found: {apk_src}")
         meta = inspect_apk(apk_src, aapt2, apksigner)
+        if meta["packageId"] != "com.a67med.frame" or meta["signerCertSha256"] != official_cert:
+            raise SystemExit("Target APK does not match the official Frame package and signer")
+        if any(a["abi"] == meta["abi"] for a in target_artifacts):
+            raise SystemExit("Duplicate target ABI")
         expected_vname = args.tag.lstrip("v")
         if meta["versionName"] != expected_vname:
             raise SystemExit(f"APK versionName '{meta['versionName']}' != tag '{expected_vname}' for {apk_src}")
@@ -343,7 +367,7 @@ def main() -> int:
         work_dir = Path(tmp_str)
         historical_candidates: list[dict[str, Any]] = []
 
-        if args.historical_apk_dir:
+        if args.historical_apk_dir and args.max_history:
             hist_dir = Path(args.historical_apk_dir)
             for candidate_apk in sorted(hist_dir.glob("*.apk")):
                 try:
@@ -354,8 +378,7 @@ def main() -> int:
                 sv = parse_semver(meta["versionName"])
                 if (
                     sv is not None
-                    and sv >= min_source_semver
-                    and sv < target_semver
+                    and eligible_source(sv, min_source_semver, target_semver)
                     and meta["packageId"] == package_id
                     and meta["versionCode"] < target_version_code
                     and meta["signerCertSha256"] == signer_sha256
@@ -364,18 +387,14 @@ def main() -> int:
 
         if not args.skip_github_history and args.max_history > 0:
             token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
-            try:
-                releases = fetch_github_releases(args.repo, token)
-            except Exception as exc:
-                print(f"Warning: could not fetch GitHub release history ({exc}); continuing without remote history.")
-                releases = []
+            releases = fetch_github_releases(args.repo, token)
 
             eligible_releases = []
             for rel in releases:
                 if rel.get("draft") or rel.get("prerelease"):
                     continue
                 sv = parse_semver(rel.get("tag_name", ""))
-                if sv is not None and sv >= min_source_semver and sv < target_semver:
+                if sv is not None and eligible_source(sv, min_source_semver, target_semver):
                     eligible_releases.append((sv, rel))
             eligible_releases.sort(key=lambda pair: pair[0], reverse=True)
             eligible_releases = eligible_releases[: args.max_history]
@@ -391,17 +410,20 @@ def main() -> int:
                     expected_sha = digest.split(":", 1)[1] if digest.lower().startswith("sha256:") else None
                     dest = work_dir / expected_name
                     try:
-                        download_file_verified(matched_asset["browser_download_url"], dest, expected_sha, token)
+                        if not expected_sha:
+                            raise RuntimeError("Missing published APK digest")
+                        download_file_verified(matched_asset["browser_download_url"], dest, expected_sha, None)
                         meta = inspect_apk(dest, aapt2, apksigner)
                         if (
-                            meta["packageId"] == package_id
+                            meta["versionName"] == rel_tag.lstrip("v")
+                            and meta["packageId"] == package_id
                             and meta["versionCode"] < target_version_code
                             and meta["signerCertSha256"] == signer_sha256
                             and meta["abi"] == target_meta["abi"]
                         ):
                             historical_candidates.append(meta)
                     except Exception as exc:
-                        print(f"Skipping historical asset {expected_name}: {exc}")
+                        raise RuntimeError(f"Could not validate historical APK {expected_name}") from exc
 
         # Keep up to max_history distinct source versions per ABI (newest first).
         hdiffz_bin = None
@@ -413,11 +435,11 @@ def main() -> int:
         for target_meta in target_artifacts:
             matching_sources = [c for c in historical_candidates if c["abi"] == target_meta["abi"]]
             matching_sources.sort(key=lambda c: parse_semver(c["versionName"]) or (0, 0, 0), reverse=True)
-            seen_shas = set()
+            seen_versions = set()
             deduped_sources = []
             for src in matching_sources:
-                if src["sha256"] not in seen_shas:
-                    seen_shas.add(src["sha256"])
+                if src["versionName"] not in seen_versions:
+                    seen_versions.add(src["versionName"])
                     deduped_sources.append(src)
                 if len(deduped_sources) >= args.max_history:
                     break
@@ -517,8 +539,8 @@ def main() -> int:
                 str(manifest_path),
                 "--sig",
                 str(sig_path),
-                "--keystore-props",
-                args.keystore_props,
+                "--pubkey-b64",
+                official_key,
             ],
             check=True,
         )

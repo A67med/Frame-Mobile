@@ -67,9 +67,11 @@ class SmartUpdateSelectorTest {
     patchFormat: String = NativePatchEngine.FORMAT_NAME,
     patchFormatVersion: Int = NativePatchEngine.FORMAT_VERSION,
     patchBytes: Long = patchSize,
+    minimumSavings: Int = 30,
   ) = ManifestVerificationResult.Verified(
     UpdateManifest(
       schemaVersion = 1,
+      minimumSavingsPercent = minimumSavings,
       packageId = "com.a67med.frame",
       targetVersionName = "0.7.8",
       targetVersionCode = targetVersionCode,
@@ -212,5 +214,36 @@ class SmartUpdateSelectorTest {
         release, fullAsset, manifest(targetVersionCode = 9L), installed(versionCode = 9L), true, 500_000_000L, emptySet(),
       )
     assertEquals(FallbackReason.MANIFEST_UNTRUSTED, downgrade.fallbackReason)
+  }
+
+  @Test
+  fun requiresKnownIdentityStorageAndPublishedPatch() {
+    fun select(
+      identity: InstalledAppIdentity = installed(),
+      space: Long = 500_000_000L,
+      assets: List<Asset> = release.assets,
+    ) = SmartUpdateSelector.selectPlan(
+      release.copy(assets = assets), fullAsset, manifest(), identity, true, space, emptySet(),
+    )
+
+    assertFalse(select(installed(abi = null)).isSmartUpdate)
+    assertFalse(select(installed(signer = null)).isSmartUpdate)
+    assertFalse(select(installed().copy(packageName = "other.app")).isSmartUpdate)
+    assertFalse(select(installed().copy(variant = "other")).isSmartUpdate)
+    assertFalse(select(assets = listOf(fullAsset)).isSmartUpdate)
+    assertFalse(select(space = -1).isSmartUpdate)
+    val minimum = fullSize + patchSize + SmartUpdateSelector.TEMP_STORAGE_HEADROOM_BYTES
+    assertFalse(select(space = minimum - 1).isSmartUpdate)
+    assertTrue(select(space = minimum).isSmartUpdate)
+  }
+
+  @Test
+  fun customThresholdCannotLowerSavingsFloor() {
+    val large = patchAsset.copy(size = 45_000_000L)
+    val plan = SmartUpdateSelector.selectPlan(
+      release.copy(assets = listOf(fullAsset, large)), fullAsset, manifest(patchBytes = large.size, minimumSavings = 0),
+      installed(), true, 500_000_000L, emptySet(), minSavingsRatio = 0.0,
+    )
+    assertEquals(FallbackReason.SAVINGS_BELOW_THRESHOLD, plan.fallbackReason)
   }
 }

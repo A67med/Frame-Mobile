@@ -17,6 +17,7 @@ import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
+import java.io.IOException
 import java.security.KeyPairGenerator
 import java.security.Signature
 import java.util.Base64
@@ -193,6 +194,31 @@ class SmartUpdateInstrumentationTest {
     assertEquals(installedCode + 2L, plan.targetVersionCode)
     assertEquals(FallbackReason.NO_COMPATIBLE_PATCH, plan.fallbackReason)
 
+    // The mock server returns 404 for this patch. Retry first, then ask before downloading the APK.
+    val missing = Asset("$prefix$tag/missing.hdiff", "missing.hdiff", 64L, "application/octet-stream")
+    val patch = UpdatePatchSpec(
+      sourceVersionName = installed.versionName,
+      sourceVersionCode = installedCode,
+      sourceSha256 = requireNotNull(installed.baseApkSha256),
+      sourceSize = installed.baseApkSize,
+      patchFormat = NativePatchEngine.FORMAT_NAME,
+      patchName = missing.name,
+      downloadUrl = missing.downloadUrl,
+      patchSize = missing.size,
+      patchSha256 = "a".repeat(64),
+      targetSize = fullAsset.size,
+      targetSha256 = payloadSha,
+    )
+    val delta = plan.copy(mode = UpdateDownloadMode.SMART_DELTA, patchAsset = missing, patchSpec = patch)
+    val retry = runCatching { manager.downloadAndPrepareUpdate(delta).toList() }.exceptionOrNull()
+    assertTrue(retry is IOException && retry !is SmartPatchFallbackException)
+    val exhausted = runCatching {
+      manager.downloadAndPrepareUpdate(delta, patchRetriesExhausted = true).toList()
+    }.exceptionOrNull() as SmartPatchFallbackException
+    assertEquals(FallbackReason.PATCH_DOWNLOAD_OR_VERIFY_FAILED, exhausted.reason)
+    assertEquals(patch.patchSha256, exhausted.patchSha256)
+    assertEquals(0, fullRestarts)
+
     // Tampered signature must be rejected cleanly with MANIFEST_UNTRUSTED.
     sigText = Base64.getEncoder().encodeToString(ByteArray(256) { 0x55 })
     val untrustedPlan = manager.evaluateUpdatePlan(release)
@@ -258,7 +284,7 @@ class SmartUpdateInstrumentationTest {
         ?: return@runBlocking
     val manifestFile = File(stagedDir, UpdateTrustConfig.MANIFEST_ASSET_NAME)
     val sigFile = File(stagedDir, UpdateTrustConfig.MANIFEST_SIG_ASSET_NAME)
-    if (!sigFile.isFile) return@runBlocking
+    assertTrue("Staged manifest needs a detached signature", sigFile.isFile)
 
     val manifestBytes = manifestFile.readBytes()
     val sigText = sigFile.readText()
@@ -267,41 +293,44 @@ class SmartUpdateInstrumentationTest {
         UpdateManifestVerifier.verifyAndParse(
           manifestBytes = manifestBytes,
           signatureBase64 = sigText,
-          releaseTag = "v0.7.6",
+          releaseTag = InstrumentationRegistry.getArguments().getString("releaseTag", "v0.7.6"),
           deviceSdkInt = Build.VERSION.SDK_INT,
           trustConfig = UpdateTrustConfig(expectedPackageName = UpdateTrustConfig.OFFICIAL_PACKAGE_NAME),
         ) as ManifestVerificationResult.Verified
       ).manifest
 
     val artifact = manifest.artifacts.first()
-    val patchSpec = artifact.patches.first()
-    val sourceApk = File(stagedDir, "source-v0.7.5.apk")
-    val patchFile = File(stagedDir, patchSpec.patchName)
-    val outApk = File(stagedDir, "reconstructed-v0.7.6.apk").apply { delete() }
+    assertTrue(artifact.patches.isNotEmpty())
+    for (patchSpec in artifact.patches) {
+      val sourceApk = File(stagedDir, "source-v${patchSpec.sourceVersionName}.apk")
+      val patchFile = File(stagedDir, patchSpec.patchName)
+      val outApk = File(temp, "reconstructed.apk").apply { delete() }
 
-    assertEquals(patchSpec.sourceSha256, UpdateManager.sha256Of(sourceApk))
-    assertEquals(patchSpec.patchSha256, UpdateManager.sha256Of(patchFile))
+      assertEquals(patchSpec.sourceSha256, UpdateManager.sha256Of(sourceApk))
+      assertEquals(patchSpec.patchSha256, UpdateManager.sha256Of(patchFile))
 
-    val startMs = System.currentTimeMillis()
-    NativePatchEngine.applyPatch(
-      sourceApkFile = sourceApk,
-      patchFile = patchFile,
-      outputFile = outApk,
-      expectedOldSize = patchSpec.sourceSize,
-      expectedNewSize = patchSpec.targetSize,
-    )
-    val elapsedMs = System.currentTimeMillis() - startMs
+      val startMs = System.currentTimeMillis()
+      NativePatchEngine.applyPatch(
+        sourceApkFile = sourceApk,
+        patchFile = patchFile,
+        outputFile = outApk,
+        expectedOldSize = patchSpec.sourceSize,
+        expectedNewSize = patchSpec.targetSize,
+        maxStepMemBytes = patchSpec.maxMemoryBytes,
+      )
+      val elapsedMs = System.currentTimeMillis() - startMs
 
-    assertTrue("Reconstructed APK must exist", outApk.isFile)
-    assertEquals(patchSpec.targetSize, outApk.length())
-    assertEquals(patchSpec.targetSha256, UpdateManager.sha256Of(outApk))
+      assertTrue("Reconstructed APK must exist", outApk.isFile)
+      assertEquals(patchSpec.targetSize, outApk.length())
+      assertEquals(patchSpec.targetSha256, UpdateManager.sha256Of(outApk))
 
-    val pm = app.packageManager
-    val flags = if (Build.VERSION.SDK_INT >= 28) android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES else 0
-    val archiveInfo = requireNotNull(pm.getPackageArchiveInfo(outApk.absolutePath, flags))
-    assertEquals("com.a67med.frame", archiveInfo.packageName)
-    assertEquals("0.7.6", archiveInfo.versionName)
-    assertEquals(10L, PackageInfoCompat.getLongVersionCode(archiveInfo))
-    android.util.Log.i("SmartUpdateE2E", "Reconstructed signed v0.7.6 APK on device in ${elapsedMs}ms (${outApk.length()} bytes)")
+      val pm = app.packageManager
+      val flags = if (Build.VERSION.SDK_INT >= 28) android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES else 0
+      val archiveInfo = requireNotNull(pm.getPackageArchiveInfo(outApk.absolutePath, flags))
+      assertEquals("com.a67med.frame", archiveInfo.packageName)
+      assertEquals(manifest.targetVersionName, archiveInfo.versionName)
+      assertEquals(manifest.targetVersionCode, PackageInfoCompat.getLongVersionCode(archiveInfo))
+      android.util.Log.i("SmartUpdateE2E", "Reconstructed v${patchSpec.sourceVersionName} to v${manifest.targetVersionName} on device in ${elapsedMs}ms (${outApk.length()} bytes)")
+    }
   }
 }

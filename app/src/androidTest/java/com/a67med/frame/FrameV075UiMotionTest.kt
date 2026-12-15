@@ -4,6 +4,10 @@ package com.a67med.frame
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -26,6 +30,9 @@ import app.gyrolet.mpvrx.ui.theme.MotionPolicy
 import app.gyrolet.mpvrx.ui.theme.MpvrxTheme
 import com.a67med.frame.data.WatchProgressEntity
 import com.a67med.frame.library.ResumableCandidate
+import com.a67med.frame.theme.FrameNavBarStyle
+import com.a67med.frame.ui.FrameBottomNavigation
+import com.a67med.frame.ui.FrameDestination
 import com.a67med.frame.ui.FrameFloatingActionButton
 import com.a67med.frame.ui.FrameSegmentedTabsRow
 import com.a67med.frame.ui.FrameSmartResumeOverlay
@@ -51,6 +58,34 @@ class FrameV075UiMotionTest {
       compose.waitForIdle()
       block()
     }
+  }
+
+  @Test
+  fun islandKeepsEqualTouchTargetsAcrossSelectionChanges() {
+    var selected by mutableStateOf(FrameDestination.HOME)
+    withHostedContent(
+      content = {
+        MpvrxTheme {
+          FrameBottomNavigation(
+            destination = selected,
+            onDestinationSelected = { selected = it },
+            style = FrameNavBarStyle.NAVIGATION_ISLAND,
+            modifier = Modifier.width(308.dp),
+            inset = false,
+          )
+        }
+      },
+      block = {
+        // 308 dp minus 15 dp outer and 4 dp inner padding on each side.
+        FrameDestination.entries.forEach { tab ->
+          compose.onNodeWithContentDescription(tab.label)
+            .assertHeightIsEqualTo(58.dp)
+            .assertWidthIsEqualTo(54.dp)
+            .performClick()
+            .assertIsSelected()
+        }
+      },
+    )
   }
 
   @Test
