@@ -78,6 +78,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -352,7 +353,7 @@ fun FrameMainShell() {
  * Shared Frame navigation bar used in the live shell AND in Settings interactive previews.
  *
  * - Icons only (no visible text labels; accessibility labels preserved).
- * - Only the standard bar uses a sliding capsule. The island emphasizes selection with fill and scale.
+ * - Both navigation styles highlight the active tab with a smooth sliding capsule adapted per theme.
  * - Zero Liquid Glass, zero blur, opaque dark surfaces only.
  */
 @Composable
@@ -378,40 +379,50 @@ internal fun FrameBottomNavigation(
           .height(if (isIsland) FrameSizes.NavIslandHeight else FrameSizes.NavBarHeight)
           .padding(horizontal = if (isIsland) 4.dp else 10.dp),
     ) {
-      if (!isIsland) {
-        val selectedIndex = destinations.indexOf(destination).coerceAtLeast(0)
+      val selectedIndex = destinations.indexOf(destination).coerceAtLeast(0)
+      val animatedIndex by animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec =
+          if (reduceMotion) {
+            snap()
+          } else if (isIsland) {
+            spring(dampingRatio = 0.82f, stiffness = 500f)
+          } else {
+            spring(dampingRatio = 0.85f, stiffness = 560f)
+          },
+        label = "frame_nav_capsule_index",
+      )
+      val capsuleColor by animateColorAsState(
+        targetValue = colors.navActiveCapsule,
+        animationSpec = if (reduceMotion) snap() else tween(180),
+        label = "frame_nav_capsule_color",
+      )
+      val count = destinations.size.coerceAtLeast(1)
+      val slotWidth = maxWidth / count
+      val capsuleWidth =
+        if (isIsland) {
+          (slotWidth - 4.dp).coerceIn(48.dp, FrameSizes.NavIslandCapsuleWidth)
+        } else {
+          (slotWidth - 8.dp).coerceIn(46.dp, FrameSizes.NavCapsuleWidth)
+        }
+      val capsuleHeight = if (isIsland) FrameSizes.NavIslandCapsuleHeight else FrameSizes.NavCapsuleHeight
+      val capsuleLeftPx =
+        with(density) {
+          val slotCenterPx = slotWidth.toPx() * (animatedIndex + 0.5f)
+          (slotCenterPx - capsuleWidth.toPx() * 0.5f).roundToInt()
+        }
 
-        val animatedIndex by animateFloatAsState(
-          targetValue = selectedIndex.toFloat(),
-          animationSpec =
-            if (reduceMotion) {
-              snap()
-            } else {
-              spring(dampingRatio = 0.85f, stiffness = 560f)
-            },
-          label = "frame_nav_capsule_index",
-        )
-        val count = destinations.size.coerceAtLeast(1)
-        val slotWidth = maxWidth / count
-        val capsuleWidth = (slotWidth - 8.dp).coerceIn(46.dp, FrameSizes.NavCapsuleWidth)
-        val capsuleHeight = FrameSizes.NavCapsuleHeight
-        val capsuleLeftPx =
-          with(density) {
-            val slotCenterPx = slotWidth.toPx() * (animatedIndex + 0.5f)
-            (slotCenterPx - capsuleWidth.toPx() * 0.5f).roundToInt()
-          }
-
-        // Smooth sliding rounded capsule behind the active destination icon.
-        Box(
-          modifier =
-            Modifier
-              .align(Alignment.CenterStart)
-              .offset { IntOffset(capsuleLeftPx, 0) }
-              .size(width = capsuleWidth, height = capsuleHeight)
-              .clip(CircleShape)
-              .background(colors.selectedCapsule),
-        )
-      }
+      // Smooth sliding rounded capsule behind the active destination icon.
+      Box(
+        modifier =
+          Modifier
+            .align(Alignment.CenterStart)
+            .offset { IntOffset(capsuleLeftPx, 0) }
+            .size(width = capsuleWidth, height = capsuleHeight)
+            .testTag("frame_nav_active_capsule")
+            .clip(CircleShape)
+            .background(capsuleColor),
+      )
 
       Row(
         modifier = Modifier.fillMaxSize().selectableGroup(),
@@ -423,7 +434,7 @@ internal fun FrameBottomNavigation(
           val iconTint by animateColorAsState(
             targetValue = when {
               selected -> colors.iconActive
-              isIsland -> colors.iconInactive.copy(alpha = colors.iconInactive.alpha * 0.8f)
+              isIsland -> colors.iconInactive.copy(alpha = colors.iconInactive.alpha * 0.72f)
               else -> colors.iconInactive
             },
             animationSpec = if (reduceMotion) snap() else tween(160),
@@ -434,7 +445,7 @@ internal fun FrameBottomNavigation(
               Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .appPressFeedback(interactionSource, pressedScale = if (isIsland) 0.97f else 0.92f, reduceMotion = reduceMotion)
+                .appPressFeedback(interactionSource, pressedScale = if (isIsland) 0.96f else 0.92f, reduceMotion = reduceMotion)
                 .semantics { contentDescription = tab.label }
                 .selectable(
                   selected = selected,
@@ -450,14 +461,14 @@ internal fun FrameBottomNavigation(
           ) {
             if (isIsland) {
               val scale by animateFloatAsState(
-                targetValue = if (selected) 1.05f else 1f,
-                animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.78f, stiffness = 650f),
+                targetValue = if (selected) 1.04f else 1f,
+                animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.80f, stiffness = 560f),
                 label = "frame_island_icon_scale",
               )
               Icon(
-                imageVector = if (selected) tab.filledIcon else tab.outlineIcon,
+                imageVector = tab.outlineIcon,
                 contentDescription = null,
-                modifier = Modifier.size(25.dp).graphicsLayer { scaleX = scale; scaleY = scale },
+                modifier = Modifier.size(24.dp).graphicsLayer { scaleX = scale; scaleY = scale },
                 tint = iconTint,
               )
             } else AnimatedContent(

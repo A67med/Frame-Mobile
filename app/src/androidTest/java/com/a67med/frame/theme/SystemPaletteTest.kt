@@ -134,12 +134,24 @@ class SystemPaletteTest {
           assertEquals("Resolved palette for $theme", expected, actual.get())
         }
 
-        // Verify Material You accent is genuinely derived from Android's system dark accent and meets contrast >= 4.5:1.
-        val resolvedDynamic = resolveFrameColors(context, AppTheme.Dynamic).accent.toArgb()
+        // Verify Material You accent and navigation active capsule meet contrast >= 4.5:1 and stand out from the island surface.
+        val resolvedDynamicColors = resolveFrameColors(context, AppTheme.Dynamic)
+        val resolvedDynamic = resolvedDynamicColors.accent.toArgb()
         val panelArgb = FrameBlackTokens.SurfacePanel.toArgb()
         assertTrue(
           "Dynamic accent must meet 4.5:1 contrast against SurfacePanel",
           ColorUtils.calculateContrast(resolvedDynamic, panelArgb) >= 4.5,
+        )
+        assertTrue(
+          "Dynamic active capsule must differ from island surfaceSecondary",
+          resolvedDynamicColors.navActiveCapsule != resolvedDynamicColors.surfaceSecondary,
+        )
+        assertTrue(
+          "Dynamic active icon must meet 4.5:1 contrast against navActiveCapsule",
+          ColorUtils.calculateContrast(
+            resolvedDynamicColors.iconActive.toArgb(),
+            resolvedDynamicColors.navActiveCapsule.toArgb(),
+          ) >= 4.5,
         )
         if (ColorUtils.calculateContrast(darkSystemAccent, panelArgb) >= 4.5) {
           assertEquals("Material You uses system_accent1_200 directly when contrast is sufficient", darkSystemAccent, resolvedDynamic)

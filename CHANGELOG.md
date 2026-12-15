@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1
+
+- Lowered the floating Navigation Island to sit 4 dp above the system safe-area inset so it rests cleanly near the bottom edge without colliding with gesture or 3-button navigation. Updated dependent scroll clearances, the Music Mini Player, and floating Resume/Shuffle controls in lockstep.
+- Added a smooth spring-animated active tab pill highlight behind the selected Navigation Island icon (replacing the solid filled icon) with high-contrast theme-adapted surface shades across **Frame**, **Frame Black**, and **Material You**.
+- Persisted **Later** dismissal snoozing (24 hours per release) and 10-minute startup update check throttling while keeping manual **Check for Updates** immediate.
+
 ## 0.8.0
 
 - The optional Navigation Island now sits 16 dp above the system navigation area. A filled icon and a light spring mark the active tab. Content, Resume, Shuffle and the mini-player clear the taller island.

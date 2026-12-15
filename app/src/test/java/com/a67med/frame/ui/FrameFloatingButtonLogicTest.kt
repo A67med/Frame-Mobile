@@ -32,9 +32,9 @@ class FrameFloatingButtonLogicTest {
       ),
     )
 
-    // Navigation Island (58dp + 16dp bottom pad = 74dp) + 16dp margin + 24dp inset = 114dp
+    // Navigation Island (58dp + 4dp bottom pad = 62dp) + 16dp margin + 24dp inset = 102dp
     assertEquals(
-      114.dp,
+      102.dp,
       computeFrameFloatingButtonBottomOffset(
         safeBottomInset = 24.dp,
         isStandardNavBar = false,
@@ -44,9 +44,9 @@ class FrameFloatingButtonLogicTest {
       ),
     )
 
-    // Navigation Island + stacked MiniPlayer (58+16+8+60 = 142dp) + 16dp margin + 24dp inset = 182dp
+    // Navigation Island + stacked MiniPlayer (58+4+8+60 = 130dp) + 16dp margin + 24dp inset = 170dp
     assertEquals(
-      182.dp,
+      170.dp,
       computeFrameFloatingButtonBottomOffset(
         safeBottomInset = 24.dp,
         isStandardNavBar = false,
@@ -56,9 +56,9 @@ class FrameFloatingButtonLogicTest {
       ),
     )
 
-    // Wide tablet: MiniPlayer beside Navigation Island (12+60 = 72dp < 74dp) + 16dp margin = 90dp
+    // Wide tablet: MiniPlayer beside Navigation Island (12+60 = 72dp > 62dp) + 16dp margin = 88dp
     assertEquals(
-      90.dp,
+      88.dp,
       computeFrameFloatingButtonBottomOffset(
         safeBottomInset = 0.dp,
         isStandardNavBar = false,

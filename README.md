@@ -4,7 +4,7 @@
 
 **Movies, series and music from your own folders, together on Android.**
 
-[![Frame v0.8.0](https://img.shields.io/badge/Frame-v0.8.0-f3ae69?style=flat-square)](https://github.com/A67med/Frame-Mobile/releases/tag/v0.8.0)
+[![Frame v0.8.1](https://img.shields.io/badge/Frame-v0.8.1-f3ae69?style=flat-square)](https://github.com/A67med/Frame-Mobile/releases/tag/v0.8.1)
 [![Frame Android CI](https://github.com/A67med/Frame-Mobile/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/A67med/Frame-Mobile/actions/workflows/build.yml)
 [![AGPL 3.0 or later](https://img.shields.io/badge/license-AGPL--3.0--or--later-506171?style=flat-square)](LICENSE)
 
@@ -18,7 +18,7 @@ Frame turns the folders you choose into a personal media library. Browse by post
 
 ## Start with your files
 
-1. Install the [signed v0.8.0 APK][apk] on an **ARM64 device running Android 8.0 or later**. If Android asks, allow the app you used to open the APK to install it, then confirm.
+1. Install the [signed v0.8.1 APK][apk] on an **ARM64 device running Android 8.0 or later**. If Android asks, allow the app you used to open the APK to install it, then confirm.
 2. Choose **Open file** on Home, or add a folder under **Settings → Library → Video source folders**. For music, choose **Settings → Music → Source folders**.
 3. Open **Settings → Integrations** to add artwork, title information or online subtitle search. Local playback works without API keys.
 
@@ -54,7 +54,7 @@ Browse songs, albums, artists, folders and playlists. Drag tracks to reorder the
 - **Navigation Island** — The optional floating bar uses filled icons to mark the current tab. Turn on scroll-aware navigation to hide the bar while browsing.
 - **Widgets** — Resume a title, see up to three unfinished videos, open the next local episode or let Surprise Me pick an unwatched movie. Separate music widgets control playback.
 
-[View the original Android captures](docs/assets/readme/originals) · [See what changed in v0.8.0](CHANGELOG.md)
+[View the original Android captures](docs/assets/readme/originals) · [See what changed in v0.8.1](CHANGELOG.md)
 
 ## Optional services
 
@@ -67,9 +67,9 @@ Browse songs, albums, artists, folders and playlists. Drag tracks to reorder the
 
 ## Installation and Smart Updates
 
-**[Frame Mobile v0.8.0][release]** ships as a [full signed Standard APK][apk]. To upgrade, install it over your existing official copy. Uninstalling first can erase local settings and history.
+**[Frame Mobile v0.8.1][release]** ships as a [full signed Standard APK][apk]. To upgrade, install it over your existing official copy. Uninstalling first can erase local settings and history.
 
-Check for updates under **Settings → About Frame**. When a verified direct patch for your exact installed APK saves at least 30%, Frame shows **Smart Update** with the smaller download size. You can always choose the complete APK. For v0.7.5 and earlier, use the full APK to reach v0.8.0.
+Check for updates under **Settings → About Frame**. When a verified direct patch for your exact installed APK saves at least 30%, Frame shows **Smart Update** with the smaller download size. You can always choose the complete APK. For v0.7.5 and earlier, use the full APK to reach v0.8.1.
 
 <details>
 <summary>How Frame checks a Smart Update</summary>
@@ -111,5 +111,5 @@ This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 The gallery shows Frame running on an isolated Android emulator. Demonstration entries use artwork and metadata from Cinemeta, MetaHub, [TVmaze](https://www.tvmaze.com/shows/44933/severance) and Deezer. Playback examples use a locally generated still-image clip and silent audio. Artwork belongs to its respective rights holders.
 
-[release]: https://github.com/A67med/Frame-Mobile/releases/tag/v0.8.0
-[apk]: https://github.com/A67med/Frame-Mobile/releases/download/v0.8.0/Frame-v0.8.0-arm64-v8a.apk
+[release]: https://github.com/A67med/Frame-Mobile/releases/tag/v0.8.1
+[apk]: https://github.com/A67med/Frame-Mobile/releases/download/v0.8.1/Frame-v0.8.1-arm64-v8a.apk

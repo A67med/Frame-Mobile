@@ -60,6 +60,7 @@ object FrameBrandTokens {
   val SurfaceSecondary = Color(0xFF121A21)
   val SurfacePanel = Color(0xFF17222B)
   val SelectedCapsule = Color(0xFF212E39)
+  val NavActiveCapsule = Color(0xFF243340)
   val SurfaceElevated = Color(0xFF283642)
   val TextPrimary = Color(0xFFF3F6F9)
   val TextSecondary = Color(0xFFA2B2BE)
@@ -89,6 +90,7 @@ object FrameBlackTokens {
   val SurfaceSecondary = Color(0xFF101010)
   val SurfacePanel = Color(0xFF181818)
   val SelectedCapsule = Color(0xFF242424)
+  val NavActiveCapsule = Color(0xFF262626)
   val SurfaceElevated = Color(0xFF2C2C2C)
   val TextPrimary = Color(0xFFFFFFFF)
   val TextSecondary = Color(0xFF929292)
@@ -110,6 +112,7 @@ data class FrameColors(
   val surfaceSecondary: Color,
   val surfacePanel: Color,
   val selectedCapsule: Color,
+  val navActiveCapsule: Color = selectedCapsule,
   val surfaceElevated: Color,
   val textPrimary: Color,
   val textSecondary: Color,
@@ -142,6 +145,7 @@ val DefaultFrameBrandColors =
     surfaceSecondary = FrameBrandTokens.SurfaceSecondary,
     surfacePanel = FrameBrandTokens.SurfacePanel,
     selectedCapsule = FrameBrandTokens.SelectedCapsule,
+    navActiveCapsule = FrameBrandTokens.NavActiveCapsule,
     surfaceElevated = FrameBrandTokens.SurfaceElevated,
     textPrimary = FrameBrandTokens.TextPrimary,
     textSecondary = FrameBrandTokens.TextSecondary,
@@ -174,6 +178,7 @@ val DefaultFrameBlackColors =
     surfaceSecondary = FrameBlackTokens.SurfaceSecondary,
     surfacePanel = FrameBlackTokens.SurfacePanel,
     selectedCapsule = FrameBlackTokens.SelectedCapsule,
+    navActiveCapsule = FrameBlackTokens.NavActiveCapsule,
     surfaceElevated = FrameBlackTokens.SurfaceElevated,
     textPrimary = FrameBlackTokens.TextPrimary,
     textSecondary = FrameBlackTokens.TextSecondary,
@@ -237,6 +242,7 @@ private fun resolveMaterialYouFrameColors(context: Context): FrameColors {
     appearanceMode = FrameAppearanceMode.MATERIAL_YOU,
     isMaterialYou = true,
     selectedCapsule = rawCapsule,
+    navActiveCapsule = rawCapsule,
     iconActive = activeOnCapsule,
     accent = safeAccent,
     onAccent = safeAccent.accessibleContentColor(),
@@ -393,10 +399,12 @@ object FrameSizes {
   val IconLg = 26.dp
   val NavBarHeight = 56.dp
   val NavIslandHeight = 58.dp
-  val NavIslandBottom = 16.dp
+  val NavIslandBottom = 4.dp
   val NavIslandClearance = NavIslandHeight + NavIslandBottom + 8.dp
   val NavCapsuleWidth = 52.dp
   val NavCapsuleHeight = 36.dp
+  val NavIslandCapsuleWidth = 68.dp
+  val NavIslandCapsuleHeight = 46.dp
   val MiniPlayerHeight = 60.dp
   val ButtonHeight = 46.dp
   val InputHeight = 48.dp

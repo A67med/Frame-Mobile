@@ -7,9 +7,13 @@
 package com.a67med.frame.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.ui.theme.AppTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FrameDesignSystemTest {
@@ -70,5 +74,27 @@ class FrameDesignSystemTest {
   @Test
   fun supportedNavBarStylesContainStandardBarAndNavigationIsland() {
     assertEquals(listOf(FrameNavBarStyle.STANDARD_BAR, FrameNavBarStyle.NAVIGATION_ISLAND), FrameNavBarStyle.entries)
+  }
+
+  @Test
+  fun navigationIslandPlacementAndActiveCapsuleTokensMaintainHighContrast() {
+    assertEquals(4.dp, FrameSizes.NavIslandBottom)
+    assertEquals(70.dp, FrameSizes.NavIslandClearance)
+    assertEquals(46.dp, FrameSizes.NavIslandCapsuleHeight)
+
+    for (palette in listOf(DefaultFrameBrandColors, DefaultFrameBlackColors)) {
+      assertNotEquals(palette.surfaceSecondary, palette.navActiveCapsule)
+      assertTrue(
+        "Active capsule must be subtly brighter than the island surface for ${palette.appearanceMode}",
+        palette.navActiveCapsule.luminance() > palette.surfaceSecondary.luminance(),
+      )
+      val l1 = maxOf(palette.iconActive.luminance(), palette.navActiveCapsule.luminance())
+      val l2 = minOf(palette.iconActive.luminance(), palette.navActiveCapsule.luminance())
+      val contrast = (l1 + 0.05f) / (l2 + 0.05f)
+      assertTrue(
+        "Active icon contrast on capsule must be >= 4.5 for ${palette.appearanceMode} (was $contrast)",
+        contrast >= 4.5f,
+      )
+    }
   }
 }

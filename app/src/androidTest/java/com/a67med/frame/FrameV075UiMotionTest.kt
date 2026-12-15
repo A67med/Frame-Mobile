@@ -18,6 +18,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -84,7 +85,14 @@ class FrameV075UiMotionTest {
         val widths = FrameDestination.entries.map { tab ->
           val target = compose.onNodeWithContentDescription(tab.label)
           target.assertHeightIsEqualTo(58.dp).performClick().assertIsSelected()
-          target.fetchSemanticsNode().boundsInRoot.width
+          compose.waitForIdle()
+          val tabBounds = target.fetchSemanticsNode().boundsInRoot
+          val capsuleBounds = compose.onNodeWithTag("frame_nav_active_capsule").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+          assertTrue(
+            "Active capsule should center on ${tab.label}: capsule=${capsuleBounds.center.x} tab=${tabBounds.center.x}",
+            abs(capsuleBounds.center.x - tabBounds.center.x) <= 2f,
+          )
+          tabBounds.width
         }
         assertEquals(rowWidthPx.toFloat(), widths.sum(), 0.01f)
         assertTrue("Uneven tab widths in pixels: $widths", widths.max() - widths.min() <= 1f)
