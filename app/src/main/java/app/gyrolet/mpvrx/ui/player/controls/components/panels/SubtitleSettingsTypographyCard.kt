@@ -9,6 +9,7 @@
 
 package app.gyrolet.mpvrx.ui.player.controls.components.panels
 
+import app.gyrolet.mpvrx.presentation.components.PlayerPanelTokens
 import androidx.annotation.StringRes
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -59,6 +60,7 @@ import app.gyrolet.mpvrx.ui.player.PlaybackSession
 import app.gyrolet.mpvrx.ui.player.PlayerViewModel
 import app.gyrolet.mpvrx.ui.player.controls.CARDS_MAX_WIDTH
 import app.gyrolet.mpvrx.ui.player.controls.panelCardsColors
+import app.gyrolet.mpvrx.ui.player.applySubtitleLineSpacing
 import app.gyrolet.mpvrx.ui.player.defaultSubtitleFontDisplayName
 import app.gyrolet.mpvrx.ui.theme.AppConnectedShapeTokens
 import app.gyrolet.mpvrx.ui.theme.spacing
@@ -104,7 +106,7 @@ fun SubtitleSettingsTypographyCard(
   var preferredFontLabel by remember { mutableStateOf("") }
   var fontsLoadingIndicator: (@Composable () -> Unit)? by remember {
     val indicator: (@Composable () -> Unit) = {
-      CircularProgressIndicator(Modifier.size(32.dp))
+      CircularProgressIndicator(Modifier.size(PlayerPanelTokens.icon))
     }
     mutableStateOf(indicator)
   }
@@ -190,7 +192,7 @@ fun SubtitleSettingsTypographyCard(
             Icon(
               Icons.RoundedFilled.FormatBold,
               null,
-              modifier = Modifier.size(32.dp),
+              modifier = Modifier.size(PlayerPanelTokens.icon),
             )
           }
           IconToggleButton(
@@ -204,7 +206,7 @@ fun SubtitleSettingsTypographyCard(
             Icon(
               Icons.RoundedFilled.FormatItalic,
               null,
-              modifier = Modifier.size(32.dp),
+              modifier = Modifier.size(PlayerPanelTokens.icon),
             )
           }
           SubtitleJustification.entries.minus(SubtitleJustification.Auto).forEach { justification ->
@@ -249,7 +251,7 @@ fun SubtitleSettingsTypographyCard(
           Icon(
             Icons.RoundedFilled.BrandFamily,
             null,
-            modifier = Modifier.size(32.dp),
+            modifier = Modifier.size(PlayerPanelTokens.icon),
           )
           ExposedTextDropDownMenu(
             selectedValue =
@@ -295,6 +297,7 @@ fun SubtitleSettingsTypographyCard(
           onChange = {
             preferences.fontSize.set(it)
             PlaybackSession.setPropertyInt("sub-font-size", it)
+            applySubtitleLineSpacing(fontSize = it)
           },
           enabled = !ownsAny(fontSizeOptions),
         ) {
@@ -304,13 +307,14 @@ fun SubtitleSettingsTypographyCard(
       PanelConnectedTile(index = 3, itemCount = tileCount) {
         SliderItem(
           label = stringResource(R.string.player_sheets_sub_typography_line_spacing),
-          min = -10,
+          min = -20,
+          hapticLandmarks = listOf(0),
           max = 20,
           value = lineSpacing,
           valueText = if (lineSpacing > 0) "+$lineSpacing" else lineSpacing.toString(),
           onChange = {
             preferences.lineSpacing.set(it)
-            PlaybackSession.setPropertyFloat("sub-line-spacing", it.toFloat())
+            applySubtitleLineSpacing(spacing = it)
           },
           enabled = !ownsAny(lineSpacingOptions),
           icon = { Icon(Icons.RoundedFilled.SwapVert, null) },
@@ -329,7 +333,7 @@ fun SubtitleSettingsTypographyCard(
           Icon(
             Icons.RoundedFilled.BorderStyle,
             null,
-            modifier = Modifier.size(32.dp),
+            modifier = Modifier.size(PlayerPanelTokens.icon),
           )
           AppComboBox(
             options = SubtitlesBorderStyle.entries,
@@ -415,7 +419,7 @@ fun resetTypography(
   val borderStyle = preferences.borderStyle.deleteAndGet().value
 
   PlaybackSession.setPropertyInt("sub-font-size", fontSize)
-  PlaybackSession.setPropertyFloat("sub-line-spacing", lineSpacing.toFloat())
+  applySubtitleLineSpacing(lineSpacing, fontSize)
   // Secondary subtitles share the primary style in mpv (no secondary-sub-* style
   // options exist for font/bold/italic/justify/border/shadow) — only set sub-*.
   PlaybackSession.setPropertyBoolean("sub-bold", bold)

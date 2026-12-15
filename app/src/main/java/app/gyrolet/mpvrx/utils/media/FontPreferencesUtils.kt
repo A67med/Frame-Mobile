@@ -21,6 +21,39 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 
+private val bundledSubtitleFonts =
+  mapOf(
+    "Noto Sans Arabic" to "NotoSansArabic-Regular.ttf",
+    "IBM Plex Sans Arabic" to "IBMPlexSansArabic-Regular.ttf",
+    "Tajawal" to "Tajawal-Regular.ttf",
+  )
+
+private fun bundledFileName(asset: String) = "frame-subtitle-$asset"
+
+internal fun isBundledSubtitleFont(file: File): Boolean =
+  bundledSubtitleFonts.values.any { file.name == bundledFileName(it) }
+
+// libass reads a flat filesystem directory at initialization, before the first subtitle track.
+internal fun installBundledSubtitleFonts(context: Context) {
+  val directory = File(context.filesDir, "fonts")
+  directory.mkdirs()
+  for (asset in bundledSubtitleFonts.values) {
+    val target = File(directory, bundledFileName(asset))
+    if (target.length() > 0L) continue
+    runCatching {
+      val temporary = File.createTempFile("subtitle", ".tmp", directory)
+      try {
+        context.assets.open("subtitle-fonts/$asset").use { input ->
+          temporary.outputStream().use { output -> input.copyTo(output) }
+        }
+        check(temporary.renameTo(target))
+      } finally {
+        temporary.delete()
+      }
+    }.onFailure { Log.e("SubtitlesPreferences", "Unable to install $asset", it) }
+  }
+}
+
 /** Copies font files from the selected directory to the app's internal storage. */
 @SuppressLint("UseKtx")
 fun copyFontsFromDirectory(
@@ -81,7 +114,7 @@ fun subtitleFontChoices(
   downloadedFamilies: List<String>,
   customFonts: List<CustomFontEntry>,
 ): List<SubtitleFontChoice> {
-  val downloaded = downloadedFamilies.distinct().toSet()
+  val downloaded = bundledSubtitleFonts.keys + downloadedFamilies
   val customFamilyCounts = customFonts.groupingBy { it.familyName }.eachCount()
   return (
     downloaded.map { family -> SubtitleFontChoice(label = family, familyName = family) } +
@@ -109,7 +142,7 @@ suspend fun loadCustomFontEntries(context: Context): List<CustomFontEntry> =
     fontsDir
       .listFiles()
       ?.asSequence()
-      ?.filter { it.isFile && it.extension.lowercase(Locale.ROOT) in setOf("ttf", "otf", "ttc") }
+      ?.filter { it.isFile && !isBundledSubtitleFont(it) && it.extension.lowercase(Locale.ROOT) in setOf("ttf", "otf", "ttc") }
       ?.mapNotNull { file ->
         val name =
           runCatching {

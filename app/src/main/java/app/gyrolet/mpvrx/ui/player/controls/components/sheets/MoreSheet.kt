@@ -6,6 +6,7 @@
 
 package app.gyrolet.mpvrx.ui.player.controls.components.sheets
 
+import app.gyrolet.mpvrx.presentation.components.PlayerPanelTokens
 import android.text.format.DateUtils
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -99,8 +100,8 @@ fun MoreSheet(
   ) {
     LazyColumn(
       modifier = Modifier.fillMaxWidth(),
-      contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-      verticalArrangement = Arrangement.spacedBy(8.dp),
+      contentPadding = PlayerPanelTokens.contentPadding,
+      verticalArrangement = Arrangement.spacedBy(PlayerPanelTokens.gap),
     ) {
       // 1. Primary Playback & Adjustments
       item(key = "section_playback") {
@@ -139,7 +140,7 @@ fun MoreSheet(
       // 2. Enhancements & Advanced
       if (anime4KUiState.isAvailable) {
         item(key = "section_anime4k") {
-          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Column(verticalArrangement = Arrangement.spacedBy(PlayerPanelTokens.gap)) {
             PlayerSheetSectionHeader(stringResource(R.string.anime4k_mode_title))
             if (anime4KUiState.isHighResolution && !anime4KUiState.enableIn4k) {
               Text(
@@ -151,8 +152,8 @@ fun MoreSheet(
             }
             FlowRow(
               modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-              verticalArrangement = Arrangement.spacedBy(8.dp),
+              horizontalArrangement = Arrangement.spacedBy(PlayerPanelTokens.gap),
+              verticalArrangement = Arrangement.spacedBy(PlayerPanelTokens.gap),
             ) {
               Anime4KManager.Mode.entries.forEach { mode ->
                 SidePanelFilterCapsule(
@@ -169,9 +170,9 @@ fun MoreSheet(
 
       if (showStatistics) {
         item(key = "section_stats") {
-          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Column(verticalArrangement = Arrangement.spacedBy(PlayerPanelTokens.gap)) {
             PlayerSheetSectionHeader(stringResource(R.string.player_sheets_stats_page_title))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(PlayerPanelTokens.gap)) {
               items(9, key = { it }) { page ->
                 val label =
                   when (page) {
@@ -251,14 +252,14 @@ private fun MorePanelRow(
     border = BorderStroke(1.dp, if (active) colors.accent.copy(alpha = 0.35f) else colors.borderSubtle),
   ) {
     Row(
-      modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+      modifier = Modifier.fillMaxWidth().heightIn(min = PlayerPanelTokens.row).padding(PlayerPanelTokens.rowPadding),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
+      horizontalArrangement = Arrangement.spacedBy(PlayerPanelTokens.inset),
     ) {
       Icon(
         imageVector = icon,
         contentDescription = null,
-        modifier = Modifier.size(20.dp),
+        modifier = Modifier.size(PlayerPanelTokens.icon),
         tint =
           when {
             !enabled -> colors.textTertiary
@@ -322,7 +323,7 @@ fun SleepTimerSheet(
       FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(PlayerPanelTokens.gap),
       ) {
         sleepTimerPresets.forEach { minutes ->
           SidePanelFilterCapsule(

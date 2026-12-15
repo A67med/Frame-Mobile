@@ -52,16 +52,17 @@ fun SliderItem(
       hapticLandmarks.map(Int::toFloat),
     )
 
+  val video = LocalVideoPanelDismiss.current != null
   Row(
     modifier =
       modifier
         .fillMaxWidth()
         .padding(
           horizontal = MaterialTheme.spacing.medium,
-          vertical = MaterialTheme.spacing.smaller,
+          vertical = if (video) MaterialTheme.spacing.extraSmall else MaterialTheme.spacing.smaller,
         ),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.large),
+    horizontalArrangement = Arrangement.spacedBy(if (video) PlayerPanelTokens.gap else MaterialTheme.spacing.large),
   ) {
     icon()
     Column(
@@ -110,16 +111,17 @@ fun SliderItem(
 ) {
   val haptics = rememberAdjustmentHaptics(min, max, steps, hapticLandmarks)
 
+  val video = LocalVideoPanelDismiss.current != null
   Row(
     modifier =
       modifier
         .fillMaxWidth()
         .padding(
           horizontal = MaterialTheme.spacing.medium,
-          vertical = MaterialTheme.spacing.smaller,
+          vertical = if (video) MaterialTheme.spacing.extraSmall else MaterialTheme.spacing.smaller,
         ),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.large),
+    horizontalArrangement = Arrangement.spacedBy(if (video) PlayerPanelTokens.gap else MaterialTheme.spacing.large),
   ) {
     icon()
     Column(

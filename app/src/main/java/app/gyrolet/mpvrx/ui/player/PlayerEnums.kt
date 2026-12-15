@@ -154,6 +154,7 @@ enum class Sheets {
   None,
   PlaybackSpeed,
   SubtitleTracks,
+  SubtitleFiles,
   OnlineSubtitleSearch,
   AudioTracks,
   VideoQuality,

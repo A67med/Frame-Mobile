@@ -4,6 +4,8 @@
 
 package app.gyrolet.mpvrx.ui.utils
 
+import app.gyrolet.mpvrx.presentation.components.videoPanelMotion
+import app.gyrolet.mpvrx.presentation.components.LocalVideoPanelDismiss
 import androidx.activity.BackEventCompat
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
@@ -126,6 +128,7 @@ internal fun ScreenNavDisplay(
   val style by preferences.appNavStyle.collectAsState()
   val speed by preferences.animationSpeed.collectAsState()
   val reduceMotion = AppMotion.shouldReduceMotion()
+  val sectionMotion = if (LocalVideoPanelDismiss.current != null) videoPanelMotion(reduceMotion) else null
   val layoutDirection = LocalLayoutDirection.current
   val direction = if (layoutDirection == LayoutDirection.Ltr) 1 else -1
   // With a wallpaper / animated background the entries are transparent, so a normal slide or
@@ -172,17 +175,17 @@ internal fun ScreenNavDisplay(
       // Push: the new screen is already the top of the stack. It must sit strictly above
       // [opaqueFrom], otherwise the screen being left is the transparent one.
       val bothOpaque = opaqueToOpaque(backStack.lastIndex) && backStack.lastIndex > opaqueFromIndex
-      screenNavTransition(true, style, speed, direction, reduceMotion, wallpaperSeeThrough && !bothOpaque)
+      sectionMotion?.let { fadeIn(it) togetherWith fadeOut(it) } ?: screenNavTransition(true, style, speed, direction, reduceMotion, wallpaperSeeThrough && !bothOpaque)
     },
     popTransitionSpec = {
       // Pop: the stack already lost the screen being left, so the top is the destination.
       val bothOpaque = opaqueToOpaque(backStack.lastIndex)
-      screenNavTransition(false, style, speed, direction, reduceMotion, wallpaperSeeThrough && !bothOpaque)
+      sectionMotion?.let { fadeIn(it) togetherWith fadeOut(it) } ?: screenNavTransition(false, style, speed, direction, reduceMotion, wallpaperSeeThrough && !bothOpaque)
     },
     predictivePopTransitionSpec = { edge: Int ->
       // Predictive back: the pop has not been committed yet, so the destination is one below the top.
       val bothOpaque = opaqueToOpaque(backStack.lastIndex - 1)
-      screenNavTransition(
+      sectionMotion?.let { fadeIn(it) togetherWith fadeOut(it) } ?: screenNavTransition(
         forward = false,
         style = style,
         speed = speed,

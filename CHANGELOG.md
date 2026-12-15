@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.7
+
+- Refined the video controls, panel typography, icons, spacing, sliders, menus and transitions across Frame Black and Material You.
+- **Subtitles → Add file** now browses accessible folders inside the player. Start beside the movie when permitted, go up with **...**, or switch storage locations without leaving playback.
+- Bundled the Regular weights of **Noto Sans Arabic**, **IBM Plex Sans Arabic** and **Tajawal**. Line Spacing now ranges from −20 to +20, with a safeguard for small text.
+
 ## 0.7.6
 
 - Subtitles, Style, Audio, More and the other video player panels now share the same size, position and transitions. Switching sections keeps the panel in place.

@@ -126,7 +126,7 @@ import kotlin.math.roundToInt
 internal val LocalVideoPanelDismiss = compositionLocalOf<(() -> Unit)?> { null }
 
 internal fun videoPanelMotion(reducedMotion: Boolean) =
-  tween<Float>(durationMillis = if (reducedMotion) 90 else 220, easing = FastOutSlowInEasing)
+  tween<Float>(durationMillis = if (reducedMotion) 90 else PlayerPanelTokens.duration, easing = FastOutSlowInEasing)
 
 /**
  * Adaptive Frame player panel:
@@ -539,11 +539,11 @@ fun PlayerSheet(
 }
 
 @Composable
-private fun PlayerSheetCloseButton(onClick: () -> Unit) {
+internal fun PlayerSheetCloseButton(onClick: () -> Unit) {
   val colors = FrameTheme.colors
   IconButton(
     onClick = onClick,
-    modifier = Modifier.size(36.dp).clip(CircleShape),
+    modifier = Modifier.size(if (LocalVideoPanelDismiss.current != null) PlayerPanelTokens.row else 36.dp).clip(CircleShape),
   ) {
     Icon(
       imageVector = Icons.RoundedFilled.Close,
@@ -604,8 +604,11 @@ fun PlayerSheetHeader(
   actions: @Composable RowScope.() -> Unit = {},
 ) {
   val colors = FrameTheme.colors
+  val video = LocalVideoPanelDismiss.current != null
+  val insets = if (video) Modifier.padding(start = PlayerPanelTokens.inset, end = 4.dp, top = 2.dp, bottom = 2.dp)
+  else Modifier.padding(start = 16.dp, end = 10.dp, top = 6.dp, bottom = 6.dp)
   Column(modifier.fillMaxWidth()) {
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 6.dp, bottom = 6.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().then(insets)) {
       val actionMaxWidth = maxWidth * 0.58f
       Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
@@ -668,7 +671,10 @@ fun PlayerSheetSectionHeader(
     modifier =
       modifier
         .fillMaxWidth()
-        .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp)
+        .then(
+          if (LocalVideoPanelDismiss.current != null) Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+          else Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
+        )
         .semantics { heading() },
   )
 }
@@ -692,12 +698,12 @@ fun PlayerSheetAction(
       onClick = onClick,
       enabled = enabled,
       shapes = IconButtonDefaults.shapes(),
-      modifier = Modifier.size(40.dp).clip(CircleShape),
+      modifier = Modifier.size(if (LocalVideoPanelDismiss.current != null) PlayerPanelTokens.row else 40.dp).clip(CircleShape),
     ) {
       Icon(
         icon,
         contentDescription = label,
-        modifier = Modifier.size(19.dp),
+        modifier = Modifier.size(PlayerPanelTokens.actionIcon),
         tint =
           when {
             !enabled -> colors.textTertiary

@@ -4,6 +4,7 @@
 
 package app.gyrolet.mpvrx.ui.player.controls.components.panels
 
+import app.gyrolet.mpvrx.presentation.components.LocalVideoPanelDismiss
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -28,7 +29,8 @@ internal fun PanelConnectedTile(
   Surface(
     modifier = modifier.fillMaxWidth(),
     shape = rememberConnectedShape(index, itemCount, ConnectedLayout.Vertical),
-    color = playerGlassContainerColor(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f)),
+    color = if (LocalVideoPanelDismiss.current != null) MaterialTheme.colorScheme.surfaceContainerHigh
+    else playerGlassContainerColor(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f)),
     contentColor = MaterialTheme.colorScheme.onSurface,
   ) {
     content()

@@ -9,6 +9,7 @@
 
 package app.gyrolet.mpvrx.presentation.components
 
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -70,6 +71,7 @@ fun ExpandableCard(
   content: @Composable () -> Unit,
 ) {
   val reduceMotion = AppMotion.shouldReduceMotion()
+  val video = LocalVideoPanelDismiss.current != null
   val frosted = LocalPlayerGlassSurfaceActive.current
   val resolvedColors =
     if (frosted) {
@@ -86,14 +88,24 @@ fun ExpandableCard(
   val actionLabel = stringResource(if (isExpanded) R.string.generic_collapse else R.string.generic_expand)
   val rotationState by animateFloatAsState(
     targetValue = if (isExpanded) 0f else 180f,
-    animationSpec = if (reduceMotion) snap() else AppMotion.Spatial.ExpressiveFast,
+    animationSpec = if (reduceMotion) snap() else if (video) videoPanelMotion(false) else AppMotion.Spatial.ExpressiveFast,
     label = "card_rotation",
   )
   Card(
-    modifier = modifier.animateContentSize(if (reduceMotion) snap() else AppMotion.IntSizeSpring),
+    modifier = modifier.animateContentSize(
+      when {
+        reduceMotion -> snap()
+        video -> tween(PlayerPanelTokens.duration, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+        else -> AppMotion.IntSizeSpring
+      },
+    ),
     colors = resolvedColors,
     shape = shape,
-    border = if (frosted) null else border,
+    border = when {
+      frosted -> null
+      video -> BorderStroke(1.dp, com.a67med.frame.theme.FrameTheme.colors.borderSubtle)
+      else -> border
+    },
     elevation = elevation,
   ) {
     Row(
@@ -114,23 +126,23 @@ fun ExpandableCard(
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Box(Modifier.weight(1f)) {
-        ProvideTextStyle(MaterialTheme.typography.titleMedium) {
+        ProvideTextStyle(if (video) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium) {
           title(isExpanded)
         }
       }
       Icon(
         Icons.RoundedFilled.ArrowDropDown,
         contentDescription = null,
-        modifier = Modifier.padding(start = MaterialTheme.spacing.small).size(24.dp).rotate(rotationState),
+        modifier = Modifier.padding(start = MaterialTheme.spacing.small).size(if (video) PlayerPanelTokens.icon else 24.dp).rotate(rotationState),
       )
     }
     if (isExpanded) {
       Box(
         Modifier
           .padding(
-            start = MaterialTheme.spacing.medium,
-            end = MaterialTheme.spacing.medium,
-            bottom = MaterialTheme.spacing.medium,
+            start = if (video) PlayerPanelTokens.gap else MaterialTheme.spacing.medium,
+            end = if (video) PlayerPanelTokens.gap else MaterialTheme.spacing.medium,
+            bottom = if (video) PlayerPanelTokens.gap else MaterialTheme.spacing.medium,
           ),
       ) {
         content()

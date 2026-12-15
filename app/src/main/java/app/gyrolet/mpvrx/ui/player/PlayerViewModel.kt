@@ -3564,89 +3564,75 @@ class PlayerViewModel(
     uri: Uri,
     select: Boolean = true,
     silent: Boolean = false,
-  ) {
+    browserGeneration: Long? = null,
+  ): Boolean =
     subtitleAddMutex.withLock {
       val uriString = uri.toString()
-      if (_externalSubtitles.contains(uriString)) {
-        app.gyrolet.mpvrx.utils.logging.Log
-          .d("PlayerViewModel", "Subtitle already tracked, skipping: $uriString")
-        return@withLock
-      }
+      val browsing = browserGeneration != null
+      if (!browsing && uriString in _externalSubtitles) return@withLock true
+      if (browserGeneration != null && !PlaybackSession.isCurrentGeneration(browserGeneration)) return@withLock false
 
-      runCatching {
-        val fileName = getFileNameFromUri(uri) ?: "subtitle.srt"
-
+      try {
+        val fileName = getFileNameFromUri(uri) ?: if (browsing) return@withLock false else "subtitle.srt"
         if (!isValidSubtitleFile(fileName)) {
-          return@withLock withContext(Dispatchers.Main) {
-            showToast("Invalid subtitle file format")
-          }
+          if (!silent) withContext(Dispatchers.Main) { showToast("Invalid subtitle file format") }
+          return@withLock false
         }
-
-        // Take persistent URI permission for content:// URIs
-        if (uri.scheme == "content") {
+        // Children of a granted SAF tree already inherit its permission.
+        if (!browsing && uri.scheme == "content") {
           try {
-            appContext.contentResolver.takePersistableUriPermission(
-              uri,
-              Intent.FLAG_GRANT_READ_URI_PERMISSION,
-            )
-          } catch (e: SecurityException) {
-            // Permission already granted, not available, or not needed (e.g. from tree).
-            app.gyrolet.mpvrx.utils.logging.Log.i(
-              "PlayerViewModel",
-              "Persistent permission not taken for $uri (may already have it via tree)",
-            )
+            appContext.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+          } catch (_: SecurityException) {
+            // Some providers only issue a temporary read grant.
           }
         }
 
-        val mpvPath = uri.resolveUri(appContext) ?: uri.toString()
+        val tracked = if (browsing) {
+          subtitleTracks.value.firstOrNull { track ->
+            track.externalFilename?.let { mpvPathToUriMap[it] == uriString } == true
+          }
+        } else null
+        val mpvPath = tracked?.externalFilename ?: uri.resolveUri(appContext)
+          ?: if (browsing) return@withLock false else uriString
+        val existing = tracked?.id ?: subtitleTracks.value.find { it.externalFilename == mpvPath }?.id
         val mode = if (select) "select" else "auto"
-
-        // Keep the original URI even when mpv already auto-loaded this file.
-        mpvPathToUriMap[mpvPath] = uri.toString()
-
-        // Check if MPV already auto-loaded this subtitle (prevents duplication)
-        val existingTrack = subtitleTracks.value.find { it.externalFilename == mpvPath }
-        if (existingTrack != null) {
-          app.gyrolet.mpvrx.utils.logging.Log.d(
-            "PlayerViewModel",
-            "Subtitle already loaded by MPV, skipping sub-add: $mpvPath",
-          )
-          if (select) {
-            withContext(Dispatchers.Main) {
-              runCatching { PlaybackSession.setPropertyInt("sid", existingTrack.id) }
+        if (browserGeneration != null) {
+          if (existing != null) {
+            if (!PlaybackSession.commandForGeneration(browserGeneration, "set", "sid", existing.toString())) {
+              return@withLock false
             }
+          } else {
+            if (!PlaybackSession.commandForGeneration(browserGeneration, "sub-add", mpvPath, mode, fileName)) {
+              return@withLock false
+            }
+            // A readable file with a valid suffix may still be rejected by the subtitle demuxer.
+            val attached = withTimeoutOrNull(5_000L) {
+              subtitleTracks.first { tracks -> tracks.any { it.externalFilename == mpvPath } }
+            }
+            if (attached == null && findExternalSubtitleTrackId(mpvPath) == null) return@withLock false
           }
-          // Still track it in _externalSubtitles if it's not there
-          if (!_externalSubtitles.contains(uriString)) {
-            _externalSubtitles.add(uriString)
-          }
-          return@withLock
-        }
-
-        withContext(Dispatchers.Main) {
-          PlaybackSession.command("sub-add", mpvPath, mode, fileName)
-        }
-
-        // Track external subtitle URI for persistence
-        if (!_externalSubtitles.contains(uriString)) {
-          _externalSubtitles.add(uriString)
-        }
-
-        val displayName = fileName.take(30).let { if (fileName.length > 30) "$it..." else it }
-        if (!silent) {
+          if (!PlaybackSession.isCurrentGeneration(browserGeneration)) return@withLock false
+        } else {
           withContext(Dispatchers.Main) {
-            showToast("$displayName added")
+            if (existing == null) PlaybackSession.command("sub-add", mpvPath, mode, fileName)
+            else if (select) PlaybackSession.setPropertyInt("sid", existing)
           }
         }
-      }.onFailure {
-        if (!silent) {
-          withContext(Dispatchers.Main) {
-            showToast("Failed to load subtitle")
-          }
+
+        mpvPathToUriMap[mpvPath] = uriString
+        if (uriString !in _externalSubtitles) _externalSubtitles.add(uriString)
+        if (!silent && existing == null) {
+          val displayName = fileName.take(30).let { if (fileName.length > 30) "$it..." else it }
+          withContext(Dispatchers.Main) { showToast("$displayName added") }
         }
+        true
+      } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+      } catch (_: Exception) {
+        if (!silent) withContext(Dispatchers.Main) { showToast("Failed to load subtitle") }
+        false
       }
     }
-  }
 
   private var translationJob: Job? = null
 
@@ -4019,7 +4005,7 @@ class PlayerViewModel(
           }
 
           val path = file.absolutePath
-          var trackId = realtimeSubtitleTrackId ?: findRealtimeSubtitleTrackId(path)
+          var trackId = realtimeSubtitleTrackId ?: findExternalSubtitleTrackId(path)
           if (trackId == null) {
             withContext(Dispatchers.Main) {
               PlaybackSession.command("sub-add", path, "select")
@@ -4074,14 +4060,14 @@ class PlayerViewModel(
         sessionId == realtimeSubtitleSessionId &&
         playbackGeneration == PlaybackSession.state.value.generation
       ) {
-        findRealtimeSubtitleTrackId(path)?.let { return@withTimeoutOrNull it }
+        findExternalSubtitleTrackId(path)?.let { return@withTimeoutOrNull it }
         delay(pollDelayMs)
         pollDelayMs = (pollDelayMs * 2).coerceAtMost(200L)
       }
       null
     }
 
-  private fun findRealtimeSubtitleTrackId(path: String): Int? {
+  private fun findExternalSubtitleTrackId(path: String): Int? {
     val count = PlaybackSession.getPropertyInt("track-list/count")
     if (count != null) {
       for (index in 0 until count) {
@@ -4099,7 +4085,7 @@ class PlayerViewModel(
     realtimeSubtitleSessionId++
     realtimeSubtitleService.stop()
     if (realtimePlaybackGeneration == PlaybackSession.state.value.generation) {
-      (realtimeSubtitleTrackId ?: subtitlePath?.let(::findRealtimeSubtitleTrackId))?.let { trackId ->
+      (realtimeSubtitleTrackId ?: subtitlePath?.let(::findExternalSubtitleTrackId))?.let { trackId ->
         runCatching { PlaybackSession.command("sub-remove", trackId.toString()) }
       }
     }
@@ -5119,7 +5105,7 @@ class PlayerViewModel(
       else -> uri.lastPathSegment
     }
 
-  private fun isValidSubtitleFile(fileName: String): Boolean =
+  internal fun isValidSubtitleFile(fileName: String): Boolean =
     fileName.substringAfterLast('.', "").lowercase() in VALID_SUBTITLE_EXTENSIONS
 
   // ==================== Playback Control ====================

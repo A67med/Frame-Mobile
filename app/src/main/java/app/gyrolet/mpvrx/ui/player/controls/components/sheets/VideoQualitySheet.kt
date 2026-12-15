@@ -9,6 +9,7 @@
 
 package app.gyrolet.mpvrx.ui.player.controls.components.sheets
 
+import app.gyrolet.mpvrx.presentation.components.PlayerPanelTokens
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.layout.Arrangement
@@ -83,7 +84,7 @@ fun VideoQualitySheet(
               modifier =
                 Modifier
                   .fillMaxWidth()
-                  .heightIn(min = 64.dp)
+                  .heightIn(min = PlayerPanelTokens.row)
                   .selectable(selected = track.isSelected, role = Role.RadioButton) {
                     onSelect(track)
                     if (!track.isSelected) haptics.selection(true)

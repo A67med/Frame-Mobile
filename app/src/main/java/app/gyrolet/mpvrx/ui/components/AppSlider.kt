@@ -1,5 +1,8 @@
 package app.gyrolet.mpvrx.ui.components
 
+import androidx.compose.foundation.layout.heightIn
+import app.gyrolet.mpvrx.presentation.components.PlayerPanelTokens
+import app.gyrolet.mpvrx.presentation.components.LocalVideoPanelDismiss
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -72,7 +75,7 @@ fun AppSlider(
     androidx.compose.material3.Slider(
       state = materialState,
       onValueChange = onValueChange,
-      modifier = modifier,
+      modifier = if (LocalVideoPanelDismiss.current != null) modifier.heightIn(min = PlayerPanelTokens.row) else modifier,
       enabled = enabled,
       onValueChangeFinished = onValueChangeFinished,
       colors = colors,

@@ -163,6 +163,7 @@ class GoogleFontsRepository(
   fun clearImportedMpvFonts() {
     synchronized(installedFontsLock) {
       mpvFontsDirectory.listFiles()?.forEach { file ->
+        if (app.gyrolet.mpvrx.utils.media.isBundledSubtitleFont(file)) return@forEach
         if (!file.isFile || !file.name.startsWith(MPV_GOOGLE_FONT_PREFIX)) {
           file.deleteRecursively()
         }

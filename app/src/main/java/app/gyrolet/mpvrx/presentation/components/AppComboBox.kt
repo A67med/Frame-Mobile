@@ -90,16 +90,18 @@ object AppComboBoxDefaults {
     expanded: Boolean,
     menuAbove: Boolean = false,
   ): Shape {
+    val video = LocalVideoPanelDismiss.current != null
+    val radius = if (video) com.a67med.frame.theme.FrameRadius.Md else 24.dp
     val joiningCorner by animateDpAsState(
-      targetValue = if (expanded) 4.dp else 24.dp,
-      animationSpec = if (AppMotion.shouldReduceMotion()) snap() else tween(200),
+      targetValue = if (expanded) 4.dp else radius,
+      animationSpec = if (AppMotion.shouldReduceMotion()) snap() else tween(if (video) PlayerPanelTokens.duration else 200),
       label = "combobox_joining_corner",
     )
     return RoundedCornerShape(
-      topStart = if (menuAbove) joiningCorner else 24.dp,
-      topEnd = if (menuAbove) joiningCorner else 24.dp,
-      bottomEnd = if (menuAbove) 24.dp else joiningCorner,
-      bottomStart = if (menuAbove) 24.dp else joiningCorner,
+      topStart = if (menuAbove) joiningCorner else radius,
+      topEnd = if (menuAbove) joiningCorner else radius,
+      bottomEnd = if (menuAbove) radius else joiningCorner,
+      bottomStart = if (menuAbove) radius else joiningCorner,
     )
   }
 }
@@ -354,9 +356,11 @@ fun ExposedDropdownMenuBoxScope.AppComboBoxMenu(
     modifier = modifier.heightIn(max = AppComboBoxDefaults.MenuMaxHeight),
     matchAnchorWidth = true,
     shape =
-      if (connection?.menuAbove ==
-        true
-      ) {
+      if (LocalVideoPanelDismiss.current != null) {
+        val radius = com.a67med.frame.theme.FrameRadius.Md
+        if (connection?.menuAbove == true) RoundedCornerShape(radius, radius, 4.dp, 4.dp)
+        else RoundedCornerShape(4.dp, 4.dp, radius, radius)
+      } else if (connection?.menuAbove == true) {
         AppComboBoxDefaults.ConnectedMenuAboveShape
       } else {
         AppComboBoxDefaults.ConnectedMenuShape

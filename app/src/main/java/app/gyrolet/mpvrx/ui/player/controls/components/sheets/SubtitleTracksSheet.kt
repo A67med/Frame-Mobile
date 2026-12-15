@@ -6,6 +6,7 @@
 
 package app.gyrolet.mpvrx.ui.player.controls.components.sheets
 
+import app.gyrolet.mpvrx.presentation.components.PlayerPanelTokens
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.BorderStroke
@@ -36,6 +37,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -238,14 +240,14 @@ fun SubtitlesSheet(
       } else {
         LazyColumn(
           modifier = modifier.fillMaxWidth(),
-          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-          verticalArrangement = Arrangement.spacedBy(8.dp),
+          contentPadding = PlayerPanelTokens.contentPadding,
+          verticalArrangement = Arrangement.spacedBy(PlayerPanelTokens.gap),
         ) {
           // Quick Action Pills Row (Add File, Online Search, Appearance, Sync)
           item(key = "quick_actions") {
             Row(
               modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              horizontalArrangement = Arrangement.spacedBy(PlayerPanelTokens.gap),
             ) {
               SidePanelQuickPill(
                 icon = Icons.RoundedFilled.Add,
@@ -279,12 +281,12 @@ fun SubtitlesSheet(
               onClick = { showAiTranslationPanel = true },
             ) {
               Column(
-                modifier = Modifier.fillMaxWidth().padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().padding(PlayerPanelTokens.inset),
+                verticalArrangement = Arrangement.spacedBy(PlayerPanelTokens.gap),
               ) {
                 Row(
                   verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(10.dp),
+                  horizontalArrangement = Arrangement.spacedBy(PlayerPanelTokens.inset),
                 ) {
                   Box(
                     modifier =
@@ -385,9 +387,9 @@ fun SubtitlesSheet(
               border = BorderStroke(1.dp, if (subtitlesOff) colors.accent.copy(alpha = 0.35f) else colors.borderSubtle),
             ) {
               Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = PlayerPanelTokens.row).padding(PlayerPanelTokens.rowPadding),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(PlayerPanelTokens.inset),
               ) {
                 FrameRadioButton(selected = subtitlesOff, onClick = null)
                 Text(
@@ -490,14 +492,14 @@ private fun AiSubtitleTranslationPanel(
   LazyColumn(
     modifier = modifier.fillMaxSize(),
     contentPadding = PaddingValues(14.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+    verticalArrangement = Arrangement.spacedBy(PlayerPanelTokens.inset),
   ) {
     if (!aiConfigured) {
       item(key = "ai_unconfigured") {
         FrameCard(containerColor = colors.surfacePanel) {
           Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(PlayerPanelTokens.inset),
           ) {
             Text(
               text = "AI provider not configured",
@@ -558,8 +560,8 @@ private fun AiSubtitleTranslationPanel(
           borderColor = colors.accent.copy(alpha = 0.5f),
         ) {
           Column(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(PlayerPanelTokens.inset),
+            verticalArrangement = Arrangement.spacedBy(PlayerPanelTokens.gap),
           ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
               Column(modifier = Modifier.weight(1f)) {
@@ -606,8 +608,8 @@ private fun AiSubtitleTranslationPanel(
       item(key = "no_external_tracks") {
         FrameCard(containerColor = colors.surfacePanel) {
           Column(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(PlayerPanelTokens.inset),
+            verticalArrangement = Arrangement.spacedBy(PlayerPanelTokens.inset),
           ) {
             Text(
               text = "No external subtitle loaded",
@@ -619,7 +621,7 @@ private fun AiSubtitleTranslationPanel(
               style = MaterialTheme.typography.bodySmall,
               color = colors.textSecondary,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(PlayerPanelTokens.gap)) {
               FrameSecondaryButton(onClick = onOpenOnlineSearch, modifier = Modifier.weight(1f)) {
                 Text("Online search", style = MaterialTheme.typography.labelMedium, maxLines = 1)
               }
@@ -646,7 +648,7 @@ private fun AiSubtitleTranslationPanel(
           Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(PlayerPanelTokens.inset),
           ) {
             FrameRadioButton(selected = selected, onClick = null)
             Text(
@@ -675,7 +677,7 @@ private fun AiSubtitleTranslationPanel(
       item(key = "quick_languages") {
         Row(
           modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          horizontalArrangement = Arrangement.spacedBy(PlayerPanelTokens.gap),
         ) {
           configuredLanguages.forEach { lang ->
             val active = selectedTargetLanguage.equals(lang, ignoreCase = true)
@@ -713,7 +715,7 @@ private fun AiSubtitleTranslationPanel(
                 .fillMaxWidth()
                 .background(if (active) colors.selectedCapsule else Color.Transparent)
                 .clickable { onSelectTargetLanguage(lang) }
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(PlayerPanelTokens.rowPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
           ) {
@@ -753,7 +755,7 @@ private fun AiSubtitleTranslationPanel(
         FrameCard(containerColor = colors.surfacePanel) {
           Column(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(PlayerPanelTokens.gap),
           ) {
             Row(
               modifier = Modifier.fillMaxWidth(),
@@ -799,8 +801,9 @@ internal fun SidePanelQuickPill(
   Surface(
     modifier =
       Modifier
-        .heightIn(min = 38.dp)
-        .appPressFeedback(interactionSource, enabled = enabled, pressedScale = 0.95f)
+        .minimumInteractiveComponentSize()
+        .heightIn(min = PlayerPanelTokens.pill)
+        .appPressFeedback(interactionSource, enabled = enabled, pressedScale = 0.985f)
         .clip(FrameRadius.CapsuleShape)
         .clickable(
           interactionSource = interactionSource,
@@ -813,14 +816,14 @@ internal fun SidePanelQuickPill(
     border = BorderStroke(1.dp, colors.borderSubtle),
   ) {
     Row(
-      modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+      modifier = Modifier.padding(PlayerPanelTokens.rowPadding),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       Icon(
         imageVector = icon,
         contentDescription = null,
-        modifier = Modifier.size(15.dp),
+        modifier = Modifier.size(PlayerPanelTokens.actionIcon),
         tint = if (enabled) colors.iconPrimary else colors.textTertiary,
       )
       Text(
@@ -844,7 +847,8 @@ internal fun SidePanelFilterCapsule(
   Surface(
     modifier =
       Modifier
-        .heightIn(min = 36.dp)
+        .minimumInteractiveComponentSize()
+        .heightIn(min = PlayerPanelTokens.pill)
         .clip(FrameRadius.CapsuleShape)
         .selectable(selected = selected, enabled = enabled, role = Role.Tab, onClick = onClick),
     shape = FrameRadius.CapsuleShape,
@@ -852,7 +856,7 @@ internal fun SidePanelFilterCapsule(
     border = BorderStroke(1.dp, if (selected) colors.accent.copy(alpha = 0.45f) else colors.borderSubtle),
   ) {
     Box(
-      modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+      modifier = Modifier.padding(PlayerPanelTokens.rowPadding),
       contentAlignment = Alignment.Center,
     ) {
       Text(
@@ -914,9 +918,9 @@ fun SubtitleTrackRow(
     border = BorderStroke(1.dp, if (isSelected) colors.accent.copy(alpha = 0.35f) else colors.borderSubtle),
   ) {
     Row(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+      modifier = Modifier.fillMaxWidth().heightIn(min = PlayerPanelTokens.row).padding(PlayerPanelTokens.rowPadding),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
+      horizontalArrangement = Arrangement.spacedBy(PlayerPanelTokens.inset),
     ) {
       FrameCheckbox(checked = isSelected, onCheckedChange = null)
       Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {

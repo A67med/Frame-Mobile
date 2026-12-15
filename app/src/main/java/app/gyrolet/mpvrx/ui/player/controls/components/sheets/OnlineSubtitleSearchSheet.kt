@@ -9,6 +9,7 @@
 
 package app.gyrolet.mpvrx.ui.player.controls.components.sheets
 
+import app.gyrolet.mpvrx.presentation.components.PlayerPanelTokens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
@@ -483,7 +484,7 @@ fun OnlineSubtitleRow(
           .padding(horizontal = 12.dp, vertical = 10.dp)
           .fillMaxWidth(),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      horizontalArrangement = Arrangement.spacedBy(PlayerPanelTokens.gap),
     ) {
       // Verification badge
       if (subtitle.isHashMatch) {
@@ -630,7 +631,7 @@ fun OnlineSubtitleRow(
       // Download button
       IconButton(
         onClick = { onDownload(subtitleForDownload) },
-        modifier = Modifier.size(32.dp),
+        modifier = Modifier.size(PlayerPanelTokens.row),
       ) {
         Icon(
           imageVector = Icons.RoundedFilled.Download,
@@ -746,14 +747,14 @@ fun TmdbMediaCard(
           color = Color.White,
           maxLines = 2,
           overflow = TextOverflow.Ellipsis,
-          fontSize = 10.sp,
+          fontSize = MaterialTheme.typography.labelSmall.fontSize,
         )
         result.releaseYear?.let {
           Text(
             text = it,
             style = MaterialTheme.typography.labelSmall,
             color = Color.White.copy(alpha = 0.7f),
-            fontSize = 8.sp,
+            fontSize = MaterialTheme.typography.labelSmall.fontSize,
           )
         }
       }
@@ -815,7 +816,7 @@ private fun SeriesSelectionControls(
 
     IconButton(
       onClick = onClose,
-      modifier = Modifier.size(40.dp),
+      modifier = Modifier.size(PlayerPanelTokens.row),
     ) {
       Icon(Icons.RoundedFilled.Close, null, modifier = Modifier.size(18.dp))
     }

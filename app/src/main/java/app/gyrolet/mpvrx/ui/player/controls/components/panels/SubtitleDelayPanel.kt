@@ -9,6 +9,7 @@
 
 package app.gyrolet.mpvrx.ui.player.controls.components.panels
 
+import app.gyrolet.mpvrx.presentation.components.PlayerPanelTokens
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -214,7 +215,7 @@ fun DelayCardContent( // Renamed from DelayCard and removed the Card wrapper
         onClick = {
           isDirectionPositive = if (isDirectionPositive == null) delayType == DelayType.Audio else null
         },
-        modifier = Modifier.weight(1f).heightIn(min = 64.dp),
+        modifier = Modifier.weight(1f).heightIn(min = PlayerPanelTokens.row),
         shape = rememberConnectedShape(0, 2, ConnectedLayout.Horizontal, tokens = AppConnectedControlShapeTokens),
         enabled = delayControlEnabled && isDirectionPositive != (delayType == DelayType.Audio),
       ) {
@@ -232,7 +233,7 @@ fun DelayCardContent( // Renamed from DelayCard and removed the Card wrapper
         onClick = {
           isDirectionPositive = if (isDirectionPositive == null) delayType != DelayType.Audio else null
         },
-        modifier = Modifier.weight(1f).heightIn(min = 64.dp),
+        modifier = Modifier.weight(1f).heightIn(min = PlayerPanelTokens.row),
         shape = rememberConnectedShape(1, 2, ConnectedLayout.Horizontal, tokens = AppConnectedControlShapeTokens),
         enabled = delayControlEnabled && isDirectionPositive != (delayType == DelayType.Subtitle),
       ) {
@@ -254,7 +255,7 @@ fun DelayCardContent( // Renamed from DelayCard and removed the Card wrapper
     ) {
       Button(
         onClick = onApply,
-        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+        modifier = Modifier.weight(1f).heightIn(min = PlayerPanelTokens.row),
         shape = rememberConnectedShape(0, 2, ConnectedLayout.Horizontal, tokens = AppConnectedControlShapeTokens),
         enabled = actionsEnabled && isDirectionPositive == null,
       ) {
@@ -262,7 +263,7 @@ fun DelayCardContent( // Renamed from DelayCard and removed the Card wrapper
       }
       FilledIconButton(
         onClick = onReset,
-        modifier = Modifier.size(48.dp),
+        modifier = Modifier.size(PlayerPanelTokens.row),
         shape = rememberConnectedShape(1, 2, ConnectedLayout.Horizontal, tokens = AppConnectedControlShapeTokens),
         enabled = actionsEnabled && isDirectionPositive == null,
       ) {

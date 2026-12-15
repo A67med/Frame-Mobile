@@ -3211,6 +3211,7 @@ class PlayerActivity :
         val startedAt = android.os.SystemClock.elapsedRealtime()
         runCatching {
           syncBundledAssetsIfNeeded()
+          app.gyrolet.mpvrx.utils.media.installBundledSubtitleFonts(this@PlayerActivity)
           prepareUserMpvAssetsForStartup()
         }.onFailure { e -> Log.e(TAG, "Error copying MPV config and assets", e) }
         Log.d(TAG, "MPV startup assets prepared in ${android.os.SystemClock.elapsedRealtime() - startedAt} ms")
@@ -5484,7 +5485,6 @@ class PlayerActivity :
     applySubtitleBlendMode()
 
     PlaybackSession.setPropertyInt("sub-font-size", fontSize)
-    PlaybackSession.setPropertyFloat("sub-line-spacing", subtitlesPreferences.lineSpacing.get().toFloat())
     // Official mpv only has secondary-sub-delay/scale/pos/ass-override; secondary inherits primary style.
     PlaybackSession.setPropertyString("sub-font", font)
     PlaybackSession.setPropertyBoolean("sub-bold", bold)
@@ -7219,6 +7219,7 @@ class PlayerActivity :
     if (!mpvInitialized) return super.onKeyDown(keyCode, event)
     val isTrackSheetOpen =
       viewModel.sheetShown.value == Sheets.SubtitleTracks ||
+        viewModel.sheetShown.value == Sheets.SubtitleFiles ||
         viewModel.sheetShown.value == Sheets.AudioTracks
     val isNoSheetOpen = viewModel.sheetShown.value == Sheets.None
 

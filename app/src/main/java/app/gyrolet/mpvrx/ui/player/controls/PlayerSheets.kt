@@ -36,6 +36,7 @@ import app.gyrolet.mpvrx.ui.player.Decoder
 import app.gyrolet.mpvrx.ui.player.Panels
 import app.gyrolet.mpvrx.ui.player.PlayerViewModel
 import app.gyrolet.mpvrx.ui.player.Sheets
+import app.gyrolet.mpvrx.ui.player.controls.components.sheets.SubtitleFilesSheet
 import app.gyrolet.mpvrx.ui.player.TrackNode
 import app.gyrolet.mpvrx.ui.player.controls.components.MpvConfigOwnedSheet
 import app.gyrolet.mpvrx.ui.player.controls.components.sheets.AmbientSheet
@@ -77,7 +78,6 @@ fun PlayerSheets(
   viewModel: app.gyrolet.mpvrx.ui.player.PlayerViewModel,
   // subtitles sheet
   subtitles: ImmutableList<TrackNode>,
-  onAddSubtitle: (Uri) -> Unit,
   onToggleSubtitle: (Int) -> Unit,
   isSubtitleSelected: (Int) -> Boolean,
   subtitleSelectionIndicator: (Int) -> String?,
@@ -130,19 +130,15 @@ fun PlayerSheets(
     Sheets.None -> {}
     Sheets.MediaInfo -> PlaybackMediaInfoSheet(onDismissRequest)
     Sheets.BookmarkEditor -> PlaybackBookmarkEditor(viewModel, { onShowSheet(Sheets.Chapters) }, onDismissRequest)
+    Sheets.SubtitleFiles -> {
+      SubtitleFilesSheet(
+        viewModel = viewModel,
+        onReturn = { onShowSheet(Sheets.SubtitleTracks) },
+        onDismissRequest = onDismissRequest,
+      )
+    }
     Sheets.SubtitleTracks -> {
       val subtitlesPreferences = koinInject<app.gyrolet.mpvrx.preferences.SubtitlesPreferences>()
-      val subtitlesPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(onAddSubtitle) }
-      val subtitleMimeTypes =
-        arrayOf(
-          "text/plain",
-          "text/srt",
-          "text/vtt",
-          "application/x-subrip",
-          "application/x-subtitle",
-          "text/x-ssa",
-          "*/*",
-        )
       val isTranslating by viewModel.isTranslatingSub.composeCollectAsState()
       val translationProgress by viewModel.translationProgress.composeCollectAsState()
       val translationStatus by viewModel.translationStatus.composeCollectAsState()
@@ -181,7 +177,7 @@ fun PlayerSheets(
         },
         isSubtitleSelected = isSubtitleSelected,
         subtitleSelectionIndicator = subtitleSelectionIndicator,
-        onAddSubtitle = { subtitlesPicker.launch(subtitleMimeTypes) },
+        onAddSubtitle = { onShowSheet(Sheets.SubtitleFiles) },
         onRemoveSubtitle = onRemoveSubtitle,
         onOpenSubtitleSettings = { onOpenPanel(Panels.SubtitleSettings) },
         onOpenSubtitleDelay = { onOpenPanel(Panels.SubtitleDelay) },

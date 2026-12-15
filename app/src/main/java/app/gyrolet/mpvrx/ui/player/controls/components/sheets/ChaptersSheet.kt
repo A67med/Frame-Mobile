@@ -9,6 +9,7 @@
 
 package app.gyrolet.mpvrx.ui.player.controls.components.sheets
 
+import app.gyrolet.mpvrx.presentation.components.PlayerPanelTokens
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.clickable
@@ -150,10 +151,10 @@ fun ChapterTrack(
       modifier =
         Modifier
           .fillMaxWidth()
-          .heightIn(min = 64.dp)
+          .heightIn(min = PlayerPanelTokens.row)
           .clickable(onClick = onClick)
           .padding(vertical = 10.dp, horizontal = 16.dp),
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
+      horizontalArrangement = Arrangement.spacedBy(PlayerPanelTokens.inset),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -201,7 +202,7 @@ internal fun PlaybackBookmarkEditor(
   ) {
     Column(
       Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
+      verticalArrangement = Arrangement.spacedBy(PlayerPanelTokens.inset),
     ) {
       Text(
         Utils.prettyTime((viewModel.bookmarkPositionMs(bookmark) / 1000).toInt()),

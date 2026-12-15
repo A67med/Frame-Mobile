@@ -9,6 +9,7 @@
 
 package app.gyrolet.mpvrx.ui.player.controls.components.panels
 
+import app.gyrolet.mpvrx.presentation.components.PlayerPanelTokens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -118,7 +119,7 @@ private fun HdrPipelineUnavailableStatus(modifier: Modifier = Modifier) {
         Icon(
           imageVector = Icons.RoundedFilled.HdrOff,
           contentDescription = null,
-          modifier = Modifier.size(22.dp),
+          modifier = Modifier.size(PlayerPanelTokens.icon),
           tint = contentColor,
         )
       }
@@ -192,7 +193,7 @@ private fun HdrModeOption(
       Box(
         modifier =
           Modifier
-            .size(42.dp)
+            .size(38.dp)
             .clip(CircleShape)
             .background(
               if (selected) {
@@ -206,7 +207,7 @@ private fun HdrModeOption(
         Icon(
           imageVector = if (mode == HdrScreenMode.OFF) Icons.RoundedFilled.HdrOff else Icons.RoundedFilled.HdrOn,
           contentDescription = null,
-          modifier = Modifier.size(24.dp),
+          modifier = Modifier.size(PlayerPanelTokens.icon),
           tint =
             if (selected) {
               colors.primary
@@ -222,7 +223,7 @@ private fun HdrModeOption(
       ) {
         Text(
           text = stringResource(mode.titleRes),
-          style = MaterialTheme.typography.titleMedium,
+          style = MaterialTheme.typography.titleSmall,
           fontWeight = FontWeight.SemiBold,
         )
         Text(

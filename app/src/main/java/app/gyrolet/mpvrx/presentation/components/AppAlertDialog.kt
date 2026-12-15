@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.gyrolet.mpvrx.presentation.components
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,20 +63,21 @@ fun AppAlertDialog(
   singleRowActions: Boolean = false,
 ) {
   val colors = com.a67med.frame.theme.FrameTheme.colors
+  val video = LocalVideoPanelDismiss.current != null
   val resolvedContainer = colors.surfacePanel
   val maximumHeight = (LocalConfiguration.current.screenHeightDp.dp - 48.dp).coerceAtLeast(120.dp)
   val hasHeader = title != null || icon != null
   BasicAlertDialog(onDismissRequest = onDismissRequest, modifier = modifier, properties = properties) {
     Surface(
-      modifier = Modifier.appDialogEnter(),
-      shape = com.a67med.frame.theme.FrameRadius.DialogShape,
+      modifier = if (video) Modifier.playerDialogEnter() else Modifier.appDialogEnter(),
+      shape = if (video) com.a67med.frame.theme.FrameRadius.PanelShape else com.a67med.frame.theme.FrameRadius.DialogShape,
       color = resolvedContainer,
       border = BorderStroke(1.dp, colors.borderSubtle),
       tonalElevation = 0.dp,
     ) {
       Column(
-        modifier = Modifier.widthIn(min = 280.dp, max = 520.dp).heightIn(max = maximumHeight).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.widthIn(min = 280.dp, max = if (video) 356.dp else 520.dp).heightIn(max = maximumHeight).padding(if (video) 16.dp else 20.dp),
+        verticalArrangement = Arrangement.spacedBy(if (video) PlayerPanelTokens.inset else 14.dp),
       ) {
         if (hasHeader) {
           Row(
@@ -148,4 +150,12 @@ fun AppAlertDialog(
       }
     }
   }
+}
+
+@Composable
+private fun Modifier.playerDialogEnter(): Modifier {
+  val reduced = app.gyrolet.mpvrx.ui.theme.AppMotion.shouldReduceMotion()
+  val opacity = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+  androidx.compose.runtime.LaunchedEffect(Unit) { opacity.animateTo(1f, videoPanelMotion(reduced)) }
+  return graphicsLayer { this.alpha = opacity.value }
 }

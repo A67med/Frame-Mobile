@@ -9,6 +9,7 @@
 
 package app.gyrolet.mpvrx.ui.player.controls
 
+import app.gyrolet.mpvrx.presentation.components.VideoControlStyle
 import app.gyrolet.mpvrx.preferences.preference.minusAssign
 import android.content.Intent
 import android.content.res.Configuration.ORIENTATION_PORTRAIT
@@ -329,7 +330,6 @@ internal fun AudioPlayerScreen(
           viewModel = viewModel,
           sheetShown = sheetShown,
           subtitles = subtitles.toImmutableList(),
-          onAddSubtitle = viewModel::addSubtitle,
           onToggleSubtitle = viewModel::toggleSubtitle,
           isSubtitleSelected = viewModel::isSubtitleSelected,
           subtitleSelectionIndicator = viewModel::subtitleSelectionIndicator,
@@ -857,7 +857,7 @@ fun PlayerControls(
     LocalForceDarkPlayerButtonsBackground provides forceDarkButtonBackground,
     LocalPlayerButtonsOpacity provides playerButtonsBackgroundOpacity.coerceIn(0f, 1f),
   ) {
-    PlayerControlsContentTheme {
+    VideoPlayerContentTheme {
       GestureHandler(
         viewModel = viewModel,
         externalPanelShown = isPlayerDrawerShown,
@@ -2377,7 +2377,6 @@ fun PlayerControls(
               viewModel = viewModel,
               sheetShown = page,
               subtitles = subtitles.toImmutableList(),
-              onAddSubtitle = viewModel::addSubtitle,
               onToggleSubtitle = viewModel::toggleSubtitle,
               isSubtitleSelected = viewModel::isSubtitleSelected,
               subtitleSelectionIndicator = viewModel::subtitleSelectionIndicator,
@@ -2427,7 +2426,7 @@ fun PlayerControls(
                     onOpenPanel = onOpenPanel,
                     viewModel = viewModel,
                     activity = playerActivity,
-                    buttonSize = 44.dp,
+                    buttonSize = LandscapeActionSize,
                     compact = true,
                   )
                 },
@@ -2438,6 +2437,11 @@ fun PlayerControls(
       }
     }
   }
+}
+
+@Composable
+private fun VideoPlayerContentTheme(content: @Composable () -> Unit) {
+  PlayerControlsContentTheme { VideoControlStyle(content = content) }
 }
 
 @Composable

@@ -4,6 +4,7 @@
 
 package app.gyrolet.mpvrx.ui.player.controls
 
+import app.gyrolet.mpvrx.presentation.components.VideoControlStyle
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -102,17 +103,19 @@ internal fun VideoPlayerPanelHost(
     LaunchedEffect(requested) {
       if (requested == null) dismiss()
     }
-    Crossfade(
-      targetState = page,
-      modifier = Modifier.fillMaxSize(),
-      animationSpec = videoPanelMotion(AppMotion.playerReducedMotion()),
-      label = "video_panel_sections",
-    ) { section ->
-      CompositionLocalProvider(LocalDismissHandler provides handler.takeIf { section == page }) {
-        when (section) {
-          is VideoPage.Sheet -> sheetContent(section.value, dismiss)
-          is VideoPage.Panel -> PlayerPanelContent(section.value, panel, viewModel, settingsState, dismiss)
-          VideoPage.Drawer -> drawerContent(dismiss)
+    VideoControlStyle(panel = true) {
+      Crossfade(
+        targetState = page,
+        modifier = Modifier.fillMaxSize(),
+        animationSpec = videoPanelMotion(AppMotion.playerReducedMotion()),
+        label = "video_panel_sections",
+      ) { section ->
+        CompositionLocalProvider(LocalDismissHandler provides handler.takeIf { section == page }) {
+          when (section) {
+            is VideoPage.Sheet -> sheetContent(section.value, dismiss)
+            is VideoPage.Panel -> PlayerPanelContent(section.value, panel, viewModel, settingsState, dismiss)
+            VideoPage.Drawer -> drawerContent(dismiss)
+          }
         }
       }
     }

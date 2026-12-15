@@ -4,6 +4,7 @@
 
 package app.gyrolet.mpvrx.ui.player.controls.components.sheets
 
+import app.gyrolet.mpvrx.presentation.components.PlayerPanelTokens
 import androidx.compose.ui.draw.clip
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -189,7 +190,7 @@ internal fun AudioOutputSheet(
       Surface(shape = shape, color = playerSheetSelectionColor(false)) {
         Row(
           modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
+          horizontalArrangement = Arrangement.spacedBy(PlayerPanelTokens.inset),
           verticalAlignment = Alignment.CenterVertically,
         ) {
           val currentVolume = volume
@@ -266,8 +267,8 @@ private fun OutputRow(
   trailing: @Composable () -> Unit = {},
 ) {
   Row(
-    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 8.dp),
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    modifier = Modifier.fillMaxWidth().heightIn(min = PlayerPanelTokens.row).padding(horizontal = 14.dp, vertical = 8.dp),
+    horizontalArrangement = Arrangement.spacedBy(PlayerPanelTokens.inset),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {

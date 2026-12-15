@@ -9,6 +9,7 @@
 
 package app.gyrolet.mpvrx.ui.player.controls
 
+import app.gyrolet.mpvrx.presentation.components.LocalVideoPanelDismiss
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.spring
@@ -138,7 +139,7 @@ internal fun PlayerPanelContent(
 val CARDS_MAX_WIDTH = 420.dp
 val panelCardsColors: @Composable () -> CardColors = {
   // Higher alpha for better readability in panels (less transparent)
-  val alpha = 0.85f
+  val alpha = if (LocalVideoPanelDismiss.current != null) 1f else 0.85f
 
   CardDefaults.cardColors(
     containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = alpha),

@@ -9,6 +9,7 @@
 
 package app.gyrolet.mpvrx.ui.player.controls
 
+import app.gyrolet.mpvrx.presentation.components.PlayerPanelTokens
 import androidx.compose.ui.draw.clip
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -274,13 +275,13 @@ private fun PlayerControlPanelContent(
   // A weighted 3-column grid never wraps because of density, font scale, or icon sizes.
   // Fixed rows preserve control order; the final row never stretches missing cells.
   val screenHeight = LocalConfiguration.current.screenHeightDp.dp
-  val tileHeight = ((screenHeight - 148.dp) / 3f).coerceIn(68.dp, 104.dp)
+  val tileHeight = ((screenHeight - 148.dp) / 3f).coerceIn(70.dp, 96.dp)
 
   Column(
     modifier =
       Modifier
         .fillMaxWidth()
-        .padding(start = 16.dp, end = 16.dp, bottom = 20.dp)
+        .padding(PlayerPanelTokens.contentPadding)
         ,
     verticalArrangement = Arrangement.spacedBy(AppConnectedControlShapeTokens.spacing),
   ) {
@@ -368,11 +369,7 @@ private fun PlayerControlTile(
       Box(
         modifier =
           Modifier
-            .size(if (compact) 44.dp else 56.dp)
-            .graphicsLayer {
-              scaleX = if (compact) 1f else PANEL_ICON_SCALE
-              scaleY = if (compact) 1f else PANEL_ICON_SCALE
-            },
+            .size(PlayerPanelTokens.row),
         contentAlignment = Alignment.Center,
       ) {
         renderButton(button)
@@ -394,6 +391,5 @@ private fun PlayerControlTile(
 private val EdgeTouchWidth = 48.dp
 private val EdgePullThreshold = 64.dp
 private val EdgePullMaximum = 92.dp
-private const val PANEL_ICON_SCALE = 1.24f
 private const val EDGE_TOUCH_HEIGHT_FRACTION = 0.34f
 private const val PANEL_COLUMN_COUNT = 3

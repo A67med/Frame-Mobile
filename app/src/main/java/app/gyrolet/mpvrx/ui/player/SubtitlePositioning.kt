@@ -125,9 +125,27 @@ fun applySubtitleBlendMode() {
   }
 }
 
+// libass adds a pixel delta to each baseline. Limit tightening for tiny text so
+// shrinking the font cannot collapse adjacent lines. The saved value stays intact.
+internal fun subtitleLineSpacingPx(spacing: Int, fontSize: Int, scale: Float, height: Int): Float {
+  val em = fontSize * scale.coerceAtLeast(0f) * (height.takeIf { it > 0 } ?: 720) / 720f
+  return spacing.coerceIn(-20, 20).toFloat().coerceAtLeast(-em * 0.37f)
+}
+
+internal fun applySubtitleLineSpacing(
+  spacing: Int = subtitlesPreferences.lineSpacing.get(),
+  fontSize: Int = subtitlesPreferences.fontSize.get(),
+) {
+  val height = PlaybackSession.getPropertyInt("osd-height") ?: 720
+  val primary = subtitlesPreferences.subScale.get()
+  val scale = if (isSecondarySubtitleActive()) minOf(primary, subtitlesPreferences.secondarySubScale.get()) else primary
+  PlaybackSession.setPropertyFloat("sub-line-spacing", subtitleLineSpacingPx(spacing, fontSize, scale, height))
+}
+
 fun applySubtitleScales() {
   PlaybackSession.setPropertyFloat("sub-scale", subtitlesPreferences.subScale.get())
   PlaybackSession.setPropertyFloat("secondary-sub-scale", subtitlesPreferences.secondarySubScale.get())
+  applySubtitleLineSpacing()
 }
 
 /** Blending into the video would bake subtitle pixels into mpv's own zoom and pan. */

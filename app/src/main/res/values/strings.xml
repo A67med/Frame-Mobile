@@ -542,6 +542,11 @@
   <string name="player_sheets_sub_typography_card_title">Typography</string>
   <string name="player_sheets_sub_typography_font">Font</string>
   <string name="player_sheets_sub_typography_font_size">Font size</string>
+  <string name="player_subtitle_files">Subtitle files</string>
+  <string name="player_subtitle_folder_empty">No accessible folders or supported subtitles here. Try another storage location.</string>
+  <string name="player_subtitle_no_storage">No readable locations. Frame can browse shared storage and folders you have already granted access to.</string>
+  <string name="player_subtitle_directory_error">Cannot read this folder. Use the storage button to choose another location.</string>
+  <string name="player_subtitle_load_error">Could not open this subtitle. Check its format and read access, or choose a different file.</string>
   <string name="player_sheets_sub_typography_line_spacing">Line Spacing</string>
   <string name="player_sheets_sub_typography_border_size">Border size</string>
   <string name="player_sheets_sub_colors_card_title">Colors</string>

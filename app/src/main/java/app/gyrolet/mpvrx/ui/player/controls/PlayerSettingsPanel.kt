@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package app.gyrolet.mpvrx.ui.player.controls
 
+import app.gyrolet.mpvrx.presentation.components.PlayerPanelTokens
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
@@ -277,7 +278,7 @@ private fun SettingsPanelHeader(
     if (canGoBack) {
       PlayerSheetAction(Icons.RoundedFilled.ArrowBack, stringResource(R.string.back), onBack)
     } else {
-      Icon(Icons.RoundedFilled.Settings, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+      Icon(Icons.RoundedFilled.Settings, null, Modifier.size(PlayerPanelTokens.icon), tint = MaterialTheme.colorScheme.primary)
     }
   }) {
     if (onSearch != null) {
@@ -443,13 +444,13 @@ private fun SettingsPanelHome(
             color = playerGlassContainerColor(MaterialTheme.colorScheme.surfaceContainerHigh),
           ) {
             Row(
-              Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+              Modifier.fillMaxWidth().heightIn(min = PlayerPanelTokens.row).padding(horizontal = 12.dp, vertical = 8.dp),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-              Icon(category.icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+              Icon(category.icon, null, Modifier.size(PlayerPanelTokens.icon), tint = MaterialTheme.colorScheme.primary)
               Text(stringResource(category.title), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-              Icon(Icons.RoundedFilled.ChevronRight, null, Modifier.size(20.dp))
+              Icon(Icons.RoundedFilled.ChevronRight, null, Modifier.size(PlayerPanelTokens.icon))
             }
           }
         }
@@ -497,7 +498,7 @@ private fun SettingsResultRow(
     color = playerGlassContainerColor(MaterialTheme.colorScheme.surfaceContainerHigh),
   ) {
     Row(
-      Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 12.dp, end = 4.dp),
+      Modifier.fillMaxWidth().heightIn(min = PlayerPanelTokens.row).padding(start = 12.dp, end = 4.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Column(Modifier.weight(1f).padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {

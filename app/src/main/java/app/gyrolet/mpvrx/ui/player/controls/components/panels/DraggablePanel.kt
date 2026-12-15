@@ -11,6 +11,7 @@
 
 package app.gyrolet.mpvrx.ui.player.controls.components.panels
 
+import app.gyrolet.mpvrx.presentation.components.PlayerSheetCloseButton
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
@@ -197,7 +198,8 @@ fun DraggablePanelHeader(
   leadingContent: (@Composable () -> Unit)? = null,
 ) {
   PlayerSheetHeader(title = title, modifier = modifier, leadingContent = leadingContent) {
-    PlayerSheetAction(Icons.RoundedFilled.Close, stringResource(R.string.ui_close), onDismissRequest)
+    if (LocalVideoPanelDismiss.current != null) PlayerSheetCloseButton(onDismissRequest)
+    else PlayerSheetAction(Icons.RoundedFilled.Close, stringResource(R.string.ui_close), onDismissRequest)
   }
 }
 

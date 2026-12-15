@@ -6,6 +6,7 @@
 
 package app.gyrolet.mpvrx.ui.player.controls.components.sheets
 
+import app.gyrolet.mpvrx.presentation.components.PlayerPanelTokens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -88,14 +89,14 @@ fun AudioTracksSheet(
   ) {
     LazyColumn(
       modifier = modifier.fillMaxWidth(),
-      contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-      verticalArrangement = Arrangement.spacedBy(8.dp),
+      contentPadding = PlayerPanelTokens.contentPadding,
+      verticalArrangement = Arrangement.spacedBy(PlayerPanelTokens.gap),
     ) {
       // Quick actions strip
       item(key = "audio_quick_actions") {
         Row(
           modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          horizontalArrangement = Arrangement.spacedBy(PlayerPanelTokens.gap),
         ) {
           SidePanelQuickPill(
             icon = Icons.RoundedFilled.Add,
@@ -150,12 +151,12 @@ fun AudioTracksSheet(
       }
 
       item(key = "audio_channels_and_effects") {
-        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PlayerPanelTokens.gap)) {
           PlayerSheetSectionHeader(stringResource(R.string.pref_audio_channels))
           FlowRow(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(PlayerPanelTokens.gap),
+            verticalArrangement = Arrangement.spacedBy(PlayerPanelTokens.gap),
           ) {
             AudioChannels.entries.forEach { channel ->
               SidePanelFilterCapsule(
@@ -223,8 +224,8 @@ private fun AudioToggleRow(
     border = BorderStroke(1.dp, colors.borderSubtle),
   ) {
     Row(
-      modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = 14.dp, vertical = 10.dp),
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
+      modifier = Modifier.fillMaxWidth().heightIn(min = PlayerPanelTokens.row).padding(PlayerPanelTokens.rowPadding),
+      horizontalArrangement = Arrangement.spacedBy(PlayerPanelTokens.inset),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Text(
@@ -274,9 +275,9 @@ fun AudioTrackCard(
     border = BorderStroke(1.dp, if (isSelected) colors.accent.copy(alpha = 0.35f) else colors.borderSubtle),
   ) {
     Row(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+      modifier = Modifier.fillMaxWidth().heightIn(min = PlayerPanelTokens.row).padding(PlayerPanelTokens.rowPadding),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
+      horizontalArrangement = Arrangement.spacedBy(PlayerPanelTokens.inset),
     ) {
       FrameRadioButton(selected = isSelected, onClick = null)
       Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -345,9 +346,9 @@ fun AudioTrackRow(
       ),
   ) {
     Row(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp),
+      modifier = Modifier.fillMaxWidth().padding(PlayerPanelTokens.rowPadding),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
+      horizontalArrangement = Arrangement.spacedBy(PlayerPanelTokens.inset),
     ) {
       FrameRadioButton(selected = isSelected, onClick = null, enabled = enabled)
       Text(

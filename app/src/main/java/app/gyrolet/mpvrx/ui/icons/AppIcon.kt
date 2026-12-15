@@ -52,6 +52,8 @@ class AppIcon(
   internal fun hasExplicitRtlSource(): Boolean = rtlImageVector != null
 }
 
+internal val LocalAppIconSize = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.ui.unit.Dp?> { null }
+
 @Composable
 fun Icon(
   imageVector: AppIcon,
@@ -59,6 +61,8 @@ fun Icon(
   modifier: Modifier = Modifier,
   tint: Color = LocalContentColor.current,
 ) {
+  val defaultSize = LocalAppIconSize.current
+  val glyph = if (defaultSize != null && modifier == Modifier) Modifier.size(defaultSize) else modifier
   val drawableRes = imageVector.drawableRes
   if (drawableRes != null) {
     MaterialIcon(
@@ -66,16 +70,16 @@ fun Icon(
         androidx.compose.ui.res
           .painterResource(drawableRes),
       contentDescription = contentDescription,
-      modifier = modifier.iconShadow(LocalIconShadow.current),
+      modifier = glyph.iconShadow(LocalIconShadow.current),
       tint = tint,
     )
   } else {
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val mirroredModifier =
       if (isRtl && !imageVector.hasExplicitRtlSource() && imageVector.mirrorInRtl) {
-        modifier.scale(scaleX = -1f, scaleY = 1f)
+        glyph.scale(scaleX = -1f, scaleY = 1f)
       } else {
-        modifier
+        glyph
       }
 
     MaterialIcon(

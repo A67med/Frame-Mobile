@@ -9,6 +9,7 @@
 
 package app.gyrolet.mpvrx.ui.player.controls.components.sheets
 
+import app.gyrolet.mpvrx.presentation.components.PlayerPanelTokens
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -104,7 +105,7 @@ fun MotionInterpolationSheet(
           .fillMaxWidth()
           .verticalScroll(rememberScrollState())
           .padding(vertical = 4.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
+      verticalArrangement = Arrangement.spacedBy(PlayerPanelTokens.inset),
     ) {
       MasterSwitch(
         checked = config.enabled,
@@ -127,7 +128,7 @@ fun MotionInterpolationSheet(
         SectionLabel(stringResource(R.string.motion_target_title))
         Row(
           modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.spacing.medium),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          horizontalArrangement = Arrangement.spacedBy(PlayerPanelTokens.gap),
         ) {
           listOf(
             FpsTile(60, Icons.RoundedFilled.Fps60),
@@ -214,13 +215,13 @@ private fun MasterSwitch(
       Modifier
         .fillMaxWidth()
         .padding(horizontal = MaterialTheme.spacing.medium)
-        .heightIn(min = 56.dp)
+        .heightIn(min = PlayerPanelTokens.row)
         .clip(shape)
         .animatedPlayerSheetBackground(running, shape)
         .toggleable(value = checked, enabled = toggleEnabled, role = Role.Switch, onValueChange = onCheckedChange)
         .padding(horizontal = 12.dp, vertical = 10.dp),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    horizontalArrangement = Arrangement.spacedBy(PlayerPanelTokens.inset),
   ) {
     Icon(
       imageVector = Icons.RoundedFilled.MotionInterpolation,
@@ -269,7 +270,7 @@ private fun BarrierCard(
   ) {
     Column(
       modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-      verticalArrangement = Arrangement.spacedBy(8.dp),
+      verticalArrangement = Arrangement.spacedBy(PlayerPanelTokens.gap),
     ) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Icon(Icons.RoundedFilled.Warning, contentDescription = null, modifier = Modifier.size(20.dp))
