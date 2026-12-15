@@ -1046,6 +1046,7 @@ class MPVView(
       add("blend-subtitles" to blendMode)
 
       add("sub-font-size" to subtitlesPreferences.fontSize.get().toString())
+      add("sub-line-spacing" to subtitlesPreferences.lineSpacing.get().toString())
       // Primary style. Official mpv only has secondary-sub-delay/scale/pos/ass-override —
       // secondary inherits font/bold/italic/justify/colors/border/shadow/windowing from primary.
       add("sub-bold" to if (subtitlesPreferences.bold.get()) "yes" else "no")

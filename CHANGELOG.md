@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.6
+
+- Subtitles, Style, Audio, More and the other video player panels now share the same size, position and transitions. Switching sections keeps the panel in place.
+- Added **Line Spacing** under **Subtitles → Style → Typography**. Adjust multi-line text live from −10 to +20, with 0 as the default. Frame remembers the setting independently of font size and subtitle position.
+
 ## 0.7.5
 
 - **Smart Updates (Differential APK Updates):** Extended Frame's GitHub-distributed updater with bounded-memory differential APK patching powered by **HDiffPatch v5.1.3** (`SHDiff` + Android system `libz.so`, ~2 MB streaming cache). Cryptographically verifies detached RSA-4096 signatures (`update-manifest.json.sig`) against Frame's pinned release key, matches the exact installed base APK by SHA-256 and ABI/variant, supports direct patches from up to the five most recent eligible stable releases (`>= v0.7.5`) when savings meet at least 30%, reconstructs the signed APK byte-for-byte with strict pre-patch size/memory bounds and post-patch SHA-256 + `PackageManager` signing verification, and preserves user-confirmed Full APK fallback whenever a patch is unavailable or fails verification. Legacy versions (`<= v0.7.0`) upgrade to `v0.7.5` via the standard full APK and become eligible for Smart Updates in subsequent compatible releases.

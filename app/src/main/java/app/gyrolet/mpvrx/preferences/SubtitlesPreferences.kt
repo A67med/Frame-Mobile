@@ -32,6 +32,7 @@ class SubtitlesPreferences(
   val fontsFolder = preferenceStore.getString("sub_fonts_folder")
   val font = preferenceStore.getString("sub_font", "")
   val fontSize = preferenceStore.getInt("sub_font_size", 55)
+  val lineSpacing = preferenceStore.getInt("sub_line_spacing", 0)
   val subScale = preferenceStore.getFloat("sub_scale", 1f)
   val secondarySubScale = preferenceStore.getFloat("secondary_sub_scale", 1f)
   val borderSize = preferenceStore.getInt("sub_border_size", 3)

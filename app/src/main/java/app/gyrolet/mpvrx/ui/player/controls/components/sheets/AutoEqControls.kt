@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.R
+import app.gyrolet.mpvrx.ui.player.controls.InterceptVideoPanelDismiss
 import app.gyrolet.mpvrx.preferences.AudioPreferences
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.presentation.components.AppPickerSheet
@@ -205,15 +206,17 @@ internal fun AutoEqHeadphonePickerSheet(onDismissRequest: () -> Unit) {
         }
       }
   }
+  val closePicker = {
+    downloadJob?.cancel()
+    loading = false
+    onDismissRequest()
+  }
+  InterceptVideoPanelDismiss(closePicker)
   AppPickerSheet(
     title = stringResource(R.string.autoeq_choose_headphones),
     usePlayerSheet = true,
     scrollContent = false,
-    onDismissRequest = {
-      downloadJob?.cancel()
-      loading = false
-      onDismissRequest()
-    },
+    onDismissRequest = closePicker,
   ) {
     AppTextField(
       value = query,

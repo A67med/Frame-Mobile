@@ -7,10 +7,7 @@
 package app.gyrolet.mpvrx.ui.player.controls.components.sheets
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -57,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.presentation.components.PlayerSheet
+import app.gyrolet.mpvrx.presentation.components.videoPanelMotion
 import app.gyrolet.mpvrx.presentation.components.PlayerSheetAction
 import app.gyrolet.mpvrx.presentation.components.PlayerSheetSectionHeader
 import app.gyrolet.mpvrx.ui.icons.AppIcon
@@ -198,9 +196,9 @@ fun SubtitlesSheet(
       showAiTranslationPanel = false
     }
 
-    AnimatedContent(
+    Crossfade(
       targetState = showAiTranslationPanel,
-      transitionSpec = { fadeIn() togetherWith fadeOut() },
+      animationSpec = videoPanelMotion(app.gyrolet.mpvrx.ui.theme.AppMotion.playerReducedMotion()),
       label = "subtitle_panel_navigation",
     ) { inAiPanel ->
       if (inAiPanel) {

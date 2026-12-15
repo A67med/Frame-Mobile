@@ -10,7 +10,6 @@
 package app.gyrolet.mpvrx.ui.player.controls
 
 import androidx.compose.ui.draw.clip
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -82,12 +81,10 @@ import app.gyrolet.mpvrx.ui.utils.rememberAppHaptics
 @Composable
 internal fun PlayerControlDrawer(
   buttons: List<PlayerButton>,
-  activeButtons: Set<PlayerButton>,
   controlsVisible: Boolean,
   panelVisible: Boolean,
   onPanelVisibilityChanged: (Boolean) -> Unit,
   safeAreaWindow: Boolean,
-  renderButton: @Composable (PlayerButton) -> Unit,
 ) {
   val reducedMotion = AppMotion.playerReducedMotion()
   val clickEvent = LocalPlayerButtonsClickEvent.current
@@ -97,9 +94,6 @@ internal fun PlayerControlDrawer(
       onPanelVisibilityChanged(true)
     }
   }
-  val closePanel = { onPanelVisibilityChanged(false) }
-  BackHandler(enabled = panelVisible, onBack = closePanel)
-
   Box(
     Modifier.fillMaxSize().windowInsetsPadding(
       if (safeAreaWindow) WindowInsets.safeDrawing else WindowInsets.navigationBars,
@@ -138,44 +132,6 @@ internal fun PlayerControlDrawer(
       PlayerControlEdgeHandle(
         enabled = controlsVisible,
         onOpen = openPanel,
-      )
-    }
-
-    AnimatedVisibility(
-      visible = panelVisible,
-      modifier = Modifier.fillMaxSize(),
-      enter =
-        if (reducedMotion) {
-          fadeIn(animationSpec = tween(90))
-        } else {
-          fadeIn(animationSpec = AppMotion.Effect.Alpha) +
-            slideInHorizontally(
-              animationSpec =
-                spring(
-                  dampingRatio = AppMotion.Spatial.Expressive.dampingRatio,
-                  stiffness = AppMotion.Spatial.Expressive.stiffness,
-                ),
-            ) { it / 3 }
-        },
-      exit =
-        if (reducedMotion) {
-          fadeOut(animationSpec = tween(70))
-        } else {
-          fadeOut(animationSpec = AppMotion.Effect.Alpha) +
-            slideOutHorizontally(
-              animationSpec =
-                spring(
-                  dampingRatio = AppMotion.Spatial.Standard.dampingRatio,
-                  stiffness = AppMotion.Spatial.Standard.stiffness,
-                ),
-            ) { it / 3 }
-        },
-    ) {
-      PlayerControlPanel(
-        buttons = buttons,
-        activeButtons = activeButtons,
-        renderButton = renderButton,
-        onDismissRequest = closePanel,
       )
     }
   }
@@ -272,7 +228,7 @@ internal fun PlayerControlEdgeHandle(
 }
 
 @Composable
-private fun PlayerControlPanel(
+internal fun PlayerControlPanel(
   buttons: List<PlayerButton>,
   activeButtons: Set<PlayerButton>,
   renderButton: @Composable (PlayerButton) -> Unit,

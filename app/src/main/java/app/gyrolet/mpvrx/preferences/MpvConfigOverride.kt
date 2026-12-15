@@ -140,6 +140,7 @@ enum class MpvConfigOverride(
         "sub-speed",
         "sub-font",
         "sub-font-size",
+        "sub-line-spacing",
         "sub-bold",
         "sub-italic",
         "sub-justify",

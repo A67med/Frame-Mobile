@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.gyrolet.mpvrx.R
+import app.gyrolet.mpvrx.ui.player.controls.InterceptVideoPanelDismiss
 import app.gyrolet.mpvrx.presentation.components.PlayerSheet
 import app.gyrolet.mpvrx.ui.player.PlayerViewModel
 import app.gyrolet.mpvrx.ui.theme.AppConnectedShapeTokens
@@ -193,6 +194,7 @@ internal fun PlaybackBookmarkEditor(
   var failed by remember(bookmark) { mutableStateOf(false) }
   val scope = rememberCoroutineScope()
   val haptics = rememberAppHaptics()
+  if (saving) InterceptVideoPanelDismiss {}
   PlayerSheet(
     onDismissRequest = { if (!saving) onDismiss() },
     title = stringResource(R.string.audiobook_bookmark_name),

@@ -47,6 +47,7 @@ import app.gyrolet.mpvrx.preferences.DEFAULT_SUBTITLE_FONT_FAMILY
 import app.gyrolet.mpvrx.preferences.LEGACY_DEFAULT_SUBTITLE_FONT_FAMILY
 import app.gyrolet.mpvrx.preferences.SubtitleJustification
 import app.gyrolet.mpvrx.preferences.SubtitlesPreferences
+import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.preferences.preference.deleteAndGet
 import app.gyrolet.mpvrx.presentation.components.AppComboBox
 import app.gyrolet.mpvrx.presentation.components.ExpandableCard
@@ -87,13 +88,14 @@ fun SubtitleSettingsTypographyCard(
   val justifyOptions = setOf("sub-ass-justify", "sub-justify")
   val fontOptions = setOf("sub-font")
   val fontSizeOptions = setOf("sub-font-size")
+  val lineSpacingOptions = setOf("sub-line-spacing")
   val borderStyleOptions = setOf("sub-border-style")
   val borderSizeOptions =
     setOf("sub-border-size", "sub-outline-size")
   val shadowOffsetOptions = setOf("sub-shadow-offset")
   val backgroundRadiusOptions = setOf("sub-back-radius")
   val typographyOptions =
-    boldOptions + italicOptions + justifyOptions + fontOptions + fontSizeOptions +
+    boldOptions + italicOptions + justifyOptions + fontOptions + fontSizeOptions + lineSpacingOptions +
       borderStyleOptions + borderSizeOptions + shadowOffsetOptions + backgroundRadiusOptions
   var isExpanded by remember { mutableStateOf(true) }
   val effectiveDefaultFont = DEFAULT_SUBTITLE_FONT_FAMILY
@@ -152,6 +154,7 @@ fun SubtitleSettingsTypographyCard(
       }
       val font by PlaybackSession.propString["sub-font"].collectAsState()
       val fontSize by PlaybackSession.propInt["sub-font-size"].collectAsState()
+      val lineSpacing by preferences.lineSpacing.collectAsState()
       val mpvBorderStyle by PlaybackSession.propString["sub-border-style"].collectAsState()
       val borderStyle by remember {
         derivedStateOf {
@@ -167,7 +170,7 @@ fun SubtitleSettingsTypographyCard(
       val backgroundRadius by PlaybackSession.propInt["sub-back-radius"].collectAsState()
       // The radius only shapes the background box, so it shows with that style alone.
       val showBackgroundRadius = borderStyle == SubtitlesBorderStyle.BackgroundBox
-      val tileCount = if (showBackgroundRadius) 7 else 6
+      val tileCount = if (showBackgroundRadius) 8 else 7
       PanelConnectedTile(index = 0, itemCount = tileCount) {
         Row(
           Modifier
@@ -299,6 +302,21 @@ fun SubtitleSettingsTypographyCard(
         }
       }
       PanelConnectedTile(index = 3, itemCount = tileCount) {
+        SliderItem(
+          label = stringResource(R.string.player_sheets_sub_typography_line_spacing),
+          min = -10,
+          max = 20,
+          value = lineSpacing,
+          valueText = if (lineSpacing > 0) "+$lineSpacing" else lineSpacing.toString(),
+          onChange = {
+            preferences.lineSpacing.set(it)
+            PlaybackSession.setPropertyFloat("sub-line-spacing", it.toFloat())
+          },
+          enabled = !ownsAny(lineSpacingOptions),
+          icon = { Icon(Icons.RoundedFilled.SwapVert, null) },
+        )
+      }
+      PanelConnectedTile(index = 4, itemCount = tileCount) {
         Row(
           modifier =
             Modifier.padding(
@@ -326,7 +344,7 @@ fun SubtitleSettingsTypographyCard(
           )
         }
       }
-      PanelConnectedTile(index = 4, itemCount = tileCount) {
+      PanelConnectedTile(index = 5, itemCount = tileCount) {
         SliderItem(
           stringResource(R.string.player_sheets_sub_typography_border_size),
           value = borderSize ?: preferences.borderSize.get(),
@@ -341,7 +359,7 @@ fun SubtitleSettingsTypographyCard(
           icon = { Icon(Icons.RoundedFilled.BorderColor, null) },
         )
       }
-      PanelConnectedTile(index = 5, itemCount = tileCount) {
+      PanelConnectedTile(index = 6, itemCount = tileCount) {
         SliderItem(
           stringResource(R.string.player_sheets_subtitles_shadow_offset),
           value = localShadowOffset.coerceIn(-20, 20),
@@ -361,7 +379,7 @@ fun SubtitleSettingsTypographyCard(
         )
       }
       if (showBackgroundRadius) {
-        PanelConnectedTile(index = 6, itemCount = tileCount) {
+        PanelConnectedTile(index = 7, itemCount = tileCount) {
           val radius = (backgroundRadius ?: preferences.backgroundRadius.get()).coerceIn(0, 40)
           SliderItem(
             stringResource(R.string.player_sheets_subtitles_background_radius),
@@ -390,12 +408,14 @@ fun resetTypography(
   val justify = preferences.justification.deleteAndGet().value
   val font = preferences.font.deleteAndGet().ifBlank { effectiveDefaultFont }
   val fontSize = preferences.fontSize.deleteAndGet()
+  val lineSpacing = preferences.lineSpacing.deleteAndGet()
   val borderSize = preferences.borderSize.deleteAndGet()
   val shadowOffset = preferences.shadowOffset.deleteAndGet()
   val backgroundRadius = preferences.backgroundRadius.deleteAndGet()
   val borderStyle = preferences.borderStyle.deleteAndGet().value
 
   PlaybackSession.setPropertyInt("sub-font-size", fontSize)
+  PlaybackSession.setPropertyFloat("sub-line-spacing", lineSpacing.toFloat())
   // Secondary subtitles share the primary style in mpv (no secondary-sub-* style
   // options exist for font/bold/italic/justify/border/shadow) — only set sub-*.
   PlaybackSession.setPropertyBoolean("sub-bold", bold)

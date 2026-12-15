@@ -16,6 +16,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.absoluteOffset
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.R
+import app.gyrolet.mpvrx.presentation.components.LocalVideoPanelDismiss
 import app.gyrolet.mpvrx.presentation.components.PlayerSheetAction
 import app.gyrolet.mpvrx.presentation.components.PlayerSheetDragHandle
 import app.gyrolet.mpvrx.presentation.components.PlayerSheetHeader
@@ -86,6 +88,14 @@ fun DraggablePanel(
   maxPanelWidth: Dp = 420.dp,
   content: @Composable () -> Unit,
 ) {
+  if (LocalVideoPanelDismiss.current != null) {
+    Column(modifier.fillMaxSize()) {
+      header?.invoke()
+      PanelBody(scrollContent, false, content)
+    }
+    return
+  }
+
   var offsetX by rememberSaveable { mutableFloatStateOf(0f) }
   var panelWidth by remember { mutableIntStateOf(0) }
   val liquidGlassEnabled = playerGlassSurfaceEnabled()
@@ -173,24 +183,7 @@ fun DraggablePanel(
           }
         }
 
-        // Scrollable content
-        if (scrollContent) {
-          Column(
-            modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
-          ) {
-            CompositionLocalProvider(LocalPlayerGlassSurfaceActive provides liquidGlassEnabled) {
-              content()
-            }
-          }
-        } else {
-          // Embedded settings own their LazyColumn. Giving it a finite viewport avoids nested
-          // vertical scrolling and keeps search, sliders and remembered list positions reliable.
-          Box(Modifier.fillMaxWidth().weight(1f)) {
-            CompositionLocalProvider(LocalPlayerGlassSurfaceActive provides liquidGlassEnabled) {
-              content()
-            }
-          }
-        }
+        PanelBody(scrollContent, liquidGlassEnabled, content)
       }
     }
   }
@@ -205,5 +198,31 @@ fun DraggablePanelHeader(
 ) {
   PlayerSheetHeader(title = title, modifier = modifier, leadingContent = leadingContent) {
     PlayerSheetAction(Icons.RoundedFilled.Close, stringResource(R.string.ui_close), onDismissRequest)
+  }
+}
+
+@Composable
+private fun ColumnScope.PanelBody(
+  scrollContent: Boolean,
+  liquidGlassEnabled: Boolean,
+  content: @Composable () -> Unit,
+) {
+  // Scrollable content
+  if (scrollContent) {
+    Column(
+      modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
+    ) {
+      CompositionLocalProvider(LocalPlayerGlassSurfaceActive provides liquidGlassEnabled) {
+        content()
+      }
+    }
+  } else {
+    // Embedded settings own their LazyColumn. Giving it a finite viewport avoids nested
+    // vertical scrolling and keeps search, sliders and remembered list positions reliable.
+    Box(Modifier.fillMaxWidth().weight(1f)) {
+      CompositionLocalProvider(LocalPlayerGlassSurfaceActive provides liquidGlassEnabled) {
+        content()
+      }
+    }
   }
 }

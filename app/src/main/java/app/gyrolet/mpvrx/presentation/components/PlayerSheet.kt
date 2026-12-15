@@ -11,6 +11,8 @@ package app.gyrolet.mpvrx.presentation.components
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.AnimationVector
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.TwoWayConverter
 import androidx.compose.animation.core.VectorizedFiniteAnimationSpec
@@ -70,6 +72,7 @@ import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -119,6 +122,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+// The video player owns one surface while individual sections supply headers and bodies.
+internal val LocalVideoPanelDismiss = compositionLocalOf<(() -> Unit)?> { null }
+
+internal fun videoPanelMotion(reducedMotion: Boolean) =
+  tween<Float>(durationMillis = if (reducedMotion) 90 else 220, easing = FastOutSlowInEasing)
+
 /**
  * Adaptive Frame player panel:
  * - Landscape / wide viewports: MX Player-inspired right-edge side panel keeping video clearly visible.
@@ -144,8 +153,31 @@ fun PlayerSheet(
   subtitle: String? = null,
   showDragHandle: Boolean = true,
   scrollHeaderActions: Boolean = false,
+  videoPageKey: Any? = null,
   content: @Composable () -> Unit,
 ) {
+  val header: @Composable (() -> Unit) -> Unit = { dismiss ->
+    if (title != null) {
+      PlayerSheetHeader(
+        title = title,
+        subtitle = subtitle,
+        actions = {
+          actions()
+          PlayerSheetCloseButton(onClick = dismiss)
+        },
+        leadingContent = { SheetHeaderIcon(leadingIcon) },
+        scrollActions = scrollHeaderActions,
+      )
+    }
+  }
+  if (LocalVideoPanelDismiss.current != null) {
+    Column(modifier.fillMaxSize().semantics { if (!title.isNullOrBlank()) paneTitle = title }) {
+      header(onDismissRequest)
+      Box(Modifier.fillMaxWidth().weight(1f)) { content() }
+    }
+    return
+  }
+
   val configuration = LocalConfiguration.current
   val isSidePanel =
     configuration.orientation == Configuration.ORIENTATION_LANDSCAPE ||
@@ -153,8 +185,13 @@ fun PlayerSheet(
   val frameColors = FrameTheme.colors
   val window = sheetWindow()
   val reducedMotion = AppMotion.playerReducedMotion()
+  val fadeOnly = videoPageKey != null && reducedMotion && !isSwipeActive
   val currentSheetSpec by rememberUpdatedState<FiniteAnimationSpec<Float>>(
-    if (reducedMotion) AppMotion.ReducedAlpha else AppMotion.noBounce(420f),
+    when {
+      videoPageKey != null -> videoPanelMotion(reducedMotion)
+      reducedMotion -> AppMotion.ReducedAlpha
+      else -> AppMotion.noBounce(420f)
+    },
   )
   val sheetAnimationSpec =
     remember {
@@ -168,13 +205,20 @@ fun PlayerSheet(
   val latestOnDismissRequest by rememberUpdatedState(onDismissRequest)
   val latestConfirmDismiss by rememberUpdatedState(confirmDismiss)
   var opened by remember(isSidePanel) { mutableStateOf(false) }
-  var closing by remember(isSidePanel) { mutableStateOf(false) }
+  var closing by remember(isSidePanel, videoPageKey) { mutableStateOf(false) }
   var dismissalDelivered by remember(isSidePanel) { mutableStateOf(false) }
   var sheetTravelPx by remember(isSidePanel) { mutableStateOf(0) }
   val deliverDismissal: () -> Unit = {
     if (!dismissalDelivered) {
       dismissalDelivered = true
       latestOnDismissRequest()
+    }
+  }
+  val surfaceAlpha: () -> Float = {
+    when {
+      sheetTravelPx <= 0 -> 0f
+      fadeOnly -> (1f - anchoredDraggableState.offset / sheetTravelPx).coerceIn(0f, 1f)
+      else -> 1f
     }
   }
   val isImeVisible = WindowInsets.ime.getBottom(density) > 0
@@ -210,7 +254,11 @@ fun PlayerSheet(
     }
   val alpha by animateFloatAsState(
     targetAlpha,
-    animationSpec = if (reducedMotion) AppMotion.ReducedAlpha else AppMotion.Effect.Alpha,
+    animationSpec = when {
+      videoPageKey != null -> currentSheetSpec
+      reducedMotion -> AppMotion.ReducedAlpha
+      else -> AppMotion.Effect.Alpha
+    },
     label = "panel_scrim_alpha",
   )
 
@@ -286,10 +334,10 @@ fun PlayerSheet(
                 )
               }
               .offset {
-                val baseOffset = anchoredDraggableState.offset.takeIf { it.isFinite() } ?: 0f
+                val baseOffset = if (fadeOnly) 0f else anchoredDraggableState.offset.takeIf { it.isFinite() } ?: 0f
                 IntOffset(baseOffset.roundToInt(), 0)
               }
-              .graphicsLayer { this.alpha = if (anchoredDraggableState.anchors.size > 0) 1f else 0f }
+              .graphicsLayer { this.alpha = surfaceAlpha() }
               .pointerInput(Unit) {}
               .semantics {
                 if (!title.isNullOrBlank()) paneTitle = title
@@ -311,23 +359,13 @@ fun PlayerSheet(
         ) {
           BackHandler(enabled = !closing && !dismissalDelivered, onBack = internalOnDismissRequest)
           CompositionLocalProvider(
+            LocalVideoPanelDismiss provides internalOnDismissRequest.takeIf { videoPageKey != null },
             LocalPlayerGlassSurfaceActive provides false,
             LocalMotionPolicy provides MotionPolicy(reduceMotion = reducedMotion),
             androidx.compose.material3.LocalContentColor provides frameColors.textPrimary,
           ) {
             Column(modifier = Modifier.fillMaxSize()) {
-              if (title != null) {
-                PlayerSheetHeader(
-                  title = title,
-                  subtitle = subtitle,
-                  actions = {
-                    actions()
-                    PlayerSheetCloseButton(onClick = internalOnDismissRequest)
-                  },
-                  leadingContent = { SheetHeaderIcon(leadingIcon) },
-                  scrollActions = scrollHeaderActions,
-                )
-              }
+              header(internalOnDismissRequest)
               Box(Modifier.fillMaxWidth().weight(1f)) {
                 content()
               }
@@ -344,24 +382,7 @@ fun PlayerSheet(
             .imePadding()
             .windowInsetsPadding(
               CenteredSheetInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
-            )
-            .onSizeChanged {
-              if (it.height <= 0) return@onSizeChanged
-              val anchors =
-                DraggableAnchors {
-                  0 at 0f
-                  1 at it.height.toFloat()
-                }
-              anchoredDraggableState.updateAnchors(
-                anchors,
-                newTarget =
-                  if (anchoredDraggableState.isAnimationRunning) {
-                    anchoredDraggableState.targetValue
-                  } else {
-                    anchoredDraggableState.settledValue
-                  },
-              )
-            },
+            ),
         contentAlignment = Alignment.BottomCenter,
       ) {
         val sheetShape = bottomAttachedSheetShape()
@@ -370,15 +391,32 @@ fun PlayerSheet(
         Surface(
           modifier =
             Modifier
-              .onSizeChanged { sheetTravelPx = it.height }
+              .onSizeChanged {
+                if (it.height <= 0) return@onSizeChanged
+                sheetTravelPx = it.height
+                val anchors =
+                  DraggableAnchors {
+                    0 at 0f
+                    1 at it.height.toFloat()
+                  }
+                anchoredDraggableState.updateAnchors(
+                  anchors,
+                  newTarget =
+                    if (anchoredDraggableState.isAnimationRunning) {
+                      anchoredDraggableState.targetValue
+                    } else {
+                      anchoredDraggableState.settledValue
+                    },
+                )
+              }
               .sizeIn(maxWidth = window.maxWidth(customMaxWidth))
               .fillMaxWidth()
               .then(modifier)
               .offset {
-                val baseOffset = anchoredDraggableState.offset.takeIf { it.isFinite() } ?: 0f
+                val baseOffset = if (fadeOnly) 0f else anchoredDraggableState.offset.takeIf { it.isFinite() } ?: 0f
                 IntOffset(0, baseOffset.roundToInt())
               }
-              .graphicsLayer { this.alpha = if (anchoredDraggableState.anchors.size > 0) 1f else 0f }
+              .graphicsLayer { this.alpha = surfaceAlpha() }
               .pointerInput(Unit) {}
               .semantics {
                 if (!title.isNullOrBlank()) paneTitle = title
@@ -408,6 +446,7 @@ fun PlayerSheet(
         ) {
           BackHandler(enabled = !closing && !dismissalDelivered, onBack = internalOnDismissRequest)
           CompositionLocalProvider(
+            LocalVideoPanelDismiss provides internalOnDismissRequest.takeIf { videoPageKey != null },
             LocalPlayerGlassSurfaceActive provides false,
             LocalMotionPolicy provides MotionPolicy(reduceMotion = reducedMotion),
             androidx.compose.material3.LocalContentColor provides frameColors.textPrimary,
@@ -425,19 +464,8 @@ fun PlayerSheet(
                 gesturesEnabled = canDrag,
                 resizeEnabled = opened && !closing,
               )
-              if (title != null) {
-                PlayerSheetHeader(
-                  title = title,
-                  subtitle = subtitle,
-                  actions = {
-                    actions()
-                    PlayerSheetCloseButton(onClick = internalOnDismissRequest)
-                  },
-                  leadingContent = { SheetHeaderIcon(leadingIcon) },
-                  scrollActions = scrollHeaderActions,
-                )
-              }
-              Box(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+              header(internalOnDismissRequest)
+              Box(Modifier.fillMaxWidth().weight(1f, fill = videoPageKey != null)) {
                 content()
               }
             }
@@ -458,7 +486,7 @@ fun PlayerSheet(
         deliverDismissal()
         return@LaunchedEffect
       }
-      if (opened) return@LaunchedEffect
+      if (opened && anchoredDraggableState.offset == 0f) return@LaunchedEffect
       var swiped = openedWithSwipe
       val (_, finalSwipeOffset, closedOffset) =
         snapshotFlow {
@@ -480,7 +508,7 @@ fun PlayerSheet(
       }
     }
 
-    LaunchedEffect(anchoredDraggableState) {
+    LaunchedEffect(anchoredDraggableState, videoPageKey) {
       while (true) {
         snapshotFlow {
           opened &&

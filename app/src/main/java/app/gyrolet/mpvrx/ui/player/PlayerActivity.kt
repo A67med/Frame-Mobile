@@ -5484,6 +5484,7 @@ class PlayerActivity :
     applySubtitleBlendMode()
 
     PlaybackSession.setPropertyInt("sub-font-size", fontSize)
+    PlaybackSession.setPropertyFloat("sub-line-spacing", subtitlesPreferences.lineSpacing.get().toFloat())
     // Official mpv only has secondary-sub-delay/scale/pos/ass-override; secondary inherits primary style.
     PlaybackSession.setPropertyString("sub-font", font)
     PlaybackSession.setPropertyBoolean("sub-bold", bold)

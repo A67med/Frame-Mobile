@@ -2306,46 +2306,10 @@ fun PlayerControls(
             speedPresets,
           ) { speedPresets.map { it.toFloat() }.sorted() }
 
-        PlayerSheets(
-          viewModel = viewModel,
-          sheetShown = sheetShown,
-          subtitles = subtitles.toImmutableList(),
-          onAddSubtitle = viewModel::addSubtitle,
-          onToggleSubtitle = viewModel::toggleSubtitle,
-          isSubtitleSelected = viewModel::isSubtitleSelected,
-          subtitleSelectionIndicator = viewModel::subtitleSelectionIndicator,
-          onRemoveSubtitle = viewModel::removeSubtitle,
-          audioTracks = audioTracks.toImmutableList(),
-          onAddAudio = viewModel::addAudio,
-          onSelectAudio = viewModel::selectAudioTrack,
-          chapter = currentChapter?.let(chapters::getOrNull),
-          chapters = chapters.toImmutableList(),
-          onSeekToChapter = {
-            chapters.getOrNull(it)?.let(viewModel::seekToPlaybackChapter)
-          },
-          decoder = decoder,
-          onUpdateDecoder = { PlaybackSession.setPropertyString("hwdec", it.value) },
-          speed = playbackSpeed ?: playerPreferences.defaultSpeed.get(),
-          onSpeedChange = { PlaybackSession.setPropertyFloat("speed", it.toFixed(2)) },
-          onAddSpeedPreset = { playerPreferences.speedPresets += it.toFixed(2).toString() },
-          onRemoveSpeedPreset = { playerPreferences.speedPresets -= it.toFixed(2).toString() },
-          speedPresets = sortedSpeedPresets,
-          onStartSleepTimer = viewModel::startTimer,
-          onOpenPanel = onOpenPanel,
-          onShowSheet = onOpenSheet,
-          onDismissRequest = { onOpenSheet(Sheets.None) },
-        )
-
         val panel by viewModel.panelShown.collectAsState()
         LaunchedEffect(sheetShown, panel) {
           if (sheetShown != Sheets.None || panel != Panels.None) isPlayerDrawerShown = false
         }
-        PlayerPanels(
-          panelShown = panel,
-          viewModel = viewModel,
-          onDismissRequest = { onOpenPanel(Panels.None) },
-        )
-
         val activePlayerDrawerButtons =
           remember(
             isSpeedNonOne,
@@ -2385,7 +2349,6 @@ fun PlayerControls(
           PlayerButtonTheme {
             PlayerControlDrawer(
               buttons = playerDrawerButtons,
-              activeButtons = activePlayerDrawerButtons,
               controlsVisible =
                 controlsShown &&
                   !areControlsLocked &&
@@ -2395,31 +2358,83 @@ fun PlayerControls(
               panelVisible = isPlayerDrawerShown,
               onPanelVisibilityChanged = setPlayerDrawerShown,
               safeAreaWindow = safeAreaWindow,
-              renderButton = { button ->
-                RenderPlayerButton(
-                  button = button,
-                  chapters = chapters,
-                  currentChapter = currentChapter,
-                  isPortrait = isPortrait,
-                  isSpeedNonOne = isSpeedNonOne,
-                  currentZoom = currentZoom,
-                  aspect = aspect,
-                  mediaTitle = mediaTitle,
-                  borderless = true,
-                  decoder = decoder,
-                  playbackSpeed = playbackSpeed ?: 1f,
-                  onBackPress = onBackPress,
-                  onOpenSheet = onOpenSheet,
-                  onOpenPanel = onOpenPanel,
-                  viewModel = viewModel,
-                  activity = playerActivity,
-                  buttonSize = 44.dp,
-                  compact = true,
-                )
-              },
             )
           }
         }
+
+        VideoPlayerPanelHost(
+          sheet = sheetShown,
+          panel = panel,
+          drawerVisible = isPlayerDrawerShown,
+          viewModel = viewModel,
+          onDismiss = {
+            onOpenSheet(Sheets.None)
+            onOpenPanel(Panels.None)
+            setPlayerDrawerShown(false)
+          },
+          sheetContent = { page, dismiss ->
+            PlayerSheets(
+              viewModel = viewModel,
+              sheetShown = page,
+              subtitles = subtitles.toImmutableList(),
+              onAddSubtitle = viewModel::addSubtitle,
+              onToggleSubtitle = viewModel::toggleSubtitle,
+              isSubtitleSelected = viewModel::isSubtitleSelected,
+              subtitleSelectionIndicator = viewModel::subtitleSelectionIndicator,
+              onRemoveSubtitle = viewModel::removeSubtitle,
+              audioTracks = audioTracks.toImmutableList(),
+              onAddAudio = viewModel::addAudio,
+              onSelectAudio = viewModel::selectAudioTrack,
+              chapter = currentChapter?.let(chapters::getOrNull),
+              chapters = chapters.toImmutableList(),
+              onSeekToChapter = {
+                chapters.getOrNull(it)?.let(viewModel::seekToPlaybackChapter)
+              },
+              decoder = decoder,
+              onUpdateDecoder = { PlaybackSession.setPropertyString("hwdec", it.value) },
+              speed = playbackSpeed ?: playerPreferences.defaultSpeed.get(),
+              onSpeedChange = { PlaybackSession.setPropertyFloat("speed", it.toFixed(2)) },
+              onAddSpeedPreset = { playerPreferences.speedPresets += it.toFixed(2).toString() },
+              onRemoveSpeedPreset = { playerPreferences.speedPresets -= it.toFixed(2).toString() },
+              speedPresets = sortedSpeedPresets,
+              onStartSleepTimer = viewModel::startTimer,
+              onOpenPanel = onOpenPanel,
+              onShowSheet = onOpenSheet,
+              onDismissRequest = dismiss,
+            )
+          },
+          drawerContent = { dismiss ->
+            PlayerButtonTheme {
+              PlayerControlPanel(
+                buttons = playerDrawerButtons,
+                activeButtons = activePlayerDrawerButtons,
+                onDismissRequest = dismiss,
+                renderButton = { button ->
+                  RenderPlayerButton(
+                    button = button,
+                    chapters = chapters,
+                    currentChapter = currentChapter,
+                    isPortrait = isPortrait,
+                    isSpeedNonOne = isSpeedNonOne,
+                    currentZoom = currentZoom,
+                    aspect = aspect,
+                    mediaTitle = mediaTitle,
+                    borderless = true,
+                    decoder = decoder,
+                    playbackSpeed = playbackSpeed ?: 1f,
+                    onBackPress = onBackPress,
+                    onOpenSheet = onOpenSheet,
+                    onOpenPanel = onOpenPanel,
+                    viewModel = viewModel,
+                    activity = playerActivity,
+                    buttonSize = 44.dp,
+                    compact = true,
+                  )
+                },
+              )
+            }
+          },
+        )
       }
     }
   }

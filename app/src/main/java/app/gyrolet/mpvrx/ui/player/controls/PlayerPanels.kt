@@ -25,6 +25,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,51 +74,62 @@ fun PlayerPanels(
     },
     modifier = modifier,
   ) { currentPanel ->
-    val configOwned =
-      when (currentPanel) {
-        Panels.AudioDelay -> isMpvOptionOwnedByConfig("audio-delay")
-        Panels.HdrScreenOutput -> isAnyMpvOptionOwnedByConfig(MpvConfigControlledFeatures.HDR_OUTPUT)
-        else -> false
-      }
-    if (configOwned) {
-      MpvConfigOwnedPanel(onDismissRequest)
-      return@AnimatedContent
-    }
+    PlayerPanelContent(currentPanel, panelShown, viewModel, settingsState, onDismissRequest)
+  }
+}
+
+@Composable
+internal fun PlayerPanelContent(
+  currentPanel: Panels,
+  panelShown: Panels,
+  viewModel: PlayerViewModel,
+  settingsState: SaveableStateHolder,
+  onDismissRequest: () -> Unit,
+) {
+  val configOwned =
     when (currentPanel) {
-      Panels.None -> {
-        Box(Modifier.fillMaxHeight())
-      }
-      Panels.SubtitleSettings -> {
-        SubtitleSettingsPanel(
-          viewModel = viewModel,
+      Panels.AudioDelay -> isMpvOptionOwnedByConfig("audio-delay")
+      Panels.HdrScreenOutput -> isAnyMpvOptionOwnedByConfig(MpvConfigControlledFeatures.HDR_OUTPUT)
+      else -> false
+    }
+  if (configOwned) {
+    MpvConfigOwnedPanel(onDismissRequest)
+    return
+  }
+  when (currentPanel) {
+    Panels.None -> {
+      Box(Modifier.fillMaxHeight())
+    }
+    Panels.SubtitleSettings -> {
+      SubtitleSettingsPanel(
+        viewModel = viewModel,
+        onDismissRequest = onDismissRequest,
+      )
+    }
+    Panels.SubtitleDelay -> {
+      SubtitleDelayPanel(onDismissRequest)
+    }
+    Panels.AudioDelay -> {
+      AudioDelayPanel(onDismissRequest)
+    }
+    Panels.VideoFilters -> {
+      VideoSettingsPanel(onDismissRequest)
+    }
+    Panels.LuaScripts -> {
+      LuaScriptsPanel(onDismissRequest)
+    }
+    Panels.HdrScreenOutput -> {
+      HdrScreenOutputPanel(
+        viewModel = viewModel,
+        onDismissRequest = onDismissRequest,
+      )
+    }
+    Panels.PlayerSettings -> {
+      settingsState.SaveableStateProvider(Panels.PlayerSettings.name) {
+        PlayerSettingsPanel(
+          active = panelShown == Panels.PlayerSettings,
           onDismissRequest = onDismissRequest,
         )
-      }
-      Panels.SubtitleDelay -> {
-        SubtitleDelayPanel(onDismissRequest)
-      }
-      Panels.AudioDelay -> {
-        AudioDelayPanel(onDismissRequest)
-      }
-      Panels.VideoFilters -> {
-        VideoSettingsPanel(onDismissRequest)
-      }
-      Panels.LuaScripts -> {
-        LuaScriptsPanel(onDismissRequest)
-      }
-      Panels.HdrScreenOutput -> {
-        HdrScreenOutputPanel(
-          viewModel = viewModel,
-          onDismissRequest = onDismissRequest,
-        )
-      }
-      Panels.PlayerSettings -> {
-        settingsState.SaveableStateProvider(Panels.PlayerSettings.name) {
-          PlayerSettingsPanel(
-            active = panelShown == Panels.PlayerSettings,
-            onDismissRequest = onDismissRequest,
-          )
-        }
       }
     }
   }
