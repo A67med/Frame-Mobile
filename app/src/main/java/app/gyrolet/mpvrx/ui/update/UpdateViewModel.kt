@@ -16,6 +16,7 @@ import app.gyrolet.mpvrx.BuildConfig
 import app.gyrolet.mpvrx.domain.update.Asset
 import app.gyrolet.mpvrx.domain.update.FallbackReason
 import app.gyrolet.mpvrx.domain.update.Release
+import app.gyrolet.mpvrx.domain.update.StartupUpdateCheckPolicy
 import app.gyrolet.mpvrx.domain.update.UpdateDownloadMode
 import app.gyrolet.mpvrx.domain.update.UpdateInstaller
 import app.gyrolet.mpvrx.domain.update.UpdateManager
@@ -106,6 +107,13 @@ class UpdateViewModel(
       return
     }
     if (!manual && _uiState.value.visible) return
+    val app = getApplication<Application>()
+    if (!manual) {
+      val nowMs = System.currentTimeMillis()
+      if (!StartupUpdateCheckPolicy.shouldRunAutoCheck(UpdateWork.lastAutoCheckAtMs(app), nowMs)) {
+        return
+      }
+    }
     checkJob?.cancel()
     if (manual) _uiState.value = UpdateUiState(visible = true, checking = true)
     checkJob =
@@ -113,8 +121,28 @@ class UpdateViewModel(
         try {
           val plan = updateManager.checkForUpdatePlan()
           ensureActive()
+          val nowMs = System.currentTimeMillis()
+          UpdateWork.recordAutoCheckSuccess(app, nowMs)
           if (busy()) return@launch
           if (plan != null) {
+            val file = updateManager.getApkFile(plan.release)
+            ensureActive()
+            val ready = file != null
+            if (!manual) {
+              val (dismissedTag, dismissedAtMs) = UpdateWork.dismissedUpdate(app)
+              if (!StartupUpdateCheckPolicy.shouldAutoPrompt(
+                  tagName = plan.release.tagName,
+                  dismissedTag = dismissedTag,
+                  dismissedAtMs = dismissedAtMs,
+                  readyToInstall = ready,
+                  nowMs = nowMs,
+                )
+              ) {
+                return@launch
+              }
+            } else {
+              UpdateWork.clearDismissedUpdate(app)
+            }
             _uiState.value =
               UpdateUiState(
                 visible = true,
@@ -122,11 +150,9 @@ class UpdateViewModel(
                 asset = plan.fullAsset,
                 plan = plan,
                 totalBytes = plan.activeDownloadSize,
-                selecting = true,
+                readyToInstall = ready,
+                selecting = false,
               )
-            val file = updateManager.getApkFile(plan.release)
-            ensureActive()
-            _uiState.update { it.copy(readyToInstall = file != null, selecting = false) }
           } else if (manual) {
             _uiState.update { it.copy(checking = false, noUpdate = true) }
           }
@@ -162,6 +188,7 @@ class UpdateViewModel(
     val release = state.release ?: return
     val fullAsset = state.asset ?: return
     checkJob?.cancel()
+    UpdateWork.clearDismissedUpdate(getApplication())
 
     val basePlan =
       state.plan?.let { existing ->
@@ -253,6 +280,10 @@ class UpdateViewModel(
 
   fun dismiss() {
     if (busy()) return
+    val current = _uiState.value
+    if (current.release != null && !current.readyToInstall && !current.awaitingApproval && !current.fallbackRequired) {
+      UpdateWork.recordDismissedUpdate(getApplication(), current.release.tagName)
+    }
     stopChecking()
     _uiState.update { it.copy(visible = false, checking = false, selecting = false) }
   }

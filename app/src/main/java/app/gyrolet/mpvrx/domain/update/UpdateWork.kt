@@ -83,6 +83,9 @@ object UpdateWork {
   const val DOWNLOAD_WORK = "app-update-download"
   private const val CHECK_WORK = "app-update-check"
   private const val KEY_FAILED_PATCHES = "failed_patch_shas"
+  private const val KEY_LAST_AUTO_CHECK_AT = "last_auto_check_at_ms"
+  private const val KEY_DISMISSED_TAG = "dismissed_update_tag"
+  private const val KEY_DISMISSED_AT = "dismissed_update_at_ms"
   private val json = Json { ignoreUnknownKeys = true }
   private val enqueueMutex = Mutex()
   internal val downloadMutex = Mutex()
@@ -139,6 +142,46 @@ object UpdateWork {
     val normalized = patchSha256?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return
     val updated = (failedPatchShas(context) + normalized).toList().takeLast(32).toSet()
     storage(context).edit().putStringSet(KEY_FAILED_PATCHES, updated).commit()
+  }
+
+  @Synchronized
+  fun lastAutoCheckAtMs(context: Context): Long =
+    storage(context).getLong(KEY_LAST_AUTO_CHECK_AT, 0L)
+
+  @Synchronized
+  fun recordAutoCheckSuccess(
+    context: Context,
+    nowMs: Long = System.currentTimeMillis(),
+  ) {
+    storage(context).edit().putLong(KEY_LAST_AUTO_CHECK_AT, nowMs).apply()
+  }
+
+  @Synchronized
+  fun dismissedUpdate(context: Context): Pair<String?, Long> {
+    val prefs = storage(context)
+    return prefs.getString(KEY_DISMISSED_TAG, null) to prefs.getLong(KEY_DISMISSED_AT, 0L)
+  }
+
+  @Synchronized
+  fun recordDismissedUpdate(
+    context: Context,
+    tagName: String,
+    nowMs: Long = System.currentTimeMillis(),
+  ) {
+    storage(context)
+      .edit()
+      .putString(KEY_DISMISSED_TAG, tagName)
+      .putLong(KEY_DISMISSED_AT, nowMs)
+      .apply()
+  }
+
+  @Synchronized
+  fun clearDismissedUpdate(context: Context) {
+    storage(context)
+      .edit()
+      .remove(KEY_DISMISSED_TAG)
+      .remove(KEY_DISMISSED_AT)
+      .apply()
   }
 
   suspend fun cancelDownload(context: Context) =
