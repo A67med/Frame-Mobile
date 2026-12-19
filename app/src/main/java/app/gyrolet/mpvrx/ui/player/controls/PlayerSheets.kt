@@ -238,6 +238,7 @@ fun PlayerSheets(
 
       OnlineSubtitleSearchSheet(
         onDismissRequest = onDismissRequest,
+        onReturn = { onShowSheet(Sheets.SubtitleTracks) },
         onDownloadOnline = { viewModel.downloadSubtitle(it) },
         isSearching = isSearching,
         isDownloading = isDownloading,

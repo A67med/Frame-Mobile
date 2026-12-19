@@ -25,6 +25,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -142,7 +143,8 @@ internal fun SubtitleFilesSheet(
       PlayerSheetAction(Icons.RoundedFilled.SdCard, locations, { navigate(null) }, enabled = !adding && folder != null)
     },
   ) {
-    BackHandler(enabled = viewModel.sheetShown.value == Sheets.SubtitleFiles) {
+    val sheetShown by viewModel.sheetShown.collectAsState()
+    BackHandler(enabled = sheetShown == Sheets.SubtitleFiles) {
       if (folder != null) navigate(folder?.parent) else onReturn()
     }
     Column(Modifier.fillMaxSize()) {
@@ -205,7 +207,7 @@ internal fun SubtitleFilesSheet(
               ) {
                 when {
                   !entry.directory -> select(entry.uri)
-                  parent == null -> navigate(roots.first { it.uri == entry.uri })
+                  parent == null -> roots.firstOrNull { it.uri == entry.uri }?.let(::navigate)
                   else -> navigate(SubtitleFolder(entry.uri, entry.name, parent))
                 }
               }

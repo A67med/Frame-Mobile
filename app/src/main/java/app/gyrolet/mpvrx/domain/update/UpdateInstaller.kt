@@ -50,7 +50,10 @@ object UpdateInstaller {
     installMutex.withLock {
       val previous = UpdateWork.state(context).value
       if (previous.stage == UpdateStage.INSTALLING || previous.stage == UpdateStage.APPROVAL) return@withLock
-      val file = UpdateManager(context).getApkFile(release)
+      val manager = UpdateManager(context)
+      val file =
+        previous.plan?.let { manager.getApkFile(it) }
+          ?: manager.getApkFile(release)
       if (file == null) {
         UpdateWork.update(context) { it.copy(stage = UpdateStage.FAILED, downloadError = true) }
         return@withLock
@@ -61,7 +64,12 @@ object UpdateInstaller {
         return@withLock
       }
       try {
-        validatePackage(context, file, release.tagName.removePrefix("v"))
+        validatePackage(
+          context = context,
+          file = file,
+          expectedVersion = release.tagName.removePrefix("v"),
+          expectedVersionCode = previous.plan?.targetVersionCode,
+        )
       } catch (error: Exception) {
         installFailed(context, error)
         return@withLock
@@ -206,19 +214,27 @@ object UpdateInstaller {
     release: Release,
     launch: Boolean = true,
   ) = withContext(Dispatchers.IO) {
-    val file = UpdateManager(context).getApkFile(release)
+    val current = UpdateWork.state(context).value
+    val manager = UpdateManager(context)
+    val file =
+      current.plan?.let { manager.getApkFile(it) }
+        ?: manager.getApkFile(release)
     if (file == null) {
       UpdateWork.update(context) { it.copy(stage = UpdateStage.FAILED, downloadError = true) }
       UpdateNotifications.status(context, UpdateStage.FAILED)
       return@withContext
     }
     try {
-      validatePackage(context, file, release.tagName.removePrefix("v"))
+      validatePackage(
+        context = context,
+        file = file,
+        expectedVersion = release.tagName.removePrefix("v"),
+        expectedVersionCode = current.plan?.targetVersionCode,
+      )
     } catch (error: Exception) {
       installFailed(context, error)
       return@withContext
     }
-    val current = UpdateWork.state(context).value
     if (current.sessionId >=
       0
     ) {
@@ -357,35 +373,61 @@ object UpdateInstaller {
     context: Context,
     intent: Intent,
   ) = withContext(Dispatchers.IO) {
-    val current = UpdateWork.state(context).value
-    if (intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1) != current.sessionId ||
-      current.sessionId < 0 ||
-      intent.getStringExtra("token") != current.sessionToken
-    ) {
-      return@withContext
-    }
-    when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
-      PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-        @Suppress("DEPRECATION")
-        val confirmation =
-          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
-          } else {
-            intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
-          }
-        if (confirmation == null) {
-          current.release?.let { manualInstall(context, it, launch = false) }
-          return@withContext
-        }
-        approvalIntent = confirmation
-        UpdateWork.update(context) { it.copy(stage = UpdateStage.APPROVAL) }
-        // Do not start an activity from a background receiver. Notification and sheet both work.
-        UpdateNotifications.status(context, UpdateStage.APPROVAL, confirmation)
+    installMutex.withLock {
+      val current = UpdateWork.state(context).value
+      if (intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1) != current.sessionId ||
+        current.sessionId < 0 ||
+        intent.getStringExtra("token") != current.sessionToken
+      ) {
+        return@withLock
       }
-      PackageInstaller.STATUS_SUCCESS -> completed(context)
-      else -> {
-        // Keep the verified APK and remember the fallback, including across process restarts.
-        current.release?.let { manualInstall(context, it, launch = false) }
+      when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+        PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+          @Suppress("DEPRECATION")
+          val confirmation =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+              intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+            } else {
+              intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+            }
+          if (confirmation == null) {
+            current.release?.let { manualInstall(context, it, launch = false) }
+            return@withLock
+          }
+          approvalIntent = confirmation
+          UpdateWork.update(context) { it.copy(stage = UpdateStage.APPROVAL) }
+          // Do not start an activity from a background receiver. Notification and sheet both work.
+          UpdateNotifications.status(context, UpdateStage.APPROVAL, confirmation)
+        }
+        PackageInstaller.STATUS_SUCCESS -> completed(context)
+        PackageInstaller.STATUS_FAILURE_ABORTED -> {
+          // User dismissed the installer prompt: return to READY without forcing legacy fallback.
+          approvalIntent = null
+          runCatching { context.packageManager.packageInstaller.abandonSession(current.sessionId) }
+          UpdateWork.update(context) {
+            it.copy(
+              stage = UpdateStage.READY,
+              automatic = false,
+              sessionId = -1,
+              sessionToken = "",
+              sessionStartedAt = 0L,
+              downloadError = false,
+            )
+          }
+          UpdateNotifications.status(context, UpdateStage.READY)
+        }
+        PackageInstaller.STATUS_FAILURE_INCOMPATIBLE,
+        PackageInstaller.STATUS_FAILURE_INVALID,
+        PackageInstaller.STATUS_FAILURE_CONFLICT,
+        PackageInstaller.STATUS_FAILURE_STORAGE,
+        -> {
+          val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "PackageInstaller rejected APK"
+          installFailed(context, IllegalStateException(message))
+        }
+        else -> {
+          // Keep the verified APK and remember the fallback, including across process restarts.
+          current.release?.let { manualInstall(context, it, launch = false) }
+        }
       }
     }
   }

@@ -19,6 +19,7 @@ import com.a67med.frame.library.SmartLibraryManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.java.KoinJavaComponent
@@ -62,6 +63,11 @@ class FrameWidgetLaunchActivity : Activity() {
     }
   }
 
+  override fun onDestroy() {
+    scope.cancel()
+    super.onDestroy()
+  }
+
   private suspend fun launchTarget(
     mediaKey: String?,
     mediaId: Long?,
@@ -84,10 +90,11 @@ class FrameWidgetLaunchActivity : Activity() {
       }
 
     if (media != null && manager.canPlayIndexed(media.documentUri)) {
+      // Prefer live Room watch progress over the snapshot timestamp baked into the widget intent.
       val pos =
         when {
+          history != null -> history.positionMs.takeIf { !history.watched && it >= 10_000L }
           resumePositionMs != null && resumePositionMs > 0L -> resumePositionMs
-          history != null && !history.watched && history.positionMs >= 10_000L -> history.positionMs
           else -> null
         }
       return manager.launchPlayback(this, media, resumeMs = pos, reportMissing = false)

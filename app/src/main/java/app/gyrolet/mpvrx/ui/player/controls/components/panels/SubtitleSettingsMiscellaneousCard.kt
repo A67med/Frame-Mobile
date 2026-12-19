@@ -82,12 +82,7 @@ fun SubtitlesMiscellaneousCard(
   ) {
     ProvidePreferenceLocals {
       Column(verticalArrangement = Arrangement.spacedBy(AppConnectedShapeTokens.spacing)) {
-        var overrideAssSubs by remember {
-          mutableStateOf(preferences.overrideAssSubs.get())
-        }
-        LaunchedEffect(preferences.overrideAssSubs.get()) {
-          overrideAssSubs = preferences.overrideAssSubs.get()
-        }
+        val overrideAssSubs by preferences.overrideAssSubs.collectAsState()
         val secondarySid by PlaybackSession.propInt["secondary-sid"].collectAsState()
         val isSecondaryActive =
           (secondarySid ?: PlaybackSession.getPropertyString("secondary-sid")?.toIntOrNull() ?: 0) > 0
@@ -101,40 +96,30 @@ fun SubtitlesMiscellaneousCard(
           groupSize = connectedItemCount,
           enabled = layoutOptions.none(configOwnedOptions::contains),
           onValueChange = {
-            overrideAssSubs = it
             preferences.overrideAssSubs.set(it)
             applySubtitleLayout(PlaybackSession.getPropertyInt("sub-pos") ?: preferences.subPos.get(), it)
           },
           title = { Text(stringResource(R.string.player_sheets_sub_override_ass)) },
         )
-        var secondaryPinchZoom by remember {
-          mutableStateOf(preferences.secondarySubPinchZoom.get())
-        }
-        LaunchedEffect(preferences.secondarySubPinchZoom.get()) {
-          secondaryPinchZoom = preferences.secondarySubPinchZoom.get()
-        }
+        val secondaryPinchZoom by preferences.secondarySubPinchZoom.collectAsState()
         SwitchPreference(
           secondaryPinchZoom,
           groupIndex = 1,
           groupSize = connectedItemCount,
           enabled = scaleOptions.none(configOwnedOptions::contains),
           onValueChange = {
-            secondaryPinchZoom = it
             preferences.secondarySubPinchZoom.set(it)
           },
           title = { Text(stringResource(R.string.pref_subtitles_secondary_pinch_zoom)) },
           summary = { Text(stringResource(R.string.pref_subtitles_secondary_pinch_zoom_summary)) },
         )
-        var blendSubtitlesWithVideo by remember {
-          mutableStateOf(preferences.blendSubtitlesWithVideo.get())
-        }
+        val blendSubtitlesWithVideo by preferences.blendSubtitlesWithVideo.collectAsState()
         SwitchPreference(
           blendSubtitlesWithVideo,
           groupIndex = 2,
           groupSize = connectedItemCount,
           enabled = blendOptions.none(configOwnedOptions::contains),
           onValueChange = {
-            blendSubtitlesWithVideo = it
             preferences.blendSubtitlesWithVideo.set(it)
             val blendMode = subtitleBlendMode()
             PlaybackSession.setPropertyString("blend-subtitles", blendMode)
@@ -142,16 +127,13 @@ fun SubtitlesMiscellaneousCard(
           title = { Text(stringResource(R.string.player_sheets_sub_blend_with_video)) },
           summary = { Text(stringResource(R.string.player_sheets_sub_blend_with_video_summary)) },
         )
-        var forceRtlSubtitles by remember {
-          mutableStateOf(preferences.forceRtlSubtitles.get())
-        }
+        val forceRtlSubtitles by preferences.forceRtlSubtitles.collectAsState()
         SwitchPreference(
           forceRtlSubtitles,
           groupIndex = 3,
           groupSize = connectedItemCount,
           enabled = bidiOptions.none(configOwnedOptions::contains),
           onValueChange = {
-            forceRtlSubtitles = it
             preferences.forceRtlSubtitles.set(it)
             PlaybackSession.setPropertyString("sub-vsfilter-bidi-compat", if (it) "yes" else "no")
             PlaybackSession.command("sub-reload")
@@ -262,14 +244,11 @@ fun SubtitlesMiscellaneousCard(
                 applySubtitleScales()
                 preferences.secondarySubPos.delete()
                 val defaultOverride = preferences.overrideAssSubs.deleteAndGet()
-                overrideAssSubs = defaultOverride
                 applySubtitleLayout(defaultSubPos, defaultOverride)
                 val defaultBlendSubtitles = preferences.blendSubtitlesWithVideo.deleteAndGet()
-                blendSubtitlesWithVideo = defaultBlendSubtitles
                 val blendMode = if (defaultBlendSubtitles && playerPreferences.isAmbientEnabled.get()) "video" else "no"
                 PlaybackSession.setPropertyString("blend-subtitles", blendMode)
                 val defaultForceRtl = preferences.forceRtlSubtitles.deleteAndGet()
-                forceRtlSubtitles = defaultForceRtl
                 PlaybackSession.setPropertyString("sub-vsfilter-bidi-compat", if (defaultForceRtl) "yes" else "no")
                 PlaybackSession.command("sub-reload")
               },

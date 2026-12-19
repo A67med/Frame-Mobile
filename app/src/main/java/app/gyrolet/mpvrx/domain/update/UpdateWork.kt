@@ -191,7 +191,15 @@ object UpdateWork {
         .cancelUniqueWork(DOWNLOAD_WORK)
         .result
         .get()
-      UpdateManager(context).pruneExpiredArtifacts()
+      update(context) { current ->
+        if (current.stage in setOf(UpdateStage.QUEUED, UpdateStage.DOWNLOADING, UpdateStage.PREPARING, UpdateStage.VERIFYING)) {
+          current.copy(stage = UpdateStage.CANCELLED, downloadError = false)
+        } else {
+          current
+        }
+      }
+      UpdateNotifications.cancelProgress(context)
+      UpdateManager(context).pruneExpiredArtifacts(skipActiveReconstruct = downloadMutex.isLocked)
     }
 
   suspend fun enqueue(
@@ -267,8 +275,14 @@ object UpdateWork {
             .getWorkInfosForUniqueWorkFlow(DOWNLOAD_WORK)
             .first()
             .firstOrNull { it.id.toString() == current.requestId }
-        if (info == null || info.state == WorkInfo.State.CANCELLED || info.state == WorkInfo.State.FAILED) {
-          val cached = current.release?.let { UpdateManager(context).getApkFile(it) } != null
+        if (info == null ||
+          info.state == WorkInfo.State.CANCELLED ||
+          info.state == WorkInfo.State.FAILED ||
+          info.state == WorkInfo.State.SUCCEEDED
+        ) {
+          val manager = UpdateManager(context)
+          val cached =
+            (current.plan?.let { manager.getApkFile(it) } ?: current.release?.let { manager.getApkFile(it) }) != null
           update(context) {
             if (it.requestId == current.requestId && it.stage != UpdateStage.FALLBACK_REQUIRED) {
               it.copy(
@@ -319,7 +333,7 @@ class UpdateDownloadWorker(
         val manager = UpdateManager(context)
         val plan = initial.plan ?: runCatching { manager.evaluateUpdatePlan(release) }.getOrNull() ?: return@withContext Result.failure()
         try {
-          if (manager.getApkFile(release) == null) {
+          if (manager.getApkFile(plan) == null) {
             UpdateWork.update(context) {
               it.copy(
                 plan = plan,
@@ -376,16 +390,26 @@ class UpdateDownloadWorker(
           UpdateInstaller.install(context, release)
           Result.success()
         } catch (cancelled: CancellationException) {
+          UpdateWork.update(context) {
+            if (it.requestId == id.toString() && it.busy) {
+              it.copy(stage = UpdateStage.CANCELLED, downloadError = false)
+            } else {
+              it
+            }
+          }
           throw cancelled
         } catch (fallback: SmartPatchFallbackException) {
           // Never loop on a broken patch or silently download a much larger full APK without consent.
-          UpdateWork.recordFailedPatch(context, fallback.patchSha256)
+          if (fallback.deterministicFailure) {
+            UpdateWork.recordFailedPatch(context, fallback.patchSha256)
+          }
           val fullFallbackPlan =
             UpdateSelectionPlan(
               release = plan.release,
               mode = UpdateDownloadMode.FULL_APK,
               fullAsset = plan.fullAsset,
               targetVersionCode = plan.targetVersionCode,
+              targetSha256 = plan.targetSha256,
               installedSha256 = plan.installedSha256,
               fallbackReason = fallback.reason,
             )
@@ -402,6 +426,10 @@ class UpdateDownloadWorker(
             )
           }
           UpdateNotifications.status(context, UpdateStage.FALLBACK_REQUIRED)
+          Result.failure()
+        } catch (_: InsufficientStorageException) {
+          UpdateWork.update(context) { it.copy(stage = UpdateStage.FAILED, downloadError = true) }
+          UpdateNotifications.status(context, UpdateStage.FAILED)
           Result.failure()
         } catch (_: Exception) {
           currentCoroutineContext().ensureActive()

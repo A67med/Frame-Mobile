@@ -218,6 +218,7 @@ class SmartUpdateInstrumentationTest {
     }.exceptionOrNull() as SmartPatchFallbackException
     assertEquals(FallbackReason.PATCH_DOWNLOAD_OR_VERIFY_FAILED, exhausted.reason)
     assertEquals(patch.patchSha256, exhausted.patchSha256)
+    assertFalse("Transient network exhaustion should not permanently blacklist a patch hash", exhausted.deterministicFailure)
     assertEquals(0, fullRestarts)
 
     // Tampered signature must be rejected cleanly with MANIFEST_UNTRUSTED.
@@ -269,6 +270,77 @@ class SmartUpdateInstrumentationTest {
     manager.downloadAndPrepareUpdate(plan, verifyPackageSignature = false).toList()
     assertEquals(1, fullRestarts)
     assertArrayEquals(payload, dest.readBytes())
+  }
+
+  @Test
+  fun handlesCaptivePortal416RestartAndPreservesSiblingUserCacheFiles() = runBlocking {
+    val payload = ByteArray(16_384) { ((it * 17) % 256).toByte() }
+    val payloadSha = UpdateManager.sha256OfBytes(payload)
+    val abi = UpdateManager(context).inspectInstalledApp().installedAbi ?: Build.SUPPORTED_ABIS.first()
+    val tag = "v99.2.0"
+    val prefix = "https://github.com/A67med/Frame-Mobile/releases/download/"
+    val fullName = "Frame-v99.2.0-$abi.apk"
+    val fullAsset =
+      Asset(
+        downloadUrl = "$prefix$tag/$fullName",
+        name = fullName,
+        size = payload.size.toLong(),
+        contentType = "application/vnd.android.package-archive",
+        digest = "sha256:$payloadSha",
+      )
+    val release = Release(tag, "Frame $tag", "Notes", "2026-12-19T00:00:00Z", listOf(fullAsset))
+    val plan =
+      UpdateSelectionPlan(
+        release = release,
+        mode = UpdateDownloadMode.FULL_APK,
+        fullAsset = fullAsset,
+        targetSha256 = payloadSha,
+      )
+
+    var sendCaptivePortal = true
+    var rejectFirstRangeWith416 = false
+    val http =
+      OkHttpClient.Builder()
+        .addInterceptor { chain ->
+          val req = chain.request()
+          val resp = Response.Builder().request(req).protocol(Protocol.HTTP_1_1).message("OK")
+          when {
+            sendCaptivePortal -> {
+              sendCaptivePortal = false
+              resp.code(200).body("<html>Captive portal login</html>".toByteArray().toResponseBody())
+            }
+            rejectFirstRangeWith416 && req.header("Range") != null -> {
+              rejectFirstRangeWith416 = false
+              resp.code(416).body(ByteArray(0).toResponseBody())
+            }
+            else -> resp.code(200).body(payload.toResponseBody())
+          }.build()
+        }.build()
+
+    val manager = UpdateManager(context, http)
+
+    // 1. Captive-portal 200 OK short HTML body must fail as retryable IOException (not blacklisting).
+    val captiveErr = runCatching { manager.downloadAndPrepareUpdate(plan, verifyPackageSignature = false).toList() }.exceptionOrNull()
+    assertTrue(captiveErr is IOException && captiveErr !is SmartPatchFallbackException)
+
+    // 2. HTTP 416 on stale partial must restart cleanly and complete.
+    val dest = manager.localApkFile(fullAsset)
+    dest.parentFile?.mkdirs()
+    File(dest.absolutePath + ".part").writeBytes(payload.copyOf(4096))
+    rejectFirstRangeWith416 = true
+    val events = manager.downloadAndPrepareUpdate(plan, verifyPackageSignature = false).toList()
+    assertEquals(UpdateStage.READY, events.last().stage)
+    assertArrayEquals(payload, dest.readBytes())
+    assertEquals(dest, manager.getApkFile(plan))
+
+    // 3. Clearing update cache must preserve sibling cache directories and non-update user files.
+    val siblingDir = File(temp, "posters").apply { mkdirs() }
+    val posterFile = File(siblingDir, "keep-me.jpg").apply { writeText("poster-bytes") }
+    val nonUpdateFile = File(temp, "updates/custom-note.txt").apply { writeText("keep-me") }
+    manager.clearCache()
+    assertFalse("Update APK should be removed by clearCache", dest.exists())
+    assertTrue("Sibling artwork cache must stay intact", posterFile.isFile)
+    assertTrue("Non-Frame files must stay intact", nonUpdateFile.isFile)
   }
 
   /**

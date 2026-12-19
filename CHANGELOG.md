@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.2
+
+- **Smart Updates & Release Reliability:** Hardened differential APK updates and Full APK fallback across ABI-matched APK resolution, authenticated manifest SHA-256 verification on cached and fallback APKs, `minSdk` compatibility gating, captive-portal/HTTP-416 download recovery, deterministic vs. transient failed-patch tracking, `PackageInstaller` cancel/failure differentiation, persisted update-sheet dismissal state, and explicit `-SD-2m` step-memory bounds + header verification in release tooling and GitHub Actions.
+- **Widgets & Visual Previews:** Fixed the oversized **Continue Watching** widget by defaulting it to a sleek 1-row (`4×1`) compact card that expands seamlessly into a `4×2` cinematic hero when resized taller. Normalized sizing, outline clipping, responsive resize layouts, and contrast across all 6 video and music widgets (including Light Mode album art legibility, compact pill button layout, deduplicated Next Episode badges, and live Room progress on tap), and added dedicated visual picker previews (`previewLayout` and `previewImage`) for every widget.
+- **Movie & TV Viewing Polish:** Removed the post-ready black reveal delay in video-open animations, calmed bouncy HUD/speed indicator transitions, enforced reduced-motion preferences across player overlays, fixed subtitle typography `first()` crash and `"null"` font-size display, added proper header/back/empty state to Online Subtitle Search, aligned zoom/audio-delay units and player panel styling, and refined Movie & Series Details loading/error states, deterministic season ordering, Resume/Play episode selection, and Series cast keys.
+- **Home Screen & Technical Health:** Eliminated cached artwork placeholder flashes on scroll with synchronous memory-cache peeks and level-aware memory trimming; cleaned up Home Screen duplicate scan bars, hero button layout jump, Continue Watching formatting/height consistency, and Recently Added progress/shared-element transitions; removed unused Media3 ExoPlayer/HLS/UI artifacts; reduced background crossfade wakeups; throttled redundant foreground SAF rescans; and hardened TMDB, OpenSubtitles, MusicBrainz, and Cover Art Archive caching and cancellation.
+
 ## 0.8.1
 
 - Lowered the floating Navigation Island to sit 4 dp above the system safe-area inset so it rests cleanly near the bottom edge without colliding with gesture or 3-button navigation. Updated dependent scroll clearances, the Music Mini Player, and floating Resume/Shuffle controls in lockstep.

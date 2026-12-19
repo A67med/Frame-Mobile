@@ -145,7 +145,8 @@ private fun ZoomVideoSheet(
   val preferences = koinInject<PlayerPreferences>()
   val overlaysFollowZoom by preferences.overlaysFollowVideoZoom.collectAsState()
   val zoomLabel = stringResource(R.string.player_sheets_zoom_slider_label)
-  val zoomValueText = "%.2fx".format(zoom)
+  val zoomPercent = kotlin.math.round(zoom * 100f).toInt()
+  val zoomValueText = if (zoomPercent > 0) "+$zoomPercent%" else "$zoomPercent%"
   val zoomHaptics = rememberAdjustmentHaptics(-1f, 3f)
 
   Column(

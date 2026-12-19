@@ -3,7 +3,8 @@
     android:id="@+id/widget_ne_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/frame_widget_card_bg">
+    android:background="@drawable/frame_widget_card_bg"
+    android:clipToOutline="true">
 
     <RelativeLayout
         android:id="@+id/widget_ne_content"
@@ -14,15 +15,21 @@
             android:id="@+id/widget_ne_artwork"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:scaleType="centerCrop"
-            android:contentDescription="@string/frame_widget_next_episode_name" />
+            android:contentDescription="@string/frame_widget_next_episode_name"
+            android:scaleType="centerCrop" />
+
+        <ImageView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:src="@drawable/frame_widget_scrim" />
 
         <TextView
             android:id="@+id/widget_ne_badge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_alignParentTop="true"
             android:layout_alignParentStart="true"
+            android:layout_alignParentTop="true"
             android:layout_margin="10dp"
             android:background="@drawable/frame_widget_pill_bg"
             android:paddingStart="8dp"
@@ -41,11 +48,12 @@
             android:padding="12dp">
 
             <TextView
+                android:id="@+id/widget_ne_kicker"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/frame_widget_next_episode_kicker"
                 android:textAllCaps="true"
-                android:textColor="#B8B8B8"
+                android:textColor="#C4CCD6"
                 android:textSize="9sp"
                 android:textStyle="bold" />
 
@@ -67,8 +75,20 @@
                 android:layout_marginTop="1dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="#B8B8B8"
+                android:textColor="#C4CCD6"
                 android:textSize="11sp" />
+
+            <ProgressBar
+                android:id="@+id/widget_ne_progress"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="3dp"
+                android:layout_marginTop="6dp"
+                android:max="100"
+                android:progress="0"
+                android:progressBackgroundTint="#40FFFFFF"
+                android:progressTint="#F3AE69"
+                android:visibility="gone" />
         </LinearLayout>
     </RelativeLayout>
 
@@ -97,7 +117,7 @@
             android:layout_marginTop="4dp"
             android:gravity="center"
             android:text="@string/frame_widget_empty_next_episode"
-            android:textColor="#929292"
+            android:textColor="#9AA4B2"
             android:textSize="11sp" />
     </LinearLayout>
 </FrameLayout>

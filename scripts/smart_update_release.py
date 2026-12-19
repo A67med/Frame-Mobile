@@ -32,6 +32,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -183,11 +185,7 @@ def ensure_hdiffpatch_tools(tool_dir: Path, explicit_hdiffz: str | None, explici
     tool_dir.mkdir(parents=True, exist_ok=True)
     archive_path = tool_dir / f"hdiffpatch_{HDIFFPATCH_VERSION}.zip"
     print(f"Downloading pinned HDiffPatch {HDIFFPATCH_VERSION} from {url} ...")
-    urllib.request.urlretrieve(url, archive_path)
-    actual_sha = sha256_file(archive_path)
-    if actual_sha != expected_sha:
-        archive_path.unlink(missing_ok=True)
-        raise RuntimeError(f"HDiffPatch archive SHA-256 mismatch: {actual_sha} != {expected_sha}")
+    download_file_verified(url, archive_path, expected_sha, token=None)
     with zipfile.ZipFile(archive_path, "r") as zf:
         zf.extractall(tool_dir)
     archive_path.unlink(missing_ok=True)
@@ -197,28 +195,107 @@ def ensure_hdiffpatch_tools(tool_dir: Path, explicit_hdiffz: str | None, explici
     return str(hdiffz_path), str(hpatchz_path)
 
 
+def _next_link_url(link_header: str | None) -> str | None:
+    if not link_header:
+        return None
+    for part in link_header.split(","):
+        match = re.search(r'<([^>]+)>;\s*rel="next"', part)
+        if match:
+            return match.group(1)
+    return None
+
+
 def fetch_github_releases(repo: str, token: str | None) -> list[dict[str, Any]]:
-    url = f"https://api.github.com/repos/{repo}/releases?per_page=30"
+    url: str | None = f"https://api.github.com/repos/{repo}/releases?per_page=100"
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "Frame-SmartUpdate-Release"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    releases: list[dict[str, Any]] = []
+    for _ in range(5):
+        if not url:
+            break
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            page = json.loads(resp.read().decode("utf-8"))
+            if isinstance(page, list):
+                releases.extend(page)
+            url = _next_link_url(resp.headers.get("Link"))
+    return releases
 
 
-def download_file_verified(url: str, dest: Path, expected_sha: str | None, token: str | None) -> None:
+def download_file_verified(url: str, dest: Path, expected_sha: str | None, token: str | None, retries: int = 3) -> None:
     headers = {"User-Agent": "Frame-SmartUpdate-Release"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=180) as resp, dest.open("wb") as out:
-        shutil.copyfileobj(resp, out)
+    last_error: Exception | None = None
+    for attempt in range(1, retries + 1):
+        try:
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=180) as resp, dest.open("wb") as out:
+                shutil.copyfileobj(resp, out)
+            last_error = None
+            break
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            dest.unlink(missing_ok=True)
+            last_error = exc
+            if attempt < retries:
+                time.sleep(2 * attempt)
+    if last_error is not None:
+        raise last_error
     if expected_sha:
         actual = sha256_file(dest)
         if actual != expected_sha.lower():
             dest.unlink(missing_ok=True)
-            raise RuntimeError(f"Downloaded historical APK SHA-256 mismatch for {dest.name}: {actual} != {expected_sha}")
+            raise RuntimeError(f"Downloaded file SHA-256 mismatch for {dest.name}: {actual} != {expected_sha}")
+
+
+def _unpack_hpatch_uint(buf: bytes, offset: int) -> tuple[int, int]:
+    if offset >= len(buf):
+        raise RuntimeError("Truncated HDiffPatch varint header")
+    code = buf[offset]
+    offset += 1
+    value = code & 0x7F
+    if (code & 0x80) != 0:
+        while True:
+            if offset >= len(buf):
+                raise RuntimeError("Truncated HDiffPatch varint continuation")
+            if value > ((1 << 57) - 1):
+                raise RuntimeError("HDiffPatch varint overflow")
+            nxt = buf[offset]
+            offset += 1
+            value = (value << 7) | (nxt & 0x7F)
+            if (nxt & 0x80) == 0:
+                break
+    return value, offset
+
+
+def inspect_single_compressed_diff_header(patch_path: Path) -> dict[str, Any]:
+    """Parses the HDIFFSF20 single-compressed diff header matching patch.c:getSingleCompressedDiffInfo."""
+    with patch_path.open("rb") as f:
+        head = f.read(256)
+    amp = head.find(b"&")
+    if amp < 0 or head[:amp] != b"HDIFFSF20":
+        raise RuntimeError(f"{patch_path.name} is not an HDIFFSF20 single-compressed diff")
+    nul = head.find(b"\x00", amp + 1)
+    if nul < 0:
+        raise RuntimeError(f"{patch_path.name} has an unterminated compressType header")
+    compress_type = head[amp + 1 : nul].decode("ascii", errors="strict")
+    pos = nul + 1
+    new_size, pos = _unpack_hpatch_uint(head, pos)
+    old_size, pos = _unpack_hpatch_uint(head, pos)
+    cover_count, pos = _unpack_hpatch_uint(head, pos)
+    step_mem_size, pos = _unpack_hpatch_uint(head, pos)
+    uncompressed_size, pos = _unpack_hpatch_uint(head, pos)
+    compressed_size, pos = _unpack_hpatch_uint(head, pos)
+    return {
+        "compressType": compress_type,
+        "newDataSize": new_size,
+        "oldDataSize": old_size,
+        "coverCount": cover_count,
+        "stepMemSize": step_mem_size,
+        "uncompressedSize": uncompressed_size,
+        "compressedSize": compressed_size,
+    }
 
 
 def generate_and_verify_patch(
@@ -232,7 +309,7 @@ def generate_and_verify_patch(
     work_dir: Path,
 ) -> dict[str, Any] | None:
     subprocess.run(
-        [hdiffz, "-f", "-SD", "-c-zlib", str(source_meta["path"]), str(target_meta["path"]), str(out_patch_path)],
+        [hdiffz, "-f", "-SD-2m", "-c-zlib", str(source_meta["path"]), str(target_meta["path"]), str(out_patch_path)],
         check=True,
     )
     patch_size = out_patch_path.stat().st_size
@@ -241,6 +318,24 @@ def generate_and_verify_patch(
     if savings_ratio < min_savings_ratio:
         print(
             f"Skipping patch {out_patch_path.name}: savings {savings_ratio * 100:.2f}% < threshold {min_savings_ratio * 100:.2f}%"
+        )
+        out_patch_path.unlink(missing_ok=True)
+        return None
+
+    # Validate HDIFFSF20 header bounds before streaming reconstruction (matches frame_hpatch_jni.c).
+    header = inspect_single_compressed_diff_header(out_patch_path)
+    if header["compressType"] not in ("", "zlib"):
+        print(f"REJECTING patch {out_patch_path.name}: unsupported compressType '{header['compressType']}'", file=sys.stderr)
+        out_patch_path.unlink(missing_ok=True)
+        return None
+    if header["oldDataSize"] != source_meta["size"] or header["newDataSize"] != target_size:
+        print(f"REJECTING patch {out_patch_path.name}: header size mismatch", file=sys.stderr)
+        out_patch_path.unlink(missing_ok=True)
+        return None
+    if header["stepMemSize"] > MAX_PATCH_MEMORY_BYTES:
+        print(
+            f"REJECTING patch {out_patch_path.name}: stepMemSize {header['stepMemSize']} > {MAX_PATCH_MEMORY_BYTES}",
+            file=sys.stderr,
         )
         out_patch_path.unlink(missing_ok=True)
         return None
@@ -269,6 +364,7 @@ def generate_and_verify_patch(
         "patchName": out_patch_path.name,
         "patchSize": patch_size,
         "patchSha256": sha256_file(out_patch_path),
+        "stepMemSize": header["stepMemSize"],
         "savingsPercent": round(savings_ratio * 100.0, 2),
     }
 
@@ -391,12 +487,17 @@ def main() -> int:
                 if sv is not None and eligible_source(sv, min_source_semver, target_semver):
                     eligible_releases.append((sv, rel))
             eligible_releases.sort(key=lambda pair: pair[0], reverse=True)
-            eligible_releases = eligible_releases[: args.max_history]
 
+            per_abi_counts = {target_meta["abi"]: 0 for target_meta in target_artifacts}
             for _, rel in eligible_releases:
+                if all(count >= args.max_history for count in per_abi_counts.values()):
+                    break
                 rel_tag = rel["tag_name"]
                 for target_meta in target_artifacts:
-                    expected_name = f"Frame-v{rel_tag.lstrip('v')}-{target_meta['abi']}.apk"
+                    abi = target_meta["abi"]
+                    if per_abi_counts[abi] >= args.max_history:
+                        continue
+                    expected_name = f"Frame-v{rel_tag.lstrip('v')}-{abi}.apk"
                     matched_asset = next((a for a in rel.get("assets", []) if a.get("name") == expected_name), None)
                     if not matched_asset:
                         continue
@@ -413,9 +514,10 @@ def main() -> int:
                             and meta["packageId"] == package_id
                             and meta["versionCode"] < target_version_code
                             and meta["signerCertSha256"] == signer_sha256
-                            and meta["abi"] == target_meta["abi"]
+                            and meta["abi"] == abi
                         ):
                             historical_candidates.append(meta)
+                            per_abi_counts[abi] += 1
                     except Exception as exc:
                         raise RuntimeError(f"Could not validate historical APK {expected_name}") from exc
 

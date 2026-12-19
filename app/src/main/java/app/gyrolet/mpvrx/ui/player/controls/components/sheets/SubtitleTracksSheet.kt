@@ -444,6 +444,16 @@ fun SubtitlesSheet(
               )
             }
           }
+          if (embeddedTracks.isEmpty() && externalTracks.isEmpty()) {
+            item(key = "subtitles_empty") {
+              Text(
+                text = "No subtitle tracks loaded. Search online or add a local subtitle file above.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+              )
+            }
+          }
         }
       }
     }
@@ -597,11 +607,7 @@ private fun AiSubtitleTranslationPanel(
 
     // Source Subtitle Selection
     item(key = "source_track_header") {
-      Text(
-        text = "SOURCE SUBTITLE",
-        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-        color = colors.textSecondary,
-      )
+      PlayerSheetSectionHeader("Source Subtitle")
     }
 
     if (externalTracks.isEmpty()) {
@@ -666,11 +672,7 @@ private fun AiSubtitleTranslationPanel(
 
     // Target Language Selection
     item(key = "target_lang_header") {
-      Text(
-        text = "TARGET LANGUAGE",
-        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-        color = colors.textSecondary,
-      )
+      PlayerSheetSectionHeader("Target Language")
     }
 
     if (configuredLanguages.isNotEmpty()) {
@@ -699,36 +701,32 @@ private fun AiSubtitleTranslationPanel(
       )
     }
 
-    item(key = "lang_list") {
-      Column(
+    items(filteredLanguages, key = { "lang_$it" }) { lang ->
+      val active = selectedTargetLanguage.equals(lang, ignoreCase = true)
+      Surface(
         modifier =
           Modifier
             .fillMaxWidth()
             .clip(FrameRadius.CardShape)
-            .background(colors.surfacePanel),
+            .clickable { onSelectTargetLanguage(lang) },
+        shape = FrameRadius.CardShape,
+        color = if (active) colors.selectedCapsule else colors.surfacePanel,
+        border = BorderStroke(1.dp, if (active) colors.accent.copy(alpha = 0.45f) else colors.borderSubtle),
       ) {
-        filteredLanguages.take(10).forEach { lang ->
-          val active = selectedTargetLanguage.equals(lang, ignoreCase = true)
-          Row(
-            modifier =
-              Modifier
-                .fillMaxWidth()
-                .background(if (active) colors.selectedCapsule else Color.Transparent)
-                .clickable { onSelectTargetLanguage(lang) }
-                .padding(PlayerPanelTokens.rowPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-          ) {
-            Text(
-              text = lang,
-              style = MaterialTheme.typography.bodyMedium.copy(
-                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-              ),
-              color = if (active) colors.iconActive else colors.textPrimary,
-            )
-            if (active) {
-              Icon(Icons.RoundedFilled.Check, contentDescription = null, modifier = Modifier.size(16.dp), tint = colors.iconActive)
-            }
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(PlayerPanelTokens.rowPadding),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Text(
+            text = lang,
+            style = MaterialTheme.typography.bodyMedium.copy(
+              fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+            ),
+            color = if (active) colors.iconActive else colors.textPrimary,
+          )
+          if (active) {
+            Icon(Icons.RoundedFilled.Check, contentDescription = null, modifier = Modifier.size(16.dp), tint = colors.iconActive)
           }
         }
       }

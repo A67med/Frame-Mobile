@@ -171,16 +171,18 @@ class MusicBrainzClient(
           }
         }
 
-      val candidates = fetchRecordings(luceneQuery).ifEmpty {
-        // Fallback without album constraint when local album tag is noisy (e.g., folder name).
-        if (cleanAlbum.isNotBlank() && cleanArtist.isNotBlank()) {
-          fetchRecordings(
-            "recording:\"${escapeLucene(cleanTitle)}\" AND artist:\"${escapeLucene(cleanArtist)}\"",
-          )
-        } else {
-          emptyList()
+      val firstAttempt = fetchRecordings(luceneQuery)
+      val candidates =
+        when {
+          firstAttempt == null -> return@withContext null
+          firstAttempt.isNotEmpty() -> firstAttempt
+          cleanAlbum.isNotBlank() && cleanArtist.isNotBlank() -> {
+            fetchRecordings(
+              "recording:\"${escapeLucene(cleanTitle)}\" AND artist:\"${escapeLucene(cleanArtist)}\"",
+            ) ?: return@withContext null
+          }
+          else -> emptyList()
         }
-      }
 
       val best = pickBestMatch(candidates, cleanTitle, cleanArtist, cleanAlbum, durationMs)
       val enrichment =
@@ -198,7 +200,7 @@ class MusicBrainzClient(
       }
     }
 
-  private suspend fun fetchRecordings(query: String): List<MbRecording> {
+  private suspend fun fetchRecordings(query: String): List<MbRecording>? {
     rateMutex.withLock {
       val wait = RATE_LIMIT_MS - (System.currentTimeMillis() - lastRequestAtMs)
       if (wait > 0L) delay(wait)
@@ -224,7 +226,7 @@ class MusicBrainzClient(
       client.newCall(request).awaitResponse().use { response ->
         if (!response.isSuccessful) {
           Log.d(TAG, "MusicBrainz HTTP ${response.code}")
-          return emptyList()
+          return null
         }
         val body = response.body.string()
         json.decodeFromString<MbRecordingSearchResponse>(body).recordings
@@ -233,7 +235,7 @@ class MusicBrainzClient(
       throw cancelled
     } catch (error: Exception) {
       Log.d(TAG, "MusicBrainz lookup failed: ${error.javaClass.simpleName}")
-      emptyList()
+      null
     }
   }
 

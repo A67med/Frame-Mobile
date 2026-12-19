@@ -48,8 +48,8 @@ val activeAbis =
 // AGP cannot build an app bundle while ABI splits produce multiple APKs (issuetracker 402800800).
 val isBundleBuild =
   gradle.startParameter.taskNames.any { it.substringAfterLast(':').startsWith("bundle") }
-val stableVersionCode = project.findProperty("versionCodeOverride")?.toString()?.toIntOrNull() ?: 13
-val stableVersionName = project.findProperty("versionNameOverride")?.toString()?.takeIf { it.isNotBlank() } ?: "0.8.1"
+val stableVersionCode = project.findProperty("versionCodeOverride")?.toString()?.toIntOrNull() ?: 14
+val stableVersionName = project.findProperty("versionNameOverride")?.toString()?.takeIf { it.isNotBlank() } ?: "0.8.2"
 
 plugins {
   alias(libs.plugins.android.application)
@@ -271,9 +271,8 @@ dependencies {
   implementation(libs.okhttp)
   implementation(libs.jsoup)
   implementation(libs.androidx.media3.common)
-  implementation(libs.androidx.media3.exoplayer.core)
-  implementation(libs.androidx.media3.exoplayer.hls)
-  implementation(libs.androidx.media3.ui)
+  implementation(libs.androidx.media3.datasource)
+  implementation(libs.androidx.media3.extractor)
   implementation(platform(libs.sora.editor.bom))
   implementation(libs.sora.editor)
   implementation(libs.sora.language.textmate)

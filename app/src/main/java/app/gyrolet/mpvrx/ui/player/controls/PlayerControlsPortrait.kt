@@ -91,36 +91,55 @@ fun TopPlayerControlsPortrait(
         }
       }
 
+      val reducedMotion = app.gyrolet.mpvrx.ui.theme.AppMotion.playerReducedMotion()
       androidx.compose.animation.AnimatedVisibility(
         visible = isTranslatingSub || isRealtimeSubsActive,
-        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { -it },
-        exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { -it },
+        enter =
+          if (reducedMotion) {
+            androidx.compose.animation.EnterTransition.None
+          } else {
+            androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(140)) +
+              androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(160)) { -it }
+          },
+        exit =
+          if (reducedMotion) {
+            androidx.compose.animation.ExitTransition.None
+          } else {
+            androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) +
+              androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(140)) { -it }
+          },
       ) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          modifier = Modifier.padding(start = 14.dp, top = 12.dp),
-          horizontalArrangement = Arrangement.spacedBy(4.dp),
+        androidx.compose.material3.Surface(
+          shape = androidx.compose.foundation.shape.CircleShape,
+          color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.65f),
+          modifier = Modifier.padding(start = 14.dp, top = 10.dp),
         ) {
-          Icon(
-            imageVector = Icons.RoundedFilled.Translate,
-            contentDescription = null,
-            modifier = Modifier.size(14.dp),
-            tint = MaterialTheme.colorScheme.tertiary,
-          )
-          Text(
-            text =
-              if (isRealtimeSubsActive) {
-                "${stringResource(
-                  R.string.realtime_subtitles_label,
-                )}: ${realtimeSubsLanguage.ifBlank { "?" }} ${realtimeSubsStatus.ifBlank { "" }}"
-              } else {
-                "Translating ${translatingTrackName.ifBlank { "subs" }} ${translationStatus.ifBlank { "" }}"
-              },
-            style = MaterialTheme.typography.labelSmall,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            color = MaterialTheme.colorScheme.tertiary,
-          )
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+          ) {
+            Icon(
+              imageVector = Icons.RoundedFilled.Translate,
+              contentDescription = null,
+              modifier = Modifier.size(14.dp),
+              tint = androidx.compose.ui.graphics.Color.White,
+            )
+            Text(
+              text =
+                if (isRealtimeSubsActive) {
+                  "${stringResource(
+                    R.string.realtime_subtitles_label,
+                  )}: ${realtimeSubsLanguage.ifBlank { "?" }} ${realtimeSubsStatus.ifBlank { "" }}"
+                } else {
+                  "Translating ${translatingTrackName.ifBlank { "subs" }} ${translationStatus.ifBlank { "" }}"
+                },
+              style = MaterialTheme.typography.labelSmall,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              color = androidx.compose.ui.graphics.Color.White,
+            )
+          }
         }
       }
 

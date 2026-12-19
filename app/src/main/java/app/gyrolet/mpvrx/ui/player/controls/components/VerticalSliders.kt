@@ -81,9 +81,15 @@ private fun LevelPill(
   val glassBackdrop = LocalKyantPlayerBackdrop.current?.takeIf { enableLiquidGlass }
   val density = LocalDensity.current
   val shape = CircleShape
-  val fillSpring = spring<Float>(dampingRatio = 0.85f, stiffness = 380f)
-  val level by animateFloatAsState(fraction.coerceIn(0f, 1f), fillSpring, label = "level_pill_fill")
-  val overflow by animateFloatAsState(overflowFraction.coerceIn(0f, 1f), fillSpring, label = "level_pill_overflow")
+  val reducedMotion = app.gyrolet.mpvrx.ui.theme.AppMotion.playerReducedMotion()
+  val fillSpec: androidx.compose.animation.core.AnimationSpec<Float> =
+    if (reducedMotion) {
+      androidx.compose.animation.core.snap()
+    } else {
+      spring(dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy, stiffness = 900f)
+    }
+  val level by animateFloatAsState(fraction.coerceIn(0f, 1f), fillSpec, label = "level_pill_fill")
+  val overflow by animateFloatAsState(overflowFraction.coerceIn(0f, 1f), fillSpec, label = "level_pill_overflow")
   val covered = maxOf(level, overflow)
   val iconCovered = covered >= (LevelPillInset + LevelPillIconSize / 2) / LevelPillHeight
   val labelCovered = covered >= 1f - (LevelPillInset + LevelPillLabelHeight / 2) / LevelPillHeight

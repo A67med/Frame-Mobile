@@ -10,22 +10,21 @@
 package app.gyrolet.mpvrx.ui.player.controls.components.sheets
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.BuildConfig
 import app.gyrolet.mpvrx.R
+import app.gyrolet.mpvrx.presentation.components.PlayerPanelTokens
 import app.gyrolet.mpvrx.presentation.components.PlayerSheet
+import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.player.Decoder
 import app.gyrolet.mpvrx.ui.player.MediaCodecEmbed
 import app.gyrolet.mpvrx.ui.player.PlaybackSession
 import app.gyrolet.mpvrx.ui.player.RendererBackendPolicy
-import app.gyrolet.mpvrx.ui.theme.AppConnectedShapeTokens
 
 @Composable
 fun DecodersSheet(
@@ -43,11 +42,15 @@ fun DecodersSheet(
   // MediaCodec embed shows only MediaCodec's own buffers.
   val mediaCodecEmbed = MediaCodecEmbed.isActive()
 
-  PlayerSheet(onDismissRequest, title = stringResource(R.string.btn_label_decoder)) {
+  PlayerSheet(
+    onDismissRequest = onDismissRequest,
+    title = stringResource(R.string.btn_label_decoder),
+    leadingIcon = Icons.RoundedFilled.Memory,
+  ) {
     val decoders = Decoder.entries.minusElement(Decoder.Auto)
     LazyColumn(
-      contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-      verticalArrangement = Arrangement.spacedBy(AppConnectedShapeTokens.spacing),
+      contentPadding = PlayerPanelTokens.contentPadding,
+      verticalArrangement = Arrangement.spacedBy(PlayerPanelTokens.gap),
     ) {
       itemsIndexed(decoders, key = { _, decoder -> decoder.name }) { index, decoder ->
         AudioTrackRow(

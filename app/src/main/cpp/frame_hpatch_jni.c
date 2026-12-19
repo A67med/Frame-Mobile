@@ -129,7 +129,9 @@ Java_app_gyrolet_mpvrx_domain_update_NativePatchEngine_nativeApplyPatch(
     jlong maxStepMemBytes,
     jlong cacheBytes) {
   (void)clazz;
-  if (!jOldPath || !jPatchPath || !jOutPath || expectedOldSize <= 0 || expectedNewSize <= 0 || maxStepMemBytes <= 0) {
+  const uint64_t kHardMaxStepMem = 16ULL * 1024ULL * 1024ULL;
+  if (!jOldPath || !jPatchPath || !jOutPath || expectedOldSize <= 0 || expectedNewSize <= 0 ||
+      maxStepMemBytes <= 0 || (uint64_t)maxStepMemBytes > kHardMaxStepMem) {
     return FRAME_PATCH_ERR_ARGS;
   }
 
@@ -215,7 +217,9 @@ Java_app_gyrolet_mpvrx_domain_update_NativePatchEngine_nativeApplyPatch(
   if (boundedIoCache > maxIoCache) boundedIoCache = maxIoCache;
 
   uint64_t totalCacheSize = diffInfo.stepMemSize + boundedIoCache;
-  if (totalCacheSize < diffInfo.stepMemSize || totalCacheSize > ((uint64_t)maxStepMemBytes + maxIoCache)) {
+  if (totalCacheSize < diffInfo.stepMemSize ||
+      totalCacheSize > ((uint64_t)maxStepMemBytes + maxIoCache) ||
+      totalCacheSize > (uint64_t)SIZE_MAX) {
     result = FRAME_PATCH_ERR_MEM_LIMIT;
     goto cleanup;
   }

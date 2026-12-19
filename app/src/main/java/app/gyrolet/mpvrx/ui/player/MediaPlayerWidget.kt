@@ -312,6 +312,11 @@ class MediaPlayerWidget : AppWidgetProvider() {
             null
           }
         val showPlaceholder = artwork == null
+        val onArtwork = !showPlaceholder
+        val fgColor = if (onArtwork) Color.WHITE else palette.foreground
+        val secondaryColor = if (onArtwork) 0xFFD2DAE6.toInt() else palette.secondary
+        views.setTextColor(R.id.media_widget_title, fgColor)
+        views.setTextColor(R.id.media_widget_artist, secondaryColor)
         views.setImageViewBitmap(R.id.media_widget_artwork, artwork ?: themeBackgrounds.getValue(size))
         views.setViewVisibility(R.id.media_widget_artwork, View.VISIBLE)
         views.setViewVisibility(R.id.media_widget_placeholder_halo, if (showPlaceholder) View.VISIBLE else View.GONE)
@@ -341,17 +346,18 @@ class MediaPlayerWidget : AppWidgetProvider() {
               open
             }
           views.setOnClickPendingIntent(viewId, pending)
-          views.setBoolean(viewId, "setEnabled", available)
-          views.setInt(viewId, "setImageAlpha", if (available) 255 else 72)
+          // Keep the play button enabled when idle so tapping it opens Frame.
+          views.setBoolean(viewId, "setEnabled", available || (viewId == R.id.media_widget_play && item == null))
+          views.setInt(viewId, "setImageAlpha", if (available) 255 else if (viewId == R.id.media_widget_play && item == null) 140 else 72)
           views.setInt(
             viewId,
             "setColorFilter",
-            if (viewId == R.id.media_widget_play) palette.accent else palette.foreground,
+            if (viewId == R.id.media_widget_play) palette.accent else fgColor,
           )
           views.setInt(
             viewId,
             "setBackgroundResource",
-            if (palette.dark) {
+            if (palette.dark || onArtwork) {
               R.drawable.media_widget_control_background_dark
             } else {
               R.drawable.media_widget_control_background_light
@@ -458,20 +464,21 @@ class MediaPlayerWidget : AppWidgetProvider() {
       for (id in ids) {
         if (pillUpdates.get() != update || revision != repository.cacheRevision.value) return
         val options = manager.getAppWidgetOptions(id)
-        val widthDp =
-          options
-            .getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH)
-            .takeIf { it > 0 }
-            ?: options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 }
-            ?: 250
+        val minWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: 250
+        val maxWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH).takeIf { it > 0 } ?: minWidthDp
+        val widthDp = minWidthDp
         val widthPx = (widthDp * density).roundToInt().coerceIn(1, 1024)
         val key = uri?.let { PillArtworkKey(it, widthPx, pillHeightPx, pillArtPx) }
         val cached = if (showArtwork) key?.let(pillArtworkCache::get) else null
-        val fallbackBody = composePillFallback(widthPx, pillHeightPx)
 
-        fun pillViews(artwork: PillArtwork?): RemoteViews {
+        fun pillViewsForWidth(
+          targetWidthDp: Int,
+          artwork: PillArtwork?,
+        ): RemoteViews {
+          val targetWidthPx = (targetWidthDp * density).roundToInt().coerceIn(1, 1024)
+          val bodyBitmap = artwork?.body ?: composePillFallback(targetWidthPx, pillHeightPx)
           val views = RemoteViews(context.packageName, R.layout.media_player_pill_widget)
-          views.setImageViewBitmap(R.id.media_widget_pill_background, artwork?.body ?: fallbackBody)
+          views.setImageViewBitmap(R.id.media_widget_pill_background, bodyBitmap)
           if (artwork?.disc != null) {
             views.setImageViewBitmap(R.id.media_widget_pill_artwork, artwork.disc)
           } else {
@@ -487,6 +494,13 @@ class MediaPlayerWidget : AppWidgetProvider() {
             context.getString(if (playing) R.string.ui_pause else R.string.ui_play),
           )
           views.setOnClickPendingIntent(R.id.media_widget_pill_root, open)
+
+          val showExtra = com.a67med.frame.widget.FrameWidgetSizing.pillShowsExtraControls(targetWidthDp)
+          val extraVis = if (showExtra) View.VISIBLE else View.GONE
+          views.setViewVisibility(R.id.media_widget_pill_favorite, extraVis)
+          views.setViewVisibility(R.id.media_widget_pill_spacer_fav, extraVis)
+          views.setViewVisibility(R.id.media_widget_pill_spacer_shuffle, extraVis)
+          views.setViewVisibility(R.id.media_widget_pill_shuffle, extraVis)
 
           val previousAvailable = item != null && PlaybackQueueReducer.peekPrevious(queue) != null
           val nextAvailable = item != null && PlaybackQueueReducer.peekNext(queue) != null
@@ -512,8 +526,8 @@ class MediaPlayerWidget : AppWidgetProvider() {
               viewId,
               if (available) servicePendingIntent(7360 + index, action) else open,
             )
-            views.setBoolean(viewId, "setEnabled", available)
-            views.setInt(viewId, "setImageAlpha", if (available) 255 else 72)
+            views.setBoolean(viewId, "setEnabled", available || (viewId == R.id.media_widget_pill_play && item == null))
+            views.setInt(viewId, "setImageAlpha", if (available) 255 else if (viewId == R.id.media_widget_pill_play && item == null) 140 else 72)
             views.setInt(viewId, "setBackgroundResource", R.drawable.media_widget_control_background_dark)
             val tint =
               if (viewId == R.id.media_widget_pill_shuffle && queue.shuffleEnabled) palette.accent else Color.WHITE
@@ -522,9 +536,34 @@ class MediaPlayerWidget : AppWidgetProvider() {
           return views
         }
 
-        runCatching { manager.updateAppWidget(id, pillViews(cached)) }
+        fun publishPill(artwork: PillArtwork?) {
+          val rv =
+            if (minWidthDp != maxWidthDp) {
+              RemoteViews(pillViewsForWidth(maxWidthDp, artwork), pillViewsForWidth(minWidthDp, artwork))
+            } else {
+              pillViewsForWidth(minWidthDp, artwork)
+            }
+          runCatching { manager.updateAppWidget(id, rv) }
+        }
+
+        publishPill(cached)
         if (showArtwork && cached == null && uri != null) {
-          val source = repository.getArtwork(item?.originalUri, item?.artworkUri, item?.isDefinitelyAudioOnly() == true)
+          val source =
+            repository.getArtwork(item?.originalUri, item?.artworkUri, item?.isDefinitelyAudioOnly() == true)
+              ?: if (item?.isDefinitelyAudioOnly() == true && audioPrefs.musicCoverArtArchive.get()) {
+                runCatching {
+                  KoinJavaComponent
+                    .get<com.a67med.frame.music.CoverArtArchiveRepository>(
+                      com.a67med.frame.music.CoverArtArchiveRepository::class.java,
+                    ).getOrFetchArtwork(
+                      title = title,
+                      artist = PlaybackSession.getPropertyString("metadata/by-key/artist"),
+                      album = PlaybackSession.getPropertyString("metadata/by-key/album"),
+                    )
+                }.getOrNull()
+              } else {
+                null
+              }
           if (source != null && pillUpdates.get() == update && revision == repository.cacheRevision.value) {
             val composed =
               withContext(Dispatchers.Default) {
@@ -532,7 +571,7 @@ class MediaPlayerWidget : AppWidgetProvider() {
               }
             pillArtworkCache.put(checkNotNull(key), composed)
             if (pillUpdates.get() == update) {
-              runCatching { manager.updateAppWidget(id, pillViews(composed)) }
+              publishPill(composed)
             }
           }
         }

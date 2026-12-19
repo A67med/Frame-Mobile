@@ -1152,7 +1152,11 @@ fun PlayerControls(
                   ) { if (swapVolumeAndBrightness) -it else it },
                 modifier =
                   Modifier
-                    .clickable {
+                    .clip(CircleShape)
+                    .clickable(
+                      interactionSource = remember { MutableInteractionSource() },
+                      indication = null,
+                    ) {
                       viewModel.dismissAdjustmentOverlays()
                       viewModel.showControls()
                     }.constrainAs(brightnessSlider) {
@@ -1182,7 +1186,11 @@ fun PlayerControls(
                   ) { if (swapVolumeAndBrightness) it else -it },
                 modifier =
                   Modifier
-                    .clickable {
+                    .clip(CircleShape)
+                    .clickable(
+                      interactionSource = remember { MutableInteractionSource() },
+                      indication = null,
+                    ) {
                       viewModel.dismissAdjustmentOverlays()
                       viewModel.showControls()
                     }.constrainAs(volumeSlider) {
@@ -1772,8 +1780,18 @@ fun PlayerControls(
 
               AnimatedVisibility(
                 visible = showBufferingIndicator,
-                enter = fadeIn(tween(200)) + scaleIn(initialScale = 0.88f, animationSpec = tween(200)),
-                exit = fadeOut(tween(250)) + scaleOut(targetScale = 0.88f, animationSpec = tween(250)),
+                enter =
+                  if (reduceMotion) {
+                    androidx.compose.animation.EnterTransition.None
+                  } else {
+                    fadeIn(tween(150)) + scaleIn(initialScale = 0.92f, animationSpec = tween(150))
+                  },
+                exit =
+                  if (reduceMotion) {
+                    androidx.compose.animation.ExitTransition.None
+                  } else {
+                    fadeOut(tween(160)) + scaleOut(targetScale = 0.92f, animationSpec = tween(160))
+                  },
                 modifier =
                   Modifier.constrainAs(bufferingIndicator) {
                     start.linkTo(parent.absoluteLeft)

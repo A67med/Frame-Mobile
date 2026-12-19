@@ -71,6 +71,7 @@ enum class FallbackReason(val userMessage: String) {
   PREVIOUS_PATCH_FAILED("The Smart Update patch previously failed verification on this device."),
   PATCH_DOWNLOAD_OR_VERIFY_FAILED("The Smart Update patch could not be downloaded or verified."),
   RECONSTRUCTION_FAILED("Could not reconstruct the update cleanly from the installed APK."),
+  INCOMPATIBLE_SDK("This update requires a newer version of Android."),
   USER_REQUESTED_FULL("Full APK update selected."),
 }
 
@@ -82,6 +83,7 @@ data class UpdateSelectionPlan(
   val patchAsset: Asset? = null,
   val patchSpec: UpdatePatchSpec? = null,
   val targetVersionCode: Long? = null,
+  val targetSha256: String? = null,
   val installedSha256: String? = null,
   val savingsBytes: Long = 0L,
   val savingsPercent: Int = 0,

@@ -132,7 +132,7 @@ object UpdateManifestVerifier {
       return ManifestVerificationResult.Rejected(FallbackReason.MANIFEST_UNTRUSTED, "Invalid targetVersionCode")
     }
     if (manifest.minSdk > deviceSdkInt) {
-      return ManifestVerificationResult.Rejected(FallbackReason.MANIFEST_UNTRUSTED, "Device SDK below manifest minSdk")
+      return ManifestVerificationResult.Rejected(FallbackReason.INCOMPATIBLE_SDK, "Device SDK below manifest minSdk")
     }
     val normalizedSigner = manifest.signerCertSha256.lowercase()
     if (!SHA256_REGEX.matches(normalizedSigner)) {

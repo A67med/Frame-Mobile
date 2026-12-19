@@ -126,6 +126,84 @@ class UpdateManifestVerifierTest {
   }
 
   @Test
+  fun rejectsManifestSignedByDifferentRsaKey() {
+    val otherKeyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+    val bytes = Json.encodeToString(sampleManifest()).toByteArray(Charsets.UTF_8)
+    val sig =
+      Signature.getInstance("SHA256withRSA").run {
+        initSign(otherKeyPair.private)
+        update("Frame-Update-Manifest-v1\u0000".toByteArray(Charsets.UTF_8))
+        update(bytes)
+        Base64.getEncoder().encodeToString(sign())
+      }
+    val result = UpdateManifestVerifier.verifyAndParse(bytes, sig, tag, 35, trustConfig)
+    assertTrue(result is ManifestVerificationResult.Rejected)
+    assertEquals(FallbackReason.MANIFEST_UNTRUSTED, (result as ManifestVerificationResult.Rejected).reason)
+  }
+
+  @Test
+  fun rejectsIncompatibleSdkWithDedicatedFallbackReason() {
+    val bytes = Json.encodeToString(sampleManifest(minSdk = 36)).toByteArray(Charsets.UTF_8)
+    val result = UpdateManifestVerifier.verifyAndParse(bytes, sign(bytes), tag, deviceSdkInt = 35, trustConfig = trustConfig)
+    assertTrue(result is ManifestVerificationResult.Rejected)
+    assertEquals(FallbackReason.INCOMPATIBLE_SDK, (result as ManifestVerificationResult.Rejected).reason)
+  }
+
+  @Test
+  fun rejectsMalformedPatchSpecsAndPathTraversalNames() {
+    val base = sampleManifest()
+    val baseArtifact = base.artifacts.first()
+    val basePatch = baseArtifact.patches.first()
+    val invalidManifests =
+      listOf(
+        // sourceVersionCode >= targetVersionCode
+        base.copy(artifacts = listOf(baseArtifact.copy(patches = listOf(basePatch.copy(sourceVersionCode = 10L))))),
+        // patch larger than full APK
+        base.copy(artifacts = listOf(baseArtifact.copy(patches = listOf(basePatch.copy(patchSize = baseArtifact.size))))),
+        // targetSha256 mismatch
+        base.copy(artifacts = listOf(baseArtifact.copy(patches = listOf(basePatch.copy(targetSha256 = "e".repeat(64)))))),
+        // maxMemoryBytes > 16 MiB
+        base.copy(
+          artifacts =
+            listOf(
+              baseArtifact.copy(
+                patches = listOf(basePatch.copy(maxMemoryBytes = NativePatchEngine.MAX_STEP_MEM_BYTES + 1L)),
+              ),
+            ),
+        ),
+        // path traversal in apkName / patchName
+        base.copy(
+          artifacts =
+            listOf(
+              baseArtifact.copy(
+                apkName = "../evil.apk",
+                downloadUrl = "$prefix$tag/../evil.apk",
+              ),
+            ),
+        ),
+        base.copy(
+          artifacts =
+            listOf(
+              baseArtifact.copy(
+                patches =
+                  listOf(
+                    basePatch.copy(
+                      patchName = "../evil.hdiff",
+                      downloadUrl = "$prefix$tag/../evil.hdiff",
+                    ),
+                  ),
+              ),
+            ),
+        ),
+      )
+    for (manifest in invalidManifests) {
+      val bytes = Json.encodeToString(manifest).toByteArray(Charsets.UTF_8)
+      val result = UpdateManifestVerifier.verifyAndParse(bytes, sign(bytes), tag, 35, trustConfig)
+      assertTrue("Expected rejection for $manifest", result is ManifestVerificationResult.Rejected)
+    }
+  }
+
+  @Test
   fun pinnedOfficialPublicKeyMatchesRecordedSpkiSha256() {
     val spki = Base64.getDecoder().decode(UpdateManifestVerifier.OFFICIAL_PUBLIC_KEY_SPKI_B64)
     val digest = MessageDigest.getInstance("SHA-256").digest(spki).joinToString("") { "%02x".format(it) }

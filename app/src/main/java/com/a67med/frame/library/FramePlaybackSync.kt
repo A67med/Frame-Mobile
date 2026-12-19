@@ -107,6 +107,7 @@ class FramePlaybackSync(
         revision++
         native.applyPendingResets()
         ids.forEach(PlaybackStateEvents::notifyChanged)
+        com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
       }
       single?.let { Removal(it, states, revision) }
     }
@@ -119,6 +120,7 @@ class FramePlaybackSync(
       removal.states.forEach { native.upsert(it) }
       history.upsertProgress(removal.entry)
       revision++
+      com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
     }
     true
   }

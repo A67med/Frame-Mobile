@@ -166,6 +166,7 @@ class SmartLibraryManager(
         val target = libraryDao.getFolders().firstOrNull { it.id == folderId } ?: return@withLock
         libraryDao.updateFolder(target.copy(enabled = false))
         if (target.treeUri !in preferences.excludedFolders.get()) {
+          runCatching { resolver.releasePersistableUriPermission(target.treeUri.toUri(), readWriteGrant) }
           runCatching { resolver.releasePersistableUriPermission(target.treeUri.toUri(), readGrant) }
         }
       }
@@ -202,7 +203,13 @@ class SmartLibraryManager(
       ?.ifBlank { uri.toUri().authority.orEmpty() } ?: uri
 
   suspend fun observeForegroundChanges() {
-    MediaLibraryEvents.changes.onStart { emit(Unit) }.conflate().collect {
+    val now = SystemClock.elapsedRealtime()
+    val shouldRunResumeCheck = lastScanFinished == 0L || (now - lastScanFinished) >= FOREGROUND_RESUME_COOLDOWN_MS
+    if (shouldRunResumeCheck) {
+      accessibilityChange.value++
+      if (preferences.autoScanOnLaunch.get()) scanAllFolders(automatic = true)
+    }
+    MediaLibraryEvents.changes.conflate().collect {
       accessibilityChange.value++
       if (preferences.autoScanOnLaunch.get()) scanAllFolders(automatic = true)
     }
@@ -219,6 +226,7 @@ class SmartLibraryManager(
         }
         val folders = libraryDao.getFolders().filter { it.enabled }
         if (folders.isEmpty()) {
+          com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
           return@withContext LibraryScanState(statusMessage = "No source folders").also { _scanState.value = it }
         }
         _scanState.value = LibraryScanState(isScanning = true, statusMessage = "Checking source folders…")
@@ -401,6 +409,7 @@ class SmartLibraryManager(
               }
             }
           libraryDao.updateMedia(updated)
+          com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
           updated
         }.onFailure { if (it is CancellationException) throw it }
       }
@@ -422,6 +431,7 @@ class SmartLibraryManager(
               matchMisses.remove(current.scanQuery())
               val enriched = enrichWithTmdb(current, ScanCache())
               libraryDao.updateMedia(enriched)
+              com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
               enriched
             }.onFailure { if (it is CancellationException) throw it }
           }
@@ -843,6 +853,8 @@ class SmartLibraryManager(
     )
 
   companion object {
+    private const val FOREGROUND_RESUME_COOLDOWN_MS = 60_000L
+
     // TMDB describes a work, not a particular copy. Existing history keeps its original
     // key and is resolved by document URI. New records follow the stable Room row.
     fun mediaKeyFor(media: LibraryMediaEntity): String =

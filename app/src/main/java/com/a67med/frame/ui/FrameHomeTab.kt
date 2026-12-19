@@ -84,6 +84,7 @@ fun FrameHomeTab(
   onNavigateToLibrary: (Int) -> Unit,
   onNavigateToRadar: () -> Unit,
   bottomContentPadding: Dp,
+  showRadarTab: Boolean = true,
 ) {
   val context = LocalContext.current
   val backStack = LocalBackStack.current
@@ -91,14 +92,18 @@ fun FrameHomeTab(
   val library = koinInject<LibraryDao>()
   val manager = koinInject<SmartLibraryManager>()
   val folders by remember(library) { library.observeFolders() }.collectAsState(initial = emptyList())
+  val allSeries by remember(library) { library.observeAllSeries() }.collectAsState(initial = emptyList())
+  val seriesByTmdb = remember(allSeries) { allSeries.associateBy { it.tmdbId } }
   val mediaState by remember(library) {
     library.observeAvailableMedia().map(::homeContent).flowOn(Dispatchers.Default)
   }.collectAsState(initial = null)
   val unfinished by remember(manager) { manager.observeContinueWatching() }.collectAsState(initial = emptyList())
+  val unfinishedByUri = remember(unfinished) { unfinished.associateBy { it.documentUri } }
   val scan = manager.scanState.collectAsState()
   val scanning by remember(scan) { derivedStateOf { scan.value.isScanning } }
   val scanError by remember(scan) { derivedStateOf { scan.value.lastError } }
   val spacing = rememberFrameSpacingScale()
+  val reduceMotion = app.gyrolet.mpvrx.ui.theme.AppMotion.shouldReduceMotion()
   var streamDialog by remember { mutableStateOf(false) }
 
   val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -117,18 +122,24 @@ fun FrameHomeTab(
     contentPadding = PaddingValues(bottom = bottomContentPadding + 20.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp * spacing),
   ) {
-    item(key = "feature") {
+    item(key = "feature", contentType = "feature") {
       Box(Modifier.fillMaxWidth()) {
         if (featured.isNotEmpty()) {
           Column {
             val pages = rememberPagerState { featured.size }
             HorizontalPager(pages, key = { featured[it].id }, userScrollEnabled = featured.size > 1) { index ->
               val movie = featured[index]
-              val resume = unfinished.firstOrNull { it.documentUri == movie.documentUri }
-              val playable by produceState(false, movie.documentUri, resume) { value = manager.canPlayIndexed(movie.documentUri) }
-              val meta = listOfNotNull(movie.releaseDate?.take(4) ?: movie.parsedYear?.toString(),
-                movie.episodeNumber?.let { "Episode $it" }, movie.runtimeMinutes?.takeIf { it > 0 }?.let { "$it min" },
-                movie.genresCsv.split(",").firstOrNull()?.takeIf { it.isNotBlank() }).joinToString(" · ")
+              val resume = unfinishedByUri[movie.documentUri]
+              val playable by produceState(movie.available, movie.documentUri) { value = manager.canPlayIndexed(movie.documentUri) }
+              val meta =
+                remember(movie) {
+                  listOfNotNull(
+                    movie.releaseDate?.take(4) ?: movie.parsedYear?.toString(),
+                    movie.episodeNumber?.let { "Episode $it" },
+                    movie.runtimeMinutes?.takeIf { it > 0 }?.let { "$it min" },
+                    movie.genresCsv.split(",").firstOrNull()?.trim()?.takeIf { it.isNotBlank() },
+                  ).joinToString(" · ")
+                }
               FrameFeature(movie.title, meta, movie.overview,
                 FrameTmdbClient.backdropUrl(movie.stillPath ?: movie.backdropPath) ?: FrameTmdbClient.posterUrl(movie.posterPath), movie.documentUri,
                 minHeight = topInset + 300.dp, contentTop = topInset + 88.dp) {
@@ -143,10 +154,16 @@ fun FrameHomeTab(
                 }
               }
             }
-            if (featured.size > 1) Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)) {
+            if (featured.size > 1) Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)) {
               repeat(featured.size) { index ->
-                Box(Modifier.size(if (index == pages.currentPage) 16.dp else 5.dp, 5.dp).background(
-                  if (index == pages.currentPage) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape))
+                val active = index == pages.currentPage
+                val dotWidth by androidx.compose.animation.core.animateDpAsState(
+                  targetValue = if (active) 16.dp else 5.dp,
+                  animationSpec = if (reduceMotion) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(180),
+                  label = "home_hero_dot",
+                )
+                Box(Modifier.size(dotWidth, 5.dp).background(
+                  if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape))
               }
             }
           }
@@ -155,6 +172,7 @@ fun FrameHomeTab(
             .padding(start = 20.dp, end = 20.dp, top = topInset + 80.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (mediaState == null || scanning) {
+              Text("Scanning your library…", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
               LinearProgressIndicator(Modifier.fillMaxWidth())
             } else {
               Text("Start your library", style = MaterialTheme.typography.headlineMedium)
@@ -164,21 +182,25 @@ fun FrameHomeTab(
                 Button(onClick = { backStack.navigateTo(FrameSourceFoldersScreen) }) {
                   Text(if (folders.isEmpty()) "Choose folders" else "Manage folders")
                 }
-                TextButton(onClick = onNavigateToRadar) { Text("Explore Radar") }
+                if (showRadarTab) {
+                  TextButton(onClick = onNavigateToRadar) { Text("Explore Radar") }
+                }
               }
             }
           }
         }
-        HomeOverlay(onSearch = { backStack.navigateTo(FrameSearchScreen) })
+        HomeOverlay(topInset = topInset, onSearch = { backStack.navigateTo(FrameSearchScreen) })
       }
     }
-    item {
+    item(key = "quick_actions", contentType = "quick_actions") {
       val frameColors = com.a67med.frame.theme.FrameTheme.colors
       Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         for (file in listOf(true, false)) {
+          val cardInteraction = remember { MutableInteractionSource() }
           Surface(
             onClick = { if (file) filePicker.launch(arrayOf("video/*")) else streamDialog = true },
-            modifier = Modifier.weight(1f),
+            interactionSource = cardInteraction,
+            modifier = Modifier.weight(1f).appPressFeedback(cardInteraction, pressedScale = 0.97f, reduceMotion = reduceMotion),
             shape = com.a67med.frame.theme.FrameRadius.CardShape,
             color = frameColors.surfacePanel,
             border = androidx.compose.foundation.BorderStroke(1.dp, frameColors.borderSubtle),
@@ -198,28 +220,31 @@ fun FrameHomeTab(
                 if (file) "Open file" else "Stream URL",
                 style = MaterialTheme.typography.labelLarge,
                 color = frameColors.textPrimary,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
               )
             }
           }
         }
       }
     }
-    if (scanning || scanError != null) {
-      item {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-          if (scanning) LinearProgressIndicator(Modifier.fillMaxWidth())
+    val showScanBanner = (scanning && featured.isNotEmpty()) || scanError != null
+    if (showScanBanner) {
+      item(key = "scan_status", contentType = "scan_status") {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          if (scanning && featured.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
           scanError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         }
       }
     }
     if (unfinished.isNotEmpty()) {
-      item {
+      item(key = "continue_watching", contentType = "continue_watching") {
         FrameSectionHeader("Continue watching", actionLabel = "History", onActionClick = { onNavigateToLibrary(2) })
         LazyRow(
           contentPadding = PaddingValues(horizontal = 16.dp),
           horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-          items(unfinished, key = { it.mediaKey }) { item ->
+          items(unfinished, key = { it.mediaKey }, contentType = { "continue_card" }) { item ->
             FrameContinueWatchingCard(item = item, onClick = {
               scope.launch { manager.launchHistory(context, item) }
             })
@@ -228,15 +253,24 @@ fun FrameHomeTab(
       }
     }
     if (newTitles.isNotEmpty()) {
-      item {
+      item(key = "recently_added", contentType = "recently_added") {
         FrameSectionHeader("Recently added", actionLabel = "Library", onActionClick = { onNavigateToLibrary(0) })
         LazyRow(
           contentPadding = PaddingValues(horizontal = 16.dp),
           horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-          items(newTitles, key = { it.id }) { item ->
+          items(newTitles, key = { it.id }, contentType = { "poster_card" }) { item ->
+            val isEpisode = item.mediaKind == LocalMediaKind.EPISODE.name
+            val series = if (isEpisode) item.seriesTmdbId?.let(seriesByTmdb::get) else null
+            val saved = unfinishedByUri[item.documentUri]
+            val sharedKey =
+              if (!isEpisode) "poster-movie-${item.tmdbId?.takeIf { it > 0 } ?: item.id}" else null
             FrameLocalPosterCard(
               media = item,
+              title = series?.title ?: item.title,
+              posterPath = series?.posterPath ?: item.posterPath,
+              progress = saved?.posterProgress(),
+              sharedElementKey = sharedKey,
               onClick = { backStack.navigateTo(item.detailsScreen()) },
               modifier = Modifier.width(118.dp),
             )
@@ -255,13 +289,16 @@ fun FrameHomeTab(
 }
 
 @Composable
-private fun HomeOverlay(onSearch: () -> Unit) {
+private fun HomeOverlay(
+  topInset: Dp,
+  onSearch: () -> Unit,
+) {
   val colors = MaterialTheme.colorScheme
   val interactions = remember { MutableInteractionSource() }
   Box(Modifier.fillMaxWidth()) {
     // Fade the artwork behind the status icons and the two controls.
     Spacer(Modifier.fillMaxWidth()
-      .height(WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() + 76.dp)
+      .height(topInset + 76.dp)
       .background(Brush.verticalGradient(listOf(colors.background.copy(alpha = 0.78f), Color.Transparent))))
     Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
       .padding(start = 16.dp, end = 16.dp, top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween,

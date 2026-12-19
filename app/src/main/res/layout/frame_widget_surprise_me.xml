@@ -3,7 +3,8 @@
     android:id="@+id/widget_sm_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/frame_widget_card_bg">
+    android:background="@drawable/frame_widget_card_bg"
+    android:clipToOutline="true">
 
     <RelativeLayout
         android:id="@+id/widget_sm_content"
@@ -14,21 +15,27 @@
             android:id="@+id/widget_sm_artwork"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:scaleType="centerCrop"
-            android:contentDescription="@string/frame_widget_surprise_me_name" />
+            android:contentDescription="@string/frame_widget_surprise_me_name"
+            android:scaleType="centerCrop" />
+
+        <ImageView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:src="@drawable/frame_widget_scrim" />
 
         <ImageButton
             android:id="@+id/widget_sm_shuffle"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
             android:layout_alignParentTop="true"
             android:layout_alignParentEnd="true"
             android:layout_margin="10dp"
             android:background="@drawable/frame_widget_icon_btn_bg"
-            android:padding="7dp"
+            android:contentDescription="@string/frame_widget_shuffle_action"
+            android:padding="8dp"
             android:scaleType="fitCenter"
-            android:src="@drawable/ic_frame_widget_shuffle"
-            android:contentDescription="@string/frame_widget_shuffle_action" />
+            android:src="@drawable/ic_frame_widget_shuffle" />
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -38,11 +45,12 @@
             android:padding="12dp">
 
             <TextView
+                android:id="@+id/widget_sm_kicker"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/frame_widget_surprise_me_name"
                 android:textAllCaps="true"
-                android:textColor="#B8B8B8"
+                android:textColor="#C4CCD6"
                 android:textSize="9sp"
                 android:textStyle="bold" />
 
@@ -64,7 +72,7 @@
                 android:layout_marginTop="1dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="#B8B8B8"
+                android:textColor="#C4CCD6"
                 android:textSize="11sp" />
         </LinearLayout>
     </RelativeLayout>
@@ -94,7 +102,7 @@
             android:layout_marginTop="4dp"
             android:gravity="center"
             android:text="@string/frame_widget_empty_surprise"
-            android:textColor="#929292"
+            android:textColor="#9AA4B2"
             android:textSize="11sp" />
     </LinearLayout>
 </FrameLayout>

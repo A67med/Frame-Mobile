@@ -294,6 +294,7 @@ fun FrameMainShell() {
               }
             },
             bottomContentPadding = tabBottomPadding,
+            showRadarTab = showRadarTab,
           )
           FrameDestination.MUSIC -> CompositionLocalProvider(LocalNavigationBarHeight provides tabBottomPadding) {
             Box(

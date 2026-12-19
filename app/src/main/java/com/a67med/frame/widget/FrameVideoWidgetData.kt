@@ -61,6 +61,23 @@ data class FrameWidgetPalette(
   val progressTrack: Int,
 )
 
+object FrameWidgetSizing {
+  fun isContinueWatchingCompact(heightDp: Int): Boolean = heightDp < 118
+
+  fun showContinueWatchingResumeLabel(widthDp: Int): Boolean = widthDp >= 240
+
+  fun collectionSlotCount(widthDp: Int): Int = if (widthDp < 250) 2 else 3
+
+  fun preferLandscapeArtwork(
+    widthDp: Int,
+    heightDp: Int,
+  ): Boolean = widthDp.toFloat() > heightDp.coerceAtLeast(1).toFloat() * 1.35f
+
+  fun isCompactCardHeight(heightDp: Int): Boolean = heightDp < 132
+
+  fun pillShowsExtraControls(widthDp: Int): Boolean = widthDp >= 252
+}
+
 object FrameVideoWidgetSelector {
   private val json = Json { ignoreUnknownKeys = true }
 
@@ -184,8 +201,7 @@ object FrameVideoWidgetSelector {
       val s = targetEpisode.seasonNumber ?: 1
       val e = targetEpisode.episodeNumber ?: 1
       val epCode = "S%02d · E%02d".format(s, e)
-      val subtitle =
-        targetEpisode.episodeTitle?.takeIf(String::isNotBlank)?.let { "$epCode · $it" } ?: epCode
+      val subtitle = targetEpisode.episodeTitle?.takeIf(String::isNotBlank).orEmpty()
 
       return WidgetMediaItem(
         mediaKey = SmartLibraryManager.mediaKeyFor(targetEpisode),
@@ -316,9 +332,12 @@ internal object FrameWidgetRenderer {
     val out = Bitmap.createBitmap(targetWidthPx.coerceAtLeast(64), targetHeightPx.coerceAtLeast(64), Bitmap.Config.ARGB_8888)
     val canvas = Canvas(out)
     val rect = RectF(0f, 0f, out.width.toFloat(), out.height.toFloat())
-    val clipPath = Path().apply { addRoundRect(rect, cornerRadiusPx, cornerRadiusPx, Path.Direction.CW) }
-    canvas.save()
-    canvas.clipPath(clipPath)
+    val useCornerClip = cornerRadiusPx > 0f
+    if (useCornerClip) {
+      val clipPath = Path().apply { addRoundRect(rect, cornerRadiusPx, cornerRadiusPx, Path.Direction.CW) }
+      canvas.save()
+      canvas.clipPath(clipPath)
+    }
 
     if (raw != null && !raw.isRecycled) {
       drawCenterCrop(canvas, raw, out.width, out.height)
@@ -331,8 +350,8 @@ internal object FrameWidgetRenderer {
               0f,
               out.width.toFloat(),
               out.height.toFloat(),
-              0xFF1A1A1A.toInt(),
-              0xFF0A0A0A.toInt(),
+              0xFF1A2530.toInt(),
+              0xFF0C1217.toInt(),
               Shader.TileMode.CLAMP,
             )
         }
@@ -360,20 +379,9 @@ internal object FrameWidgetRenderer {
       canvas.drawRect(rect, scrimPaint)
     }
 
-    // Subtle Frame hairline border for crisp separation on dark wallpapers.
-    val borderPaint =
-      Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 2f
-        color = 0x33FFFFFF
-      }
-    canvas.drawRoundRect(
-      RectF(1f, 1f, out.width - 1f, out.height - 1f),
-      cornerRadiusPx,
-      cornerRadiusPx,
-      borderPaint,
-    )
-    canvas.restore()
+    if (useCornerClip) {
+      canvas.restore()
+    }
     return out
   }
 

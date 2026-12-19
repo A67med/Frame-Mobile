@@ -246,17 +246,22 @@ fun FrameSectionHeader(
       )
     }
     if (!actionLabel.isNullOrBlank() && onActionClick != null) {
-      Text(
-        text = actionLabel,
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.Medium,
-        color = frameColors.textSecondary,
+      Box(
         modifier =
           Modifier
+            .heightIn(min = 40.dp)
             .clip(CircleShape)
             .clickable(onClick = onActionClick)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-      )
+            .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = actionLabel,
+          style = MaterialTheme.typography.labelLarge,
+          fontWeight = FontWeight.Medium,
+          color = frameColors.textSecondary,
+        )
+      }
     }
   }
 }
@@ -427,18 +432,67 @@ fun FrameContinueWatchingCard(
   modifier: Modifier = Modifier,
 ) {
   val shape = RoundedCornerShape(rememberFrameCornerRadius())
-  Column(modifier.width(196.dp).clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(shape)) {
-      FrameAsyncImage(FrameTmdbClient.backdropUrl(item.backdropPath, "w780") ?: FrameTmdbClient.posterUrl(item.posterPath),
-        null, Modifier.fillMaxSize(), localUri = item.documentUri, placeholderContent = { FrameMark(Modifier.size(30.dp)) })
+  val frameColors = com.a67med.frame.theme.FrameTheme.colors
+  val interactionSource = remember { MutableInteractionSource() }
+  val reduceMotion = AppMotion.shouldReduceMotion()
+  val remaining =
+    remember(item.positionMs, item.durationMs) {
+      com.a67med.frame.widget.FrameVideoWidgetSelector.formatRemainingTime(item.positionMs, item.durationMs)
+    }
+  val metaLine =
+    remember(item.subtitle, remaining) {
+      listOfNotNull(item.subtitle.takeIf(String::isNotBlank), remaining.takeIf(String::isNotBlank)).joinToString(" · ")
+    }
+  Column(
+    modifier =
+      modifier
+        .width(204.dp)
+        .appPressFeedback(interactionSource, enabled = true, pressedScale = 0.965f, reduceMotion = reduceMotion)
+        .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
+    verticalArrangement = Arrangement.spacedBy(5.dp),
+  ) {
+    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(shape).background(frameColors.surfacePanel)) {
+      FrameAsyncImage(
+        url = FrameTmdbClient.backdropUrl(item.backdropPath, "w780") ?: FrameTmdbClient.posterUrl(item.posterPath),
+        contentDescription = item.title,
+        modifier = Modifier.fillMaxSize(),
+        localUri = item.documentUri,
+        placeholderContent = { FrameMark(Modifier.size(30.dp)) },
+      )
       item.posterProgress()?.let { progress ->
-        LinearProgressIndicator(progress = { progress }, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp))
+        Box(
+          modifier =
+            Modifier
+              .align(Alignment.BottomCenter)
+              .fillMaxWidth()
+              .height(20.dp)
+              .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)))),
+        )
+        LinearProgressIndicator(
+          progress = { progress },
+          modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
+          color = frameColors.progressActive,
+          trackColor = frameColors.progressTrack,
+        )
       }
     }
-    Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    val remaining = (item.durationMs - item.positionMs).takeIf { it > 0 }?.let { "${(it + 59_999) / 60_000} min left" }
-    Text(listOfNotNull(item.subtitle.takeIf(String::isNotBlank), remaining).joinToString(" · "),
-      style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(
+      text = item.title,
+      style = MaterialTheme.typography.bodyMedium,
+      fontWeight = FontWeight.Medium,
+      color = frameColors.textPrimary,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
+    if (metaLine.isNotBlank()) {
+      Text(
+        text = metaLine,
+        style = MaterialTheme.typography.bodySmall,
+        color = frameColors.textSecondary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
   }
 }
 

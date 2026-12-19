@@ -276,4 +276,42 @@ class FrameVideoWidgetSelectorTest {
     )
     assertTrue(FrameVideoWidgetSelector.formatRemainingTime(1_800_000L, 5_400_000L).contains("1h"))
   }
+
+  @Test
+  fun nextEpisodeSubtitleDoesNotDuplicateEpisodeCodeAndSizingHelpersAdaptCleanly() {
+    val ep1 = episode(50L, 200, "Severance", season = 2, episode = 4, epTitle = "Woe's Hollow")
+    val history =
+      listOf(
+        WatchProgressEntity(
+          mediaKey = SmartLibraryManager.mediaKeyFor(ep1),
+          documentUri = ep1.documentUri,
+          seriesTmdbId = 200,
+          mediaKind = LocalMediaKind.EPISODE.name,
+          title = "Severance",
+          seasonNumber = 2,
+          episodeNumber = 4,
+          positionMs = 600_000L,
+          durationMs = 3_000_000L,
+          watched = false,
+          lastWatchedAt = 9_000L,
+        ),
+      )
+    val picked = FrameVideoWidgetSelector.selectNextEpisode(history, listOf(ep1), emptyMap())
+    assertNotNull(picked)
+    assertEquals("S02 · E04", picked!!.remainingText)
+    assertEquals("Woe's Hollow", picked.subtitle)
+
+    // Responsive sizing thresholds
+    assertTrue(FrameWidgetSizing.isContinueWatchingCompact(heightDp = 76))
+    assertTrue(FrameWidgetSizing.isContinueWatchingCompact(heightDp = 110))
+    assertTrue(!FrameWidgetSizing.isContinueWatchingCompact(heightDp = 150))
+    assertTrue(!FrameWidgetSizing.showContinueWatchingResumeLabel(widthDp = 200))
+    assertTrue(FrameWidgetSizing.showContinueWatchingResumeLabel(widthDp = 260))
+    assertEquals(2, FrameWidgetSizing.collectionSlotCount(widthDp = 210))
+    assertEquals(3, FrameWidgetSizing.collectionSlotCount(widthDp = 280))
+    assertTrue(FrameWidgetSizing.preferLandscapeArtwork(widthDp = 280, heightDp = 150))
+    assertTrue(!FrameWidgetSizing.preferLandscapeArtwork(widthDp = 150, heightDp = 150))
+    assertTrue(!FrameWidgetSizing.pillShowsExtraControls(widthDp = 210))
+    assertTrue(FrameWidgetSizing.pillShowsExtraControls(widthDp = 280))
+  }
 }

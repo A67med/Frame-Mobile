@@ -12,16 +12,17 @@ package app.gyrolet.mpvrx.ui.player.controls.components
 import android.content.res.Configuration.ORIENTATION_PORTRAIT
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -142,9 +143,10 @@ private fun rememberPlayerUpdateOffset(): State<androidx.compose.ui.unit.Dp> {
       (-32).dp
     }
 
+  val reducedMotion = AppMotion.playerReducedMotion()
   return animateDpAsState(
     targetValue = targetOffset,
-    animationSpec = spring(),
+    animationSpec = if (reducedMotion) snap() else spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 700f),
     label = "player_update_controls_offset",
   )
 }
@@ -160,7 +162,7 @@ fun PlayerUpdate(
   val backdrop = LocalKyantPlayerBackdrop.current
   val glassSettings = rememberLiquidGlassSettings()
   val glassEnabled = liquidGlassActive()
-  val reducedMotion = AppMotion.shouldReduceMotion()
+  val reducedMotion = AppMotion.playerReducedMotion()
   val renderGlass = glassEnabled && backdrop != null
   // Capture composable-context colors before entering DrawScope lambdas
   val pillColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f)
@@ -213,7 +215,7 @@ fun PlayerUpdate(
           // animateContentSize() clips to its bounds, so it must sit inside the glass; otherwise the
           // drop shadow gets cut into a rectangular box around the capsule.
           .then(glassModifier)
-          .animateContentSize(),
+          .then(if (reducedMotion) Modifier else Modifier.animateContentSize(spring(stiffness = 700f))),
     ) {
       Box(
         modifier =
@@ -258,6 +260,7 @@ fun CompactSpeedIndicator(
   modifier: Modifier = Modifier,
 ) {
   val speedString = remember(currentSpeed) { currentSpeed.formatSpeed() }
+  val reducedMotion = AppMotion.playerReducedMotion()
 
   PlayerUpdate(modifier, stableWidthText = "${speedString}x") {
     AnimatedContent(
@@ -265,29 +268,17 @@ fun CompactSpeedIndicator(
       modifier = Modifier.widthIn(min = compactSpeedIndicatorWidth),
       contentAlignment = Alignment.Center,
       transitionSpec = {
-        (
-          fadeIn(animationSpec = tween(100)) +
-            scaleIn(
-              initialScale = 0.85f,
-              animationSpec =
-                spring(
-                  dampingRatio = Spring.DampingRatioMediumBouncy,
-                  stiffness = Spring.StiffnessLow,
-                ),
-            ) +
-            slideInVertically(
-              initialOffsetY = { it / 3 },
-              animationSpec =
-                spring(
-                  dampingRatio = Spring.DampingRatioMediumBouncy,
-                  stiffness = Spring.StiffnessLow,
-                ),
-            )
-        ).togetherWith(
-          fadeOut(animationSpec = tween(100)) +
-            scaleOut(targetScale = 1.1f, animationSpec = tween(100)) +
-            slideOutVertically(targetOffsetY = { -it / 3 }, animationSpec = tween(100)),
-        ).using(SizeTransform(clip = false))
+        if (reducedMotion) {
+          EnterTransition.None togetherWith ExitTransition.None
+        } else {
+          (
+            fadeIn(animationSpec = tween(90)) +
+              slideInVertically(initialOffsetY = { it / 5 }, animationSpec = tween(110))
+          ).togetherWith(
+            fadeOut(animationSpec = tween(75)) +
+              slideOutVertically(targetOffsetY = { -it / 5 }, animationSpec = tween(90)),
+          ).using(SizeTransform(clip = false))
+        }
       },
       label = "SpeedJumpAnimation",
     ) { targetSpeed ->

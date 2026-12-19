@@ -424,13 +424,13 @@ class RadarRepository(
               ),
             ).getOrThrow()
 
-          val verifiedItems =
+          val candidates = discoverResp.results.filterNot { it.adult }
+          val perMovieResults =
             coroutineScope {
-              discoverResp.results
-                .filterNot { it.adult }
+              candidates
                 .map { movie ->
                   async {
-                    val releaseDates = tmdbClient.getMovieReleaseDates(movie.id).getOrThrow()
+                    tmdbClient.getMovieReleaseDates(movie.id).map { releaseDates ->
                       RadarAggregator.aggregateGlobalDigitalRelease(
                         movie = movie,
                         countryReleases = releaseDates.results,
@@ -438,10 +438,14 @@ class RadarRepository(
                         toDate = toDate,
                         today = today,
                       )
+                    }
                   }
                 }.awaitAll()
-                .filterNotNull()
             }
+          if (candidates.isNotEmpty() && perMovieResults.all { it.isFailure }) {
+            throw perMovieResults.first().exceptionOrNull() ?: IllegalStateException("Release dates unavailable")
+          }
+          val verifiedItems = perMovieResults.mapNotNull { it.getOrNull() }
 
           val sorted =
             if (upcoming) {

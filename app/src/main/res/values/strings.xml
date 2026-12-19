@@ -2755,6 +2755,8 @@
   <string name="frame_widget_surprise_me_name">Surprise Me</string>
   <string name="frame_widget_surprise_me_desc">Discover and play an unwatched movie from your local library</string>
   <string name="frame_widget_resume">Resume</string>
+  <string name="frame_widget_resume_kicker">Resume</string>
+  <string name="frame_widget_unwatched_movie">Unwatched movie</string>
   <string name="frame_widget_shuffle_action">Pick another movie</string>
   <string name="frame_widget_empty_continue">Start watching a local movie or episode to resume from here</string>
   <string name="frame_widget_empty_next_episode">Watch a local series to see your next episode here</string>

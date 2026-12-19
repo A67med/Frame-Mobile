@@ -486,19 +486,18 @@ private fun RadarFeaturedCarousel(
         modifier = Modifier.fillMaxSize(),
       ) { index ->
         val item = items[index]
-        val pageOffset = abs((pagerState.currentPage - index) + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f)
-        val imageAlpha = if (reduceMotion) 1f else (1f - pageOffset * 0.35f)
-        val textAlpha = if (reduceMotion) 1f else (1f - pageOffset * 0.65f)
         val imageUrl =
           FrameTmdbClient.backdropUrl(item.backdropPath, "w1280")
             ?: FrameTmdbClient.posterUrl(item.posterPath, "w780")
         val date = item.displayDate.ifBlank { item.releaseDateIso.orEmpty() }
         val meta =
-          listOfNotNull(
-            item.releaseKindLabel.takeIf { it.isNotBlank() } ?: category.label,
-            date.takeIf { it.isNotBlank() },
-            item.voteAverage.takeIf { it > 0.1 }?.let { "★ ${String.format(java.util.Locale.US, "%.1f", it)}" },
-          ).joinToString(" · ")
+          remember(item, category) {
+            listOfNotNull(
+              item.releaseKindLabel.takeIf { it.isNotBlank() } ?: category.label,
+              date.takeIf { it.isNotBlank() },
+              item.voteAverage.takeIf { it > 0.1 }?.let { "★ ${String.format(java.util.Locale.US, "%.1f", it)}" },
+            ).joinToString(" · ")
+          }
 
         Box(
           modifier =
@@ -513,7 +512,12 @@ private fun RadarFeaturedCarousel(
             modifier =
               Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = imageAlpha },
+                .graphicsLayer {
+                  if (!reduceMotion) {
+                    val pageOffset = abs((pagerState.currentPage - index) + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f)
+                    alpha = 1f - pageOffset * 0.35f
+                  }
+                },
           )
 
           // Top contrast scrim so floating Adaptive Glass pills remain crisp on bright scenes
@@ -554,7 +558,12 @@ private fun RadarFeaturedCarousel(
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
                 .padding(start = 18.dp, end = 18.dp, bottom = 22.dp)
-                .graphicsLayer { alpha = textAlpha },
+                .graphicsLayer {
+                  if (!reduceMotion) {
+                    val pageOffset = abs((pagerState.currentPage - index) + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f)
+                    alpha = 1f - pageOffset * 0.65f
+                  }
+                },
             verticalArrangement = Arrangement.spacedBy(6.dp),
           ) {
             if (meta.isNotBlank()) {

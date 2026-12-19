@@ -338,7 +338,7 @@ fun AudioTrackRow(
     enabled = enabled,
     modifier = modifier.fillMaxWidth(),
     shape = FrameRadius.CardShape,
-    color = if (isSelected) colors.selectedCapsule else colors.surfaceSecondary,
+    color = if (isSelected) colors.selectedCapsule else colors.surfacePanel,
     border =
       BorderStroke(
         1.dp,

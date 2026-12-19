@@ -107,7 +107,16 @@ class MusicCrossfadeController(
                 PlaybackSession.setPropertyDouble("volume", volume * gain)
               }
             }
-            delay(if (gain == null) 250L else 65L)
+            val sleepMs =
+              when {
+                gain != null -> 65L
+                duration > seconds && position >= 0.0 -> {
+                  val untilFadeMs = ((duration - seconds - position) * 1000.0).toLong()
+                  if (untilFadeMs > 1_000L) (untilFadeMs - 500L).coerceIn(500L, 5_000L) else 250L
+                }
+                else -> 500L
+              }
+            delay(sleepMs)
           }
         } finally {
           baseline?.let { PlaybackSession.setPropertyDouble("volume", it) }

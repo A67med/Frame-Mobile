@@ -6,6 +6,7 @@
 
 package com.a67med.frame.subtitles
 
+import app.gyrolet.mpvrx.network.awaitResponse
 import app.gyrolet.mpvrx.repository.subtitle.readSubtitleBytes
 import android.net.Uri
 import app.gyrolet.mpvrx.preferences.SubtitlesPreferences
@@ -16,6 +17,7 @@ import app.gyrolet.mpvrx.repository.subtitle.OnlineSubtitleSearchRequest
 import app.gyrolet.mpvrx.repository.subtitle.SubtitleProvider
 import com.a67med.frame.core.FramePreferences
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -143,6 +145,12 @@ private data class OsV3Entry(
  *   fallback is enabled, without requiring embedded credentials or secrets.
  * - Supports Arabic (`ar`/`ara`) and multi-language filtering from SubtitlesPreferences.
  */
+@Serializable
+private data class OsV1LoginRequest(
+  val username: String,
+  val password: String,
+)
+
 class OpenSubtitlesRepository(
   private val httpClient: OkHttpClient,
   private val framePreferences: FramePreferences,
@@ -151,7 +159,16 @@ class OpenSubtitlesRepository(
 ) : OnlineSubtitleProvider {
   override val provider: SubtitleProvider = SubtitleProvider.OPENSUBTITLES
 
-  private val authenticatedClient = httpClient.newBuilder().followRedirects(false).followSslRedirects(false).build()
+  private val authenticatedClient =
+    httpClient
+      .newBuilder()
+      .followRedirects(false)
+      .followSslRedirects(false)
+      .callTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
+      .build()
+
+  private val searchCacheLock = Any()
+  private val searchCache = LinkedHashMap<String, Pair<Long, List<OnlineSubtitle>>>(32, 0.75f, true)
 
   private val json =
     Json {
@@ -175,26 +192,56 @@ class OpenSubtitlesRepository(
           .distinct()
           .ifEmpty { listOf("ar", "en") }
 
-      if (apiKey.isNotEmpty()) {
-        val v1Result = searchOfficialV1(request, apiKey, preferredLangs)
-        if (v1Result.isSuccess && v1Result.getOrNull().orEmpty().isNotEmpty()) {
-          return@withContext v1Result
-        }
-        if (!framePreferences.enableOpenSubtitlesV3Fallback.get() || request.imdbId.isNullOrBlank()) {
-          return@withContext v1Result
-        }
-      }
+      val cacheKey =
+        listOf(
+          request.movieHash.orEmpty(),
+          request.imdbId.orEmpty(),
+          request.tmdbId?.toString().orEmpty(),
+          request.query.trim().lowercase(Locale.US),
+          request.season?.toString().orEmpty(),
+          request.episode?.toString().orEmpty(),
+          preferredLangs.joinToString(","),
+          apiKey.isNotEmpty().toString(),
+        ).joinToString("|")
+      val now = System.currentTimeMillis()
+      synchronized(searchCacheLock) {
+        searchCache[cacheKey]?.takeIf { now - it.first < SEARCH_CACHE_TTL_MS }?.second
+      }?.let { return@withContext Result.success(it) }
 
-      if (framePreferences.enableOpenSubtitlesV3Fallback.get() && !request.imdbId.isNullOrBlank()) {
-        return@withContext searchPublicV3(request, preferredLangs)
-      }
+      val finalResult =
+        run {
+          if (apiKey.isNotEmpty()) {
+            val v1Result = searchOfficialV1(request, apiKey, preferredLangs)
+            if (v1Result.isSuccess && v1Result.getOrNull().orEmpty().isNotEmpty()) {
+              return@run v1Result
+            }
+            if (!framePreferences.enableOpenSubtitlesV3Fallback.get() || request.imdbId.isNullOrBlank()) {
+              return@run v1Result
+            }
+          }
 
-      if (apiKey.isEmpty()) {
-        return@withContext Result.failure(
-          IOException("Configure an OpenSubtitles API key in Settings > Subtitles for title search, or match the video with TMDB/IMDb."),
-        )
+          if (framePreferences.enableOpenSubtitlesV3Fallback.get() && !request.imdbId.isNullOrBlank()) {
+            return@run searchPublicV3(request, preferredLangs)
+          }
+
+          if (apiKey.isEmpty()) {
+            return@run Result.failure(
+              IOException("Configure an OpenSubtitles API key in Settings > Subtitles for title search, or match the video with TMDB/IMDb."),
+            )
+          }
+          Result.success(emptyList())
+        }
+
+      finalResult.getOrNull()?.takeIf { it.isNotEmpty() }?.let { results ->
+        synchronized(searchCacheLock) {
+          searchCache[cacheKey] = System.currentTimeMillis() to results
+          while (searchCache.size > MAX_SEARCH_CACHE_ENTRIES) {
+            val oldest = searchCache.entries.iterator().next().key
+            searchCache.remove(oldest)
+          }
+        }
       }
-      Result.success(emptyList())
+      finalResult
     }
 
   override suspend fun download(
@@ -288,7 +335,7 @@ class OpenSubtitlesRepository(
       }
     }
 
-  private fun searchPublicV3(
+  private suspend fun searchPublicV3(
     request: OnlineSubtitleSearchRequest,
     preferredLangs: List<String>,
   ): Result<List<OnlineSubtitle>> =
@@ -313,7 +360,7 @@ class OpenSubtitlesRepository(
           .header("Accept", "application/json")
           .build()
 
-      httpClient.newCall(httpReq).execute().use { response ->
+      httpClient.newCall(httpReq).awaitResponse().use { response ->
         if (!response.isSuccessful) {
           throw IOException("OpenSubtitles V3 lookup failed (HTTP ${response.code}).")
         }
@@ -343,7 +390,7 @@ class OpenSubtitlesRepository(
       }
     }
 
-  private fun resolveV1DownloadLink(
+  private suspend fun resolveV1DownloadLink(
     apiKey: String,
     fileId: Int,
   ): Result<String> =
@@ -376,29 +423,40 @@ class OpenSubtitlesRepository(
       }
     }
 
-  private fun authorizedRequest(request: Request, apiKey: String): okhttp3.Response {
-    fun execute(token: String?): okhttp3.Response {
+  private val authMutex = kotlinx.coroutines.sync.Mutex()
+
+  private suspend fun authorizedRequest(request: Request, apiKey: String): okhttp3.Response {
+    suspend fun executeWithRateLimitRetry(token: String?): okhttp3.Response {
       val signed = if (token == null) request else request.newBuilder().header("Authorization", "Bearer $token").build()
-      return authenticatedClient.newCall(signed).execute()
+      val response = authenticatedClient.newCall(signed).awaitResponse()
+      if (response.code != 429) return response
+      val retryAfterSec = response.header("Retry-After")?.trim()?.toLongOrNull()?.coerceIn(1L, 5L) ?: 2L
+      response.close()
+      kotlinx.coroutines.delay(retryAfterSec * 1_000L)
+      return authenticatedClient.newCall(signed).awaitResponse()
     }
 
     val token = ensureJwtTokenIfConfigured(DEFAULT_V1_BASE, apiKey)
-    val first = execute(token)
+    val first = executeWithRateLimitRetry(token)
     if (token == null || first.code !in setOf(401, 403)) return first
     first.close()
-    val replacement = synchronized(this) {
+    val replacement = authMutex.withLock {
       if (framePreferences.openSubtitlesToken.get() == token) framePreferences.openSubtitlesToken.set("")
-      ensureJwtTokenIfConfigured(DEFAULT_V1_BASE, apiKey)
+      ensureJwtTokenUnlocked(DEFAULT_V1_BASE, apiKey)
     }
-    return execute(replacement).also { response ->
-      if (replacement != null && response.code in setOf(401, 403)) synchronized(this) {
+    return executeWithRateLimitRetry(replacement).also { response ->
+      if (replacement != null && response.code in setOf(401, 403)) authMutex.withLock {
         if (framePreferences.openSubtitlesToken.get() == replacement) framePreferences.openSubtitlesToken.set("")
       }
     }
   }
 
-  @Synchronized
-  private fun ensureJwtTokenIfConfigured(
+  private suspend fun ensureJwtTokenIfConfigured(
+    base: String,
+    apiKey: String,
+  ): String? = authMutex.withLock { ensureJwtTokenUnlocked(base, apiKey) }
+
+  private suspend fun ensureJwtTokenUnlocked(
     base: String,
     apiKey: String,
   ): String? {
@@ -410,7 +468,7 @@ class OpenSubtitlesRepository(
 
     return runCatching {
       val payload =
-        """{"username":${jsonString(username)},"password":${jsonString(password)}}"""
+        json.encodeToString(OsV1LoginRequest.serializer(), OsV1LoginRequest(username, password))
           .toRequestBody("application/json".toMediaType())
       val req =
         Request
@@ -421,7 +479,7 @@ class OpenSubtitlesRepository(
           .header("User-Agent", USER_AGENT)
           .header("Accept", "application/json")
           .build()
-      authenticatedClient.newCall(req).execute().use { resp ->
+      authenticatedClient.newCall(req).awaitResponse().use { resp ->
         if (!resp.isSuccessful) return@runCatching null
         val login = json.decodeFromString<OsV1LoginResponse>(resp.body.string())
         login.token.takeIf { it.isNotBlank() }?.also { framePreferences.openSubtitlesToken.set(it) }
@@ -442,7 +500,7 @@ class OpenSubtitlesRepository(
           .header("User-Agent", USER_AGENT)
           .build()
       val bytes =
-        httpClient.newCall(req).execute().use { response ->
+        httpClient.newCall(req).awaitResponse().use { response ->
           if (!response.isSuccessful) throw IOException("Failed to download subtitle (HTTP ${response.code}).")
           response.body.readSubtitleBytes()
         }
@@ -451,21 +509,6 @@ class OpenSubtitlesRepository(
         subtitle = subtitle,
         mediaTitle = mediaTitle,
       )
-    }
-
-  private fun jsonString(value: String): String =
-    buildString {
-      append('"')
-      value.forEach { ch ->
-        when (ch) {
-          '"' -> append("\\\"")
-          '\\' -> append("\\\\")
-          '\n' -> append("\\n")
-          '\r' -> append("\\r")
-          else -> append(ch)
-        }
-      }
-      append('"')
     }
 
   companion object {
@@ -498,6 +541,9 @@ class OpenSubtitlesRepository(
         "swe" to "sv",
         "ukr" to "uk",
       )
+
+    private const val SEARCH_CACHE_TTL_MS = 5L * 60L * 1000L
+    private const val MAX_SEARCH_CACHE_ENTRIES = 32
 
     fun normalizeIso6391(raw: String): String {
       val clean = raw.trim().lowercase(Locale.US).substringBefore('-').substringBefore('_')

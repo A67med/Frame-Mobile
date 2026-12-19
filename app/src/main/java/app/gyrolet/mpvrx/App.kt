@@ -212,7 +212,7 @@ class App :
 
   override fun onTrimMemory(level: Int) {
     super.onTrimMemory(level)
-    com.a67med.frame.core.FrameImageCache.trimMemory()
+    com.a67med.frame.core.FrameImageCache.trimMemory(level)
     BitmapMemoryCaches.trimMemory(level)
   }
 

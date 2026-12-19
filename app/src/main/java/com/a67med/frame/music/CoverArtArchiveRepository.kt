@@ -44,7 +44,9 @@ class CoverArtArchiveRepository(
     private const val TAG = "CoverArtArchive"
     private const val CACHE_DIR = "music_cover_art_caa"
     private const val NEGATIVE_TTL_MS = 7L * 24L * 60L * 60L * 1000L
+    private const val TRANSIENT_MISS_TTL_MS = 5L * 60L * 1000L
     private const val MAX_IMAGE_BYTES = 4L * 1024L * 1024L
+    private const val MAX_DISK_CACHE_BYTES = 48L * 1024L * 1024L
   }
 
   private val client =
@@ -69,7 +71,8 @@ class CoverArtArchiveRepository(
     }
 
   private val inFlight = ConcurrentHashMap<String, Mutex>()
-  private val missingCache = ConcurrentHashMap<String, Long>()
+  // Maps primaryId -> expiry timestamp (epoch ms)
+  private val missingUntil = ConcurrentHashMap<String, Long>()
 
   /**
    * Convenience wrapper that resolves (or fetches if enabled & online) Cover Art Archive artwork
@@ -128,34 +131,44 @@ class CoverArtArchiveRepository(
       val file = fileForId(primaryId)
       if (file.isFile && file.length() > 0L) return@withContext file
 
-      val missAt = missingCache[primaryId]
-      if (missAt != null && System.currentTimeMillis() - missAt < NEGATIVE_TTL_MS) {
+      val missUntil = missingUntil[primaryId]
+      if (missUntil != null && System.currentTimeMillis() < missUntil) {
         return@withContext null
       }
 
       if (framePreferences.offlineModeOnly.get()) return@withContext null
 
       val lock = inFlight.computeIfAbsent(primaryId) { Mutex() }
-      lock.withLock {
-        if (file.isFile && file.length() > 0L) return@withLock file
-        val urls =
-          buildList {
-            if (!resolvedReleaseId.isNullOrBlank()) {
-              add("https://coverartarchive.org/release/$resolvedReleaseId/front-500")
+      try {
+        lock.withLock {
+          if (file.isFile && file.length() > 0L) return@withLock file
+          val urls =
+            buildList {
+              if (!resolvedReleaseId.isNullOrBlank()) {
+                add("https://coverartarchive.org/release/$resolvedReleaseId/front-500")
+              }
+              if (!resolvedGroupId.isNullOrBlank()) {
+                add("https://coverartarchive.org/release-group/$resolvedGroupId/front-500")
+              }
             }
-            if (!resolvedGroupId.isNullOrBlank()) {
-              add("https://coverartarchive.org/release-group/$resolvedGroupId/front-500")
+          var allDefinitiveNotFound = urls.isNotEmpty()
+          for (url in urls) {
+            when (val outcome = downloadTo(url, file)) {
+              is DownloadOutcome.Saved -> {
+                missingUntil.remove(primaryId)
+                trimDiskCacheIfNeeded()
+                return@withLock outcome.file
+              }
+              DownloadOutcome.NotFound -> Unit
+              DownloadOutcome.TransientError -> allDefinitiveNotFound = false
             }
           }
-        for (url in urls) {
-          val downloaded = downloadTo(url, file)
-          if (downloaded != null) {
-            missingCache.remove(primaryId)
-            return@withLock downloaded
-          }
+          val ttl = if (allDefinitiveNotFound) NEGATIVE_TTL_MS else TRANSIENT_MISS_TTL_MS
+          missingUntil[primaryId] = System.currentTimeMillis() + ttl
+          null
         }
-        missingCache[primaryId] = System.currentTimeMillis()
-        null
+      } finally {
+        inFlight.remove(primaryId, lock)
       }
     }
 
@@ -169,10 +182,10 @@ class CoverArtArchiveRepository(
   ): Bitmap? =
     withContext(Dispatchers.IO) {
       val file = resolveArtworkFile(title, artist, album, durationMs, releaseMbid, releaseGroupMbid) ?: return@withContext null
-      val key = file.name
-      memoryCache.get(key)?.let { return@withContext it }
+      val key = file.absolutePath
+      synchronized(memoryCache) { memoryCache.get(key) }?.takeUnless { it.isRecycled }?.let { return@withContext it }
       val decoded = runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull() ?: return@withContext null
-      memoryCache.put(key, decoded)
+      synchronized(memoryCache) { memoryCache.put(key, decoded) }
       decoded
     }
 
@@ -193,15 +206,21 @@ class CoverArtArchiveRepository(
 
   suspend fun clearCache() =
     withContext(Dispatchers.IO) {
-      memoryCache.evictAll()
-      missingCache.clear()
+      synchronized(memoryCache) { memoryCache.evictAll() }
+      missingUntil.clear()
       cacheDir.listFiles()?.forEach { runCatching { it.delete() } }
     }
+
+  private sealed interface DownloadOutcome {
+    data class Saved(val file: File) : DownloadOutcome
+    data object NotFound : DownloadOutcome
+    data object TransientError : DownloadOutcome
+  }
 
   private suspend fun downloadTo(
     url: String,
     target: File,
-  ): File? =
+  ): DownloadOutcome =
     try {
       val request =
         Request
@@ -212,18 +231,34 @@ class CoverArtArchiveRepository(
           .get()
           .build()
       client.newCall(request).awaitResponse().use { response ->
+        if (response.code == 404 || response.code == 410) {
+          return DownloadOutcome.NotFound
+        }
         if (!response.isSuccessful) {
           Log.d(TAG, "CAA HTTP ${response.code} for $url")
-          return null
+          return DownloadOutcome.TransientError
         }
         val body = response.body
-        if (body.contentLength() > MAX_IMAGE_BYTES) return null
-        val bytes = body.bytes()
-        if (bytes.isEmpty() || bytes.size > MAX_IMAGE_BYTES) return null
+        if (body.contentLength() > MAX_IMAGE_BYTES) return DownloadOutcome.TransientError
+        val bytes =
+          body.byteStream().use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            var total = 0L
+            while (true) {
+              val read = input.read(buf)
+              if (read == -1) break
+              total += read
+              if (total > MAX_IMAGE_BYTES) return DownloadOutcome.TransientError
+              out.write(buf, 0, read)
+            }
+            out.toByteArray()
+          }
+        if (bytes.isEmpty()) return DownloadOutcome.TransientError
         // Verify it decodes as a real image before writing.
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return DownloadOutcome.TransientError
 
         val tmp = File(target.parentFile, "${target.name}.tmp")
         tmp.writeBytes(bytes)
@@ -231,14 +266,25 @@ class CoverArtArchiveRepository(
           target.delete()
           tmp.renameTo(target)
         }
-        target
+        DownloadOutcome.Saved(target)
       }
     } catch (cancelled: CancellationException) {
       throw cancelled
     } catch (error: Exception) {
       Log.d(TAG, "CAA download failed: ${error.javaClass.simpleName}")
-      null
+      DownloadOutcome.TransientError
     }
+
+  private fun trimDiskCacheIfNeeded() {
+    val files = cacheDir.listFiles()?.filter { it.isFile && it.name.endsWith(".img") } ?: return
+    var total = files.sumOf { it.length() }
+    if (total <= MAX_DISK_CACHE_BYTES) return
+    for (oldest in files.sortedBy { it.lastModified() }) {
+      if (total <= (MAX_DISK_CACHE_BYTES * 3L) / 4L) break
+      val len = oldest.length()
+      if (oldest.delete()) total -= len
+    }
+  }
 
   private fun fileForId(id: String): File {
     val hash =

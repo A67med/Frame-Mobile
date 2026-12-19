@@ -152,7 +152,10 @@ fun SubtitleSettingsTypographyCard(
       val isItalic by PlaybackSession.propBoolean["sub-italic"].collectAsState()
       val mpvJustify by PlaybackSession.propString["sub-justify"].collectAsState()
       val justify by remember {
-        derivedStateOf { SubtitleJustification.entries.first { it.value == mpvJustify } }
+        derivedStateOf {
+          SubtitleJustification.entries.firstOrNull { it.value == mpvJustify }
+            ?: SubtitleJustification.Auto
+        }
       }
       val font by PlaybackSession.propString["sub-font"].collectAsState()
       val fontSize by PlaybackSession.propInt["sub-font-size"].collectAsState()
@@ -288,12 +291,13 @@ fun SubtitleSettingsTypographyCard(
         }
       }
       PanelConnectedTile(index = 2, itemCount = tileCount) {
+        val resolvedFontSize = fontSize ?: preferences.fontSize.get()
         SliderItem(
           label = stringResource(R.string.player_sheets_sub_typography_font_size),
           max = 100,
           min = 1,
-          value = fontSize ?: preferences.fontSize.get(),
-          valueText = fontSize.toString(),
+          value = resolvedFontSize,
+          valueText = resolvedFontSize.toString(),
           onChange = {
             preferences.fontSize.set(it)
             PlaybackSession.setPropertyInt("sub-font-size", it)

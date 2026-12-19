@@ -43,7 +43,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.ui.theme.AppMotion
-import kotlinx.coroutines.delay
 
 /** Which style to use when player controls appear/disappear. */
 enum class ControlsAnimationStyle(
@@ -110,33 +109,22 @@ fun buildControlsEnterH(
 
     style == ControlsAnimationStyle.Cinematic ->
       scaleIn(
-        spring(
-          dampingRatio = AppMotion.Spatial.Expressive.dampingRatio,
-          stiffness = AppMotion.Spatial.Expressive.stiffness,
-        ),
-        initialScale = 0.94f,
+        tween(durationMillis = enterMs, easing = LinearOutSlowInEasing),
+        initialScale = 0.96f,
       ) +
-        fadeIn(
-          spring(
-            dampingRatio = AppMotion.Spatial.Expressive.dampingRatio,
-            stiffness = AppMotion.Spatial.Expressive.stiffness,
-          ),
-        )
+        fadeIn(tween(durationMillis = enterMs, easing = LinearOutSlowInEasing))
 
     style == ControlsAnimationStyle.FluidExpand ->
       scaleIn(
-        spring(
-          dampingRatio = Spring.DampingRatioLowBouncy,
-          stiffness = AppMotion.Spatial.Expressive.stiffness,
-        ),
-        initialScale = 0.88f,
-      ) + fadeIn(spring(stiffness = AppMotion.Spatial.Expressive.stiffness))
+        tween(durationMillis = enterMs, easing = LinearOutSlowInEasing),
+        initialScale = 0.92f,
+      ) + fadeIn(tween(durationMillis = enterMs, easing = LinearOutSlowInEasing))
 
     style == ControlsAnimationStyle.SpringBounce ->
       slideInHorizontally(
-        spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = 380f),
+        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 700f),
         offsetX,
-      ) + fadeIn(spring(stiffness = AppMotion.Spatial.Snappy.stiffness))
+      ) + fadeIn(tween(durationMillis = enterMs, easing = LinearOutSlowInEasing))
 
     !reduceMotion ->
       slideInHorizontally(
@@ -164,42 +152,23 @@ fun buildControlsExitH(
 
     style == ControlsAnimationStyle.Cinematic ->
       scaleOut(
-        spring(
-          dampingRatio = AppMotion.Spatial.Expressive.dampingRatio,
-          stiffness = AppMotion.Spatial.Expressive.stiffness,
-        ),
-        targetScale = 0.94f,
+        tween(durationMillis = exitMs, easing = FastOutSlowInEasing),
+        targetScale = 0.96f,
       ) +
-        fadeOut(
-          spring(
-            dampingRatio = AppMotion.Spatial.Expressive.dampingRatio,
-            stiffness = AppMotion.Spatial.Expressive.stiffness,
-          ),
-        )
+        fadeOut(tween(durationMillis = exitMs, easing = FastOutSlowInEasing))
 
     style == ControlsAnimationStyle.FluidExpand ->
       scaleOut(
-        spring(
-          dampingRatio = AppMotion.Spatial.Expressive.dampingRatio,
-          stiffness = AppMotion.Spatial.Expressive.stiffness,
-        ),
-        targetScale = 0.88f,
-      ) + fadeOut(spring(stiffness = AppMotion.Spatial.Expressive.stiffness))
+        tween(durationMillis = exitMs, easing = FastOutSlowInEasing),
+        targetScale = 0.92f,
+      ) + fadeOut(tween(durationMillis = exitMs, easing = FastOutSlowInEasing))
 
     style == ControlsAnimationStyle.SpringBounce ->
       slideOutHorizontally(
-        spring(
-          dampingRatio = AppMotion.Spatial.Standard.dampingRatio,
-          stiffness = AppMotion.Spatial.Standard.stiffness,
-        ),
+        tween(durationMillis = exitMs, easing = FastOutSlowInEasing),
         offsetX,
       ) +
-        fadeOut(
-          spring(
-            dampingRatio = AppMotion.Spatial.Standard.dampingRatio,
-            stiffness = AppMotion.Spatial.Standard.stiffness,
-          ),
-        )
+        fadeOut(tween(durationMillis = exitMs, easing = FastOutSlowInEasing))
 
     !reduceMotion ->
       slideOutHorizontally(
@@ -232,33 +201,22 @@ fun buildControlsEnterV(
 
     style == ControlsAnimationStyle.Cinematic ->
       scaleIn(
-        spring(
-          dampingRatio = AppMotion.Spatial.Expressive.dampingRatio,
-          stiffness = AppMotion.Spatial.Expressive.stiffness,
-        ),
-        initialScale = 0.94f,
+        tween(durationMillis = enterMs, easing = LinearOutSlowInEasing),
+        initialScale = 0.96f,
       ) +
-        fadeIn(
-          spring(
-            dampingRatio = AppMotion.Spatial.Expressive.dampingRatio,
-            stiffness = AppMotion.Spatial.Expressive.stiffness,
-          ),
-        )
+        fadeIn(tween(durationMillis = enterMs, easing = LinearOutSlowInEasing))
 
     style == ControlsAnimationStyle.FluidExpand ->
       scaleIn(
-        spring(
-          dampingRatio = Spring.DampingRatioLowBouncy,
-          stiffness = AppMotion.Spatial.Expressive.stiffness,
-        ),
-        initialScale = 0.88f,
-      ) + fadeIn(spring(stiffness = AppMotion.Spatial.Expressive.stiffness))
+        tween(durationMillis = enterMs, easing = LinearOutSlowInEasing),
+        initialScale = 0.92f,
+      ) + fadeIn(tween(durationMillis = enterMs, easing = LinearOutSlowInEasing))
 
     style == ControlsAnimationStyle.SpringBounce ->
       slideInVertically(
-        spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = 380f),
+        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 700f),
         offsetY,
-      ) + fadeIn(spring(stiffness = AppMotion.Spatial.Snappy.stiffness))
+      ) + fadeIn(tween(durationMillis = enterMs, easing = LinearOutSlowInEasing))
 
     !reduceMotion ->
       slideInVertically(
@@ -286,42 +244,23 @@ fun buildControlsExitV(
 
     style == ControlsAnimationStyle.Cinematic ->
       scaleOut(
-        spring(
-          dampingRatio = AppMotion.Spatial.Expressive.dampingRatio,
-          stiffness = AppMotion.Spatial.Expressive.stiffness,
-        ),
-        targetScale = 0.94f,
+        tween(durationMillis = exitMs, easing = FastOutSlowInEasing),
+        targetScale = 0.96f,
       ) +
-        fadeOut(
-          spring(
-            dampingRatio = AppMotion.Spatial.Expressive.dampingRatio,
-            stiffness = AppMotion.Spatial.Expressive.stiffness,
-          ),
-        )
+        fadeOut(tween(durationMillis = exitMs, easing = FastOutSlowInEasing))
 
     style == ControlsAnimationStyle.FluidExpand ->
       scaleOut(
-        spring(
-          dampingRatio = AppMotion.Spatial.Expressive.dampingRatio,
-          stiffness = AppMotion.Spatial.Expressive.stiffness,
-        ),
-        targetScale = 0.88f,
-      ) + fadeOut(spring(stiffness = AppMotion.Spatial.Expressive.stiffness))
+        tween(durationMillis = exitMs, easing = FastOutSlowInEasing),
+        targetScale = 0.92f,
+      ) + fadeOut(tween(durationMillis = exitMs, easing = FastOutSlowInEasing))
 
     style == ControlsAnimationStyle.SpringBounce ->
       slideOutVertically(
-        spring(
-          dampingRatio = AppMotion.Spatial.Standard.dampingRatio,
-          stiffness = AppMotion.Spatial.Standard.stiffness,
-        ),
+        tween(durationMillis = exitMs, easing = FastOutSlowInEasing),
         offsetY,
       ) +
-        fadeOut(
-          spring(
-            dampingRatio = AppMotion.Spatial.Standard.dampingRatio,
-            stiffness = AppMotion.Spatial.Standard.stiffness,
-          ),
-        )
+        fadeOut(tween(durationMillis = exitMs, easing = FastOutSlowInEasing))
 
     !reduceMotion ->
       slideOutVertically(
@@ -350,22 +289,15 @@ fun VideoOpenAnimationOverlay(
   speedMultiplier: Float,
   animationState: VideoOpenAnimationState,
 ) {
-  if (style == VideoOpenAnimation.Default || style == VideoOpenAnimation.None) return
+  if (style == VideoOpenAnimation.Default || style == VideoOpenAnimation.None || AppMotion.playerReducedMotion()) return
 
-  val durationMs = (400 * speedMultiplier).toInt().coerceAtLeast(100)
-  val holdMs = (120 * speedMultiplier).toInt().coerceAtLeast(50)
+  val durationMs = (220 * speedMultiplier).toInt().coerceIn(80, 320)
 
   key(animationState.loadToken) {
     var overlayVisible by remember { mutableStateOf(true) }
 
     LaunchedEffect(animationState.isWaitingForVideo) {
-      if (animationState.isWaitingForVideo) {
-        overlayVisible = true
-        return@LaunchedEffect
-      }
-
-      delay(holdMs.toLong())
-      overlayVisible = false
+      overlayVisible = animationState.isWaitingForVideo
     }
 
     when (style) {
@@ -373,10 +305,7 @@ fun VideoOpenAnimationOverlay(
         AnimatedVisibility(
           visible = overlayVisible,
           enter = EnterTransition.None,
-          exit =
-            fadeOut(
-              spring(dampingRatio = AppMotion.Effect.Alpha.dampingRatio, stiffness = AppMotion.Effect.Alpha.stiffness),
-            ),
+          exit = fadeOut(tween(durationMillis = durationMs, easing = FastOutSlowInEasing)),
         ) {
           Box(
             Modifier
@@ -392,18 +321,9 @@ fun VideoOpenAnimationOverlay(
           enter = EnterTransition.None,
           exit =
             scaleOut(
-              spring(
-                dampingRatio = AppMotion.Spatial.Expressive.dampingRatio,
-                stiffness = AppMotion.Spatial.Expressive.stiffness,
-              ),
-              targetScale = 1.18f,
-            ) +
-              fadeOut(
-                spring(
-                  dampingRatio = AppMotion.Effect.Alpha.dampingRatio,
-                  stiffness = AppMotion.Effect.Alpha.stiffness,
-                ),
-              ),
+              tween(durationMillis = durationMs, easing = FastOutSlowInEasing),
+              targetScale = 1.08f,
+            ) + fadeOut(tween(durationMillis = durationMs, easing = FastOutSlowInEasing)),
         ) {
           Box(
             Modifier
@@ -419,14 +339,8 @@ fun VideoOpenAnimationOverlay(
           enter = EnterTransition.None,
           exit =
             slideOutVertically(
-              spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 200f),
-            ) { -it } +
-              fadeOut(
-                spring(
-                  dampingRatio = AppMotion.Effect.Alpha.dampingRatio,
-                  stiffness = AppMotion.Effect.Alpha.stiffness,
-                ),
-              ),
+              tween(durationMillis = durationMs, easing = FastOutSlowInEasing),
+            ) { -it } + fadeOut(tween(durationMillis = durationMs, easing = FastOutSlowInEasing)),
         ) {
           Box(
             Modifier
@@ -439,25 +353,27 @@ fun VideoOpenAnimationOverlay(
       VideoOpenAnimation.CinemaBars -> {
         // Two black bars that hold while loading, then shrink away once the video is ready.
         val barHeight by animateDpAsState(
-          targetValue = if (overlayVisible) 110.dp else 0.dp,
-          animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = 180f),
+          targetValue = if (overlayVisible) 96.dp else 0.dp,
+          animationSpec = tween(durationMillis = durationMs, easing = FastOutSlowInEasing),
           label = "cinema_bars",
         )
-        Box(Modifier.fillMaxSize()) {
-          Box(
-            Modifier
-              .fillMaxWidth()
-              .height(barHeight)
-              .background(Color.Black)
-              .align(Alignment.TopCenter),
-          )
-          Box(
-            Modifier
-              .fillMaxWidth()
-              .height(barHeight)
-              .background(Color.Black)
-              .align(Alignment.BottomCenter),
-          )
+        if (overlayVisible || barHeight > 0.dp) {
+          Box(Modifier.fillMaxSize()) {
+            Box(
+              Modifier
+                .fillMaxWidth()
+                .height(barHeight)
+                .background(Color.Black)
+                .align(Alignment.TopCenter),
+            )
+            Box(
+              Modifier
+                .fillMaxWidth()
+                .height(barHeight)
+                .background(Color.Black)
+                .align(Alignment.BottomCenter),
+            )
+          }
         }
       }
     }

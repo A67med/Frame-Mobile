@@ -10,6 +10,8 @@
 package app.gyrolet.mpvrx.ui.player.controls.components.sheets
 
 import app.gyrolet.mpvrx.presentation.components.PlayerPanelTokens
+import app.gyrolet.mpvrx.presentation.components.PlayerSheetAction
+import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
@@ -127,6 +129,7 @@ fun OnlineSubtitleSearchSheet(
   selectedEpisode: app.gyrolet.mpvrx.repository.wyzie.WyzieEpisode? = null,
   onSelectEpisode: (app.gyrolet.mpvrx.repository.wyzie.WyzieEpisode) -> Unit = {},
   onClearMediaSelection: () -> Unit = {},
+  onReturn: (() -> Unit)? = null,
 ) {
   val items =
     remember(searchResults, isSearching, isOnlineSectionExpanded) {
@@ -150,7 +153,16 @@ fun OnlineSubtitleSearchSheet(
       list.toImmutableList()
     }
 
-  PlayerSheet(onDismissRequest) {
+  PlayerSheet(
+    title = stringResource(R.string.pref_subtitles_search_online),
+    leadingIcon = Icons.RoundedFilled.Search,
+    onDismissRequest = onDismissRequest,
+    actions = {
+      if (onReturn != null) {
+        PlayerSheetAction(Icons.RoundedFilled.ArrowBack, stringResource(R.string.btn_label_subtitles), onReturn)
+      }
+    },
+  ) {
     Column(modifier) {
       val keyboardController = LocalSoftwareKeyboardController.current
       val context = LocalContext.current
@@ -158,6 +170,8 @@ fun OnlineSubtitleSearchSheet(
       val mediaInfo = remember(mediaTitle) { MediaInfoParser.parse(mediaTitle) }
       var searchQuery by remember { mutableStateOf(mediaInfo.title) }
       val aiPreferences = koinInject<AiPreferences>()
+      val aiEnabled by aiPreferences.enabled.collectAsState()
+      val aiSubtitleFormat by aiPreferences.subtitleFormatWithAi.collectAsState()
       val aiService = koinInject<AiService>()
       val scope = rememberCoroutineScope()
       var isAiFormatting by remember { mutableStateOf(false) }
@@ -287,7 +301,7 @@ fun OnlineSubtitleSearchSheet(
                     Icon(Icons.RoundedFilled.Close, null)
                   }
                 }
-                if (aiPreferences.enabled.get() && aiPreferences.subtitleFormatWithAi.get()) {
+                if (aiEnabled && aiSubtitleFormat) {
                   if (isAiFormatting) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(4.dp))
@@ -297,9 +311,9 @@ fun OnlineSubtitleSearchSheet(
                     }
                   }
                 }
-                if (isSearching || isDownloading || isSearchingMedia) {
-                  CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-                  Spacer(Modifier.width(8.dp))
+                if (isDownloading || isSearchingMedia) {
+                  CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                  Spacer(Modifier.width(6.dp))
                 }
                 IconButton(onClick = { runSearch() }) {
                   Icon(Icons.RoundedFilled.Search, null, tint = MaterialTheme.colorScheme.primary)
@@ -442,6 +456,29 @@ fun OnlineSubtitleSearchSheet(
                     vertical = MaterialTheme.spacing.small,
                   ),
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+              )
+            }
+          }
+        }
+        if (!isSearching && !isSearchingMedia && searchResults.isEmpty()) {
+          item(key = "online_subtitles_empty") {
+            Column(
+              modifier =
+                Modifier
+                  .fillMaxWidth()
+                  .padding(horizontal = 20.dp, vertical = 28.dp),
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              Text(
+                text = "No subtitles found",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+              Text(
+                text = "Try a shorter title or search without year/release tags.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
             }
           }

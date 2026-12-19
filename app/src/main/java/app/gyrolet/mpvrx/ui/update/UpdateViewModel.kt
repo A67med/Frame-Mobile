@@ -125,7 +125,7 @@ class UpdateViewModel(
           UpdateWork.recordAutoCheckSuccess(app, nowMs)
           if (busy()) return@launch
           if (plan != null) {
-            val file = updateManager.getApkFile(plan.release)
+            val file = updateManager.getApkFile(plan)
             ensureActive()
             val ready = file != null
             if (!manual) {
@@ -254,7 +254,9 @@ class UpdateViewModel(
     selectionJob =
       viewModelScope.launch {
         try {
-          val file = updateManager.getApkFile(release)
+          val file =
+            state.plan?.let { updateManager.getApkFile(it) }
+              ?: updateManager.getApkFile(release)
           ensureActive()
           if (file == null) {
             _uiState.update { it.copy(readyToInstall = false, downloadError = true) }
@@ -281,8 +283,13 @@ class UpdateViewModel(
   fun dismiss() {
     if (busy()) return
     val current = _uiState.value
-    if (current.release != null && !current.readyToInstall && !current.awaitingApproval && !current.fallbackRequired) {
-      UpdateWork.recordDismissedUpdate(getApplication(), current.release.tagName)
+    val app = getApplication<Application>()
+    if (current.release != null && !current.readyToInstall && !current.awaitingApproval) {
+      UpdateWork.recordDismissedUpdate(app, current.release.tagName)
+    }
+    val persistedStage = UpdateWork.state(app).value.stage
+    if (persistedStage in setOf(UpdateStage.CANCELLED, UpdateStage.FAILED, UpdateStage.FALLBACK_REQUIRED)) {
+      UpdateWork.update(app) { UpdateTaskState() }
     }
     stopChecking()
     _uiState.update { it.copy(visible = false, checking = false, selecting = false) }
@@ -302,9 +309,23 @@ class UpdateViewModel(
     }
     val release = task.release ?: return
     val resolvedAsset = task.plan?.fullAsset ?: updateManager.selectUpdateAsset(release)
+    val shouldAutoShow =
+      !task.automatic &&
+        task.stage in
+        setOf(
+          UpdateStage.QUEUED,
+          UpdateStage.DOWNLOADING,
+          UpdateStage.PREPARING,
+          UpdateStage.VERIFYING,
+          UpdateStage.INSTALLING,
+          UpdateStage.APPROVAL,
+          UpdateStage.READY,
+          UpdateStage.PERMISSION,
+          UpdateStage.FALLBACK_REQUIRED,
+        )
     _uiState.update { current ->
       current.copy(
-        visible = current.visible || !task.automatic,
+        visible = current.visible || shouldAutoShow,
         release = release,
         asset = resolvedAsset,
         plan = task.plan ?: current.plan,

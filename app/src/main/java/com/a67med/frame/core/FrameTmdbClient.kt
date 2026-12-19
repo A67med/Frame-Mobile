@@ -352,10 +352,10 @@ class FrameTmdbClient(
     val path = stored?.payloadJson?.takeIf(pathFormat::matches) ?: run {
       if (preferences.offlineModeOnly.get()) return@withContext null
       // Wikidata's individual claims API avoids pulling the full film entity with all translations.
-      fun identifiers(property: String): Set<String> {
+      suspend fun identifiers(property: String): Set<String> {
         val url = "https://www.wikidata.org/w/api.php?action=wbgetclaims&format=json&entity=$wikidataId&property=$property"
         val req = Request.Builder().url(url).header("User-Agent", "Frame Android (github.com/A67med/Frame-Mobile)").build()
-        return httpClient.newCall(req).execute().use { response ->
+        return httpClient.newCall(req).awaitResponse().use { response ->
           if (!response.isSuccessful) throw IOException("Film identifiers unavailable")
           val claims = org.json.JSONObject(response.body.string()).optJSONObject("claims")?.optJSONArray(property)
           buildSet {
@@ -401,29 +401,42 @@ class FrameTmdbClient(
   ): Result<TmdbSeasonDetail> = cachedDetail("tv/$seriesId/season/$seasonNumber")
 
   suspend fun getPersonDetails(personId: Int): Result<TmdbPersonDetail> =
-    get(
+    cachedDetail(
       "person/$personId",
       mapOf("append_to_response" to "combined_credits,external_ids"),
     )
 
   suspend fun getMovieReleaseDates(movieId: Int): Result<TmdbReleaseDatesEnvelope> =
-    get("movie/$movieId/release_dates")
+    cachedDetail("movie/$movieId/release_dates")
 
   suspend fun getWatchProviders(
     mediaType: String,
     tmdbId: Int,
   ): Result<TmdbWatchProvidersResponse> = get("$mediaType/$tmdbId/watch/providers")
 
-  private suspend inline fun <reified T> cachedDetail(path: String, params: Map<String, String> = emptyMap()): Result<T> {
+  private suspend inline fun <reified T> cachedDetail(
+    path: String,
+    params: Map<String, String> = emptyMap(),
+    forceRefresh: Boolean = false,
+  ): Result<T> {
     val key = "detail:${preferences.tmdbLanguage.get()}:$path"
+    val now = System.currentTimeMillis()
+    val freshSince = now - DETAIL_FRESH_TTL_MS
+    if (!forceRefresh) {
+      val fresh = cache.get(key)?.takeIf { it.updatedAt >= freshSince }
+      if (fresh != null) {
+        val decoded = runCatching { json.decodeFromString<T>(fresh.payloadJson) }
+        if (decoded.isSuccess) return decoded
+      }
+    }
     val result = get<T>(path, params)
     kotlinx.coroutines.currentCoroutineContext().ensureActive()
-    val now = System.currentTimeMillis()
-    val since = now - 30L * 24 * 60 * 60 * 1000
+    val fetchedAt = System.currentTimeMillis()
+    val since = fetchedAt - 30L * 24 * 60 * 60 * 1000
     if (result.isSuccess) {
       val value = result.getOrThrow()
       runCatching {
-        cache.put(com.a67med.frame.data.RadarCacheEntity(key, json.encodeToString(value), now))
+        cache.put(com.a67med.frame.data.RadarCacheEntity(key, json.encodeToString(value), fetchedAt))
         cache.prune(since)
         cache.trimDetails()
       }
@@ -502,6 +515,7 @@ class FrameTmdbClient(
   companion object {
     private const val BASE_URL = "https://api.themoviedb.org/3"
     private const val MAX_CONCURRENT_REQUESTS = 6
+    private const val DETAIL_FRESH_TTL_MS = 30L * 60L * 1000L
 
     fun posterUrl(
       path: String?,

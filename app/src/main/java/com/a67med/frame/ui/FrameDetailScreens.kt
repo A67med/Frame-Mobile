@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -68,6 +69,7 @@ import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -135,12 +137,16 @@ data class FrameMovieDetailScreen(
     var localMedia by remember { mutableStateOf<LibraryMediaEntity?>(null) }
     var tmdbDetail by remember { mutableStateOf<TmdbMovieDetail?>(null) }
     var isLoading by remember { mutableStateOf(true) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var reloadKey by remember { mutableIntStateOf(0) }
+    var isRefreshing by remember { mutableStateOf(false) }
     var showMatchDialog by remember { mutableStateOf(false) }
 
     val resolvedTmdbId = tmdbId ?: localMedia?.tmdbId
 
-    LaunchedEffect(tmdbId, localMediaId) {
+    LaunchedEffect(tmdbId, localMediaId, reloadKey) {
       isLoading = true
+      loadError = null
       localMedia =
         when {
           localMediaId != null -> libraryDao.getMediaById(localMediaId)
@@ -149,7 +155,10 @@ data class FrameMovieDetailScreen(
         }
       val idToLoad = tmdbId ?: localMedia?.tmdbId
       if (idToLoad != null) {
-        tmdbDetail = tmdbClient.getMovieDetails(idToLoad).getOrNull()
+        tmdbClient
+          .getMovieDetails(idToLoad)
+          .onSuccess { tmdbDetail = it }
+          .onFailure { err -> if (localMedia == null) loadError = err.message ?: "Unable to load movie details" }
       }
       isLoading = false
     }
@@ -167,12 +176,19 @@ data class FrameMovieDetailScreen(
     val posterPath = tmdbDetail?.posterPath ?: localMedia?.posterPath
     val backdropPath = tmdbDetail?.backdropPath ?: localMedia?.backdropPath
     val releaseDate = tmdbDetail?.releaseDate ?: localMedia?.releaseDate
-    val parsedDate = CairoTime.parseReleaseDate(releaseDate)
+    val parsedDate = remember(releaseDate) { CairoTime.parseReleaseDate(releaseDate) }
     val runtime = tmdbDetail?.runtime ?: localMedia?.runtimeMinutes
     val rating = tmdbDetail?.voteAverage?.takeIf { it > 0 } ?: localMedia?.voteAverage ?: 0.0
     val genres =
-      tmdbDetail?.genres?.map { it.name }
-        ?: localMedia?.genresCsv?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+      remember(tmdbDetail, localMedia?.genresCsv) {
+        tmdbDetail?.genres?.map { it.name }
+          ?: localMedia?.genresCsv?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+      }
+    val progress =
+      remember(watchHistory, localMedia?.documentUri) {
+        val uri = localMedia?.documentUri ?: return@remember null
+        watchHistory.firstOrNull { it.documentUri == uri }
+      }
     val cast = remember(tmdbDetail, localMedia?.castJson) {
       tmdbDetail?.credits?.cast?.take(15)
         ?: localMedia?.castJson?.let { raw ->
@@ -204,11 +220,31 @@ data class FrameMovieDetailScreen(
         )
       },
     ) { padding ->
+      when {
+        isLoading && localMedia == null && tmdbDetail == null -> {
+          Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+          }
+        }
+        !isLoading && localMedia == null && tmdbDetail == null -> {
+          Column(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+          ) {
+            FrameEmptyState(
+              title = "Movie details unavailable",
+              message = loadError ?: "Check your connection or TMDB settings and try again.",
+            )
+            OutlinedButton(onClick = { reloadKey++ }) { Text("Retry") }
+          }
+        }
+        else -> {
       LazyColumn(
         modifier = Modifier.fillMaxSize().padding(padding),
         contentPadding = PaddingValues(bottom = 40.dp),
       ) {
-        item {
+        item(key = "movie_hero", contentType = "hero") {
           Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
             FrameAsyncImage(
               url = FrameTmdbClient.backdropUrl(backdropPath, "w780") ?: FrameTmdbClient.posterUrl(posterPath, "w500"),
@@ -271,20 +307,28 @@ data class FrameMovieDetailScreen(
           }
         }
 
-        item {
+        item(key = "movie_body", contentType = "body") {
           Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val playable = localMedia
-            val progress = watchHistory.firstOrNull { it.documentUri == playable?.documentUri }
             if (playable != null) {
+              val hasResume = progress?.posterProgress() != null
               Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 Button(
-                  onClick = { scope.launch { libraryManager.launchPlayback(context, playable) } },
+                  onClick = {
+                    scope.launch {
+                      if (hasResume && progress != null) {
+                        libraryManager.launchHistory(context, progress)
+                      } else {
+                        libraryManager.launchPlayback(context, playable)
+                      }
+                    }
+                  },
                   enabled = playable.available,
                   modifier = Modifier.weight(1f),
                 ) {
                   Icon(Icons.RoundedFilled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
                   Spacer(Modifier.width(6.dp))
-                  Text(if (!playable.available) "Unavailable" else if (progress?.posterProgress() != null) "Resume" else "Play")
+                  Text(if (!playable.available) "Unavailable" else if (hasResume) "Resume" else "Play")
                 }
                 FilledTonalButton(onClick = { showMatchDialog = true }) {
                   Text("Match")
@@ -301,13 +345,25 @@ data class FrameMovieDetailScreen(
                   Text(if (progress?.watched == true) "Mark unwatched" else "Mark watched")
                 }
                 OutlinedButton(
+                  enabled = !isRefreshing,
                   onClick = {
                     scope.launch {
-                      libraryManager.refreshMetadata(playable.id).onSuccess { localMedia = it }
+                      isRefreshing = true
+                      libraryManager
+                        .refreshMetadata(playable.id)
+                        .onSuccess {
+                          localMedia = it
+                          reloadKey++
+                        }.onFailure { err ->
+                          android.widget.Toast
+                            .makeText(context, err.message ?: "Could not refresh metadata", android.widget.Toast.LENGTH_SHORT)
+                            .show()
+                        }
+                      isRefreshing = false
                     }
                   },
                 ) {
-                  Text("Refresh")
+                  Text(if (isRefreshing) "Refreshing…" else "Refresh")
                 }
               }
             }
@@ -425,6 +481,8 @@ data class FrameMovieDetailScreen(
           }
         }
       }
+        }
+      }
     }
 
     val mediaToMatch = localMedia
@@ -486,16 +544,52 @@ data class FrameSeriesDetailScreen(
     }
     val offlineSeries = cachedSeries.firstOrNull { it.tmdbId == seriesTmdbId }
     var tvDetail by remember { mutableStateOf<TmdbTvDetail?>(null) }
+    var isLoading by remember { mutableStateOf(seriesTmdbId != null) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var reloadKey by remember { mutableIntStateOf(0) }
     var matchTarget by remember { mutableStateOf<LibraryMediaEntity?>(null) }
 
-    LaunchedEffect(seriesTmdbId) {
+    LaunchedEffect(seriesTmdbId, reloadKey) {
       if (seriesTmdbId != null) {
-        tvDetail = tmdbClient.getTvDetails(seriesTmdbId).getOrNull()
+        isLoading = true
+        loadError = null
+        tmdbClient
+          .getTvDetails(seriesTmdbId)
+          .onSuccess { tvDetail = it }
+          .onFailure { err -> if (filteredLocal.isEmpty() && offlineSeries == null) loadError = err.message ?: "Unable to load series details" }
+        isLoading = false
+      } else {
+        isLoading = false
       }
     }
 
     val title = tvDetail?.name?.ifBlank { null } ?: offlineSeries?.title ?: localSeriesTitle ?: filteredLocal.firstOrNull()?.title ?: "TV Series"
-    val seasons = remember(filteredLocal) { filteredLocal.groupBy { it.seasonNumber } }
+    val seasons =
+      remember(filteredLocal) {
+        filteredLocal
+          .groupBy { it.seasonNumber }
+          .entries
+          .sortedBy { (season, _) ->
+            when {
+              season == null -> Int.MAX_VALUE
+              season == 0 -> Int.MAX_VALUE - 1
+              else -> season
+            }
+          }
+      }
+    val orderedAvailable =
+      remember(seasons) {
+        seasons.flatMap { (_, eps) -> eps.filter { it.available } }
+      }
+    val primaryEpisode =
+      remember(orderedAvailable, byUri) {
+        orderedAvailable
+          .filter { byUri[it.documentUri]?.posterProgress() != null }
+          .maxByOrNull { byUri[it.documentUri]?.lastWatchedAt ?: 0L }
+          ?: orderedAvailable.firstOrNull { byUri[it.documentUri]?.watched != true }
+          ?: orderedAvailable.firstOrNull()
+      }
+    val primaryEpisodeProgress = primaryEpisode?.let { byUri[it.documentUri] }
 
     Scaffold(
       topBar = {
@@ -510,11 +604,33 @@ data class FrameSeriesDetailScreen(
         )
       },
     ) { padding ->
+      when {
+        isLoading && filteredLocal.isEmpty() && offlineSeries == null && tvDetail == null -> {
+          Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+          }
+        }
+        !isLoading && filteredLocal.isEmpty() && offlineSeries == null && tvDetail == null -> {
+          Column(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+          ) {
+            FrameEmptyState(
+              title = "Series details unavailable",
+              message = loadError ?: "Check your connection or TMDB settings and try again.",
+            )
+            if (seriesTmdbId != null) {
+              OutlinedButton(onClick = { reloadKey++ }) { Text("Retry") }
+            }
+          }
+        }
+        else -> {
       LazyColumn(
         modifier = Modifier.fillMaxSize().padding(padding),
         contentPadding = PaddingValues(bottom = 40.dp),
       ) {
-        item {
+        item(key = "series_hero", contentType = "hero") {
           Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
             FrameAsyncImage(
               localUri = filteredLocal.firstOrNull()?.documentUri,
@@ -529,10 +645,19 @@ data class FrameSeriesDetailScreen(
                   .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))),
             )
             Column(modifier = Modifier.align(Alignment.BottomStart).padding(16.dp)) {
-              Text(title, style = MaterialTheme.typography.headlineMedium, fontFamily = app.gyrolet.mpvrx.ui.theme.fontFamilyForText(title), fontWeight = FontWeight.SemiBold)
+              Text(
+                title,
+                style = MaterialTheme.typography.headlineMedium,
+                fontFamily = app.gyrolet.mpvrx.ui.theme.fontFamilyForText(title),
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+              )
               val meta =
                 buildList {
                   (tvDetail?.firstAirDate ?: offlineSeries?.firstAirDate)?.take(4)?.let { add(it) }
+                  val vote = tvDetail?.voteAverage?.takeIf { it > 0.1 }
+                  if (vote != null) add("★ ${String.format(Locale.US, "%.1f", vote)}")
                   if (filteredLocal.isNotEmpty()) add("${filteredLocal.count { it.available }} local")
                 }
               if (meta.isNotEmpty()) {
@@ -542,19 +667,26 @@ data class FrameSeriesDetailScreen(
           }
         }
 
-        item {
+        item(key = "series_body", contentType = "body") {
           Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-              val firstPlayable = filteredLocal.firstOrNull { it.available }
-              if (firstPlayable != null) {
+              if (primaryEpisode != null) {
+                val resumingPrimary = primaryEpisodeProgress?.posterProgress() != null
                 Button(
                   onClick = {
-                    scope.launch { libraryManager.launchPlayback(context, firstPlayable) }
+                    scope.launch {
+                      if (resumingPrimary && primaryEpisodeProgress != null) {
+                        libraryManager.launchHistory(context, primaryEpisodeProgress)
+                      } else {
+                        libraryManager.launchPlayback(context, primaryEpisode)
+                      }
+                    }
                   },
                 ) {
                   Icon(Icons.RoundedFilled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
                   Spacer(Modifier.width(6.dp))
-                  Text("Play S%02dE%02d".format(firstPlayable.seasonNumber ?: 1, firstPlayable.episodeNumber ?: 1))
+                  val verb = if (resumingPrimary) "Resume" else "Play"
+                  Text("$verb S%02dE%02d".format(primaryEpisode.seasonNumber ?: 1, primaryEpisode.episodeNumber ?: 1))
                 }
               }
             }
@@ -567,10 +699,17 @@ data class FrameSeriesDetailScreen(
         }
 
         if (filteredLocal.isEmpty()) {
-          item { Text("No local episodes", modifier = Modifier.padding(16.dp)) }
+          item(key = "series_no_local", contentType = "empty") {
+            Text(
+              "No local episodes in your library",
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+          }
         }
         for ((season, episodes) in seasons) {
-          item(key = "season:$season") {
+          item(key = "season:$season", contentType = "season_header") {
             val label = when (season) {
               null -> "Episodes"
               0 -> "Specials"
@@ -578,7 +717,8 @@ data class FrameSeriesDetailScreen(
             }
             Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(16.dp))
           }
-          items(episodes, key = { it.id }) { ep ->
+          items(episodes, key = { it.id }, contentType = { "episode" }) { ep ->
+            val saved = byUri[ep.documentUri]
             Surface(
               shape = RoundedCornerShape(12.dp),
               color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -588,19 +728,31 @@ data class FrameSeriesDetailScreen(
                   .padding(horizontal = 16.dp, vertical = 5.dp)
                   .clip(RoundedCornerShape(12.dp))
                   .clickable {
-                    scope.launch { libraryManager.launchPlayback(context, ep) }
+                    scope.launch {
+                      if (saved?.posterProgress() != null) {
+                        libraryManager.launchHistory(context, saved)
+                      } else {
+                        libraryManager.launchPlayback(context, ep)
+                      }
+                    }
                   },
             ) {
               Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                   Text(
                     "S%02dE%02d%s".format(ep.seasonNumber ?: 1, ep.episodeNumber ?: 0, ep.episodeTitle?.let { " · $it" }.orEmpty()),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                   )
-                  val saved = byUri[ep.documentUri]
                   saved?.posterProgress()?.let { fraction ->
-                    androidx.compose.material3.LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth().height(3.dp))
+                    androidx.compose.material3.LinearProgressIndicator(
+                      progress = { fraction },
+                      modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape),
+                      color = com.a67med.frame.theme.FrameTheme.colors.progressActive,
+                      trackColor = com.a67med.frame.theme.FrameTheme.colors.progressTrack,
+                    )
                   }
                   Text(if (saved?.watched == true) "Watched · " + ep.fileName else ep.fileName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -612,11 +764,11 @@ data class FrameSeriesDetailScreen(
 
         val cast = tvDetail?.credits?.cast.orEmpty().take(12)
         if (cast.isNotEmpty()) {
-          item {
+          item(key = "series_cast", contentType = "cast") {
             Spacer(Modifier.height(12.dp))
             FrameSectionHeader(title = "Series Cast")
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-              items(cast, key = { it.id }) { member ->
+              itemsIndexed(cast, key = { index, member -> "${member.id}_${member.character}_$index" }) { _, member ->
                 Column(
                   horizontalAlignment = Alignment.CenterHorizontally,
                   modifier =
@@ -637,6 +789,8 @@ data class FrameSeriesDetailScreen(
               }
             }
           }
+        }
+      }
         }
       }
     }
@@ -879,6 +1033,14 @@ object FrameSearchScreen : Screen {
                     inner()
                   }
                 })
+              if (query.isNotEmpty()) {
+                Icon(
+                  Icons.RoundedFilled.Close,
+                  contentDescription = "Clear search",
+                  modifier = Modifier.size(18.dp).clip(CircleShape).clickable { query = "" },
+                  tint = colors.onSurfaceVariant,
+                )
+              }
             }
           }
         }
@@ -888,7 +1050,16 @@ object FrameSearchScreen : Screen {
         modifier = Modifier.fillMaxSize().padding(padding),
         contentPadding = PaddingValues(bottom = 32.dp),
       ) {
-        if (searchFailed) item { Text("Online search unavailable", Modifier.padding(20.dp)) }
+        if (searchFailed) {
+          item {
+            Text(
+              "Online search unavailable",
+              Modifier.padding(20.dp),
+              color = MaterialTheme.colorScheme.error,
+              style = MaterialTheme.typography.bodyMedium,
+            )
+          }
+        }
         if (query.trim().length >= 2 && !searchFailed && !isSearching && localHits.isEmpty() && onlineHits.isEmpty()) {
           item { Text("No matching titles", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }

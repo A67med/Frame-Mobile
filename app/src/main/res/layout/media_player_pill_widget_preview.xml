@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/media_widget_pill_height"
+        android:layout_gravity="center_vertical"
+        android:background="@drawable/media_widget_pill_background"
+        android:clipToOutline="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="8dp"
+            android:paddingEnd="10dp">
+
+            <ImageView
+                android:layout_width="@dimen/media_widget_pill_art"
+                android:layout_height="@dimen/media_widget_pill_art"
+                android:background="@drawable/media_widget_pill_art_frame"
+                android:contentDescription="@null"
+                android:padding="2dp"
+                android:scaleType="centerCrop"
+                android:src="@drawable/media_widget_pill_art_placeholder" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="2dp"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/inter_variable"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:text="Midnight City · M83"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/media_widget_pill_button"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageButton
+                        android:layout_width="@dimen/media_widget_pill_button"
+                        android:layout_height="@dimen/media_widget_pill_button"
+                        android:background="@drawable/media_widget_control_background_dark"
+                        android:contentDescription="@null"
+                        android:padding="8dp"
+                        android:src="@drawable/media_widget_pill_heart"
+                        android:tint="#FFFFFFFF" />
+
+                    <FrameLayout
+                        android:layout_width="0dp"
+                        android:layout_height="1dp"
+                        android:layout_weight="1" />
+
+                    <ImageButton
+                        android:layout_width="@dimen/media_widget_pill_button"
+                        android:layout_height="@dimen/media_widget_pill_button"
+                        android:background="@drawable/media_widget_control_background_dark"
+                        android:contentDescription="@null"
+                        android:padding="7dp"
+                        android:src="@drawable/media_widget_previous"
+                        android:tint="#FFFFFFFF" />
+
+                    <FrameLayout
+                        android:layout_width="0dp"
+                        android:layout_height="1dp"
+                        android:layout_weight="1" />
+
+                    <ImageButton
+                        android:layout_width="@dimen/media_widget_pill_button"
+                        android:layout_height="@dimen/media_widget_pill_button"
+                        android:background="@drawable/media_widget_control_background_dark"
+                        android:contentDescription="@null"
+                        android:padding="7dp"
+                        android:src="@drawable/media_widget_pause"
+                        android:tint="#F3AE69" />
+
+                    <FrameLayout
+                        android:layout_width="0dp"
+                        android:layout_height="1dp"
+                        android:layout_weight="1" />
+
+                    <ImageButton
+                        android:layout_width="@dimen/media_widget_pill_button"
+                        android:layout_height="@dimen/media_widget_pill_button"
+                        android:background="@drawable/media_widget_control_background_dark"
+                        android:contentDescription="@null"
+                        android:padding="7dp"
+                        android:src="@drawable/media_widget_next"
+                        android:tint="#FFFFFFFF" />
+
+                    <FrameLayout
+                        android:layout_width="0dp"
+                        android:layout_height="1dp"
+                        android:layout_weight="1" />
+
+                    <ImageButton
+                        android:layout_width="@dimen/media_widget_pill_button"
+                        android:layout_height="@dimen/media_widget_pill_button"
+                        android:background="@drawable/media_widget_control_background_dark"
+                        android:contentDescription="@null"
+                        android:padding="7dp"
+                        android:src="@drawable/media_widget_pill_shuffle"
+                        android:tint="#F3AE69" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+</FrameLayout>

@@ -50,6 +50,12 @@ jobs:
       - name: Determine release tag
         run: |
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          EXPECTED_VERSION="${TAG#v}"
+          GRADLE_VERSION="$(sed -n 's/.*stableVersionName.*?: "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)"
+          if [ "$GRADLE_VERSION" != "$EXPECTED_VERSION" ]; then
+            echo "app/build.gradle.kts stableVersionName ('$GRADLE_VERSION') != release tag ('$EXPECTED_VERSION')" >&2
+            exit 1
+          fi
           if git rev-parse --verify "refs/tags/$TAG" >/dev/null 2>&1; then
             test "$(git rev-list -1 "refs/tags/$TAG")" = "$GITHUB_SHA"
           fi
@@ -153,12 +159,44 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view "$TAG" --json isDraft > "$RUNNER_TEMP/existing.json"; then
+          python3 - "$TAG" "$RUNNER_TEMP/release-assets/update-manifest.json" "$RUNNER_TEMP/release-notes.md" <<'PY'
+          import json, re, sys
+          from pathlib import Path
+
+          tag, manifest_path, notes_path = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3])
+          version = tag.lstrip("v")
+          changelog = Path("CHANGELOG.md").read_text(encoding="utf-8") if Path("CHANGELOG.md").is_file() else ""
+          match = re.search(rf"^## {re.escape(version)}[^\n]*\n(.*?)(?=^## |\Z)", changelog, flags=re.M | re.S)
+          section = match.group(1).strip() if match else ""
+          manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+          artifact = manifest["artifacts"][0]
+          full_mb = artifact["size"] / (1024 * 1024)
+          lines = []
+          if section:
+              lines.append(section)
+              lines.append("")
+          lines.append("### Smart Updates")
+          lines.append(f"- Full signed APK (`{artifact['apkName']}`): {full_mb:.2f} MB")
+          for patch in artifact.get("patches", []):
+              patch_mb = patch["patchSize"] / (1024 * 1024)
+              savings = round((1.0 - patch["patchSize"] / float(artifact["size"])) * 100.0)
+              lines.append(f"- Direct delta from `v{patch['sourceVersionName']}`: {patch_mb:.2f} MB (~{savings}% smaller)")
+          notes_path.write_text("\n".join(lines).strip() + "\n", encoding="utf-8")
+          PY
+
+          if gh release view "$TAG" --json isDraft,assets > "$RUNNER_TEMP/existing.json"; then
             jq -e '.isDraft == true' "$RUNNER_TEMP/existing.json"
+            for existing_asset in $(jq -r '.assets[].name' "$RUNNER_TEMP/existing.json"); do
+              if [ ! -f "$RUNNER_TEMP/release-assets/$existing_asset" ]; then
+                gh release delete-asset "$TAG" "$existing_asset" --yes
+              fi
+            done
             gh release upload "$TAG" "$RUNNER_TEMP/release-assets/"* --clobber
+            gh release edit "$TAG" --title "Frame Mobile $TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
           else
             gh release create "$TAG" --draft --target "$GITHUB_SHA" \
-              --title "Frame Mobile $TAG" --generate-notes "$RUNNER_TEMP/release-assets/"*
+              --title "Frame Mobile $TAG" --notes-file "$RUNNER_TEMP/release-notes.md" \
+              "$RUNNER_TEMP/release-assets/"*
           fi
 
       - name: Verify every uploaded file against its staged size and SHA-256

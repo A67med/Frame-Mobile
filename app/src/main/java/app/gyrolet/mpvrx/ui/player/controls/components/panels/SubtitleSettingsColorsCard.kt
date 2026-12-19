@@ -44,6 +44,7 @@ import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.preferences.SubtitlesPreferences
 import app.gyrolet.mpvrx.preferences.preference.Preference
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
+import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.preferences.preference.deleteAndGet
 import app.gyrolet.mpvrx.presentation.components.ExpandableCard
 import app.gyrolet.mpvrx.presentation.components.SliderItem
@@ -290,13 +291,7 @@ fun AssOverrideWarningBanner(
     activeSubTrack?.codec?.contains("ass", ignoreCase = true) == true ||
       activeSubTrack?.codec?.contains("ssa", ignoreCase = true) == true
 
-  var overrideAssSubs by remember {
-    mutableStateOf(preferences.overrideAssSubs.get())
-  }
-
-  LaunchedEffect(preferences.overrideAssSubs.get()) {
-    overrideAssSubs = preferences.overrideAssSubs.get()
-  }
+  val overrideAssSubs by preferences.overrideAssSubs.collectAsState()
 
   if (isActiveSubAss && !overrideAssSubs) {
     androidx.compose.material3.Card(
@@ -337,7 +332,6 @@ fun AssOverrideWarningBanner(
             enabled = overrideEnabled,
             onClick = {
               preferences.overrideAssSubs.set(true)
-              overrideAssSubs = true
               applySubtitleLayout(PlaybackSession.getPropertyInt("sub-pos") ?: preferences.subPos.get(), true)
             },
             contentPadding =

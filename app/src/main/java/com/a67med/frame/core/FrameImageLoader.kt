@@ -6,16 +6,21 @@
 
 package com.a67med.frame.core
 
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.os.Build
 import android.util.Size
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.core.net.toUri
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
+import app.gyrolet.mpvrx.ui.theme.AppMotion
 import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -32,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import app.gyrolet.mpvrx.network.awaitResponse
@@ -75,12 +81,20 @@ object FrameImageCache {
       ): Int = (value.allocationByteCount / 1024).coerceAtLeast(1)
     }
 
-  fun trimMemory() {
+  fun trimMemory(level: Int = ComponentCallbacks2.TRIM_MEMORY_COMPLETE) {
     // Composed cells and widgets may still own the bitmap. Never recycle it on eviction.
-    memoryCache.evictAll()
+    when {
+      level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ||
+        level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> memoryCache.evictAll()
+      level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
+        level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE -> memoryCache.trimToSize(budgetKiB / 2)
+    }
   }
 
   private fun cached(key: String) = memoryCache.get(key)?.takeUnless { it.isRecycled }
+
+  fun peek(url: String?, localUri: String? = null): Bitmap? =
+    url?.let(::cached) ?: localUri?.let { cached("still:$it") }
 
   private val localDecoders = Semaphore(2)
 
@@ -94,9 +108,7 @@ object FrameImageCache {
         cached(key)?.let { return@withPermit it }
         val bitmap = extractStill(app, uri)
         currentCoroutineContext().ensureActive()
-        synchronized(diskLock) {
-          if (revision == generation.get()) bitmap?.also { memoryCache.put(key, it) } else null
-        }
+        if (revision == generation.get()) bitmap?.also { memoryCache.put(key, it) } else null
       }
     }
   }
@@ -226,26 +238,36 @@ fun FrameAsyncImage(
   val httpClient = koinInject<OkHttpClient>()
   val framePrefs = koinInject<FramePreferences>()
   val offline by framePrefs.offlineModeOnly.collectAsState()
-  var bitmap by remember(url, localUri, offline) { mutableStateOf<Bitmap?>(null) }
+  val initialBitmap = remember(url, localUri, offline) { FrameImageCache.peek(url, localUri) }
+  var bitmap by remember(url, localUri, offline) { mutableStateOf(initialBitmap) }
+  val reduceMotion = AppMotion.shouldReduceMotion()
 
   LaunchedEffect(url, localUri, offline) {
+    if (bitmap != null) return@LaunchedEffect
     val result = url?.let { FrameImageCache.load(context, httpClient, it, offline) }
       ?: localUri?.let { FrameImageCache.localStill(context, it) }
     currentCoroutineContext().ensureActive()
     bitmap = result
   }
 
+  val current = bitmap
+  val imageBitmap = remember(current) { current?.takeUnless { it.isRecycled }?.asImageBitmap() }
+  val imageAlpha by animateFloatAsState(
+    targetValue = if (imageBitmap != null) 1f else 0f,
+    animationSpec = if (initialBitmap != null || reduceMotion) snap() else tween(150),
+    label = "frame_image_alpha",
+  )
+
   Box(
     modifier = modifier.background(placeholderColor),
     contentAlignment = Alignment.Center,
   ) {
-    val current = bitmap
-    if (current != null && !current.isRecycled) {
+    if (imageBitmap != null) {
       Image(
-        bitmap = current.asImageBitmap(),
+        bitmap = imageBitmap,
         contentDescription = contentDescription,
         contentScale = contentScale,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = imageAlpha },
       )
     } else {
       placeholderContent?.invoke()

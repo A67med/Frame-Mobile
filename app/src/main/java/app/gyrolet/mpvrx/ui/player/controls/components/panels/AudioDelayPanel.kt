@@ -50,7 +50,7 @@ fun AudioDelayPanel(
         PlaybackSession.setPropertyDouble("audio-delay", delayInSeconds)
       },
       onApply = { preferences.defaultAudioDelay.set((delayFloat * 1000).roundToInt()) },
-      onReset = { PlaybackSession.setPropertyDouble("audio-delay", 0.0) },
+      onReset = { PlaybackSession.setPropertyDouble("audio-delay", preferences.defaultAudioDelay.get() / 1000.0) },
       delayType = DelayType.Audio,
     )
   }

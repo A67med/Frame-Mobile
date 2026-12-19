@@ -3,7 +3,8 @@
     android:id="@+id/widget_cw_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/frame_widget_card_bg">
+    android:background="@drawable/frame_widget_card_bg"
+    android:clipToOutline="true">
 
     <RelativeLayout
         android:id="@+id/widget_cw_content"
@@ -14,8 +15,14 @@
             android:id="@+id/widget_cw_backdrop"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:scaleType="centerCrop"
-            android:contentDescription="@string/frame_widget_continue_watching_name" />
+            android:contentDescription="@string/frame_widget_continue_watching_name"
+            android:scaleType="centerCrop" />
+
+        <ImageView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:src="@drawable/frame_widget_scrim" />
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -33,8 +40,8 @@
                 <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
                     android:layout_marginEnd="10dp"
+                    android:layout_weight="1"
                     android:orientation="vertical">
 
                     <TextView
@@ -44,7 +51,7 @@
                         android:ellipsize="end"
                         android:maxLines="1"
                         android:textColor="#FFFFFF"
-                        android:textSize="16sp"
+                        android:textSize="15sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -54,7 +61,7 @@
                         android:layout_marginTop="2dp"
                         android:ellipsize="end"
                         android:maxLines="1"
-                        android:textColor="#B8B8B8"
+                        android:textColor="#C4CCD6"
                         android:textSize="12sp" />
                 </LinearLayout>
 
@@ -63,17 +70,17 @@
                     android:layout_width="wrap_content"
                     android:layout_height="34dp"
                     android:background="@drawable/frame_widget_pill_bg"
-                    android:gravity="center_vertical"
+                    android:gravity="center"
                     android:orientation="horizontal"
-                    android:paddingStart="12dp"
-                    android:paddingEnd="14dp">
+                    android:paddingStart="11dp"
+                    android:paddingEnd="12dp">
 
                     <ImageView
                         android:id="@+id/widget_cw_resume_icon"
                         android:layout_width="14dp"
                         android:layout_height="14dp"
-                        android:src="@drawable/ic_frame_widget_play"
-                        android:contentDescription="@null" />
+                        android:contentDescription="@string/frame_widget_resume"
+                        android:src="@drawable/ic_frame_widget_play" />
 
                     <TextView
                         android:id="@+id/widget_cw_resume_label"
@@ -95,8 +102,8 @@
                 android:layout_marginTop="10dp"
                 android:max="100"
                 android:progress="0"
-                android:progressTint="#FFFFFF"
-                android:progressBackgroundTint="#40FFFFFF" />
+                android:progressBackgroundTint="#40FFFFFF"
+                android:progressTint="#F3AE69" />
         </LinearLayout>
     </RelativeLayout>
 
@@ -125,7 +132,7 @@
             android:layout_marginTop="4dp"
             android:gravity="center"
             android:text="@string/frame_widget_empty_continue"
-            android:textColor="#929292"
+            android:textColor="#9AA4B2"
             android:textSize="12sp" />
     </LinearLayout>
 </FrameLayout>

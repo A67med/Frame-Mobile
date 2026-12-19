@@ -246,4 +246,63 @@ class SmartUpdateSelectorTest {
     )
     assertEquals(FallbackReason.SAVINGS_BELOW_THRESHOLD, plan.fallbackReason)
   }
+
+  @Test
+  fun preservesAuthenticatedTargetSha256OnFullFallbackAndSmartDelta() {
+    val fullWithoutGithubDigest = fullAsset.copy(digest = null)
+    val deltaPlan =
+      SmartUpdateSelector.selectPlan(
+        release = release.copy(assets = listOf(fullWithoutGithubDigest, patchAsset)),
+        fullAsset = fullWithoutGithubDigest,
+        manifestResult = manifest(),
+        installed = installed(),
+        patchEngineAvailable = true,
+        usableStorageBytes = 500_000_000L,
+        failedPatchShas = emptySet(),
+      )
+    assertEquals(UpdateDownloadMode.SMART_DELTA, deltaPlan.mode)
+    assertEquals(fullSha, deltaPlan.targetSha256)
+
+    val fullFallbackPlan =
+      SmartUpdateSelector.selectPlan(
+        release = release.copy(assets = listOf(fullWithoutGithubDigest, patchAsset)),
+        fullAsset = fullWithoutGithubDigest,
+        manifestResult = manifest(),
+        installed = installed(),
+        patchEngineAvailable = false,
+        usableStorageBytes = 500_000_000L,
+        failedPatchShas = emptySet(),
+      )
+    assertEquals(UpdateDownloadMode.FULL_APK, fullFallbackPlan.mode)
+    assertEquals(fullSha, fullFallbackPlan.targetSha256)
+  }
+
+  @Test
+  fun normalizesFailedPatchHashesCaseInsensitivelyAndRejectsMalformedPatchDigest() {
+    val upperFailed =
+      SmartUpdateSelector.selectPlan(
+        release = release,
+        fullAsset = fullAsset,
+        manifestResult = manifest(),
+        installed = installed(),
+        patchEngineAvailable = true,
+        usableStorageBytes = 500_000_000L,
+        failedPatchShas = setOf(patchShaV075.uppercase()),
+      )
+    assertEquals(FallbackReason.PREVIOUS_PATCH_FAILED, upperFailed.fallbackReason)
+
+    val malformedPatchAsset = patchAsset.copy(digest = "md5:not-a-sha256")
+    val rejectedMalformed =
+      SmartUpdateSelector.selectPlan(
+        release = release.copy(assets = listOf(fullAsset, malformedPatchAsset)),
+        fullAsset = fullAsset,
+        manifestResult = manifest(),
+        installed = installed(),
+        patchEngineAvailable = true,
+        usableStorageBytes = 500_000_000L,
+        failedPatchShas = emptySet(),
+      )
+    assertEquals(UpdateDownloadMode.FULL_APK, rejectedMalformed.mode)
+    assertEquals(FallbackReason.NO_COMPATIBLE_PATCH, rejectedMalformed.fallbackReason)
+  }
 }
