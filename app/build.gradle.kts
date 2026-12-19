@@ -49,7 +49,7 @@ val activeAbis =
 val isBundleBuild =
   gradle.startParameter.taskNames.any { it.substringAfterLast(':').startsWith("bundle") }
 val stableVersionCode = project.findProperty("versionCodeOverride")?.toString()?.toIntOrNull() ?: 14
-val stableVersionName = project.findProperty("versionNameOverride")?.toString()?.takeIf { it.isNotBlank() } ?: "0.8.2"
+val stableVersionName = project.findProperty("versionNameOverride")?.toString()?.takeIf { it.isNotBlank() } ?: "0.8.5"
 
 plugins {
   alias(libs.plugins.android.application)

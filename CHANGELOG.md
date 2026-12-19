@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.2
+## 0.8.5
 
 - **Smart Updates & Release Reliability:** Hardened differential APK updates and Full APK fallback across ABI-matched APK resolution, authenticated manifest SHA-256 verification on cached and fallback APKs, `minSdk` compatibility gating, captive-portal/HTTP-416 download recovery, deterministic vs. transient failed-patch tracking, `PackageInstaller` cancel/failure differentiation, persisted update-sheet dismissal state, and explicit `-SD-2m` step-memory bounds + header verification in release tooling and GitHub Actions.
 - **Widgets & Visual Previews:** Fixed the oversized **Continue Watching** widget by defaulting it to a sleek 1-row (`4×1`) compact card that expands seamlessly into a `4×2` cinematic hero when resized taller. Normalized sizing, outline clipping, responsive resize layouts, and contrast across all 6 video and music widgets (including Light Mode album art legibility, compact pill button layout, deduplicated Next Episode badges, and live Room progress on tap), and added dedicated visual picker previews (`previewLayout` and `previewImage`) for every widget.
