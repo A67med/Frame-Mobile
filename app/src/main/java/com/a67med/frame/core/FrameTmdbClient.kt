@@ -407,7 +407,7 @@ class FrameTmdbClient(
     )
 
   suspend fun getMovieReleaseDates(movieId: Int): Result<TmdbReleaseDatesEnvelope> =
-    cachedDetail("movie/$movieId/release_dates")
+    get("movie/$movieId/release_dates")
 
   suspend fun getWatchProviders(
     mediaType: String,
