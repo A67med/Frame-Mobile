@@ -11,6 +11,10 @@ class ReleaseTest {
   }
 
   @Test fun acceptsStableVersionsAndComparesNumerically() {
+    assertTrue(isValidStableVersion("v0.9.1"))
+    assertTrue(isValidStableVersion("0.8.5"))
+    assertFalse(isValidStableVersion("v0.9.1-rc1"))
+    assertFalse(isValidStableVersion("nightly"))
     assertTrue(isNewerStableVersion("v0.10.0", "0.3.0"))
     assertFalse(isNewerStableVersion("v0.3.0", "0.3.0"))
     assertFalse(isNewerStableVersion("v0.2.1", "0.3.0"))

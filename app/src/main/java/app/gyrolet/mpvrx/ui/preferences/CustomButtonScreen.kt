@@ -1003,7 +1003,7 @@ fun HorizontalDividerWithLabel(label: String) {
     Text(
       text = " $label ",
       style = MaterialTheme.typography.labelSmall,
-      color = MaterialTheme.colorScheme.outline,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     androidx.compose.material3.HorizontalDivider(
       modifier = Modifier.weight(1f),
@@ -1075,7 +1075,7 @@ fun LuaEditorEntryCard(
             if (hasCode) {
               MaterialTheme.colorScheme.primary
             } else {
-              MaterialTheme.colorScheme.outline
+              MaterialTheme.colorScheme.onSurfaceVariant
             },
         )
       }

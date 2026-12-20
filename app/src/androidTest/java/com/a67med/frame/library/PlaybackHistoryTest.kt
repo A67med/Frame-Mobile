@@ -172,7 +172,7 @@ class PlaybackHistoryTest {
       }
       val migrated =
         Room.databaseBuilder(context, FrameDatabase::class.java, name)
-          .addMigrations(FrameDatabase.MIGRATION_4_5, FrameDatabase.MIGRATION_5_6)
+          .addMigrations(FrameDatabase.MIGRATION_4_5, FrameDatabase.MIGRATION_5_6, FrameDatabase.MIGRATION_6_7)
           .build()
       try {
         assertEquals(12500L, migrated.watchHistoryDao().getProgress("direct:key")!!.positionMs)

@@ -124,7 +124,7 @@ fun LazyListScope.liquidGlassPreferences(
           values = LiquidGlassHighlightStyle.entries,
           valueToText = { AnnotatedString(highlightLabels.getValue(it)) },
           title = { Text(stringResource(R.string.pref_liquid_glass_highlight_style)) },
-          summary = { Text(highlightLabels.getValue(highlightStyle), color = MaterialTheme.colorScheme.outline) },
+          summary = { Text(highlightLabels.getValue(highlightStyle), color = MaterialTheme.colorScheme.onSurfaceVariant) },
           enabled = enabled,
           modifier = Modifier.settingsSearchTarget(R.string.pref_liquid_glass_highlight_style),
         )
@@ -191,7 +191,7 @@ private fun LiquidGlassSlider(
     summary = {
       Text(
         NumberFormat.getPercentInstance(locale).format(value),
-        color = MaterialTheme.colorScheme.outline,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
     },
     enabled = enabled,

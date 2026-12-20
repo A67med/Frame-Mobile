@@ -229,7 +229,7 @@ fun UpdateSheet(
 
       if (state.downloadError) {
         Text(
-          text = stringResource(R.string.update_download_failed),
+          text = state.fallbackMessage ?: stringResource(R.string.update_download_failed),
           color = frameColors.error,
           style = MaterialTheme.typography.bodySmall,
           modifier = Modifier.padding(bottom = 8.dp),

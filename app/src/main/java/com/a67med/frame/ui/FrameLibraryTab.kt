@@ -17,7 +17,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -33,7 +35,9 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -95,6 +99,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.theme.AppMotion
@@ -106,21 +111,31 @@ import app.gyrolet.mpvrx.ui.utils.NavigationBackHandler
 import app.gyrolet.mpvrx.ui.utils.navigateTo
 import app.gyrolet.mpvrx.ui.utils.rememberAppHaptics
 import com.a67med.frame.core.FrameAsyncImage
+import com.a67med.frame.core.FramePreferences
 import com.a67med.frame.core.FrameTmdbClient
 import com.a67med.frame.data.LibraryDao
 import com.a67med.frame.data.LibraryMediaEntity
+import com.a67med.frame.data.LocalMediaKind
+import com.a67med.frame.data.SeriesEntity
 import com.a67med.frame.data.WatchHistoryDao
+import com.a67med.frame.data.WatchProgressEntity
 import com.a67med.frame.library.DeleteMovieResult
 import com.a67med.frame.library.FramePlaybackSync
 import com.a67med.frame.library.SmartLibraryManager
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import com.a67med.frame.theme.FrameDialog
+import com.a67med.frame.theme.FrameRadius
+import com.a67med.frame.theme.FrameSwitch
+import com.a67med.frame.theme.FrameTheme
+import com.a67med.frame.widget.FrameVideoWidgetSelector
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -137,6 +152,8 @@ fun FrameLibraryTab(
   val libraryDao = koinInject<LibraryDao>()
   val watchHistoryDao = koinInject<WatchHistoryDao>()
   val libraryManager = koinInject<SmartLibraryManager>()
+  val framePrefs = koinInject<FramePreferences>()
+  val frameColors = FrameTheme.colors
 
   val folders by remember(libraryDao) { libraryDao.observeFolders() }.collectAsState(initial = emptyList())
   val series by remember(libraryDao) { libraryDao.observeAllSeries() }.collectAsState(initial = emptyList())
@@ -145,17 +162,32 @@ fun FrameLibraryTab(
   val scan = libraryManager.scanState.collectAsState()
   val scanning by remember(scan) { derivedStateOf { scan.value.isScanning } }
   val progressByUri = remember(history) { history.associateBy { it.documentUri } }
+  val progressByKey = remember(history) { history.associateBy { it.mediaKey } }
 
-  var sortMode by rememberSaveable { mutableStateOf(LibrarySort.RECENT) }
+  val viewModeRaw by framePrefs.libraryViewMode.collectAsState()
+  val sortCriterionRaw by framePrefs.librarySortCriterion.collectAsState()
+  val sortAscending by framePrefs.librarySortAscending.collectAsState()
+  val viewMode = remember(viewModeRaw) { LibraryViewMode.fromPref(viewModeRaw) }
+  val sortCriterion = remember(sortCriterionRaw) { LibrarySortCriterion.fromPref(sortCriterionRaw) }
+  val sortSpec = remember(sortCriterion, sortAscending) { LibrarySortSpec(sortCriterion, sortAscending) }
   var showUnmatchedOnly by rememberSaveable { mutableStateOf(false) }
 
-  val content by remember(libraryDao) {
+  val content by remember(libraryDao, watchHistoryDao) {
     combine(
       libraryDao.observeAvailableMedia(),
-      snapshotFlow { sortMode to showUnmatchedOnly },
-    ) { media, (sort, unmatched) ->
-      libraryContent(media, sort, unmatched)
-    }.flowOn(Dispatchers.Default)
+      libraryDao.observeAllSeries(),
+      watchHistoryDao.observeHistory(),
+      snapshotFlow { sortSpec to showUnmatchedOnly },
+    ) { media, allSeries, allHistory, (spec, unmatched) ->
+      libraryContent(
+        allMedia = media,
+        sortSpec = spec,
+        showUnmatchedOnly = unmatched,
+        seriesById = allSeries.associateBy { it.tmdbId },
+        progressByUri = allHistory.associateBy { it.documentUri },
+        progressByKey = allHistory.associateBy { it.mediaKey },
+      )
+    }.distinctUntilChanged().flowOn(Dispatchers.Default)
   }.collectAsState(initial = LibraryContent())
 
   val sync = koinInject<FramePlaybackSync>()
@@ -163,7 +195,7 @@ fun FrameLibraryTab(
   val snack = remember { SnackbarHostState() }
   var selected by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
   var confirmClear by rememberSaveable { mutableStateOf(false) }
-  var sortMenu by remember { mutableStateOf(false) }
+  var showSortSheet by rememberSaveable { mutableStateOf(false) }
   var showManageSheet by rememberSaveable { mutableStateOf(false) }
   var resumeChooserExpanded by rememberSaveable { mutableStateOf(false) }
   var pendingDeleteConfirm by remember { mutableStateOf<LibraryMediaEntity?>(null) }
@@ -176,11 +208,13 @@ fun FrameLibraryTab(
   val isPageActive = LocalNavigationPageActive.current
   val moviesGridState = rememberLazyGridState()
   val showsGridState = rememberLazyGridState()
+  val moviesListState = rememberLazyListState()
+  val showsListState = rememberLazyListState()
   val historyListState = rememberLazyListState()
   val activeCanScrollBackward =
     when (selectedSection) {
-      0 -> moviesGridState.canScrollBackward
-      1 -> showsGridState.canScrollBackward
+      0 -> if (viewMode == LibraryViewMode.GRID) moviesGridState.canScrollBackward else moviesListState.canScrollBackward
+      1 -> if (viewMode == LibraryViewMode.GRID) showsGridState.canScrollBackward else showsListState.canScrollBackward
       else -> historyListState.canScrollBackward
     }
   val fabScrollState =
@@ -427,8 +461,12 @@ fun FrameLibraryTab(
           )
         }
 
-        // Compact secondary control row (count + active filter reset + lightweight sort)
+        // Compact secondary control row (count + active filter reset + sort + direction + Grid/List toggle)
         if (selectedSection == 0 || selectedSection == 1) {
+          val activeCriteria =
+            if (selectedSection == 0) content.availableMovieCriteria else content.availableShowCriteria
+          val effectiveCriterion =
+            if (sortCriterion in activeCriteria) sortCriterion else LibrarySortCriterion.ADDED_DATE
           val itemCountLabel =
             if (selectedSection == 0) {
               val n = filteredMovies.size
@@ -438,7 +476,7 @@ fun FrameLibraryTab(
               "$n ${if (n == 1) "show" else "shows"}"
             }
           Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
           ) {
@@ -450,7 +488,7 @@ fun FrameLibraryTab(
               Text(
                 text = itemCountLabel,
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = frameColors.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
               )
@@ -458,7 +496,7 @@ fun FrameLibraryTab(
                 Surface(
                   onClick = { showUnmatchedOnly = false },
                   shape = CircleShape,
-                  color = MaterialTheme.colorScheme.primaryContainer,
+                  color = frameColors.accentContainer,
                 ) {
                   Row(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -468,13 +506,13 @@ fun FrameLibraryTab(
                     Text(
                       text = "Unmatched",
                       style = MaterialTheme.typography.labelSmall,
-                      color = MaterialTheme.colorScheme.onPrimaryContainer,
+                      color = frameColors.onAccentContainer,
                       fontWeight = FontWeight.Medium,
                     )
                     Icon(
                       imageVector = Icons.RoundedFilled.Close,
                       contentDescription = "Clear unmatched filter",
-                      tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                      tint = frameColors.onAccentContainer,
                       modifier = Modifier.size(13.dp),
                     )
                   }
@@ -482,43 +520,83 @@ fun FrameLibraryTab(
               }
             }
 
-            Box {
-              Row(
-                modifier =
-                  Modifier
-                    .clip(CircleShape)
-                    .clickable { sortMenu = true }
-                    .padding(horizontal = 8.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              // Sort criterion pill
+              Surface(
+                onClick = {
+                  haptics.tick()
+                  showSortSheet = true
+                },
+                shape = CircleShape,
+                color = frameColors.surfacePanel,
+                border = BorderStroke(1.dp, frameColors.borderSubtle),
               ) {
-                Icon(
-                  imageVector = Icons.RoundedFilled.SwapVert,
-                  contentDescription = "Sort library",
-                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                  modifier = Modifier.size(15.dp),
-                )
-                Text(
-                  text = sortMode.label,
-                  style = MaterialTheme.typography.labelMedium,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  maxLines = 1,
-                )
+                Row(
+                  modifier = Modifier.heightIn(min = 32.dp).padding(horizontal = 10.dp, vertical = 5.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                  Icon(
+                    imageVector = Icons.RoundedFilled.SwapVert,
+                    contentDescription = "Sort library",
+                    tint = frameColors.accent,
+                    modifier = Modifier.size(14.dp),
+                  )
+                  Text(
+                    text = effectiveCriterion.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = frameColors.textPrimary,
+                    maxLines = 1,
+                  )
+                }
               }
-              DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                LibrarySort.entries.forEach { mode ->
-                  DropdownMenuItem(
-                    text = {
-                      Text(
-                        mode.label,
-                        color = if (mode == sortMode) MaterialTheme.colorScheme.primary else Color.Unspecified,
-                        fontWeight = if (mode == sortMode) FontWeight.SemiBold else FontWeight.Normal,
-                      )
-                    },
-                    onClick = {
-                      sortMode = mode
-                      sortMenu = false
-                    },
+
+              // Sort direction toggle button
+              Surface(
+                onClick = {
+                  haptics.tick()
+                  framePrefs.librarySortAscending.set(!sortAscending)
+                },
+                shape = CircleShape,
+                color = frameColors.surfacePanel,
+                border = BorderStroke(1.dp, frameColors.borderSubtle),
+              ) {
+                Box(
+                  modifier = Modifier.size(32.dp),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Icon(
+                    imageVector = if (sortAscending) Icons.RoundedFilled.KeyboardArrowUp else Icons.RoundedFilled.KeyboardArrowDown,
+                    contentDescription = if (sortAscending) "Sort ascending, tap to reverse" else "Sort descending, tap to reverse",
+                    tint = frameColors.textPrimary,
+                    modifier = Modifier.size(18.dp),
+                  )
+                }
+              }
+
+              // Grid / List presentation toggle
+              Surface(
+                onClick = {
+                  haptics.tick()
+                  val next = if (viewMode == LibraryViewMode.GRID) LibraryViewMode.LIST else LibraryViewMode.GRID
+                  framePrefs.libraryViewMode.set(next.name)
+                },
+                shape = CircleShape,
+                color = frameColors.surfacePanel,
+                border = BorderStroke(1.dp, frameColors.borderSubtle),
+              ) {
+                Box(
+                  modifier = Modifier.size(32.dp),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Icon(
+                    imageVector = if (viewMode == LibraryViewMode.GRID) Icons.RoundedFilled.ViewList else Icons.RoundedFilled.GridView,
+                    contentDescription = if (viewMode == LibraryViewMode.GRID) "Switch to list view" else "Switch to grid view",
+                    tint = frameColors.textPrimary,
+                    modifier = Modifier.size(16.dp),
                   )
                 }
               }
@@ -550,7 +628,7 @@ fun FrameLibraryTab(
                 secondaryActionLabel = if (showUnmatchedOnly) null else "Open Single Video",
                 onSecondaryAction = if (showUnmatchedOnly) null else ({ openFileLauncher.launch(arrayOf("video/*")) }),
               )
-            } else {
+            } else if (viewMode == LibraryViewMode.GRID) {
               LazyVerticalGrid(
                 state = moviesGridState,
                 columns = GridCells.Adaptive(minSize = 104.dp),
@@ -559,14 +637,52 @@ fun FrameLibraryTab(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.fillMaxSize(),
               ) {
-                items(filteredMovies, key = { it.id }) { movie ->
-                  val entry = progressByUri[movie.documentUri]
+                items(filteredMovies, key = { it.id }, contentType = { "movie_grid" }) { movie ->
+                  val entry = progressByUri[movie.documentUri] ?: progressByKey[SmartLibraryManager.mediaKeyFor(movie)]
                   FrameLocalPosterCard(
                     media = movie,
                     progress = entry?.posterProgress(),
                     watched = entry?.watched == true,
                     sharedElementKey = "poster-movie-${movie.tmdbId ?: movie.id}",
                     onClick = { backStack.navigateTo(movie.detailsScreen()) },
+                    onHideFromLibrary = {
+                      scope.launch {
+                        if (libraryManager.hideMovie(movie.id)) {
+                          val action =
+                            snack.showSnackbar(
+                              message = "Hidden \"${movie.title}\" from Library",
+                              actionLabel = "Undo",
+                              withDismissAction = true,
+                              duration = androidx.compose.material3.SnackbarDuration.Long,
+                            )
+                          if (action == SnackbarResult.ActionPerformed) {
+                            libraryManager.unhideMovie(movie.id)
+                          }
+                        }
+                      }
+                    },
+                    onDeleteFromDevice = {
+                      if (!isDeletingMovie) pendingDeleteConfirm = movie
+                    },
+                  )
+                }
+              }
+            } else {
+              LazyColumn(
+                state = moviesListState,
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = listBottom),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxSize(),
+              ) {
+                items(filteredMovies, key = { it.id }, contentType = { "movie_list" }) { movie ->
+                  val entry = progressByUri[movie.documentUri] ?: progressByKey[SmartLibraryManager.mediaKeyFor(movie)]
+                  LibraryMovieListRow(
+                    movie = movie,
+                    progressEntry = entry,
+                    reduceMotion = reduceMotion,
+                    onClick = { backStack.navigateTo(movie.detailsScreen()) },
+                    onPlay = { scope.launch { libraryManager.launchPlayback(context, movie) } },
+                    onMarkWatched = { scope.launch { libraryManager.markWatched(movie) } },
                     onHideFromLibrary = {
                       scope.launch {
                         if (libraryManager.hideMovie(movie.id)) {
@@ -601,7 +717,7 @@ fun FrameLibraryTab(
                 primaryActionLabel = "Select Media Folder",
                 onPrimaryAction = { addFolderLauncher.launch(null) },
               )
-            } else {
+            } else if (viewMode == LibraryViewMode.GRID) {
               LazyVerticalGrid(
                 state = showsGridState,
                 columns = GridCells.Adaptive(minSize = 104.dp),
@@ -610,16 +726,50 @@ fun FrameLibraryTab(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.fillMaxSize(),
               ) {
-                items(groupedShows, key = { it.first }) { (key, head, eps) ->
+                items(groupedShows, key = { it.first }, contentType = { "show_grid" }) { (key, head, eps) ->
                   val seasonCount = eps.mapNotNull { it.seasonNumber }.distinct().size.coerceAtLeast(1)
-                  val allWatched = eps.isNotEmpty() && eps.all { progressByUri[it.documentUri]?.watched == true }
+                  val allWatched =
+                    eps.isNotEmpty() &&
+                      eps.all { (progressByUri[it.documentUri] ?: progressByKey[SmartLibraryManager.mediaKeyFor(it)])?.watched == true }
                   FrameLocalPosterCard(
                     media = head,
-                    progress = eps.firstNotNullOfOrNull { progressByUri[it.documentUri]?.posterProgress() },
+                    progress = eps.firstNotNullOfOrNull { (progressByUri[it.documentUri] ?: progressByKey[SmartLibraryManager.mediaKeyFor(it)])?.posterProgress() },
                     watched = allWatched,
                     title = seriesById[head.seriesTmdbId]?.title ?: head.title,
                     subtitle = "$seasonCount ${if (seasonCount == 1) "season" else "seasons"} · ${eps.size} ep",
                     posterPath = seriesById[head.seriesTmdbId]?.posterPath ?: head.posterPath,
+                    onClick = {
+                      backStack.navigateTo(
+                        FrameSeriesDetailScreen(
+                          seriesTmdbId = head.seriesTmdbId,
+                          localSeriesTitle = head.title,
+                          localSeriesKey = key,
+                        ),
+                      )
+                    },
+                  )
+                }
+              }
+            } else {
+              LazyColumn(
+                state = showsListState,
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = listBottom),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxSize(),
+              ) {
+                items(groupedShows, key = { it.first }, contentType = { "show_list" }) { (key, head, eps) ->
+                  val seriesEntity = seriesById[head.seriesTmdbId]
+                  val watchedEps =
+                    eps.count { (progressByUri[it.documentUri] ?: progressByKey[SmartLibraryManager.mediaKeyFor(it)])?.watched == true }
+                  val activeProgress =
+                    eps.firstNotNullOfOrNull { (progressByUri[it.documentUri] ?: progressByKey[SmartLibraryManager.mediaKeyFor(it)])?.posterProgress() }
+                  LibraryShowListRow(
+                    head = head,
+                    series = seriesEntity,
+                    episodes = eps,
+                    watchedEpisodeCount = watchedEps,
+                    activeEpisodeProgress = activeProgress,
+                    reduceMotion = reduceMotion,
                     onClick = {
                       backStack.navigateTo(
                         FrameSeriesDetailScreen(
@@ -848,6 +998,8 @@ fun FrameLibraryTab(
     ModalBottomSheet(
       onDismissRequest = { showManageSheet = false },
       sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+      containerColor = frameColors.surfaceSecondary,
+      contentColor = frameColors.textPrimary,
     ) {
       Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),
@@ -927,7 +1079,7 @@ fun FrameLibraryTab(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 }
-                Switch(checked = showUnmatchedOnly, onCheckedChange = null)
+                FrameSwitch(checked = showUnmatchedOnly, onCheckedChange = null)
               }
               if (showUnmatchedOnly) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
@@ -946,6 +1098,559 @@ fun FrameLibraryTab(
         }
       }
     }
+  }
+
+  if (showSortSheet) {
+    val criteria =
+      if (selectedSection == 0) content.availableMovieCriteria else content.availableShowCriteria
+    val activeCriterion = if (sortCriterion in criteria) sortCriterion else LibrarySortCriterion.ADDED_DATE
+    ModalBottomSheet(
+      onDismissRequest = { showSortSheet = false },
+      sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+      containerColor = frameColors.surfaceSecondary,
+      contentColor = frameColors.textPrimary,
+    ) {
+      Column(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            text = "Sort by",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = frameColors.textPrimary,
+          )
+          Surface(
+            onClick = {
+              haptics.tick()
+              framePrefs.librarySortAscending.set(!sortAscending)
+            },
+            shape = CircleShape,
+            color = frameColors.surfacePanel,
+            border = BorderStroke(1.dp, frameColors.borderSubtle),
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              Icon(
+                imageVector = if (sortAscending) Icons.RoundedFilled.KeyboardArrowUp else Icons.RoundedFilled.KeyboardArrowDown,
+                contentDescription = null,
+                tint = frameColors.accent,
+                modifier = Modifier.size(16.dp),
+              )
+              Text(
+                text = activeCriterion.directionLabel(sortAscending),
+                style = MaterialTheme.typography.labelMedium,
+                color = frameColors.textPrimary,
+              )
+            }
+          }
+        }
+
+        Surface(
+          shape = FrameRadius.PanelShape,
+          color = frameColors.surfacePanel,
+          border = BorderStroke(1.dp, frameColors.borderSubtle),
+        ) {
+          Column(modifier = Modifier.fillMaxWidth()) {
+            criteria.forEachIndexed { index, criterion ->
+              val isSelected = criterion == activeCriterion
+              if (index > 0) {
+                HorizontalDivider(color = frameColors.divider)
+              }
+              Row(
+                modifier =
+                  Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                      haptics.tick()
+                      if (isSelected) {
+                        framePrefs.librarySortAscending.set(!sortAscending)
+                      } else {
+                        framePrefs.librarySortCriterion.set(criterion.name)
+                        framePrefs.librarySortAscending.set(criterion.defaultAscending)
+                      }
+                      showSortSheet = false
+                    }.padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+              ) {
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = criterion.label,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isSelected) frameColors.accent else frameColors.textPrimary,
+                  )
+                  if (isSelected) {
+                    Text(
+                      text = criterion.directionLabel(sortAscending),
+                      style = MaterialTheme.typography.bodySmall,
+                      color = frameColors.textSecondary,
+                    )
+                  }
+                }
+                if (isSelected) {
+                  Icon(
+                    imageVector = Icons.RoundedFilled.Check,
+                    contentDescription = "Selected",
+                    tint = frameColors.accent,
+                    modifier = Modifier.size(18.dp),
+                  )
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun LibraryMovieListRow(
+  movie: LibraryMediaEntity,
+  progressEntry: WatchProgressEntity?,
+  reduceMotion: Boolean,
+  onClick: () -> Unit,
+  onPlay: () -> Unit,
+  onMarkWatched: () -> Unit,
+  onHideFromLibrary: () -> Unit,
+  onDeleteFromDevice: () -> Unit,
+) {
+  val frameColors = FrameTheme.colors
+  val manager = koinInject<SmartLibraryManager>()
+  val scope = rememberCoroutineScope()
+  val interaction = remember { MutableInteractionSource() }
+  var showMenu by remember { mutableStateOf(false) }
+  var showMatchDialog by remember { mutableStateOf(false) }
+
+  val progress = progressEntry?.posterProgress()
+  val watched = progressEntry?.watched == true
+  val remaining =
+    remember(progressEntry?.positionMs, progressEntry?.durationMs, watched) {
+      if (!watched && progressEntry != null && progress != null) {
+        FrameVideoWidgetSelector.formatRemainingTime(progressEntry.positionMs, progressEntry.durationMs)
+      } else {
+        ""
+      }
+    }
+  val ratingChip =
+    remember(movie.imdbRating, movie.voteAverage) {
+      movie.imdbRating?.takeIf { it > 0.0 }?.let { "IMDb ${String.format(Locale.US, "%.1f", it)}" }
+        ?: movie.voteAverage.takeIf { it > 0.1 }?.let { "★ ${String.format(Locale.US, "%.1f", it)}" }
+    }
+  val metaLine =
+    remember(movie.runtimeMinutes, movie.genresCsv) {
+      val runtime = HomeDashboardLogic.formatRuntimeShort(movie.runtimeMinutes)
+      val genres =
+        movie.genresCsv
+          .split(",")
+          .map { it.trim() }
+          .filter { it.isNotEmpty() }
+          .take(2)
+          .joinToString(" · ")
+          .takeIf { it.isNotEmpty() }
+      listOfNotNull(runtime, genres).joinToString(" · ")
+    }
+
+  Box(modifier = Modifier.fillMaxWidth()) {
+    Surface(
+      shape = FrameRadius.CardShape,
+      color = frameColors.surfacePanel,
+      border = BorderStroke(1.dp, frameColors.borderSubtle),
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .appPressFeedback(interaction, pressedScale = 0.985f, reduceMotion = reduceMotion)
+          .clip(FrameRadius.CardShape)
+          .combinedClickable(
+            interactionSource = interaction,
+            indication = null,
+            onClick = onClick,
+            onLongClick = { showMenu = true },
+            onLongClickLabel = "Media actions",
+          ),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top,
+      ) {
+        Box(
+          modifier =
+            Modifier
+              .width(66.dp)
+              .aspectRatio(2f / 3f)
+              .posterSharedElement("poster-movie-${movie.tmdbId ?: movie.id}")
+              .clip(RoundedCornerShape(8.dp))
+              .background(frameColors.surfaceSecondary),
+        ) {
+          FrameAsyncImage(
+            url = FrameTmdbClient.posterUrl(movie.posterPath, "w342"),
+            localUri = movie.documentUri,
+            contentDescription = movie.title,
+            modifier = Modifier.fillMaxSize(),
+            placeholderContent = { FrameMark(Modifier.size(22.dp)) },
+          )
+          if (watched) {
+            Box(
+              modifier =
+                Modifier
+                  .align(Alignment.TopEnd)
+                  .padding(4.dp)
+                  .size(18.dp)
+                  .clip(CircleShape)
+                  .background(frameColors.accent.copy(alpha = 0.94f)),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(Icons.RoundedFilled.Check, "Watched", Modifier.size(11.dp), tint = frameColors.onAccent)
+            }
+          }
+        }
+
+        Column(
+          modifier = Modifier.weight(1f),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          Text(
+            text = movie.title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = frameColors.textPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+          )
+
+          if (ratingChip != null || metaLine.isNotBlank()) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              if (ratingChip != null) {
+                Text(
+                  text = ratingChip,
+                  style = MaterialTheme.typography.labelSmall,
+                  fontWeight = FontWeight.SemiBold,
+                  color = frameColors.accent,
+                  maxLines = 1,
+                )
+              }
+              if (metaLine.isNotBlank()) {
+                Text(
+                  text = if (ratingChip != null) "· $metaLine" else metaLine,
+                  style = MaterialTheme.typography.labelSmall,
+                  color = frameColors.textSecondary,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
+            }
+          }
+
+          if (movie.overview.isNotBlank()) {
+            Text(
+              text = movie.overview,
+              style = MaterialTheme.typography.bodySmall,
+              color = frameColors.textSecondary,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+
+          if (progress != null) {
+            Column(
+              modifier = Modifier.padding(top = 4.dp),
+              verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+              LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape),
+                color = frameColors.progressActive,
+                trackColor = frameColors.progressTrack,
+              )
+              if (remaining.isNotBlank()) {
+                Text(
+                  text = remaining,
+                  style = MaterialTheme.typography.labelSmall,
+                  color = frameColors.textSecondary,
+                )
+              }
+            }
+          } else if (watched) {
+            Text(
+              text = "Watched",
+              style = MaterialTheme.typography.labelSmall,
+              fontWeight = FontWeight.Medium,
+              color = frameColors.accent,
+              modifier = Modifier.padding(top = 2.dp),
+            )
+          }
+        }
+      }
+    }
+
+    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+      DropdownMenuItem(
+        text = { Text("Play or resume") },
+        onClick = {
+          showMenu = false
+          onPlay()
+        },
+      )
+      DropdownMenuItem(
+        text = { Text("Correct metadata match") },
+        onClick = {
+          showMenu = false
+          showMatchDialog = true
+        },
+      )
+      DropdownMenuItem(
+        text = { Text("Mark as watched") },
+        onClick = {
+          showMenu = false
+          onMarkWatched()
+        },
+      )
+      DropdownMenuItem(
+        text = { Text("Hide from Library") },
+        onClick = {
+          showMenu = false
+          onHideFromLibrary()
+        },
+      )
+      DropdownMenuItem(
+        text = { Text("Delete from device", color = frameColors.error) },
+        onClick = {
+          showMenu = false
+          onDeleteFromDevice()
+        },
+      )
+    }
+  }
+
+  if (showMatchDialog) {
+    FrameManualMatchDialog(
+      media = movie,
+      onDismiss = { showMatchDialog = false },
+      onMatchSelected = { kind, id, season, episode ->
+        scope.launch { manager.manualMatchMedia(movie.id, kind, id, season, episode) }
+      },
+      onClearMatch = { scope.launch { manager.manualMatchMedia(movie.id, LocalMediaKind.UNMATCHED, 0) } },
+    )
+  }
+}
+
+@Composable
+private fun LibraryShowListRow(
+  head: LibraryMediaEntity,
+  series: SeriesEntity?,
+  episodes: List<LibraryMediaEntity>,
+  watchedEpisodeCount: Int,
+  activeEpisodeProgress: Float?,
+  reduceMotion: Boolean,
+  onClick: () -> Unit,
+) {
+  val frameColors = FrameTheme.colors
+  val manager = koinInject<SmartLibraryManager>()
+  val scope = rememberCoroutineScope()
+  val interaction = remember { MutableInteractionSource() }
+  var showMenu by remember { mutableStateOf(false) }
+  var showMatchDialog by remember { mutableStateOf(false) }
+
+  val title = series?.title?.takeIf(String::isNotBlank) ?: head.title
+  val posterPath = series?.posterPath ?: head.posterPath
+  val overview = series?.overview?.takeIf(String::isNotBlank) ?: head.overview
+  val seasonCount = episodes.mapNotNull { it.seasonNumber }.distinct().size.coerceAtLeast(1)
+  val allWatched = episodes.isNotEmpty() && watchedEpisodeCount == episodes.size
+  val ratingChip =
+    remember(series?.imdbRating, series?.voteAverage, head.imdbRating, head.voteAverage) {
+      val imdb = series?.imdbRating?.takeIf { it > 0.0 } ?: head.imdbRating?.takeIf { it > 0.0 }
+      val fallback = series?.voteAverage?.takeIf { it > 0.1 } ?: head.voteAverage.takeIf { it > 0.1 }
+      when {
+        imdb != null -> "IMDb ${String.format(Locale.US, "%.1f", imdb)}"
+        fallback != null -> "★ ${String.format(Locale.US, "%.1f", fallback)}"
+        else -> null
+      }
+    }
+  val genresText =
+    remember(series?.genresCsv, head.genresCsv) {
+      (series?.genresCsv?.takeIf(String::isNotBlank) ?: head.genresCsv)
+        .split(",")
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .take(2)
+        .joinToString(" · ")
+        .takeIf { it.isNotEmpty() }
+    }
+  val countsText =
+    "$seasonCount ${if (seasonCount == 1) "season" else "seasons"} · ${episodes.size} ${if (episodes.size == 1) "episode" else "episodes"}"
+
+  Box(modifier = Modifier.fillMaxWidth()) {
+    Surface(
+      shape = FrameRadius.CardShape,
+      color = frameColors.surfacePanel,
+      border = BorderStroke(1.dp, frameColors.borderSubtle),
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .appPressFeedback(interaction, pressedScale = 0.985f, reduceMotion = reduceMotion)
+          .clip(FrameRadius.CardShape)
+          .combinedClickable(
+            interactionSource = interaction,
+            indication = null,
+            onClick = onClick,
+            onLongClick = { showMenu = true },
+            onLongClickLabel = "Series actions",
+          ),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top,
+      ) {
+        Box(
+          modifier =
+            Modifier
+              .width(66.dp)
+              .aspectRatio(2f / 3f)
+              .clip(RoundedCornerShape(8.dp))
+              .background(frameColors.surfaceSecondary),
+        ) {
+          FrameAsyncImage(
+            url = FrameTmdbClient.posterUrl(posterPath, "w342"),
+            localUri = head.documentUri,
+            contentDescription = title,
+            modifier = Modifier.fillMaxSize(),
+            placeholderContent = { FrameMark(Modifier.size(22.dp)) },
+          )
+          if (allWatched) {
+            Box(
+              modifier =
+                Modifier
+                  .align(Alignment.TopEnd)
+                  .padding(4.dp)
+                  .size(18.dp)
+                  .clip(CircleShape)
+                  .background(frameColors.accent.copy(alpha = 0.94f)),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(Icons.RoundedFilled.Check, "All watched", Modifier.size(11.dp), tint = frameColors.onAccent)
+            }
+          }
+        }
+
+        Column(
+          modifier = Modifier.weight(1f),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = frameColors.textPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+          )
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            if (ratingChip != null) {
+              Text(
+                text = ratingChip,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = frameColors.accent,
+                maxLines = 1,
+              )
+            }
+            Text(
+              text = listOfNotNull(countsText, genresText).joinToString(" · ").let {
+                if (ratingChip != null) "· $it" else it
+              },
+              style = MaterialTheme.typography.labelSmall,
+              color = frameColors.textSecondary,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+          if (overview.isNotBlank()) {
+            Text(
+              text = overview,
+              style = MaterialTheme.typography.bodySmall,
+              color = frameColors.textSecondary,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+          if (watchedEpisodeCount > 0 || activeEpisodeProgress != null) {
+            val seriesProgress =
+              if (episodes.isNotEmpty()) {
+                ((watchedEpisodeCount.toFloat() + (activeEpisodeProgress ?: 0f)) / episodes.size.toFloat()).coerceIn(0f, 1f)
+              } else {
+                activeEpisodeProgress ?: 0f
+              }
+            Column(
+              modifier = Modifier.padding(top = 4.dp),
+              verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+              LinearProgressIndicator(
+                progress = { seriesProgress },
+                modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape),
+                color = frameColors.progressActive,
+                trackColor = frameColors.progressTrack,
+              )
+              Text(
+                text = if (allWatched) "All episodes watched" else "$watchedEpisodeCount of ${episodes.size} watched",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (allWatched) frameColors.accent else frameColors.textSecondary,
+              )
+            }
+          }
+        }
+      }
+    }
+
+    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+      DropdownMenuItem(
+        text = { Text("Open episodes") },
+        onClick = {
+          showMenu = false
+          onClick()
+        },
+      )
+      DropdownMenuItem(
+        text = { Text("Correct episode match") },
+        onClick = {
+          showMenu = false
+          showMatchDialog = true
+        },
+      )
+    }
+  }
+
+  if (showMatchDialog) {
+    FrameManualMatchDialog(
+      media = head,
+      onDismiss = { showMatchDialog = false },
+      onMatchSelected = { kind, id, season, episode ->
+        scope.launch { manager.manualMatchMedia(head.id, kind, id, season, episode) }
+      },
+      onClearMatch = { scope.launch { manager.manualMatchMedia(head.id, LocalMediaKind.UNMATCHED, 0) } },
+    )
   }
 }
 

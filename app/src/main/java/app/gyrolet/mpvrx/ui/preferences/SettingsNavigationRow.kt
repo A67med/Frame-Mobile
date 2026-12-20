@@ -43,6 +43,7 @@ import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.theme.animatedConnectedContainerColor
 import app.gyrolet.mpvrx.ui.theme.appPressFeedback
+import com.a67med.frame.theme.FrameTheme
 
 /**
  * Connected settings row that opens another screen or runs an action, in the style of the main
@@ -63,7 +64,7 @@ internal fun SettingsNavigationRow(
   busy: Boolean = false,
   showChevron: Boolean = true,
 ) {
-  val colors = MaterialTheme.colorScheme
+  val frameColors = FrameTheme.colors
   val interactive = enabled && !busy
   val interactionSource = remember { MutableInteractionSource() }
   val pressed by interactionSource.collectIsPressedAsState()
@@ -72,7 +73,8 @@ internal fun SettingsNavigationRow(
       selected = false,
       pressed = pressed,
       enabled = interactive,
-      containerColor = colors.surfaceContainerLow,
+      containerColor = frameColors.surfacePanel,
+      selectedContainerColor = frameColors.selectedCapsule,
     )
   Row(
     modifier =
@@ -96,8 +98,8 @@ internal fun SettingsNavigationRow(
     if (icon != null) {
       Surface(
         shape = MaterialTheme.shapes.largeIncreased,
-        color = colors.primaryContainer,
-        contentColor = colors.onPrimaryContainer,
+        color = frameColors.accentContainer,
+        contentColor = frameColors.onAccentContainer,
       ) {
         Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
           Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp))
@@ -113,7 +115,7 @@ internal fun SettingsNavigationRow(
         text = title,
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.SemiBold,
-        color = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = 0.38f),
+        color = if (enabled) frameColors.textPrimary else frameColors.textPrimary.copy(alpha = 0.56f),
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
       )
@@ -121,7 +123,7 @@ internal fun SettingsNavigationRow(
         Text(
           text = summary,
           style = MaterialTheme.typography.bodyMedium,
-          color = if (enabled) colors.onSurfaceVariant else colors.onSurfaceVariant.copy(alpha = 0.38f),
+          color = if (enabled) frameColors.textSecondary else frameColors.textSecondary.copy(alpha = 0.62f),
           maxLines = 3,
           overflow = TextOverflow.Ellipsis,
         )
@@ -130,7 +132,7 @@ internal fun SettingsNavigationRow(
     when {
       busy -> {
         Spacer(modifier = Modifier.width(12.dp))
-        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = frameColors.accent)
       }
       showChevron -> {
         Spacer(modifier = Modifier.width(8.dp))
@@ -138,7 +140,7 @@ internal fun SettingsNavigationRow(
           Icons.RoundedFilled.ChevronRight,
           contentDescription = null,
           modifier = Modifier.size(24.dp),
-          tint = colors.onSurfaceVariant,
+          tint = if (enabled) frameColors.textSecondary else frameColors.textSecondary.copy(alpha = 0.50f),
         )
       }
     }

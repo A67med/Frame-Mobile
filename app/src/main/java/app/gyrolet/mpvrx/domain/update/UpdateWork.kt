@@ -427,8 +427,15 @@ class UpdateDownloadWorker(
           }
           UpdateNotifications.status(context, UpdateStage.FALLBACK_REQUIRED)
           Result.failure()
-        } catch (_: InsufficientStorageException) {
-          UpdateWork.update(context) { it.copy(stage = UpdateStage.FAILED, downloadError = true) }
+        } catch (storageError: InsufficientStorageException) {
+          UpdateWork.update(context) {
+            it.copy(
+              stage = UpdateStage.FAILED,
+              downloadError = true,
+              fallbackReason = FallbackReason.INSUFFICIENT_STORAGE,
+              fallbackMessage = storageError.message ?: FallbackReason.INSUFFICIENT_STORAGE.userMessage,
+            )
+          }
           UpdateNotifications.status(context, UpdateStage.FAILED)
           Result.failure()
         } catch (_: Exception) {

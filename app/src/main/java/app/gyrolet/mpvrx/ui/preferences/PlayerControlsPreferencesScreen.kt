@@ -354,7 +354,7 @@ object PlayerControlsPreferencesScreen : ScrollableSettingsScreen {
                   summary = {
                     Text(
                       text = "${(playerButtonsBackgroundOpacity.coerceIn(0f, 1f) * 100).roundToInt()}%",
-                      color = MaterialTheme.colorScheme.outline,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   },
                 )
@@ -541,7 +541,7 @@ object PlayerControlsPreferencesScreen : ScrollableSettingsScreen {
         Text(
           stringResource(R.string.pref_none),
           style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.outline,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       } else {
         buttons.forEach { button ->

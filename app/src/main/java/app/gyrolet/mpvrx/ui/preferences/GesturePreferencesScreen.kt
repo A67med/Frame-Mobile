@@ -250,7 +250,7 @@ object GesturePreferencesScreen : ScrollableSettingsScreen {
                       }
                     Text(
                       stringResource(R.string.pref_swipe_sensitivity_summary, pct, level),
-                      color = MaterialTheme.colorScheme.outline,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   },
                   onSliderValueChange = { playerPreferences.horizontalSwipeSensitivity.set(it.toFixed(3)) },
@@ -276,7 +276,7 @@ object GesturePreferencesScreen : ScrollableSettingsScreen {
                       } else {
                         stringResource(R.string.pref_hold_speed_summary_format, holdSpeedSliderValue)
                       },
-                      color = MaterialTheme.colorScheme.outline,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   },
                   onSliderValueChange = {
@@ -344,7 +344,7 @@ object GesturePreferencesScreen : ScrollableSettingsScreen {
                         } else {
                           "${doubleTapSeekDuration}s"
                         },
-                      color = MaterialTheme.colorScheme.outline,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   },
                 )
@@ -407,7 +407,7 @@ object GesturePreferencesScreen : ScrollableSettingsScreen {
                   summary = {
                     Text(
                       text = stringResource(R.string.pref_double_tap_seek_area_width_summary, doubleTapSeekAreaWidth),
-                      color = MaterialTheme.colorScheme.outline,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   },
                 )
@@ -437,7 +437,7 @@ object GesturePreferencesScreen : ScrollableSettingsScreen {
                   summary = {
                     Text(
                       text = stringResource(leftDoubleTap.titleRes),
-                      color = MaterialTheme.colorScheme.outline,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   },
                 )
@@ -473,7 +473,7 @@ object GesturePreferencesScreen : ScrollableSettingsScreen {
                   summary = {
                     Text(
                       text = stringResource(centerDoubleTap.titleRes),
-                      color = MaterialTheme.colorScheme.outline,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   },
                 )
@@ -503,7 +503,7 @@ object GesturePreferencesScreen : ScrollableSettingsScreen {
                   summary = {
                     Text(
                       text = stringResource(rightDoubleTap.titleRes),
-                      color = MaterialTheme.colorScheme.outline,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   },
                 )
@@ -519,7 +519,7 @@ object GesturePreferencesScreen : ScrollableSettingsScreen {
                 summary = {
                   Text(
                     text = stringResource(R.string.pref_gesture_use_single_tap_for_left_summary),
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -538,7 +538,7 @@ object GesturePreferencesScreen : ScrollableSettingsScreen {
                 summary = {
                   Text(
                     text = stringResource(R.string.pref_gesture_use_single_tap_for_center_summary),
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -553,7 +553,7 @@ object GesturePreferencesScreen : ScrollableSettingsScreen {
                 summary = {
                   Text(
                     text = stringResource(R.string.pref_gesture_use_single_tap_for_right_summary),
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -570,7 +570,7 @@ object GesturePreferencesScreen : ScrollableSettingsScreen {
                 summary = {
                   Text(
                     text = stringResource(R.string.pref_gesture_center_vertical_subtitle_position_summary),
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -605,7 +605,7 @@ object GesturePreferencesScreen : ScrollableSettingsScreen {
 
                     Text(
                       text = annotatedString,
-                      color = MaterialTheme.colorScheme.outline,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   },
                 )
@@ -647,7 +647,7 @@ object GesturePreferencesScreen : ScrollableSettingsScreen {
                             mediaPreviousGesture.titleRes
                           },
                         ),
-                      color = MaterialTheme.colorScheme.outline,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   },
                 )
@@ -671,7 +671,7 @@ object GesturePreferencesScreen : ScrollableSettingsScreen {
                   summary = {
                     Text(
                       text = stringResource(mediaPlayGesture.titleRes),
-                      color = MaterialTheme.colorScheme.outline,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   },
                 )
@@ -703,7 +703,7 @@ object GesturePreferencesScreen : ScrollableSettingsScreen {
                             mediaNextGesture.titleRes
                           },
                         ),
-                      color = MaterialTheme.colorScheme.outline,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   },
                 )
@@ -739,7 +739,7 @@ object GesturePreferencesScreen : ScrollableSettingsScreen {
 
                     Text(
                       text = annotatedString,
-                      color = MaterialTheme.colorScheme.outline,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   },
                 )

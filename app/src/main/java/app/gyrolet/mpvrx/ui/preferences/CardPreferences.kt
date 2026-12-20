@@ -53,6 +53,7 @@ import app.gyrolet.mpvrx.ui.theme.ConnectedLayout
 import app.gyrolet.mpvrx.ui.theme.animatedConnectedContainerColorState
 import app.gyrolet.mpvrx.ui.theme.rememberConnectedShape
 import app.gyrolet.mpvrx.ui.theme.rememberLowEndDevice
+import com.a67med.frame.theme.FrameTheme
 
 /**
  * A connected Material 3 Expressive group for legacy Compose Preference rows.
@@ -82,7 +83,7 @@ fun PreferenceCard(
   modifier: Modifier = Modifier,
   content: @Composable ColumnScope.() -> Unit,
 ) {
-  val colors = MaterialTheme.colorScheme
+  val frameColors = FrameTheme.colors
   val spacingPx = with(LocalDensity.current) { AppConnectedShapeTokens.spacing.roundToPx() }
   var tileFrames by remember { mutableStateOf(emptyList<ConnectedPreferenceFrame>()) }
   val reduceMotion = AppMotion.shouldReduceMotion()
@@ -94,7 +95,8 @@ fun PreferenceCard(
       animatedConnectedContainerColorState(
         selected = frame.selected,
         pressed = frame.pressed,
-        containerColor = colors.surfaceContainerLow,
+        containerColor = frameColors.surfacePanel,
+        selectedContainerColor = frameColors.selectedCapsule,
         reduceMotion = reduceMotion || lowEnd,
       )
     }
@@ -229,11 +231,11 @@ fun ExpressivePreferenceTile(
   selected: Boolean = false,
   content: @Composable () -> Unit,
 ) {
-  val colors = MaterialTheme.colorScheme
+  val frameColors = FrameTheme.colors
   val containerColor by animateColorAsState(
     targetValue =
       playerGlassContainerColor(
-        if (selected) colors.secondaryContainer else colors.surfaceContainerLow,
+        if (selected) frameColors.selectedCapsule else frameColors.surfacePanel,
         selected = selected,
       ),
     animationSpec = AppMotion.spatial(AppMotion.Effect.Color, snap()),
@@ -274,7 +276,7 @@ fun ExpressivePreferenceItem(
   standalone: Boolean = false,
   content: @Composable () -> Unit,
 ) {
-  val colors = MaterialTheme.colorScheme
+  val frameColors = FrameTheme.colors
   val insideGroup = LocalInsidePreferenceCard.current
   val shape = if (insideGroup && !standalone) MaterialTheme.shapes.small else MaterialTheme.shapes.large
 
@@ -285,8 +287,8 @@ fun ExpressivePreferenceItem(
       playerGlassContainerColor(
         when {
           insideGroup -> androidx.compose.ui.graphics.Color.Transparent
-          selected -> colors.secondaryContainer
-          else -> colors.surfaceContainerLow
+          selected -> frameColors.selectedCapsule
+          else -> frameColors.surfacePanel
         },
         selected = selected,
       ),
@@ -320,7 +322,7 @@ fun PreferenceDivider(modifier: Modifier = Modifier) {
   } else {
     HorizontalDivider(
       modifier = modifier.padding(horizontal = 16.dp),
-      color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+      color = FrameTheme.colors.divider,
     )
   }
 }

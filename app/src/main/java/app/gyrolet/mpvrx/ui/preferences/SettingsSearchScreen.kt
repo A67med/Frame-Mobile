@@ -148,14 +148,14 @@ object SettingsSearchScreen : ScrollableSettingsScreen {
           placeholder = {
             Text(
               text = stringResource(R.string.settings_search_hint),
-              color = MaterialTheme.colorScheme.outline,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
           },
           leadingIcon = {
             Icon(
               imageVector = Icons.RoundedFilled.Search,
               contentDescription = null,
-              tint = MaterialTheme.colorScheme.outline,
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
           },
           trailingIcon = {
@@ -171,7 +171,7 @@ object SettingsSearchScreen : ScrollableSettingsScreen {
                     androidx.compose.ui.res.stringResource(
                       app.gyrolet.mpvrx.R.string.pref_clear_content_desc,
                     ),
-                  tint = MaterialTheme.colorScheme.outline,
+                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
               }
             }

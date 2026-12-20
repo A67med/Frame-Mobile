@@ -342,12 +342,12 @@ object SubtitlesPreferencesScreen : ScrollableSettingsScreen {
                     if (preferredLanguages.isNotBlank()) {
                       Text(
                         preferredLanguages,
-                        color = MaterialTheme.colorScheme.outline,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                       )
                     } else {
                       Text(
                         stringResource(R.string.not_set_video_default),
-                        color = MaterialTheme.colorScheme.outline,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                       )
                     }
                   },
@@ -378,7 +378,7 @@ object SubtitlesPreferencesScreen : ScrollableSettingsScreen {
                 summary = {
                   Text(
                     stringResource(R.string.pref_subtitles_autoload_summary),
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -397,7 +397,7 @@ object SubtitlesPreferencesScreen : ScrollableSettingsScreen {
                 summary = {
                   Text(
                     stringResource(R.string.player_sheets_sub_override_ass_subtitle),
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -413,7 +413,7 @@ object SubtitlesPreferencesScreen : ScrollableSettingsScreen {
                 summary = {
                   Text(
                     stringResource(R.string.pref_subtitles_secondary_pinch_zoom_summary),
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -448,7 +448,7 @@ object SubtitlesPreferencesScreen : ScrollableSettingsScreen {
                         }
                       Text(
                         text = folderSummary,
-                        color = MaterialTheme.colorScheme.outline,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                       )
@@ -508,7 +508,7 @@ object SubtitlesPreferencesScreen : ScrollableSettingsScreen {
                       Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                           stringResource(R.string.pref_subtitles_font_summary, fontLabel),
-                          color = MaterialTheme.colorScheme.outline,
+                          color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
                           if (availableFonts.isEmpty()) {
@@ -516,7 +516,7 @@ object SubtitlesPreferencesScreen : ScrollableSettingsScreen {
                           } else {
                             stringResource(R.string.fonts_loaded, fontChoices.size)
                           },
-                          color = MaterialTheme.colorScheme.outline,
+                          color = MaterialTheme.colorScheme.onSurfaceVariant,
                           style = MaterialTheme.typography.bodySmall,
                         )
                       }
@@ -533,7 +533,7 @@ object SubtitlesPreferencesScreen : ScrollableSettingsScreen {
                     summary = {
                       Text(
                         stringResource(R.string.reload_fonts_summary),
-                        color = MaterialTheme.colorScheme.outline,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                       )
                     },
                     icon = {
@@ -606,7 +606,7 @@ object SubtitlesPreferencesScreen : ScrollableSettingsScreen {
                   summary = {
                     Text(
                       onlineSubtitleSearchMode.displayName,
-                      color = MaterialTheme.colorScheme.outline,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   },
                 )
@@ -627,7 +627,7 @@ object SubtitlesPreferencesScreen : ScrollableSettingsScreen {
                     }
                   Text(
                     text = summaryText,
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
                 values = subtitleHubSourceValues,
@@ -693,7 +693,7 @@ object SubtitlesPreferencesScreen : ScrollableSettingsScreen {
                             }
                           }.joinToString(", ")
                       }
-                    Text(summaryText, color = MaterialTheme.colorScheme.outline)
+                    Text(summaryText, color = MaterialTheme.colorScheme.onSurfaceVariant)
                   },
                   onClick = { showSourcesDialog = true },
                   action = PreferenceAction.Dialog,
@@ -1022,7 +1022,7 @@ object SubtitlesPreferencesScreen : ScrollableSettingsScreen {
                     } else {
                       subtitleSearchLanguages.mapNotNull { WyzieLanguages.ALL[it] }.joinToString(", ")
                     }
-                  Text(summaryText, color = MaterialTheme.colorScheme.outline)
+                  Text(summaryText, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 },
                 values = WyzieLanguages.SORTED,
                 selectedValues = subtitleSearchLanguages,
@@ -1098,7 +1098,7 @@ object SubtitlesPreferencesScreen : ScrollableSettingsScreen {
                       title = { Text(stringResource(R.string.pref_ai_subtitles_title)) },
                       summary = {
                         val current = aiOptions[wyzieAiSubtitles] ?: stringResource(R.string.pref_ai_subtitles_all)
-                        Text(current, color = MaterialTheme.colorScheme.outline)
+                        Text(current, color = MaterialTheme.colorScheme.onSurfaceVariant)
                       },
                       values = aiOptions,
                       selectedValues = setOf(wyzieAiSubtitles),
@@ -1120,7 +1120,7 @@ object SubtitlesPreferencesScreen : ScrollableSettingsScreen {
                           } else {
                             wyzieFormats.mapNotNull { WyzieFormats.ALL[it] }.joinToString(", ")
                           }
-                        Text(summaryText, color = MaterialTheme.colorScheme.outline)
+                        Text(summaryText, color = MaterialTheme.colorScheme.onSurfaceVariant)
                       },
                       values = WyzieFormats.ALL,
                       selectedValues = wyzieFormats,
@@ -1140,7 +1140,7 @@ object SubtitlesPreferencesScreen : ScrollableSettingsScreen {
                           } else {
                             wyzieEncodings.mapNotNull { WyzieEncodings.ALL[it] }.joinToString(", ")
                           }
-                        Text(summaryText, color = MaterialTheme.colorScheme.outline)
+                        Text(summaryText, color = MaterialTheme.colorScheme.onSurfaceVariant)
                       },
                       values = WyzieEncodings.ALL,
                       selectedValues = wyzieEncodings,
@@ -1424,7 +1424,7 @@ private fun SubtitleApiKeyPreference(
               },
               spec.providerName,
             ),
-          color = if (spec.value.isBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline,
+          color = if (spec.value.isBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         )
       },
       textField = { value, onValueChange, _ ->

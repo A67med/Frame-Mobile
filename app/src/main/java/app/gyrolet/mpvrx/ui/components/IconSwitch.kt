@@ -24,6 +24,8 @@ import app.gyrolet.mpvrx.ui.liquidglass.LocalKyantPlayerBackdrop
 import app.gyrolet.mpvrx.ui.liquidglass.liquidGlassActive
 import app.gyrolet.mpvrx.ui.theme.rememberLowEndDevice
 import app.gyrolet.mpvrx.ui.utils.rememberAppHaptics
+import androidx.compose.ui.graphics.Color
+import com.a67med.frame.theme.FrameTheme
 import com.kyant.backdrop.backdrops.rememberCanvasBackdrop
 
 @Composable
@@ -33,6 +35,7 @@ fun IconSwitch(
   modifier: Modifier = Modifier,
   enabled: Boolean = true,
 ) {
+  val frameColors = FrameTheme.colors
   val haptics = rememberAppHaptics()
   val liquidGlassEnabled = liquidGlassActive()
 
@@ -72,6 +75,25 @@ fun IconSwitch(
       },
     modifier = modifier,
     enabled = enabled,
+    colors =
+      SwitchDefaults.colors(
+        checkedThumbColor = frameColors.onAccent,
+        checkedTrackColor = frameColors.accent,
+        checkedBorderColor = Color.Transparent,
+        checkedIconColor = frameColors.accent,
+        uncheckedThumbColor = frameColors.textSecondary,
+        uncheckedTrackColor = frameColors.selectedCapsule,
+        uncheckedBorderColor = frameColors.borderSubtle,
+        uncheckedIconColor = frameColors.background,
+        disabledCheckedThumbColor = frameColors.onAccent.copy(alpha = 0.72f),
+        disabledCheckedTrackColor = frameColors.accent.copy(alpha = 0.36f),
+        disabledCheckedBorderColor = Color.Transparent,
+        disabledCheckedIconColor = frameColors.accent.copy(alpha = 0.72f),
+        disabledUncheckedThumbColor = frameColors.textTertiary,
+        disabledUncheckedTrackColor = frameColors.surfaceSecondary,
+        disabledUncheckedBorderColor = frameColors.borderSubtle.copy(alpha = 0.75f),
+        disabledUncheckedIconColor = frameColors.surfaceSecondary,
+      ),
     thumbContent = {
       AnimatedIcon(
         imageVector = if (checked) Icons.RoundedFilled.Check else Icons.RoundedFilled.Close,

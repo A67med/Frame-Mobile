@@ -125,6 +125,10 @@ class UpdateViewModel(
           UpdateWork.recordAutoCheckSuccess(app, nowMs)
           if (busy()) return@launch
           if (plan != null) {
+            val persisted = UpdateWork.state(app).value
+            if (!persisted.busy && persisted.release != null && persisted.release.tagName != plan.release.tagName) {
+              UpdateWork.update(app) { UpdateTaskState() }
+            }
             val file = updateManager.getApkFile(plan)
             ensureActive()
             val ready = file != null

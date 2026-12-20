@@ -22,7 +22,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     RadarCacheEntity::class,
     PendingPlaybackReset::class,
   ],
-  version = 6,
+  version = 7,
   exportSchema = true,
 )
 abstract class FrameDatabase : RoomDatabase() {
@@ -99,10 +99,20 @@ abstract class FrameDatabase : RoomDatabase() {
         }
       }
 
+    internal val MIGRATION_6_7 =
+      object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL("ALTER TABLE frame_library_media ADD COLUMN popularity REAL NOT NULL DEFAULT 0.0")
+          db.execSQL("ALTER TABLE frame_library_media ADD COLUMN imdbRating REAL")
+          db.execSQL("ALTER TABLE frame_series ADD COLUMN popularity REAL NOT NULL DEFAULT 0.0")
+          db.execSQL("ALTER TABLE frame_series ADD COLUMN imdbRating REAL")
+        }
+      }
+
     fun create(context: Context): FrameDatabase =
       Room
         .databaseBuilder(context.applicationContext, FrameDatabase::class.java, DB_NAME)
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
         .build()
   }
 }

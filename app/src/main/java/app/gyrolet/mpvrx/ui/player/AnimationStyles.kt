@@ -116,21 +116,19 @@ fun buildControlsEnterH(
 
     style == ControlsAnimationStyle.FluidExpand ->
       scaleIn(
-        tween(durationMillis = enterMs, easing = LinearOutSlowInEasing),
-        initialScale = 0.92f,
+        tween(durationMillis = enterMs, easing = FastOutSlowInEasing),
+        initialScale = 0.95f,
       ) + fadeIn(tween(durationMillis = enterMs, easing = LinearOutSlowInEasing))
 
     style == ControlsAnimationStyle.SpringBounce ->
       slideInHorizontally(
         spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 700f),
-        offsetX,
-      ) + fadeIn(tween(durationMillis = enterMs, easing = LinearOutSlowInEasing))
+      ) { offsetX(it) / 3 } + fadeIn(tween(durationMillis = enterMs, easing = LinearOutSlowInEasing))
 
     !reduceMotion ->
       slideInHorizontally(
-        tween(durationMillis = enterMs, easing = LinearOutSlowInEasing),
-        offsetX,
-      ) +
+        tween(durationMillis = enterMs, easing = FastOutSlowInEasing),
+      ) { offsetX(it) / 3 } +
         fadeIn(
           tween(durationMillis = enterMs, easing = LinearOutSlowInEasing),
         )
@@ -160,21 +158,19 @@ fun buildControlsExitH(
     style == ControlsAnimationStyle.FluidExpand ->
       scaleOut(
         tween(durationMillis = exitMs, easing = FastOutSlowInEasing),
-        targetScale = 0.92f,
+        targetScale = 0.95f,
       ) + fadeOut(tween(durationMillis = exitMs, easing = FastOutSlowInEasing))
 
     style == ControlsAnimationStyle.SpringBounce ->
       slideOutHorizontally(
         tween(durationMillis = exitMs, easing = FastOutSlowInEasing),
-        offsetX,
-      ) +
+      ) { offsetX(it) / 3 } +
         fadeOut(tween(durationMillis = exitMs, easing = FastOutSlowInEasing))
 
     !reduceMotion ->
       slideOutHorizontally(
         tween(durationMillis = exitMs, easing = FastOutSlowInEasing),
-        offsetX,
-      ) +
+      ) { offsetX(it) / 3 } +
         fadeOut(
           tween(durationMillis = exitMs, easing = FastOutSlowInEasing),
         )
@@ -208,21 +204,19 @@ fun buildControlsEnterV(
 
     style == ControlsAnimationStyle.FluidExpand ->
       scaleIn(
-        tween(durationMillis = enterMs, easing = LinearOutSlowInEasing),
-        initialScale = 0.92f,
+        tween(durationMillis = enterMs, easing = FastOutSlowInEasing),
+        initialScale = 0.95f,
       ) + fadeIn(tween(durationMillis = enterMs, easing = LinearOutSlowInEasing))
 
     style == ControlsAnimationStyle.SpringBounce ->
       slideInVertically(
         spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 700f),
-        offsetY,
-      ) + fadeIn(tween(durationMillis = enterMs, easing = LinearOutSlowInEasing))
+      ) { offsetY(it) / 3 } + fadeIn(tween(durationMillis = enterMs, easing = LinearOutSlowInEasing))
 
     !reduceMotion ->
       slideInVertically(
-        tween(durationMillis = enterMs, easing = LinearOutSlowInEasing),
-        offsetY,
-      ) +
+        tween(durationMillis = enterMs, easing = FastOutSlowInEasing),
+      ) { offsetY(it) / 3 } +
         fadeIn(
           tween(durationMillis = enterMs, easing = LinearOutSlowInEasing),
         )
@@ -252,21 +246,19 @@ fun buildControlsExitV(
     style == ControlsAnimationStyle.FluidExpand ->
       scaleOut(
         tween(durationMillis = exitMs, easing = FastOutSlowInEasing),
-        targetScale = 0.92f,
+        targetScale = 0.95f,
       ) + fadeOut(tween(durationMillis = exitMs, easing = FastOutSlowInEasing))
 
     style == ControlsAnimationStyle.SpringBounce ->
       slideOutVertically(
         tween(durationMillis = exitMs, easing = FastOutSlowInEasing),
-        offsetY,
-      ) +
+      ) { offsetY(it) / 3 } +
         fadeOut(tween(durationMillis = exitMs, easing = FastOutSlowInEasing))
 
     !reduceMotion ->
       slideOutVertically(
         tween(durationMillis = exitMs, easing = FastOutSlowInEasing),
-        offsetY,
-      ) +
+      ) { offsetY(it) / 3 } +
         fadeOut(
           tween(durationMillis = exitMs, easing = FastOutSlowInEasing),
         )

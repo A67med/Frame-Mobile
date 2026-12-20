@@ -27,6 +27,7 @@ import app.gyrolet.mpvrx.ui.browser.LocalNavigationBarHeight
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.utils.LocalShowSettingsBackArrow
+import com.a67med.frame.theme.FrameTheme
 
 /** Reserves mini-player clearance inside scrolling content, not around the whole page. */
 interface ScrollableSettingsScreen : Screen
@@ -59,14 +60,15 @@ internal fun SettingsTopAppBar(
   windowInsets: WindowInsets = TopAppBarDefaults.windowInsets,
 ) {
   if (LocalPlayerSettingsPanel.current) return
+  val frameColors = FrameTheme.colors
   TopAppBar(
     title = {
       Text(
         modifier = titleModifier,
         text = title,
         style = MaterialTheme.typography.headlineSmall,
-        fontWeight = FontWeight.ExtraBold,
-        color = MaterialTheme.colorScheme.primary,
+        fontWeight = FontWeight.Bold,
+        color = frameColors.textPrimary,
       )
     },
     navigationIcon = {
@@ -75,7 +77,7 @@ internal fun SettingsTopAppBar(
           Icon(
             Icons.RoundedFilled.ArrowBack,
             contentDescription = stringResource(R.string.back),
-            tint = MaterialTheme.colorScheme.secondary,
+            tint = frameColors.textPrimary,
           )
         }
       }
@@ -86,11 +88,19 @@ internal fun SettingsTopAppBar(
           Icon(
             Icons.RoundedFilled.Close,
             contentDescription = stringResource(R.string.ui_close),
-            tint = MaterialTheme.colorScheme.secondary,
+            tint = frameColors.textPrimary,
           )
         }
       }
     },
+    colors =
+      TopAppBarDefaults.topAppBarColors(
+        containerColor = frameColors.background,
+        scrolledContainerColor = frameColors.surfaceSecondary,
+        titleContentColor = frameColors.textPrimary,
+        navigationIconContentColor = frameColors.textPrimary,
+        actionIconContentColor = frameColors.textPrimary,
+      ),
     windowInsets = windowInsets,
   )
 }

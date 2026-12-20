@@ -69,7 +69,7 @@ fun AppPreference(
                 else -> Icons.RoundedFilled.ChevronRight
               },
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (canClick) 1f else 0.38f),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (canClick) 1f else 0.55f),
             modifier = Modifier.padding(horizontal = LocalPreferenceTheme.current.horizontalSpacing).size(20.dp),
           )
         }

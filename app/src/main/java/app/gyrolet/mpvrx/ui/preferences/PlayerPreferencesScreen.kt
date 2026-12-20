@@ -111,7 +111,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                   values = PlayerOrientation.entries,
                   valueToText = { AnnotatedString(resources.getString(it.titleRes)) },
                   title = { Text(stringResource(R.string.pref_player_orientation)) },
-                  summary = { Text(stringResource(orientation.titleRes), color = MaterialTheme.colorScheme.outline) },
+                  summary = { Text(stringResource(orientation.titleRes), color = MaterialTheme.colorScheme.onSurfaceVariant) },
                 )
               }
 
@@ -129,7 +129,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                   summary = {
                     Text(
                       stringResource(resumePlaybackMode.summaryRes),
-                      color = MaterialTheme.colorScheme.outline,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   },
                 )
@@ -147,7 +147,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                     summary = {
                       Text(
                         stringResource(R.string.pref_player_resume_min_duration_summary, minimumDuration),
-                        color = MaterialTheme.colorScheme.outline,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                       )
                     },
                     valueRange = 0f..3600f,
@@ -190,7 +190,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                       } else {
                         stringResource(R.string.pref_player_watched_threshold_summary, watchedThresholdPercent)
                       },
-                      color = MaterialTheme.colorScheme.outline,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   },
                   valueRange = 0f..100f,
@@ -221,7 +221,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                 summary = {
                   Text(
                     stringResource(R.string.pref_video_background_playback_summary),
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -238,7 +238,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                 summary = {
                   Text(
                     stringResource(R.string.pref_video_background_on_back_summary),
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -257,7 +257,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                 summary = {
                   Text(
                     stringResource(R.string.pref_player_external_display_projection_summary),
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -277,7 +277,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                     } else {
                       stringResource(R.string.pref_autoplay_next_video_summary_disabled)
                     },
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -298,7 +298,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                     } else {
                       stringResource(R.string.pref_playlist_mode_summary_disabled)
                     },
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -324,7 +324,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                 summary = {
                   Text(
                     stringResource(R.string.pref_auto_pip_summary),
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -341,7 +341,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                 summary = {
                   Text(
                     stringResource(R.string.pref_pip_on_back_summary),
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -361,7 +361,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                     } else {
                       stringResource(R.string.pref_player_keep_screen_on_when_paused_summary_disabled)
                     },
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -381,7 +381,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                     } else {
                       stringResource(R.string.pref_player_autoplay_after_screen_unlock_summary_disabled)
                     },
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -420,7 +420,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                   summary = {
                     Text(
                       stringResource(R.string.pref_player_web_stream_links_summary),
-                      color = MaterialTheme.colorScheme.outline,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   },
                 )
@@ -467,7 +467,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                 summary = {
                   Text(
                     stringResource(R.string.pref_player_show_buffered_range_summary),
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -483,7 +483,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                 summary = {
                   Text(
                     stringResource(R.string.pref_player_show_chapter_indicators_summary),
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -512,7 +512,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                   summary = {
                     Text(
                       "${stringResource(R.string.pref_player_custom_skip_duration_summary)} ($customSkipDuration s)",
-                      color = MaterialTheme.colorScheme.outline,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   },
                   onSliderValueChange = { preferences.customSkipDuration.set(it.roundToInt()) },
@@ -531,7 +531,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                 summary = {
                   Text(
                     stringResource(R.string.pref_online_skip_markers_summary),
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -551,7 +551,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                     summary = {
                       Text(
                         stringResource(R.string.pref_marker_provider_summary),
-                        color = MaterialTheme.colorScheme.outline,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                       )
                     },
                   )
@@ -569,7 +569,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                 summary = {
                   Text(
                     stringResource(R.string.pref_chapter_detect_summary),
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -586,7 +586,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                   summary = {
                     Text(
                       stringResource(R.string.pref_custom_intro_keywords_summary),
-                      color = MaterialTheme.colorScheme.outline,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   },
                 )
@@ -605,7 +605,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                       summary = {
                         Text(
                           customIntroKeywords.ifBlank { "Not set" },
-                          color = MaterialTheme.colorScheme.outline,
+                          color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                       },
                       textField = { value, onValueChange, _ ->
@@ -640,7 +640,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                   summary = {
                     Text(
                       stringResource(R.string.pref_custom_outro_keywords_summary),
-                      color = MaterialTheme.colorScheme.outline,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   },
                 )
@@ -659,7 +659,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                       summary = {
                         Text(
                           customOutroKeywords.ifBlank { "Not set" },
-                          color = MaterialTheme.colorScheme.outline,
+                          color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                       },
                       textField = { value, onValueChange, _ ->
@@ -695,7 +695,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                 summary = {
                   Text(
                     stringResource(R.string.pref_auto_skip_intro_summary),
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -711,7 +711,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                 summary = {
                   Text(
                     stringResource(R.string.pref_auto_skip_outro_summary),
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -736,7 +736,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                 summary = {
                   Text(
                     stringResource(R.string.pref_player_controls_drawer_summary),
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -762,7 +762,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                 summary = {
                   Text(
                     stringResource(R.string.pref_nav_bar_summary),
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -778,7 +778,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                 summary = {
                   Text(
                     stringResource(R.string.pref_player_safe_area_window_summary),
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -843,7 +843,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                 summary = {
                   Text(
                     stringResource(R.string.pref_app_toasts_summary),
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -859,7 +859,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                 summary = {
                   Text(
                     stringResource(R.string.pref_volume_overlay_summary),
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -875,7 +875,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                 summary = {
                   Text(
                     stringResource(R.string.pref_brightness_overlay_summary),
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -891,7 +891,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                 summary = {
                   Text(
                     stringResource(R.string.pref_hold_speed_overlay_pref_summary),
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -907,7 +907,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                 summary = {
                   Text(
                     stringResource(R.string.pref_aspect_ratio_overlay_summary),
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -923,7 +923,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                 summary = {
                   Text(
                     stringResource(R.string.pref_zoom_overlay_summary),
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -939,7 +939,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                 summary = {
                   Text(
                     stringResource(R.string.pref_repeat_shuffle_overlay_summary),
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -955,7 +955,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                 summary = {
                   Text(
                     stringResource(R.string.pref_action_feedback_overlay_summary),
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -971,7 +971,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                 summary = {
                   Text(
                     stringResource(R.string.pref_resume_indicator_overlay_summary),
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )
@@ -987,7 +987,7 @@ object PlayerPreferencesScreen : ScrollableSettingsScreen {
                 summary = {
                   Text(
                     stringResource(R.string.pref_provider_status_overlay_summary),
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
               )

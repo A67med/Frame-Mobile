@@ -439,47 +439,106 @@ fun FrameContinueWatchingCard(
     remember(item.positionMs, item.durationMs) {
       com.a67med.frame.widget.FrameVideoWidgetSelector.formatRemainingTime(item.positionMs, item.durationMs)
     }
+  val episodeTag =
+    remember(item.seasonNumber, item.episodeNumber) {
+      val s = item.seasonNumber
+      val e = item.episodeNumber
+      if (s != null && e != null) "S%02dE%02d".format(s, e) else null
+    }
+  val cleanSubtitle =
+    remember(item.subtitle, episodeTag) {
+      val raw = item.subtitle.trim()
+      when {
+        raw.isEmpty() -> null
+        episodeTag != null && raw.equals(episodeTag, ignoreCase = true) -> null
+        else -> raw
+      }
+    }
   val metaLine =
-    remember(item.subtitle, remaining) {
-      listOfNotNull(item.subtitle.takeIf(String::isNotBlank), remaining.takeIf(String::isNotBlank)).joinToString(" · ")
+    remember(cleanSubtitle, remaining) {
+      listOfNotNull(cleanSubtitle, remaining.takeIf(String::isNotBlank)).joinToString(" · ")
     }
   Column(
     modifier =
       modifier
-        .width(204.dp)
+        .width(214.dp)
         .appPressFeedback(interactionSource, enabled = true, pressedScale = 0.965f, reduceMotion = reduceMotion)
-        .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
+        .clickable(
+          interactionSource = interactionSource,
+          indication = null,
+          onClickLabel = "Resume ${item.title}",
+          onClick = onClick,
+        ),
     verticalArrangement = Arrangement.spacedBy(5.dp),
   ) {
-    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(shape).background(frameColors.surfacePanel)) {
+    Box(
+      Modifier
+        .fillMaxWidth()
+        .aspectRatio(16f / 9f)
+        .clip(shape)
+        .background(frameColors.surfacePanel)
+        .border(1.dp, frameColors.borderSubtle.copy(alpha = 0.65f), shape),
+    ) {
       FrameAsyncImage(
         url = FrameTmdbClient.backdropUrl(item.backdropPath, "w780") ?: FrameTmdbClient.posterUrl(item.posterPath),
-        contentDescription = item.title,
+        contentDescription = "Resume ${item.title}",
         modifier = Modifier.fillMaxSize(),
         localUri = item.documentUri,
         placeholderContent = { FrameMark(Modifier.size(30.dp)) },
       )
-      item.posterProgress()?.let { progress ->
-        Box(
-          modifier =
-            Modifier
-              .align(Alignment.BottomCenter)
-              .fillMaxWidth()
-              .height(20.dp)
-              .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)))),
+      Box(
+        modifier =
+          Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .height(44.dp)
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)))),
+      )
+      if (episodeTag != null) {
+        Surface(
+          shape = RoundedCornerShape(6.dp),
+          color = Color.Black.copy(alpha = 0.68f),
+          modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+        ) {
+          Text(
+            text = episodeTag,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+          )
+        }
+      }
+      Box(
+        modifier =
+          Modifier
+            .align(Alignment.BottomEnd)
+            .padding(end = 8.dp, bottom = 9.dp)
+            .size(28.dp)
+            .clip(CircleShape)
+            .background(frameColors.accent.copy(alpha = 0.94f)),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(
+          imageVector = Icons.RoundedFilled.PlayArrow,
+          contentDescription = null,
+          tint = frameColors.onAccent,
+          modifier = Modifier.size(16.dp),
         )
+      }
+      item.posterProgress()?.let { progress ->
         LinearProgressIndicator(
           progress = { progress },
           modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
           color = frameColors.progressActive,
-          trackColor = frameColors.progressTrack,
+          trackColor = frameColors.progressTrack.copy(alpha = 0.85f),
         )
       }
     }
     Text(
       text = item.title,
       style = MaterialTheme.typography.bodyMedium,
-      fontWeight = FontWeight.Medium,
+      fontWeight = FontWeight.SemiBold,
       color = frameColors.textPrimary,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,

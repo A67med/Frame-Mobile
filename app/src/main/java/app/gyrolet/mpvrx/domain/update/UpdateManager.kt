@@ -68,7 +68,9 @@ class UpdateManager(
   suspend fun checkForUpdate(): Release? {
     val release = getLatestRelease(trustConfig.releaseApiUrl)
     if (release.draft || release.prerelease) return null
-    if (!isNewerStableVersion(release.tagName, BuildConfig.VERSION_NAME.substringBefore('-'))) return null
+    val installedVersion = BuildConfig.VERSION_NAME.substringBefore('-')
+    if (!isValidStableVersion(release.tagName) || !isValidStableVersion(installedVersion)) return null
+    if (!isNewerStableVersion(release.tagName, installedVersion)) return null
     if (selectUpdateAsset(release) == null) throw NoCompatiblePackage()
     return release
   }
@@ -341,6 +343,9 @@ class UpdateManager(
 
         if (installed.isSplitInstall ||
           baseApk == null ||
+          installed.packageName != trustConfig.expectedPackageName ||
+          (trustConfig.pinnedSignerCertSha256.isNotBlank() &&
+            !installed.signerCertSha256.equals(trustConfig.pinnedSignerCertSha256, ignoreCase = true)) ||
           installed.versionCode != patchSpec.sourceVersionCode ||
           baseApk.length() != patchSpec.sourceSize ||
           !patchSpec.sourceSha256.equals(installed.baseApkSha256, ignoreCase = true)

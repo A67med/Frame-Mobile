@@ -54,6 +54,16 @@ class FramePreferences(
   val showMusicTab = preferenceStore.getBoolean("frame_nav_show_music", true)
   val showRadarTab = preferenceStore.getBoolean("frame_nav_show_radar", true)
 
+  // Home 2.0 personalization
+  val homeSectionOrder = preferenceStore.getString("frame_home_section_order", "")
+  val homeHiddenSections = preferenceStore.getStringSet("frame_home_hidden_sections", emptySet())
+  val homeRecentHeroIds = preferenceStore.getString("frame_home_recent_hero_ids", "")
+
+  // Library presentation & sorting
+  val libraryViewMode = preferenceStore.getString("frame_library_view_mode", "GRID")
+  val librarySortCriterion = preferenceStore.getString("frame_library_sort_criterion", "ADDED_DATE")
+  val librarySortAscending = preferenceStore.getBoolean("frame_library_sort_ascending", false)
+
   // Privacy & network
   val offlineModeOnly = preferenceStore.getBoolean("frame_offline_mode", false)
 }

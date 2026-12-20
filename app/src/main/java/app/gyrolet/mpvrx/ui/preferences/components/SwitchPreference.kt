@@ -20,10 +20,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import com.a67med.frame.theme.FrameTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -88,6 +91,7 @@ fun SwitchPreference(
       haptics.selection(checked)
     }
   }
+  val frameColors = FrameTheme.colors
   val insideConnectedCard = LocalInsidePreferenceCard.current
   val shape =
     when {
@@ -98,39 +102,39 @@ fun SwitchPreference(
           itemCount = groupSize,
           layout = ConnectedLayout.Vertical,
           pressed = pressed && canChange,
-          selected = value,
+          selected = false,
           reduceMotion = lowEnd || AppMotion.shouldReduceMotion(),
         )
       else -> MaterialTheme.shapes.large
     }
-  // Inside a connected PreferenceCard the parent owns all tile fills, including selection.
-  // Standalone switches still draw their own animated tonal surfaces.
+  // Keep every switch row on Frame's consistent panel surface so ON/OFF states never create a checkerboard.
   val containerColor =
     animatedConnectedContainerColor(
-      selected = value,
-      pressed = pressed && !insideConnectedCard && groupIndex != null,
+      selected = false,
+      pressed = pressed && !insideConnectedCard && canChange,
       enabled = canChange,
       containerColor =
         when {
           insideConnectedCard -> Color.Transparent
-          groupIndex != null -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f)
-          else -> MaterialTheme.colorScheme.surfaceContainerLow
+          else -> frameColors.surfacePanel
         },
       selectedContainerColor =
         when {
           insideConnectedCard -> Color.Transparent
-          groupIndex != null -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.90f)
-          else -> MaterialTheme.colorScheme.secondaryContainer
+          else -> frameColors.selectedCapsule
         },
       reduceMotion = lowEnd || AppMotion.shouldReduceMotion(),
     )
+  val titleColor = if (canChange) frameColors.textPrimary else frameColors.textPrimary.copy(alpha = 0.56f)
+  val summaryColor = if (canChange) frameColors.textSecondary else frameColors.textSecondary.copy(alpha = 0.62f)
+  val iconColor = if (canChange) frameColors.accent else frameColors.textTertiary
   Surface(
     modifier =
       modifier
         .fillMaxWidth()
         .then(
           if (insideConnectedCard) {
-            Modifier.layoutId(PreferenceTileVisualState(selected = value, pressed = pressed && canChange))
+            Modifier.layoutId(PreferenceTileVisualState(selected = false, pressed = pressed && canChange))
           } else {
             Modifier
           },
@@ -169,7 +173,9 @@ fun SwitchPreference(
           modifier = Modifier.padding(end = if (compact) 12.dp else 16.dp),
           contentAlignment = Alignment.Center,
         ) {
-          icon()
+          CompositionLocalProvider(LocalContentColor provides iconColor) {
+            icon()
+          }
         }
       }
 
@@ -180,12 +186,16 @@ fun SwitchPreference(
             .padding(end = if (compact) 12.dp else 16.dp),
         verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp),
       ) {
-        ProvideTextStyle(value = titleStyle) {
-          title()
+        CompositionLocalProvider(LocalContentColor provides titleColor) {
+          ProvideTextStyle(value = titleStyle.copy(color = titleColor)) {
+            title()
+          }
         }
         if (effectiveSummary != null) {
-          ProvideTextStyle(value = summaryStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)) {
-            effectiveSummary()
+          CompositionLocalProvider(LocalContentColor provides summaryColor) {
+            ProvideTextStyle(value = summaryStyle.copy(color = summaryColor)) {
+              effectiveSummary()
+            }
           }
         }
       }

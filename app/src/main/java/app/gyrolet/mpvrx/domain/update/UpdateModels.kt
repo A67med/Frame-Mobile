@@ -56,6 +56,8 @@ internal class NoCompatiblePackage : java.io.IOException("No compatible Standard
 
 private val stableVersion = Regex("""v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)""")
 
+internal fun isValidStableVersion(tag: String): Boolean = stableVersion.matches(tag)
+
 internal fun isNewerStableVersion(remote: String, installed: String): Boolean {
   fun parts(tag: String) = requireNotNull(stableVersion.matchEntire(tag)) { "Invalid stable release version" }
     .groupValues.drop(1).map(String::toInt)

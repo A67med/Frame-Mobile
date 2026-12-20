@@ -157,7 +157,15 @@ data class FrameMovieDetailScreen(
       if (idToLoad != null) {
         tmdbClient
           .getMovieDetails(idToLoad)
-          .onSuccess { tmdbDetail = it }
+          .onSuccess { detail ->
+            tmdbDetail = detail
+            val currentLocal = localMedia
+            if (currentLocal != null && currentLocal.popularity <= 0.0 && detail.popularity > 0.0) {
+              val enriched = currentLocal.copy(popularity = detail.popularity)
+              localMedia = enriched
+              runCatching { libraryDao.updateMedia(enriched) }
+            }
+          }
           .onFailure { err -> if (localMedia == null) loadError = err.message ?: "Unable to load movie details" }
       }
       isLoading = false

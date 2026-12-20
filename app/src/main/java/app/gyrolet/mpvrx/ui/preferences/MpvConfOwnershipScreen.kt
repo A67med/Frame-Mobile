@@ -275,7 +275,7 @@ private fun OwnershipGroupCard(
               if (selectedCount > 0) {
                 MaterialTheme.colorScheme.primary
               } else {
-                MaterialTheme.colorScheme.outline
+                MaterialTheme.colorScheme.onSurfaceVariant
               },
           )
         }

@@ -72,7 +72,7 @@ internal fun MotionInterpolationPreferences(
       title = { Text(stringResource(R.string.motion_title)) },
       summary = {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-          Text(stringResource(R.string.motion_summary), color = MaterialTheme.colorScheme.outline)
+          Text(stringResource(R.string.motion_summary), color = MaterialTheme.colorScheme.onSurfaceVariant)
           barrier.messageRes?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
           if (barrier == MotionAvailability.NEEDS_RENDERER && !rendererConfigOwned) {
             FilledTonalButton(
@@ -107,7 +107,7 @@ internal fun MotionInterpolationPreferences(
           summary = {
             Text(
               "${targetLabel(selectedTarget)} · ${stringResource(config.mode.summaryRes)}",
-              color = MaterialTheme.colorScheme.outline,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
           },
         )

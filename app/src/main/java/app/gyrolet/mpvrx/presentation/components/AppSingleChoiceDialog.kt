@@ -15,7 +15,9 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
+import com.a67med.frame.theme.FrameTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,6 +45,7 @@ fun <T> AppSingleChoiceDialog(
   title: @Composable () -> Unit,
   valueToText: @Composable (T) -> AnnotatedString = { AnnotatedString(it.toString()) },
 ) {
+  val frameColors = FrameTheme.colors
   val selectedIndex = values.indexOf(value).coerceAtLeast(0)
   val listState = rememberLazyListState(initialFirstVisibleItemIndex = selectedIndex)
   AppAlertDialog(
@@ -78,13 +81,14 @@ fun <T> AppSingleChoiceDialog(
               animatedConnectedContainerColor(
                 selected = selected,
                 pressed = pressed,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                containerColor = frameColors.surfaceSecondary,
+                selectedContainerColor = frameColors.selectedCapsule,
               ),
             contentColor =
               if (selected) {
-                MaterialTheme.colorScheme.onSecondaryContainer
+                frameColors.textPrimary
               } else {
-                MaterialTheme.colorScheme.onSurface
+                frameColors.textPrimary
               },
           ) {
             Row(
@@ -107,7 +111,15 @@ fun <T> AppSingleChoiceDialog(
               horizontalArrangement = Arrangement.spacedBy(16.dp),
               verticalAlignment = Alignment.CenterVertically,
             ) {
-              RadioButton(selected = selected, onClick = null)
+              RadioButton(
+                selected = selected,
+                onClick = null,
+                colors =
+                  RadioButtonDefaults.colors(
+                    selectedColor = frameColors.accent,
+                    unselectedColor = frameColors.textSecondary,
+                  ),
+              )
               Text(text = valueToText(itemValue), modifier = Modifier.weight(1f))
             }
           }

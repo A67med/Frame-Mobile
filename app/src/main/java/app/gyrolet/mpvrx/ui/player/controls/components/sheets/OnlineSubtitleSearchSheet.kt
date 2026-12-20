@@ -367,7 +367,7 @@ fun OnlineSubtitleSearchSheet(
               Text(
                 text = "Found ${mediaSearchResults.size}",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.outline,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier =
                   Modifier
                     .padding(bottom = MaterialTheme.spacing.small)
@@ -611,12 +611,12 @@ fun OnlineSubtitleRow(
             Text(
               text = "•",
               style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.outlineVariant,
+              color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
             )
             Text(
               text = source,
               style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.outline,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
               modifier = Modifier.weight(1f),
@@ -628,12 +628,12 @@ fun OnlineSubtitleRow(
             Text(
               text = "•",
               style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.outlineVariant,
+              color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
             )
             Text(
               text = format.uppercase(),
               style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.outline,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
               fontWeight = FontWeight.Bold,
             )
           }
@@ -643,7 +643,7 @@ fun OnlineSubtitleRow(
             Text(
               text = "•",
               style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.outlineVariant,
+              color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
             )
             Text(
               text =
