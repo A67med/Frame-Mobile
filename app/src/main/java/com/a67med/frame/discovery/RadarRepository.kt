@@ -230,7 +230,8 @@ class RadarRepository(
     forceRefresh: Boolean = false,
   ): Result<RadarPageResult> =
     withContext(Dispatchers.IO) {
-      val cacheKey = "trending:$mediaFilter:$page"
+      val lang = tmdbClient.currentLanguage()
+      val cacheKey = "trending:$lang:$mediaFilter:$page"
       freshCachedPage(cacheKey, forceRefresh)?.let { return@withContext Result.success(it) }
       val today = CairoTime.todayCairo()
 
@@ -283,7 +284,8 @@ class RadarRepository(
   ): Result<RadarPageResult> =
     withContext(Dispatchers.IO) {
       val today = CairoTime.todayCairo()
-      val cacheKey = "releases:upcoming:$mediaFilter:$page:$today"
+      val lang = tmdbClient.currentLanguage()
+      val cacheKey = "releases:upcoming:$lang:$mediaFilter:$page:$today"
       freshCachedPage(cacheKey, forceRefresh)?.let { return@withContext Result.success(it) }
 
       val networkResult =
@@ -328,10 +330,6 @@ class RadarRepository(
 
             val movieResp = movieDeferred?.await()?.getOrThrow()
             val tvResp = tvDeferred?.await()?.getOrThrow()
-            if (movieResp == null && tvResp == null) {
-              movieDeferred?.await()?.getOrThrow()
-              tvDeferred?.await()?.getOrThrow()
-            }
 
             val combined = mutableListOf<RadarTitleItem>()
             movieResp?.results.orEmpty().forEach { m ->
@@ -408,7 +406,8 @@ class RadarRepository(
       val today = CairoTime.todayCairo()
       val fromDate = if (upcoming) today.plusDays(1) else today.minusDays(60)
       val toDate = if (upcoming) today.plusDays(120) else today
-      val cacheKey = "global_digital:${if (upcoming) "upcoming" else "recent"}:$page:$today"
+      val lang = tmdbClient.currentLanguage()
+      val cacheKey = "global_digital:$lang:${if (upcoming) "upcoming" else "recent"}:$page:$today"
       freshCachedPage(cacheKey, forceRefresh)?.let { return@withContext Result.success(it) }
 
       val networkResult =
@@ -424,24 +423,29 @@ class RadarRepository(
               ),
             ).getOrThrow()
 
-          val verifiedItems =
+          val candidates = discoverResp.results.filterNot { it.adult }
+          val verifiedResults =
             coroutineScope {
-              discoverResp.results
-                .filterNot { it.adult }
+              candidates
                 .map { movie ->
                   async {
-                    val releaseDates = tmdbClient.getMovieReleaseDates(movie.id).getOrThrow()
-                    RadarAggregator.aggregateGlobalDigitalRelease(
-                      movie = movie,
-                      countryReleases = releaseDates.results,
-                      fromDate = fromDate,
-                      toDate = toDate,
-                      today = today,
-                    )
+                    val releaseDatesResult = tmdbClient.getMovieReleaseDates(movie.id)
+                    releaseDatesResult.map { releaseDates ->
+                      RadarAggregator.aggregateGlobalDigitalRelease(
+                        movie = movie,
+                        countryReleases = releaseDates.results,
+                        fromDate = fromDate,
+                        toDate = toDate,
+                        today = today,
+                      )
+                    }
                   }
                 }.awaitAll()
-                .filterNotNull()
             }
+          if (candidates.isNotEmpty() && verifiedResults.all { it.isFailure }) {
+            throw verifiedResults.firstNotNullOf { it.exceptionOrNull() }
+          }
+          val verifiedItems = verifiedResults.mapNotNull { it.getOrNull() }
 
           val sorted =
             if (upcoming) {

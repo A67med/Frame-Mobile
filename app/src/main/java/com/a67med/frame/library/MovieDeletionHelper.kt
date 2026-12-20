@@ -199,14 +199,30 @@ internal class MovieDeletionExecutor(
     }
 
     val folderTreeUri = folder?.treeUri?.toUri()
-    val hasWriteGrant =
-      folderTreeUri != null &&
-        resolver.persistedUriPermissions.any { it.uri == folderTreeUri && it.isWritePermission }
+    val persistedWrites = resolver.persistedUriPermissions.filter { it.isWritePermission }.map { it.uri }
+    val hasExactWriteGrant = folderTreeUri != null && folderTreeUri in persistedWrites
+    val docKey = DocumentKey.from(uri)
+    val ancestorWriteTree =
+      if (!hasExactWriteGrant && docKey != null) {
+        persistedWrites.firstOrNull { grantUri ->
+          val grantKey = DocumentKey.from(grantUri) ?: return@firstOrNull false
+          docKey == grantKey || docKey.isIn(grantKey)
+        }
+      } else {
+        null
+      }
+    val hasWriteGrant = hasExactWriteGrant || ancestorWriteTree != null
+    val deleteUri =
+      if (!hasExactWriteGrant && ancestorWriteTree != null && docKey != null) {
+        DocumentsContract.buildDocumentUriUsingTree(ancestorWriteTree, docKey.id)
+      } else {
+        uri
+      }
     val supportsDelete = (flags and Document.FLAG_SUPPORTS_DELETE) != 0
 
     if (hasWriteGrant && supportsDelete) {
       return try {
-        val deleted = DocumentsContract.deleteDocument(resolver, uri)
+        val deleted = DocumentsContract.deleteDocument(resolver, deleteUri)
         if (deleted && isFileGone(media.documentUri)) {
           DeleteMovieResult.Deleted
         } else {

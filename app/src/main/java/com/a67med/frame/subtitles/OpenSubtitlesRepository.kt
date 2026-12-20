@@ -111,6 +111,7 @@ private data class OsV1File(
 @Serializable
 private data class OsV1LoginResponse(
   val token: String = "",
+  @SerialName("base_url") val baseUrl: String? = null,
 )
 
 @Serializable
@@ -169,6 +170,9 @@ class OpenSubtitlesRepository(
 
   private val searchCacheLock = Any()
   private val searchCache = LinkedHashMap<String, Pair<Long, List<OnlineSubtitle>>>(32, 0.75f, true)
+
+  @Volatile
+  private var v1BaseUrl: String = DEFAULT_V1_BASE
 
   private val json =
     Json {
@@ -273,25 +277,28 @@ class OpenSubtitlesRepository(
     preferredLangs: List<String>,
   ): Result<List<OnlineSubtitle>> =
     runCatching {
-      val base = DEFAULT_V1_BASE
+      val base = v1BaseUrl
       val urlBuilder = "$base/subtitles".toHttpUrl().newBuilder()
-      if (!request.movieHash.isNullOrBlank()) {
-        urlBuilder.addQueryParameter("moviehash", request.movieHash)
-      }
+      // OpenSubtitles API v1 returns HTTP 301 unless query params are alphabetically sorted and lowercased.
+      val params = sortedMapOf<String, String>()
+      if (request.episode != null) params["episode_number"] = request.episode.toString()
       if (!request.imdbId.isNullOrBlank()) {
         val numericImdb = request.imdbId.removePrefix("tt").toIntOrNull()
-        if (numericImdb != null) urlBuilder.addQueryParameter("imdb_id", numericImdb.toString())
+        if (numericImdb != null) params["imdb_id"] = numericImdb.toString()
       } else if (request.tmdbId != null) {
-        urlBuilder.addQueryParameter("tmdb_id", request.tmdbId.toString())
+        params["tmdb_id"] = request.tmdbId.toString()
+      }
+      if (preferredLangs.isNotEmpty()) {
+        params["languages"] = preferredLangs.map { it.lowercase(Locale.US) }.distinct().sorted().joinToString(",")
+      }
+      if (!request.movieHash.isNullOrBlank()) {
+        params["moviehash"] = request.movieHash.trim().lowercase(Locale.US)
       }
       if (request.query.isNotBlank()) {
-        urlBuilder.addQueryParameter("query", request.query)
+        params["query"] = request.query.trim().lowercase(Locale.US)
       }
-      if (request.season != null) urlBuilder.addQueryParameter("season_number", request.season.toString())
-      if (request.episode != null) urlBuilder.addQueryParameter("episode_number", request.episode.toString())
-      if (preferredLangs.isNotEmpty()) {
-        urlBuilder.addQueryParameter("languages", preferredLangs.joinToString(","))
-      }
+      if (request.season != null) params["season_number"] = request.season.toString()
+      params.forEach { (k, v) -> urlBuilder.addQueryParameter(k, v) }
 
       val reqBuilder =
         Request
@@ -333,7 +340,7 @@ class OpenSubtitlesRepository(
           )
         }
       }
-    }
+    }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
 
   private suspend fun searchPublicV3(
     request: OnlineSubtitleSearchRequest,
@@ -388,14 +395,14 @@ class OpenSubtitlesRepository(
             langFilter.isEmpty() || sub.language in langFilter
           }
       }
-    }
+    }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
 
   private suspend fun resolveV1DownloadLink(
     apiKey: String,
     fileId: Int,
   ): Result<String> =
     runCatching {
-      val base = DEFAULT_V1_BASE
+      val base = v1BaseUrl
       val body = """{"file_id":$fileId}""".toRequestBody("application/json".toMediaType())
       val reqBuilder =
         Request
@@ -421,28 +428,63 @@ class OpenSubtitlesRepository(
         }
         parsed.link
       }
-    }
+    }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
 
   private val authMutex = kotlinx.coroutines.sync.Mutex()
+
+  private fun normalizeAllowedV1Base(raw: String?): String? {
+    val trimmed = raw?.trim()?.trimEnd('/')?.takeIf { it.isNotEmpty() } ?: return null
+    val candidate =
+      when {
+        trimmed.startsWith("https://", ignoreCase = true) -> trimmed
+        "://" in trimmed -> return null
+        else -> "https://$trimmed"
+      }
+    val parsed = runCatching { candidate.toHttpUrl() }.getOrNull() ?: return null
+    if (!parsed.isHttps || !isTrustedOpenSubtitlesHost(parsed.host)) return null
+    val path = parsed.encodedPath.trimEnd('/')
+    return if (path.endsWith("/api/v1")) candidate else "$candidate/api/v1"
+  }
+
+  private fun isTrustedOpenSubtitlesHost(host: String): Boolean {
+    val lower = host.lowercase(Locale.US)
+    return lower == "api.opensubtitles.com" ||
+      lower == "vip-api.opensubtitles.com" ||
+      lower.endsWith(".opensubtitles.com")
+  }
+
+  private suspend fun executeWithAllowlistedRedirect(request: Request): okhttp3.Response {
+    var current = request
+    repeat(2) { hop ->
+      val response = authenticatedClient.newCall(current).awaitResponse()
+      if (response.code !in setOf(301, 302, 307, 308) || hop == 1) return response
+      val location = response.header("Location")?.takeIf { it.isNotBlank() } ?: return response
+      val resolved = current.url.resolve(location) ?: return response
+      if (!resolved.isHttps || !isTrustedOpenSubtitlesHost(resolved.host)) return response
+      response.close()
+      current = current.newBuilder().url(resolved).build()
+    }
+    return authenticatedClient.newCall(current).awaitResponse()
+  }
 
   private suspend fun authorizedRequest(request: Request, apiKey: String): okhttp3.Response {
     suspend fun executeWithRateLimitRetry(token: String?): okhttp3.Response {
       val signed = if (token == null) request else request.newBuilder().header("Authorization", "Bearer $token").build()
-      val response = authenticatedClient.newCall(signed).awaitResponse()
+      val response = executeWithAllowlistedRedirect(signed)
       if (response.code != 429) return response
       val retryAfterSec = response.header("Retry-After")?.trim()?.toLongOrNull()?.coerceIn(1L, 5L) ?: 2L
       response.close()
       kotlinx.coroutines.delay(retryAfterSec * 1_000L)
-      return authenticatedClient.newCall(signed).awaitResponse()
+      return executeWithAllowlistedRedirect(signed)
     }
 
-    val token = ensureJwtTokenIfConfigured(DEFAULT_V1_BASE, apiKey)
+    val token = ensureJwtTokenIfConfigured(v1BaseUrl, apiKey)
     val first = executeWithRateLimitRetry(token)
     if (token == null || first.code !in setOf(401, 403)) return first
     first.close()
     val replacement = authMutex.withLock {
       if (framePreferences.openSubtitlesToken.get() == token) framePreferences.openSubtitlesToken.set("")
-      ensureJwtTokenUnlocked(DEFAULT_V1_BASE, apiKey)
+      ensureJwtTokenUnlocked(v1BaseUrl, apiKey)
     }
     return executeWithRateLimitRetry(replacement).also { response ->
       if (replacement != null && response.code in setOf(401, 403)) authMutex.withLock {
@@ -479,12 +521,13 @@ class OpenSubtitlesRepository(
           .header("User-Agent", USER_AGENT)
           .header("Accept", "application/json")
           .build()
-      authenticatedClient.newCall(req).awaitResponse().use { resp ->
+      executeWithAllowlistedRedirect(req).use { resp ->
         if (!resp.isSuccessful) return@runCatching null
         val login = json.decodeFromString<OsV1LoginResponse>(resp.body.string())
+        normalizeAllowedV1Base(login.baseUrl)?.let { v1BaseUrl = it }
         login.token.takeIf { it.isNotBlank() }?.also { framePreferences.openSubtitlesToken.set(it) }
       }
-    }.getOrNull()
+    }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
   }
 
   private suspend fun downloadSubtitleUrl(
@@ -509,7 +552,7 @@ class OpenSubtitlesRepository(
         subtitle = subtitle,
         mediaTitle = mediaTitle,
       )
-    }
+    }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
 
   companion object {
     private const val DEFAULT_V1_BASE = "https://api.opensubtitles.com/api/v1"

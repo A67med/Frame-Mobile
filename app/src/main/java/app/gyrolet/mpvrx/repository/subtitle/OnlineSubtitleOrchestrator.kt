@@ -152,10 +152,10 @@ class OnlineSubtitleOrchestrator(
         val normalizedUrl = subtitle.url.trim().lowercase()
         val normalizedName = (subtitle.release ?: subtitle.fileName ?: subtitle.displayName).trim().lowercase()
         val normalizedLang = subtitle.language?.trim()?.lowercase().orEmpty()
-        if (normalizedUrl.startsWith("http")) {
+        if (normalizedUrl.startsWith("http") || normalizedUrl.startsWith("opensubtitles://")) {
           normalizedUrl
         } else {
-          "$normalizedLang|$normalizedName|${subtitle.format?.lowercase().orEmpty()}"
+          "$normalizedLang|$normalizedName|${subtitle.format?.lowercase().orEmpty()}|${subtitle.isHearingImpaired}"
         }
       }.sortedWith(
         compareByDescending<OnlineSubtitle> { it.isHashMatch }

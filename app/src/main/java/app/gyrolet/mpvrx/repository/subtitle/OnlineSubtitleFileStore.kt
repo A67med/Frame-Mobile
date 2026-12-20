@@ -102,7 +102,8 @@ class OnlineSubtitleFileStore(
       }
     }
 
-    val internalMoviesDir = File(context.getExternalFilesDir(null), "Movies")
+    val baseDir = context.getExternalFilesDir(null) ?: context.filesDir
+    val internalMoviesDir = File(baseDir, "Movies")
     val movieDir = File(internalMoviesDir, folderName).apply { if (!exists()) mkdirs() }
     val file = File(movieDir, subFileName)
     FileOutputStream(file).use { it.write(payload) }

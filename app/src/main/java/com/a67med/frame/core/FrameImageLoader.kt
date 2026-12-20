@@ -116,15 +116,28 @@ object FrameImageCache {
   private fun extractStill(context: Context, uri: String): Bitmap? {
     val source = uri.toUri()
     if (source.scheme !in setOf("file", "content")) return null
-    val frame = if (Build.VERSION.SDK_INT >= 27) runCatching {
+    val frame = runCatching {
       val retriever = MediaMetadataRetriever()
       try {
         retriever.setDataSource(context, source)
         val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
         val timeUs = duration?.let { it * 400L } ?: -1L
-        retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 720, 405)
+        if (Build.VERSION.SDK_INT >= 27) {
+          retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 720, 405)
+        } else {
+          retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { raw ->
+            if (raw.width > 720 || raw.height > 405) {
+              val scale = minOf(720f / raw.width, 405f / raw.height)
+              val w = (raw.width * scale).toInt().coerceAtLeast(1)
+              val h = (raw.height * scale).toInt().coerceAtLeast(1)
+              Bitmap.createScaledBitmap(raw, w, h, true).also { if (it !== raw) raw.recycle() }
+            } else {
+              raw
+            }
+          }
+        }
       } finally { retriever.release() }
-    }.getOrNull() else null
+    }.getOrNull()
     return frame ?: if (Build.VERSION.SDK_INT >= 29) runCatching {
       context.contentResolver.loadThumbnail(source, Size(720, 405), null)
     }.getOrNull() else null
@@ -215,7 +228,12 @@ object FrameImageCache {
         inSampleSize = sample
         inPreferredConfig = Bitmap.Config.RGB_565
       }
-    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
+    return try {
+      BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
+    } catch (_: OutOfMemoryError) {
+      trimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
+      null
+    }
   }
 
   private fun sha256Short(input: String): String {
@@ -239,15 +257,16 @@ fun FrameAsyncImage(
   val framePrefs = koinInject<FramePreferences>()
   val offline by framePrefs.offlineModeOnly.collectAsState()
   val initialBitmap = remember(url, localUri, offline) { FrameImageCache.peek(url, localUri) }
+  val hasPreferred = remember(url, offline) { url == null || FrameImageCache.peek(url) != null }
   var bitmap by remember(url, localUri, offline) { mutableStateOf(initialBitmap) }
   val reduceMotion = AppMotion.shouldReduceMotion()
 
   LaunchedEffect(url, localUri, offline) {
-    if (bitmap != null) return@LaunchedEffect
-    val result = url?.let { FrameImageCache.load(context, httpClient, it, offline) }
-      ?: localUri?.let { FrameImageCache.localStill(context, it) }
+    if (hasPreferred && bitmap != null) return@LaunchedEffect
+    val remote = url?.let { FrameImageCache.load(context, httpClient, it, offline) }
+    val result = remote ?: bitmap ?: localUri?.let { FrameImageCache.localStill(context, it) }
     currentCoroutineContext().ensureActive()
-    bitmap = result
+    if (result != null) bitmap = result
   }
 
   val current = bitmap

@@ -108,4 +108,45 @@ class OpenSubtitlesAndOrchestratorTest {
     assertTrue(normalized.first().isHashMatch)
     assertEquals(SubtitleProvider.OPENSUBTITLES, normalized.first().provider)
   }
+
+  @Test
+  fun orchestratorKeepsDistinctOpenSubtitlesV1FilesSharingReleaseName() {
+    val dummyProvider =
+      object : OnlineSubtitleProvider {
+        override val provider: SubtitleProvider = SubtitleProvider.OPENSUBTITLES
+
+        override suspend fun search(request: OnlineSubtitleSearchRequest) = Result.success(emptyList<OnlineSubtitle>())
+
+        override suspend fun download(
+          subtitle: OnlineSubtitle,
+          mediaTitle: String,
+        ): Result<Uri> = Result.failure(UnsupportedOperationException())
+      }
+    val orchestrator = OnlineSubtitleOrchestrator(dummyProvider, dummyProvider, dummyProvider)
+    val items =
+      listOf(
+        OnlineSubtitle(
+          provider = SubtitleProvider.OPENSUBTITLES,
+          url = "opensubtitles://file/1001",
+          displayName = "Movie.2025.1080p",
+          displayLanguage = "English",
+          release = "Movie.2025.1080p",
+          language = "en",
+          format = "srt",
+          isHearingImpaired = false,
+        ),
+        OnlineSubtitle(
+          provider = SubtitleProvider.OPENSUBTITLES,
+          url = "opensubtitles://file/1002",
+          displayName = "Movie.2025.1080p",
+          displayLanguage = "English",
+          release = "Movie.2025.1080p",
+          language = "en",
+          format = "srt",
+          isHearingImpaired = true,
+        ),
+      )
+    val normalized = orchestrator.normalize(items)
+    assertEquals(2, normalized.size)
+  }
 }

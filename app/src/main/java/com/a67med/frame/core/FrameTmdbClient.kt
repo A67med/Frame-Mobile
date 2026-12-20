@@ -460,59 +460,76 @@ class FrameTmdbClient(
       if (key.isEmpty()) {
         return@withContext Result.failure(TmdbMissingKeyException())
       }
-
-      val isBearerToken = key.length > 48 || key.startsWith("eyJ")
-      val urlBuilder = "$BASE_URL/$path".toHttpUrl().newBuilder()
-      if (!isBearerToken) {
-        urlBuilder.addQueryParameter("api_key", key)
-      }
-      val lang = preferences.tmdbLanguage.get().trim().ifEmpty { "en-US" }
-      if ("language" !in queryParams) {
-        urlBuilder.addQueryParameter("language", lang)
-      }
-      queryParams.forEach { (k, v) ->
-        if (v.isNotEmpty()) urlBuilder.addQueryParameter(k, v)
+      if (key.any { it < ' ' || it > '~' || it == '\r' || it == '\n' }) {
+        return@withContext Result.failure(IOException("Invalid TMDB API key format."))
       }
 
-      val requestBuilder =
-        Request
-          .Builder()
-          .url(urlBuilder.build())
-          .header("Accept", "application/json")
-      if (isBearerToken) {
-        requestBuilder.header("Authorization", "Bearer $key")
-      }
-      val request = requestBuilder.build()
-
-      concurrencyGate.withPermit {
+      val request =
         runCatching {
-          var attempt = 0
-          while (true) {
-            attempt++
-            httpClient.newCall(request).awaitResponse().use { response ->
-              if (response.code == 429 && attempt <= 2) {
-                val retryAfterSec = response.header("Retry-After")?.toLongOrNull()?.coerceIn(1L, 5L) ?: 1L
-                delay(retryAfterSec * 1_000L)
-                continue
-              }
-              if (!response.isSuccessful) {
-                val msg =
-                  when (response.code) {
-                    401 -> "Invalid TMDB API key or token (HTTP 401)."
-                    404 -> "TMDB resource not found (HTTP 404)."
-                    else -> "TMDB request failed (HTTP ${response.code})."
-                  }
-                throw IOException(msg)
-              }
-              val body = response.body.string()
-              return@runCatching json.decodeFromString<T>(body)
-            }
+          val isBearerToken = key.length > 48 || key.startsWith("eyJ")
+          val urlBuilder = "$BASE_URL/$path".toHttpUrl().newBuilder()
+          if (!isBearerToken) {
+            urlBuilder.addQueryParameter("api_key", key)
           }
-          @Suppress("UNREACHABLE_CODE")
-          throw IOException("Unreachable")
-        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
-      }
+          val lang = preferences.tmdbLanguage.get().trim().ifEmpty { "en-US" }
+          if ("language" !in queryParams) {
+            urlBuilder.addQueryParameter("language", lang)
+          }
+          queryParams.forEach { (k, v) ->
+            if (v.isNotEmpty()) urlBuilder.addQueryParameter(k, v)
+          }
+
+          val requestBuilder =
+            Request
+              .Builder()
+              .url(urlBuilder.build())
+              .header("Accept", "application/json")
+          if (isBearerToken) {
+            requestBuilder.header("Authorization", "Bearer $key")
+          }
+          requestBuilder.build()
+        }.getOrElse { error ->
+          return@withContext Result.failure(IOException("Invalid TMDB request configuration.", error))
+        }
+
+      runCatching {
+        var attempt = 0
+        while (true) {
+          attempt++
+          var retryAfterSec: Long? = null
+          val result: T? =
+            concurrencyGate.withPermit {
+              httpClient.newCall(request).awaitResponse().use { response ->
+                if (response.code == 429 && attempt <= 2) {
+                  retryAfterSec = response.header("Retry-After")?.trim()?.toLongOrNull()?.coerceIn(1L, 5L) ?: 1L
+                  return@use null
+                }
+                if (!response.isSuccessful) {
+                  val msg =
+                    when (response.code) {
+                      401 -> "Invalid TMDB API key or token (HTTP 401)."
+                      404 -> "TMDB resource not found (HTTP 404)."
+                      else -> "TMDB request failed (HTTP ${response.code})."
+                    }
+                  throw IOException(msg)
+                }
+                val body = response.body.string()
+                json.decodeFromString<T>(body)
+              }
+            }
+          val waitSec = retryAfterSec
+          if (waitSec != null) {
+            delay(waitSec * 1_000L)
+            continue
+          }
+          if (result != null) return@runCatching result
+        }
+        @Suppress("UNREACHABLE_CODE")
+        throw IOException("Unreachable")
+      }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
     }
+
+  fun currentLanguage(): String = preferences.tmdbLanguage.get().trim().ifEmpty { "en-US" }
 
   companion object {
     private const val BASE_URL = "https://api.themoviedb.org/3"

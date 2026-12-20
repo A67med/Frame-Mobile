@@ -93,6 +93,7 @@ class SmartLibraryManager(
   private val deletingMediaIds = HashSet<Long>()
   private val deletionExecutor = MovieDeletionExecutor(context)
   private val accessibilityChange = MutableStateFlow(0L)
+  private val scanExecutionMutex = Mutex()
   private val scanMutex = Mutex()
   private val json = Json { ignoreUnknownKeys = true }
 
@@ -219,21 +220,25 @@ class SmartLibraryManager(
     forceRematchUnmatched: Boolean = false,
     automatic: Boolean = false,
   ): LibraryScanState =
-    scanMutex.withLock {
-      withContext(Dispatchers.IO) {
-        if (automatic && lastScanFinished != 0L) {
-          delay((3_000L - (SystemClock.elapsedRealtime() - lastScanFinished)).coerceAtLeast(0L))
-        }
-        val folders = libraryDao.getFolders().filter { it.enabled }
+    withContext(Dispatchers.IO) {
+      if (automatic && lastScanFinished != 0L) {
+        val remainingCooldown = (3_000L - (SystemClock.elapsedRealtime() - lastScanFinished)).coerceAtLeast(0L)
+        if (remainingCooldown > 0L) delay(remainingCooldown)
+      }
+      scanExecutionMutex.withLock {
+        val folders = scanMutex.withLock { libraryDao.getFolders().filter { it.enabled } }
         if (folders.isEmpty()) {
           com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
-          return@withContext LibraryScanState(statusMessage = "No source folders").also { _scanState.value = it }
+          return@withLock LibraryScanState(statusMessage = "No source folders").also { _scanState.value = it }
         }
         _scanState.value = LibraryScanState(isScanning = true, statusMessage = "Checking source folders…")
         var matched = 0
         val failed = mutableListOf<String>()
         try {
-          val existing = libraryDao.getAllMedia().groupBy { DocumentKey.from(it.documentUri.toUri()) }
+          val existing =
+            scanMutex.withLock {
+              libraryDao.getAllMedia().groupBy { DocumentKey.from(it.documentUri.toUri()) }
+            }
           val index = ScanIndex(existing)
           val discovered = index.discovered
           val exclusions = preferences.excludedFolders.get()
@@ -249,12 +254,28 @@ class SmartLibraryManager(
               throw e
             } catch (_: Exception) {
               failed.add(folder.displayName)
-              if (folder.isAvailable) libraryDao.updateFolder(folder.copy(isAvailable = false))
+              if (folder.isAvailable) {
+                scanMutex.withLock {
+                  libraryDao.getFolders().firstOrNull { it.id == folder.id && it.isAvailable }?.let {
+                    libraryDao.updateFolder(it.copy(isAvailable = false))
+                  }
+                }
+              }
               continue
             }
             index.include(folder, files)
             if (!folder.isAvailable || folder.mediaCount != files.size || folder.lastScannedAt == 0L) {
-              libraryDao.updateFolder(folder.copy(isAvailable = true, lastScannedAt = System.currentTimeMillis(), mediaCount = files.size))
+              scanMutex.withLock {
+                libraryDao.getFolders().firstOrNull { it.id == folder.id }?.let { currentFolder ->
+                  libraryDao.updateFolder(
+                    currentFolder.copy(
+                      isAvailable = true,
+                      lastScannedAt = System.currentTimeMillis(),
+                      mediaCount = files.size,
+                    ),
+                  )
+                }
+              }
             }
           }
 
@@ -283,26 +304,53 @@ class SmartLibraryManager(
                 }
               }.awaitAll()
             }
-            for ((previous, item, candidates) in changes) {
-              currentCoroutineContext().ensureActive()
-              if (item.tmdbId != null) matched++
-              if (item != previous) {
-                val updated = item.copy(updatedAt = System.currentTimeMillis())
-                if (previous != null && previous.documentUri != updated.documentUri) {
-                  sync.moveMedia(updated, previous.documentUri)
-                } else {
-                  libraryDao.upsertMedia(updated)
+            scanMutex.withLock {
+              for ((previous, item, candidates) in changes) {
+                currentCoroutineContext().ensureActive()
+                val live = previous?.let { libraryDao.getMediaById(it.id) }
+                if (previous != null && live == null) {
+                  // Row was explicitly deleted by the user while this scan batch was in flight.
+                  continue
                 }
+                val mergedItem =
+                  if (live != null) {
+                    if (live.matchedManually && !previous.matchedManually) {
+                      live.copy(
+                        documentUri = item.documentUri,
+                        fileName = item.fileName,
+                        relativePath = item.relativePath,
+                        fileSize = item.fileSize,
+                        lastModified = item.lastModified,
+                        available = item.available,
+                      )
+                    } else {
+                      item.copy(hidden = live.hidden)
+                    }
+                  } else {
+                    item
+                  }
+                if (mergedItem.tmdbId != null) matched++
+                val baseline = live ?: previous
+                if (mergedItem != baseline) {
+                  val updated = mergedItem.copy(updatedAt = System.currentTimeMillis())
+                  if (baseline != null && baseline.documentUri != updated.documentUri) {
+                    sync.moveMedia(updated, baseline.documentUri)
+                  } else {
+                    libraryDao.upsertMedia(updated)
+                  }
+                }
+                candidates.filter { it.available && it.id != previous?.id }
+                  .forEach { libraryDao.setMediaAvailable(it.id, false) }
               }
-              candidates.filter { it.available && it.id != previous?.id }
-                .forEach { libraryDao.setMediaAvailable(it.id, false) }
             }
             processed += changes.size
             _scanState.value = LibraryScanState(true, "Indexed $processed of ${discovered.size} videos", processed, matched)
           }
 
-          index.missing().filterNot { it.id in retained }.map { it.id }.chunked(500).forEach {
-            libraryDao.markMissing(it)
+          scanMutex.withLock {
+            index.missing().filterNot { it.id in retained }.map { it.id }.chunked(500).forEach {
+              libraryDao.markMissing(it)
+            }
           }
           lastScanFinished = SystemClock.elapsedRealtime()
           _scanState.value = LibraryScanState(
@@ -405,9 +453,17 @@ class SmartLibraryManager(
                   posterPath = null,
                   backdropPath = null,
                   stillPath = null,
+                  releaseDate = null,
+                  runtimeMinutes = null,
+                  voteAverage = 0.0,
                   popularity = 0.0,
                   imdbRating = null,
-                  matchedManually = false,
+                  genresCsv = "",
+                  castJson = "[]",
+                  seasonNumber = null,
+                  episodeNumber = null,
+                  episodeTitle = null,
+                  matchedManually = true,
                   updatedAt = System.currentTimeMillis(),
                 )
               }

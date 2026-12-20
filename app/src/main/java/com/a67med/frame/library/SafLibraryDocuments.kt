@@ -90,17 +90,25 @@ internal suspend fun ContentResolver.readVideos(
     query(children, projection, null, null, null)?.use { cursor ->
       check(cursor.extras?.getBoolean(DocumentsContract.EXTRA_LOADING) != true &&
         cursor.extras?.getString(DocumentsContract.EXTRA_ERROR).isNullOrEmpty()) { "Folder listing is incomplete" }
+      val idIdx = cursor.getColumnIndex(Document.COLUMN_DOCUMENT_ID)
+      val nameIdx = cursor.getColumnIndex(Document.COLUMN_DISPLAY_NAME)
+      val mimeIdx = cursor.getColumnIndex(Document.COLUMN_MIME_TYPE)
+      val sizeIdx = cursor.getColumnIndex(Document.COLUMN_SIZE)
+      val modifiedIdx = cursor.getColumnIndex(Document.COLUMN_LAST_MODIFIED)
+      if (idIdx < 0 || nameIdx < 0 || mimeIdx < 0) continue
       while (cursor.moveToNext()) {
         context.ensureActive()
-        val id = checkNotNull(cursor.getString(0))
-        val name = checkNotNull(cursor.getString(1))
+        val id = cursor.getString(idIdx)?.takeIf { it.isNotBlank() } ?: continue
+        val name = cursor.getString(nameIdx)?.takeIf { it.isNotBlank() } ?: continue
         val key = DocumentKey(rootKey.authority, id)
         if (name.startsWith(".") || exclusionKeys.any(key::isIn)) continue
-        if (cursor.getString(2) == Document.MIME_TYPE_DIR) {
+        if (cursor.getString(mimeIdx) == Document.MIME_TYPE_DIR) {
           pending.add(id to if (path.isEmpty()) name else "$path/$name")
         } else if (MediaFilenameParser.isSupportedVideoFile(name)) {
           val uri = DocumentsContract.buildDocumentUriUsingTree(tree, id)
-          found[key] = LocalDocument(uri.toString(), name, path, cursor.getLong(3), cursor.getLong(4))
+          val size = if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) cursor.getLong(sizeIdx) else 0L
+          val modified = if (modifiedIdx >= 0 && !cursor.isNull(modifiedIdx)) cursor.getLong(modifiedIdx) else 0L
+          found[key] = LocalDocument(uri.toString(), name, path, size, modified)
         }
       }
     } ?: error("Folder listing is inaccessible")
