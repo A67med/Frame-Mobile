@@ -38,7 +38,9 @@ internal object LrcRedProvider : LyricsProviderClient {
       val searchUrl = buildUrl("${BASE}search.json", "q" to "${ref.title} ${ref.artist}".trim()) ?: continue
       val body = lyricsGet(searchUrl) ?: continue
       val hits =
-        runCatching { lyricsJson.decodeFromString<SearchResponse>(body) }.getOrNull()?.hits.orEmpty()
+        runCatching { lyricsJson.decodeFromString<SearchResponse>(body) }
+          .onFailure { recordLyricsFailure() }
+          .getOrNull()?.hits.orEmpty()
       val winner = pick(hits, ref, query.durationMs / 1000.0) ?: continue
       val url = winner.isrc.toDocumentUrl()?.takeIf { it != known } ?: continue
       document(url)?.let { return it }

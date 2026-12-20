@@ -54,7 +54,10 @@ import app.gyrolet.mpvrx.ui.theme.AppConnectedShapeTokens
 import app.gyrolet.mpvrx.ui.theme.ConnectedLayout
 import app.gyrolet.mpvrx.ui.theme.appPressFeedback
 import app.gyrolet.mpvrx.ui.theme.rememberConnectedShape
+import app.gyrolet.mpvrx.preferences.AudioPreferences
+import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.ui.utils.rememberAppHaptics
+import org.koin.compose.koinInject
 
 /**
  * Every online source as a row, with one plain line saying what a tap will do.
@@ -75,6 +78,12 @@ fun LyricsProviderSheet(
   modifier: Modifier = Modifier,
 ) {
   val state by viewModel.lyricsUiState.collectAsState()
+  val audioPreferences = koinInject<AudioPreferences>()
+  val enabledNames by audioPreferences.enabledLyricsProviders.collectAsState()
+  val visibleProviders =
+    remember(enabledNames) {
+      LyricsProvider.available.filter { it.name in enabledNames }
+    }
 
   PlayerSheet(
     onDismissRequest,
@@ -107,11 +116,11 @@ fun LyricsProviderSheet(
           enabled = state.onlineEnabled,
           onClick = { viewModel.switchLyricsProvider(null) },
           groupIndex = 0,
-          groupSize = LyricsProvider.available.size + 1,
+          groupSize = visibleProviders.size + 1,
         )
       }
 
-      itemsIndexed(LyricsProvider.available, key = { _, provider -> provider.name }) { index, provider ->
+      itemsIndexed(visibleProviders, key = { _, provider -> provider.name }) { index, provider ->
         val status = providerStatus(provider, state)
         ProviderRow(
           title = provider.label,
@@ -120,7 +129,7 @@ fun LyricsProviderSheet(
           enabled = state.onlineEnabled,
           onClick = { viewModel.switchLyricsProvider(provider) },
           groupIndex = index + 1,
-          groupSize = LyricsProvider.available.size + 1,
+          groupSize = visibleProviders.size + 1,
         )
       }
     }

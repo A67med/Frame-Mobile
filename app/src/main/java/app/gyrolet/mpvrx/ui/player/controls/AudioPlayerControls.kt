@@ -908,6 +908,7 @@ fun AudioPlayerControls(
         title = lastValidTitle,
         artist = displayArtist.takeUnless { it == "Unknown Artist" },
         album = displayAlbum,
+        durationMs = (currentItem?.durationSeconds ?: 0).coerceAtLeast(0) * 1000L,
       )
   }
   val immersiveArtworkEnabled = false
@@ -2474,6 +2475,22 @@ fun AudioPlayerControls(
           var dragTargetQueueIndex by remember { mutableIntStateOf(-1) }
           val reorderFeedback = rememberReorderFeedback()
 
+          val queueMembershipKey = remember(queueState.items) { queueState.items.map { it.queueEntryId } }
+          LaunchedEffect(queueMembershipKey) {
+            if (draggedEntryId == -1L || draggedEntryId !in queueMembershipKey) {
+              dragPreviewItems = null
+              draggedEntryId = -1L
+              dragTargetQueueIndex = -1
+            }
+          }
+          DisposableEffect(Unit) {
+            onDispose {
+              dragPreviewItems = null
+              draggedEntryId = -1L
+              dragTargetQueueIndex = -1
+            }
+          }
+
           val displayedQueueItems = dragPreviewItems ?: queueState.items
 
           val reorderablePortraitState =
@@ -2957,6 +2974,21 @@ private fun UpNextPlaylistContent(
   var dragPreviewItems by remember { mutableStateOf<List<PlaybackItem>?>(null) }
   var draggedEntryId by remember { mutableLongStateOf(-1L) }
   var dragTargetIndex by remember { mutableIntStateOf(-1) }
+  val queueMembershipKey = remember(queueState.items) { queueState.items.map { it.queueEntryId } }
+  LaunchedEffect(queueMembershipKey) {
+    if (draggedEntryId == -1L || draggedEntryId !in queueMembershipKey) {
+      dragPreviewItems = null
+      draggedEntryId = -1L
+      dragTargetIndex = -1
+    }
+  }
+  DisposableEffect(Unit) {
+    onDispose {
+      dragPreviewItems = null
+      draggedEntryId = -1L
+      dragTargetIndex = -1
+    }
+  }
   val displayItems = dragPreviewItems ?: queueState.items
 
   LaunchedEffect(currentEntryId) {

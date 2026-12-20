@@ -234,7 +234,28 @@ internal object PlaybackQueueReducer {
         else -> previous.currentIndex
       }
 
-    return rebuildShuffle(previous.copy(items = reordered, currentIndex = newCurrentIndex))
+    if (!previous.shuffleEnabled || previous.shuffleOrder.size != previous.items.size) {
+      return rebuildShuffle(previous.copy(items = reordered, currentIndex = newCurrentIndex))
+    }
+
+    val remappedShuffle =
+      previous.shuffleOrder.map { idx ->
+        when {
+          idx == from -> to
+          from < to && idx in (from + 1)..to -> idx - 1
+          from > to && idx in to until from -> idx + 1
+          else -> idx
+        }
+      }
+    val nextShufflePos =
+      remappedShuffle.indexOf(newCurrentIndex).takeIf { it >= 0 }
+        ?: previous.shufflePosition.coerceIn(0, remappedShuffle.lastIndex)
+    return previous.copy(
+      items = reordered,
+      currentIndex = newCurrentIndex,
+      shuffleOrder = remappedShuffle,
+      shufflePosition = nextShufflePos,
+    )
   }
 
   fun moveByEntryId(

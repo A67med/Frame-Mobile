@@ -36,7 +36,7 @@ object EmbeddedLyricsExtractor {
           scheme.equals("android.resource", ignoreCase = true)
 
       // 1. Try reading local .lrc file next to audio file first
-      val localLrcLyrics = if (isLocalSource) findLocalLrcFile(mediaPath) else null
+      val localLrcLyrics = if (isLocalSource) findLocalLrcFile(context, mediaPath) else null
       if (localLrcLyrics != null && localLrcLyrics.isValid()) {
         Log.d(TAG, "Found local .lrc file for: $mediaPath")
         return@withContext localLrcLyrics
@@ -295,8 +295,14 @@ object EmbeddedLyricsExtractor {
     return null
   }
 
-  private fun findLocalLrcFile(mediaPath: String): Lyrics? {
+  private fun findLocalLrcFile(
+    context: Context,
+    mediaPath: String,
+  ): Lyrics? {
     return try {
+      if (mediaPath.startsWith("content://", ignoreCase = true)) {
+        return findSafSidecarLrc(context, Uri.parse(mediaPath))
+      }
       val cleanPath = mediaPath.removePrefix("file://")
       val audioFile = File(cleanPath)
       if (!audioFile.exists()) return null
@@ -318,5 +324,57 @@ object EmbeddedLyricsExtractor {
       Log.d(TAG, "Error checking local .lrc file: ${e.message}")
       null
     }
+  }
+
+  private fun findSafSidecarLrc(
+    context: Context,
+    audioUri: Uri,
+  ): Lyrics? {
+    val resolver = context.contentResolver
+    val docId = runCatching { android.provider.DocumentsContract.getDocumentId(audioUri) }.getOrNull() ?: return null
+    val slash = docId.lastIndexOf('/')
+    val colon = docId.lastIndexOf(':')
+    val splitPos = maxOf(slash, colon)
+    if (splitPos < 0) return null
+    val parentDocId = if (slash > colon) docId.substring(0, slash) else docId.substring(0, colon + 1)
+    val fileName = docId.substring(splitPos + 1)
+    val baseName = fileName.substringBeforeLast('.', fileName).takeIf { it.isNotBlank() } ?: return null
+    val targetLrcName = "$baseName.lrc"
+
+    val childrenUri =
+      runCatching {
+        android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(audioUri, parentDocId)
+      }.getOrNull() ?: return null
+    val columns =
+      arrayOf(
+        android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+        android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+      )
+    val lrcDocId =
+      runCatching {
+        resolver.query(childrenUri, columns, null, null, null)?.use { cursor ->
+          val idIdx = cursor.getColumnIndex(android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+          val nameIdx = cursor.getColumnIndex(android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+          if (idIdx < 0 || nameIdx < 0) return@use null
+          while (cursor.moveToNext()) {
+            val name = cursor.getString(nameIdx) ?: continue
+            if (name.equals(targetLrcName, ignoreCase = true)) {
+              return@use cursor.getString(idIdx)
+            }
+          }
+          null
+        }
+      }.getOrNull() ?: return null
+
+    val lrcUri =
+      runCatching {
+        android.provider.DocumentsContract.buildDocumentUriUsingTree(audioUri, lrcDocId)
+      }.getOrNull() ?: return null
+    val content =
+      runCatching {
+        resolver.openInputStream(lrcUri)?.bufferedReader()?.use { it.readText() }
+      }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
+    val parsed = LyricsUtils.parseLyrics(content, sourceType = LyricsSourceType.LOCAL)
+    return parsed.takeIf { it.isValid() }
   }
 }

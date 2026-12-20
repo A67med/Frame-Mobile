@@ -89,6 +89,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import app.gyrolet.mpvrx.preferences.preference.collectAsState
+import org.koin.compose.koinInject
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.gyrolet.mpvrx.preferences.AudioPreferences
@@ -504,10 +506,13 @@ fun InAppMusicPlayerSheet(
   val context = LocalContext.current
   val sessionState by PlaybackSession.state.collectAsStateWithLifecycle()
   val serviceOwnsPlayback by MediaPlaybackService.foregroundActive.collectAsStateWithLifecycle()
+  val framePrefs = koinInject<com.a67med.frame.core.FramePreferences>()
+  val showMusicTab by framePrefs.showMusicTab.collectAsState()
   val store = viewModel<InAppMusicPlayerStore>()
   val currentItem = sessionState.currentItem
   val canShow =
-    serviceOwnsPlayback &&
+    showMusicTab &&
+      serviceOwnsPlayback &&
       currentItem != null &&
       currentItem.declaredMediaKind() != DeclaredPlaybackMediaKind.VIDEO &&
       sessionState.phase in ShowablePhases

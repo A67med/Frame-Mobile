@@ -41,20 +41,27 @@ internal class MusicSuspension<T : Any> {
 internal class MusicFade {
   private var lastGeneration = -1L
   private var expectedNext: Long? = null
+  private var expectedNextAtMs: Long = 0L
   private var fadingIn = false
+
+  fun hasPendingTransition(nowMs: Long = System.currentTimeMillis()): Boolean =
+    expectedNext != null && (nowMs - expectedNextAtMs) <= PENDING_TRANSITION_WINDOW_MS
 
   fun begin(
     generation: Long,
     entry: Long?,
   ) {
     if (generation == lastGeneration) return
-    fadingIn = generation == lastGeneration + 1 && entry != null && entry == expectedNext
+    val stillFresh = expectedNextAtMs == 0L || (System.currentTimeMillis() - expectedNextAtMs) <= PENDING_TRANSITION_WINDOW_MS
+    fadingIn = generation == lastGeneration + 1 && entry != null && entry == expectedNext && stillFresh
     lastGeneration = generation
     expectedNext = null
+    expectedNextAtMs = 0L
   }
 
   fun reset() {
     expectedNext = null
+    expectedNextAtMs = 0L
     fadingIn = false
   }
 
@@ -76,9 +83,15 @@ internal class MusicFade {
     val remaining = duration - position
     if (next != null && duration > seconds * 2.5 && position > 0 && remaining in 0.0..seconds.toDouble()) {
       expectedNext = next
+      expectedNextAtMs = System.currentTimeMillis()
       return Math.pow((remaining / seconds).coerceAtLeast(0.02), 1.4)
     }
     expectedNext = null
+    expectedNextAtMs = 0L
     return null
+  }
+
+  companion object {
+    private const val PENDING_TRANSITION_WINDOW_MS = 4_000L
   }
 }

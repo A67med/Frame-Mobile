@@ -79,34 +79,39 @@ class MusicCrossfadeController(
         )
       }.distinctUntilChanged().collectLatest { monitor ->
         val (seconds, generation, entry, audio, phase, paused, queue) = monitor
-        if (seconds == 0 || !audio || phase in setOf(PlaybackPhase.STOPPING, PlaybackPhase.ERROR, PlaybackPhase.IDLE)) {
+        if (seconds == 0 || !audio || phase in setOf(PlaybackPhase.STOPPING, PlaybackPhase.ERROR, PlaybackPhase.UNINITIALIZED)) {
           fade.reset()
+          PlaybackSession.setCrossfadeVolumeGain(1.0)
+          return@collectLatest
+        }
+        if (phase == PlaybackPhase.IDLE) {
+          // Natural EOF momentarily flips phase to IDLE before the next track loads; keep
+          // expectedNext armed across that brief handoff while restoring crossfade gain.
+          if (!fade.hasPendingTransition()) fade.reset()
+          PlaybackSession.setCrossfadeVolumeGain(1.0)
           return@collectLatest
         }
         if (phase == PlaybackPhase.LOADING || entry != queue.currentItem?.queueEntryId) return@collectLatest
-        if (paused || phase != PlaybackPhase.READY && phase != PlaybackPhase.BACKGROUND) {
-          fade.reset()
+        if (paused || (phase != PlaybackPhase.READY && phase != PlaybackPhase.BACKGROUND)) {
+          val eofReached = PlaybackSession.getPropertyBoolean("eof-reached") == true
+          if (!eofReached || !fade.hasPendingTransition()) fade.reset()
+          PlaybackSession.setCrossfadeVolumeGain(1.0)
           return@collectLatest
         }
-        val next = PlaybackQueueReducer.peekNext(queue)?.queueEntryId
+        val next =
+          if (queue.repeatMode == app.gyrolet.mpvrx.ui.player.RepeatMode.ONE) {
+            null
+          } else {
+            PlaybackQueueReducer.peekNext(queue)?.queueEntryId
+          }
         fade.begin(generation, entry)
-        var baseline: Double? = null
         try {
           while (isActive && PlaybackSession.isCurrentGeneration(generation) && PlaybackSession.queue.value === queue) {
             val position = PlaybackSession.getPropertyDouble("time-pos") ?: 0.0
             val duration = PlaybackSession.getPropertyDouble("duration") ?: 0.0
             val seeking = PlaybackSession.getPropertyBoolean("seeking") == true
             val gain = fade.gain(seconds, position, duration, next, seeking)
-            if (gain == null) {
-              baseline?.let { PlaybackSession.setPropertyDouble("volume", it) }
-              baseline = null
-            } else {
-              val volume = baseline ?: PlaybackSession.getPropertyDouble("volume")
-              if (volume != null && volume.isFinite() && volume >= 0.0) {
-                baseline = volume
-                PlaybackSession.setPropertyDouble("volume", volume * gain)
-              }
-            }
+            PlaybackSession.setCrossfadeVolumeGain(gain ?: 1.0)
             val sleepMs =
               when {
                 gain != null -> 65L
@@ -119,7 +124,7 @@ class MusicCrossfadeController(
             delay(sleepMs)
           }
         } finally {
-          baseline?.let { PlaybackSession.setPropertyDouble("volume", it) }
+          PlaybackSession.setCrossfadeVolumeGain(1.0)
         }
       }
     }

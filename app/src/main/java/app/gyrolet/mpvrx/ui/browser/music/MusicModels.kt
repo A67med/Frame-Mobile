@@ -48,7 +48,23 @@ data class MusicSong(
   val sourceTreeUri: String = "",
 ) {
   val albumKey: Long?
-    get() = if (hasAlbumTag) albumId.takeIf { it > 0 } ?: album.hashCode().toLong() else null
+    get() =
+      if (hasAlbumTag) {
+        albumId.takeIf { it > 0 }
+          ?: stableMusicId64("${album.trim().lowercase()}|${artist.trim().lowercase()}")
+      } else {
+        null
+      }
+}
+
+/** Deterministic 62-bit positive FNV-1a hash to avoid 32-bit String.hashCode collisions in Lazy keys and album IDs. */
+internal fun stableMusicId64(input: String): Long {
+  var hash = -3750763034362895579L // 0xcbf29ce484222325UL
+  for (i in input.indices) {
+    hash = hash xor input[i].code.toLong()
+    hash *= 1099511628211L // 0x100000001b3UL
+  }
+  return (hash and 0x3FFFFFFFFFFFFFFFL) or 0x4000000000000000L
 }
 
 internal fun Iterable<MusicSong>.sortedByAlbumTrack(): List<MusicSong> =

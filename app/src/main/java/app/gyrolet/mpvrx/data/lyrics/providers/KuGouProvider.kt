@@ -67,7 +67,10 @@ internal object KuGouProvider : LyricsProviderClient {
         "keyword" to keyword(ref),
       ) ?: return null
     val body = lyricsGet(url) ?: return null
-    val response = runCatching { lyricsJson.decodeFromString<SearchSongResponse>(body) }.getOrNull()
+    val response =
+      runCatching { lyricsJson.decodeFromString<SearchSongResponse>(body) }
+        .onFailure { recordLyricsFailure() }
+        .getOrNull()
     return response
       ?.data
       ?.info
@@ -101,7 +104,10 @@ internal object KuGouProvider : LyricsProviderClient {
         "duration" to seconds.takeIf { it > 0 }?.let { (it * 1000).toString() },
       ) ?: return null
     val body = lyricsGet(url) ?: return null
-    val response = runCatching { lyricsJson.decodeFromString<SearchLyricsResponse>(body) }.getOrNull()
+    val response =
+      runCatching { lyricsJson.decodeFromString<SearchLyricsResponse>(body) }
+        .onFailure { recordLyricsFailure() }
+        .getOrNull()
     return response?.candidates
   }
 
@@ -120,7 +126,10 @@ internal object KuGouProvider : LyricsProviderClient {
         "accesskey" to accessKey,
       ) ?: return null
     val body = lyricsGet(url) ?: return null
-    val response = runCatching { lyricsJson.decodeFromString<DownloadResponse>(body) }.getOrNull() ?: return null
+    val response =
+      runCatching { lyricsJson.decodeFromString<DownloadResponse>(body) }
+        .onFailure { recordLyricsFailure() }
+        .getOrNull() ?: return null
     val decoded =
       runCatching {
         String(Base64.getDecoder().decode(response.content), Charsets.UTF_8)

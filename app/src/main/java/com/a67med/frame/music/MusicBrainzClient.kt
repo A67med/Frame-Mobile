@@ -125,9 +125,11 @@ class MusicBrainzClient(
     album: String? = null,
     durationMs: Long = 0L,
     forceRefresh: Boolean = false,
+    allowForCoverArt: Boolean = false,
+    persistImmediately: Boolean = true,
   ): MusicBrainzEnrichment? =
     withContext(Dispatchers.IO) {
-      if (!audioPreferences.musicMetadataEnrichment.get()) return@withContext null
+      if (!allowForCoverArt && !audioPreferences.musicMetadataEnrichment.get()) return@withContext null
       ensureLoadedSync()
 
       val cleanTitle = cleanQueryTerm(title)
@@ -188,9 +190,11 @@ class MusicBrainzClient(
       val enrichment =
         best ?: MusicBrainzEnrichment(fetchedAtMs = now, notFound = true)
       cache[key] = enrichment
-      persistCache()
+      if (persistImmediately) persistCache()
       enrichment.takeIf { !it.notFound }
     }
+
+  suspend fun flushCache() = persistCache()
 
   suspend fun clearCache() =
     withContext(Dispatchers.IO) {
@@ -224,6 +228,15 @@ class MusicBrainzClient(
           .get()
           .build()
       client.newCall(request).awaitResponse().use { response ->
+        if (response.code == 429 || response.code == 503) {
+          val retryAfterSec = response.header("Retry-After")?.trim()?.toLongOrNull()?.coerceIn(1L, 30L) ?: 3L
+          rateMutex.withLock {
+            val backoffTarget = System.currentTimeMillis() + retryAfterSec * 1_000L
+            if (backoffTarget > lastRequestAtMs) lastRequestAtMs = backoffTarget
+          }
+          Log.d(TAG, "MusicBrainz HTTP ${response.code} (backoff ${retryAfterSec}s)")
+          return null
+        }
         if (!response.isSuccessful) {
           Log.d(TAG, "MusicBrainz HTTP ${response.code}")
           return null

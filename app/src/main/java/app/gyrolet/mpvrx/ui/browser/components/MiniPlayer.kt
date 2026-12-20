@@ -156,7 +156,11 @@ fun MiniPlayer(modifier: Modifier = Modifier) {
       (
         currentScreen.javaClass.name.startsWith("app.gyrolet.mpvrx.ui.preferences") ||
           currentScreen.javaClass.name.startsWith("app.gyrolet.mpvrx.ui.editor") ||
-          currentScreen is com.a67med.frame.ui.FrameSettingsSearchScreen
+          currentScreen is com.a67med.frame.ui.FrameSettingsSearchScreen ||
+          currentScreen is com.a67med.frame.ui.FrameGeneralSettingsScreen ||
+          currentScreen is com.a67med.frame.ui.FrameMusicSettingsScreen ||
+          currentScreen is com.a67med.frame.ui.FrameSourceFoldersScreen ||
+          currentScreen is com.a67med.frame.ui.FrameHiddenMoviesScreen
       )
 
   val currentItem = sessionState.currentItem
@@ -270,6 +274,7 @@ fun MiniPlayer(modifier: Modifier = Modifier) {
     MiniPlayerContent(
       context = context,
       isAudioOnlyItem = isAudioOnlyItem,
+      isDismissed = dismissedMediaId != null,
       onDismiss = dismissPlayer,
     )
   }
@@ -294,6 +299,7 @@ private val DismissSettleSpring =
 private fun MiniPlayerContent(
   context: Context,
   isAudioOnlyItem: Boolean,
+  isDismissed: Boolean,
   onDismiss: () -> Unit,
 ) {
   val sessionState by PlaybackSession.state.collectAsStateWithLifecycle()
@@ -359,7 +365,13 @@ private fun MiniPlayerContent(
       value = null
       return@produceState
     }
-    value = coverArtArchive.getOrFetchArtwork(title = title, artist = resolvedArtistForArt, album = null)
+    value =
+      coverArtArchive.getOrFetchArtwork(
+        title = title,
+        artist = resolvedArtistForArt,
+        album = null,
+        durationMs = (currentItem?.durationSeconds ?: 0).coerceAtLeast(0) * 1000L,
+      )
   }
   val coverArt = artwork?.bitmap ?: coverArtFallback
 
@@ -371,7 +383,13 @@ private fun MiniPlayerContent(
   // Resting left, right and window width, so the throw always clears the screen edge.
   val restBounds = remember { FloatArray(3) }
   val itemId = currentItem?.stableId
-  LaunchedEffect(itemId) {
+  LaunchedEffect(itemId, isDismissed) {
+    if (!isDismissed && tossed) {
+      tossed = false
+      dismissMotion[0]?.cancel()
+      dismissOffset = 0f
+      return@LaunchedEffect
+    }
     if (itemId == null || tossed) return@LaunchedEffect
     dismissMotion[0]?.cancel()
     dismissOffset = 0f

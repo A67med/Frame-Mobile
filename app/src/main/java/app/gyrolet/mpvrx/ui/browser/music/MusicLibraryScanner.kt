@@ -288,7 +288,7 @@ object MusicLibraryScanner {
                 val folderPath = if (relPath.isNotEmpty()) "$rootLabel/$relPath" else rootLabel
                 val song =
                   MusicSong(
-                    id = docUri.toString().hashCode().toLong() and 0x7FFFFFFFL or 0x40000000L,
+                    id = stableMusicId64(docUri.toString()),
                     title = tags.title,
                     artist = tags.artist,
                     album = tags.album,

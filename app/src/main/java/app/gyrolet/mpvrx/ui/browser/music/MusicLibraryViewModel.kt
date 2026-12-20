@@ -178,7 +178,7 @@ class MusicLibraryViewModel :
     }
     val updated = audioPreferences.musicSourceFolders.get() + treeUri.toString()
     audioPreferences.musicSourceFolders.set(updated)
-    scanLibrary()
+    if (!libraryLoadRequested.get()) scanLibrary()
   }
 
   fun removeMusicFolder(treeUriString: String) {
@@ -190,7 +190,7 @@ class MusicLibraryViewModel :
     }
     val updated = audioPreferences.musicSourceFolders.get() - treeUriString
     audioPreferences.musicSourceFolders.set(updated)
-    scanLibrary()
+    if (!libraryLoadRequested.get()) scanLibrary()
   }
 
   /** Reads the library the first time a screen needs it. Later calls are no-ops. */
@@ -313,7 +313,8 @@ class MusicLibraryViewModel :
         applyFilters()
         return
       }
-      allSongsState.value =
+      var lastIndexedSongs: List<MusicSong>? = null
+      val scanned =
         MusicLibraryScanner.scanSongs(
           context = context,
           safFolderUris = safFolders,
@@ -321,12 +322,17 @@ class MusicLibraryViewModel :
           onInaccessibleFolders = { missing -> _inaccessibleFolders.value = missing },
         ) { indexedSongs ->
           if (allSongsState.value.isEmpty()) {
-            allSongsState.value = applyCachedMusicBrainz(indexedSongs)
+            val enrichedInitial = withContext(Dispatchers.IO) { applyCachedMusicBrainz(indexedSongs) }
+            lastIndexedSongs = indexedSongs
+            allSongsState.value = enrichedInitial
             applyFilters()
           }
           _isLoading.value = false
-        }.let(::applyCachedMusicBrainz)
-      applyFilters()
+        }
+      if (lastIndexedSongs !== scanned) {
+        allSongsState.value = withContext(Dispatchers.IO) { applyCachedMusicBrainz(scanned) }
+        applyFilters()
+      }
       reconcilePlaylistsAfterScan(allSongsState.value)
       scheduleBackgroundMetadataEnrichment()
     } catch (e: CancellationException) {
@@ -393,7 +399,7 @@ class MusicLibraryViewModel :
       }
     val cachedArt =
       song.albumArtUri
-        ?: coverArtArchive.cachedArtworkUri(song.title, resolvedArtist, resolvedAlbum.takeIf { resolvedHasAlbum }, song.durationMs)
+        ?: coverArtArchive.cachedArtworkUriForMbids(enrichment.releaseMbid, enrichment.releaseGroupMbid)
     return song.copy(
       artist = resolvedArtist,
       album = resolvedAlbum,
@@ -417,29 +423,47 @@ class MusicLibraryViewModel :
             .filter { !it.hasAlbumTag || it.year <= 0 || it.albumArtUri == null }
             .take(40)
         var changed = false
+        var dirtyCache = false
+        var consecutiveMisses = 0
         val enrichedById = mutableMapOf<Long, MusicSong>()
-        for (song in candidates) {
-          val mb = musicBrainzClient.lookupRecording(song.title, song.artist, song.album.takeIf { song.hasAlbumTag }, song.durationMs)
-            ?: continue
-          var updated = enrichSong(song, mb)
-          if (updated.albumArtUri == null && audioPreferences.musicCoverArtArchive.get()) {
-            val file =
-              coverArtArchive.resolveArtworkFile(
-                title = updated.title,
-                artist = updated.artist,
-                album = updated.album.takeIf { updated.hasAlbumTag },
-                durationMs = updated.durationMs,
-                releaseMbid = mb.releaseMbid,
-                releaseGroupMbid = mb.releaseGroupMbid,
+        try {
+          for (song in candidates) {
+            val mb =
+              musicBrainzClient.lookupRecording(
+                title = song.title,
+                artist = song.artist,
+                album = song.album.takeIf { song.hasAlbumTag },
+                durationMs = song.durationMs,
+                persistImmediately = false,
               )
-            if (file != null) {
-              updated = updated.copy(albumArtUri = android.net.Uri.fromFile(file))
+            if (mb == null) {
+              if (++consecutiveMisses >= 4) break
+              continue
+            }
+            consecutiveMisses = 0
+            dirtyCache = true
+            var updated = enrichSong(song, mb)
+            if (updated.albumArtUri == null && audioPreferences.musicCoverArtArchive.get()) {
+              val file =
+                coverArtArchive.resolveArtworkFile(
+                  title = updated.title,
+                  artist = updated.artist,
+                  album = updated.album.takeIf { updated.hasAlbumTag },
+                  durationMs = updated.durationMs,
+                  releaseMbid = mb.releaseMbid,
+                  releaseGroupMbid = mb.releaseGroupMbid,
+                )
+              if (file != null) {
+                updated = updated.copy(albumArtUri = android.net.Uri.fromFile(file))
+              }
+            }
+            if (updated != song) {
+              enrichedById[song.id] = updated
+              changed = true
             }
           }
-          if (updated != song) {
-            enrichedById[song.id] = updated
-            changed = true
-          }
+        } finally {
+          if (dirtyCache) musicBrainzClient.flushCache()
         }
         if (changed) {
           allSongsState.value = allSongsState.value.map { enrichedById[it.id] ?: it }

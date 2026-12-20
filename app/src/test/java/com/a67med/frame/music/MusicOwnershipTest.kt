@@ -66,4 +66,23 @@ class MusicOwnershipTest {
     assertNull(fade.gain(4, 1.0, 100.0, 12, false))
     assertNull(fade.gain(0, 99.0, 100.0, 12, false))
   }
+
+  @Test
+  fun queueMovePreservesShuffleOrderAndCurrentEntry() {
+    val items = List(4) { idx -> PlaybackItem("t$idx", "file:///t$idx.mp3", queueEntryId = idx + 1L) }
+    val initial =
+      PlaybackQueueState(
+        items = items,
+        currentIndex = 1,
+        repeatMode = RepeatMode.OFF,
+        shuffleEnabled = true,
+        shuffleOrder = listOf(2, 1, 3, 0),
+        shufflePosition = 1,
+      )
+    val moved = requireNotNull(app.gyrolet.mpvrx.ui.player.PlaybackQueueReducer.move(initial, from = 3, to = 0))
+    org.junit.Assert.assertEquals(2, moved.currentIndex)
+    org.junit.Assert.assertEquals(1, moved.shufflePosition)
+    org.junit.Assert.assertEquals(listOf(3, 2, 0, 1), moved.shuffleOrder)
+    org.junit.Assert.assertEquals(2L, moved.items[moved.shuffleOrder[moved.shufflePosition]].queueEntryId)
+  }
 }

@@ -70,6 +70,7 @@ internal object BiniLyricsProvider : LyricsProviderClient {
   private suspend fun load(url: String?): List<Hit> {
     val body = url?.let { lyricsGet(it) } ?: return emptyList()
     return runCatching { lyricsJson.decodeFromString<Response>(body) }
+      .onFailure { recordLyricsFailure() }
       .getOrNull()
       ?.results
       .orEmpty()

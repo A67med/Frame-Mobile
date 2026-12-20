@@ -98,7 +98,10 @@ internal object LyricsPlusProvider : LyricsProviderClient {
           "isrc" to query.isrc,
         ) ?: return null
       val body = lyricsGet(url) ?: continue
-      val response = runCatching { lyricsJson.decodeFromString<Response>(body) }.getOrNull() ?: continue
+      val response =
+        runCatching { lyricsJson.decodeFromString<Response>(body) }
+          .onFailure { recordLyricsFailure() }
+          .getOrNull() ?: continue
       parse(response)?.let { return it }
     }
     return null

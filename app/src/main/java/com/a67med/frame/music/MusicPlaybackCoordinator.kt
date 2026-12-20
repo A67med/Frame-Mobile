@@ -111,6 +111,7 @@ object MusicPlaybackCoordinator {
     val exitingQueue = PlaybackSession.queue.value
     val stopping = PlaybackSession.state.value.phase == PlaybackPhase.STOPPING
     scope.launch {
+      var restoredSuccessfully = false
       try {
         if (!PlaybackSession.awaitStopCompletion() || !pending.valid(ticket)) return@launch
         val expected = if (stopping && PlaybackSession.queue.value.items.isEmpty()) PlaybackSession.queue.value else exitingQueue
@@ -133,12 +134,15 @@ object MusicPlaybackCoordinator {
             putExtra("media_artist", currentItem.artist)
             putExtra("audio_background_playback", true)
             putExtra("is_audio", true)
+            putExtra("reclaim_audio_focus", true)
           }
         if (MediaPlaybackService.startBackground(appContext, intent)) {
           app.gyrolet.mpvrx.ui.browser.NavigationBarState.isMiniPlayerVisible = true
           MediaPlaybackService.takeAudioOwnershipForDetachedPlayback()
+          restoredSuccessfully = true
         } else if (PlaybackSession.isCurrentGeneration(restored)) {
           PlaybackSession.setPropertyBoolean("pause", true)
+          PlaybackSession.stop(clearQueue = true)
         }
       } catch (cancelled: CancellationException) {
         throw cancelled
@@ -146,6 +150,14 @@ object MusicPlaybackCoordinator {
         Log.e(TAG, "Unable to restore suspended music", error)
       } finally {
         pending.consume(ticket)
+        // If music restore was declined or failed while the exited video session is still sitting
+        // in BACKGROUND with no foreground owner, tear it down cleanly so mute/queue never leak.
+        if (!restoredSuccessfully &&
+          PlaybackSession.isCurrentGeneration(generation) &&
+          !app.gyrolet.mpvrx.ui.player.PlaybackActivityOwner.hasOwner.value
+        ) {
+          PlaybackSession.stop(clearQueue = true)
+        }
       }
     }
   }
@@ -166,12 +178,6 @@ object MusicPlaybackCoordinator {
       PlaybackSession.setPropertyBoolean("pause", true)
       PlaybackSession.stop(clearQueue = true)
       MediaPlaybackService.stopBackground()
-      runCatching {
-        context.applicationContext.startService(
-          Intent(context.applicationContext, MediaPlaybackService::class.java)
-            .setAction(MediaPlaybackService.ACTION_NOTIFICATION_STOP),
-        )
-      }
     }
   }
 }

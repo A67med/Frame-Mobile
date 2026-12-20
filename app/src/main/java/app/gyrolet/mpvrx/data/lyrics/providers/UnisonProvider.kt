@@ -36,7 +36,10 @@ internal object UnisonProvider : LyricsProviderClient {
           "duration" to (query.durationMs / 1000).takeIf { it > 0 }?.toString(),
         ) ?: return null
       val body = lyricsGet(url) ?: continue
-      val response = runCatching { lyricsJson.decodeFromString<Response>(body) }.getOrNull() ?: continue
+      val response =
+        runCatching { lyricsJson.decodeFromString<Response>(body) }
+          .onFailure { recordLyricsFailure() }
+          .getOrNull() ?: continue
       if (response.success != true) continue
       parse(response.data ?: continue)?.let { return it }
     }

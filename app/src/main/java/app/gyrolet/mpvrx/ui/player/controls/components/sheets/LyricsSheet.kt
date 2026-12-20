@@ -64,10 +64,19 @@ fun LyricsSheet(
   modifier: Modifier = Modifier,
 ) {
   val state by viewModel.lyricsUiState.collectAsState()
+  val sessionState by PlaybackSession.state.collectAsState()
   val mediaTitle by PlaybackSession.propString["media-title"].collectAsState()
-  val artistName by PlaybackSession.propString["metadata/by-key/Artist"].collectAsState()
-  val displayTitle = mediaTitle?.takeIf { it.isNotBlank() } ?: "Current Track"
-  val displayArtist = artistName?.takeIf { it.isNotBlank() } ?: ""
+  val artistUpper by PlaybackSession.propString["metadata/by-key/Artist"].collectAsState()
+  val artistLower by PlaybackSession.propString["metadata/by-key/artist"].collectAsState()
+  val displayTitle =
+    mediaTitle?.takeIf { it.isNotBlank() && !it.startsWith("fd://") }
+      ?: sessionState.currentItem?.title?.takeIf { it.isNotBlank() }
+      ?: "Current Track"
+  val displayArtist =
+    artistUpper?.takeIf { it.isNotBlank() }
+      ?: artistLower?.takeIf { it.isNotBlank() }
+      ?: sessionState.currentItem?.artist?.takeIf { it.isNotBlank() }
+      ?: ""
 
   val listState = rememberLazyListState()
 

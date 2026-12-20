@@ -201,12 +201,19 @@ class LyricsRepository(
     val mediaPath: String,
     val allowOnline: Boolean,
     val autoFetchOnline: Boolean,
+    val enabledProviders: Set<String>,
   )
 
   private fun cacheKey(
     mediaPath: String,
     allowOnline: Boolean,
-  ): CacheKey = CacheKey(mediaPath, allowOnline, audioPreferences.lyricsAutoFetchOnline.get())
+  ): CacheKey =
+    CacheKey(
+      mediaPath,
+      allowOnline,
+      audioPreferences.lyricsAutoFetchOnline.get(),
+      audioPreferences.enabledLyricsProviders.get(),
+    )
 
   private val cache = LruCache<CacheKey, LyricsResult>(64)
   private val providerCache = LyricsProviderCache(File(context.cacheDir, "lyrics/providers-v4"))
@@ -457,7 +464,10 @@ class LyricsRepository(
         ).withOutcomes(online)
 
       currentCoroutineContext().ensureActive()
-      cache.put(cacheKey, result)
+      // Never poison the in-memory LRU cache with transient network/offline failures.
+      if (result.onlineLyrics != null || result.failedProviders.isEmpty()) {
+        cache.put(cacheKey, result)
+      }
       result
     }
 
@@ -496,7 +506,10 @@ class LyricsRepository(
         )
       if (query.refs.isEmpty()) return@withContext OnlineLyricsResult()
 
-      val resolved = withRecording(query)
+      val needsIsrc =
+        provider == null ||
+          provider in setOf(LyricsProvider.LRC_RED, LyricsProvider.BINI_LYRICS, LyricsProvider.LYRICS_PLUS)
+      val resolved = if (needsIsrc) withRecording(query) else query
 
       if (provider != null) {
         val outcome = fetchProvider(provider, resolved, mediaPath)
@@ -523,11 +536,13 @@ class LyricsRepository(
     provider: LyricsProvider?,
     durationMs: Int,
   ): OnlineLyricsResult? {
+    val enabled = enabledProviders()
     if (provider != null) {
+      if (provider !in enabled) return null
       val lyrics = answers[provider]?.takeIf { it.fitsLength(durationMs) } ?: return null
       return OnlineLyricsResult(provider, lyrics, false, answers)
     }
-    val candidates = LyricsProvider.available.mapNotNull { source -> answers[source]?.let { source to it } }
+    val candidates = enabled.mapNotNull { source -> answers[source]?.let { source to it } }
     // Best timing grade wins; maxWith keeps the first of equals, so priority order breaks ties.
     val winner =
       candidates

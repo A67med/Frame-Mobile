@@ -119,7 +119,7 @@ class CoverArtArchiveRepository(
       val enrichment =
         if (releaseMbid.isNullOrBlank() && releaseGroupMbid.isNullOrBlank()) {
           musicBrainzClient.getCached(title, artist, album, durationMs)
-            ?: musicBrainzClient.lookupRecording(title, artist, album, durationMs)
+            ?: musicBrainzClient.lookupRecording(title, artist, album, durationMs, allowForCoverArt = true)
         } else {
           null
         }
@@ -139,36 +139,32 @@ class CoverArtArchiveRepository(
       if (framePreferences.offlineModeOnly.get()) return@withContext null
 
       val lock = inFlight.computeIfAbsent(primaryId) { Mutex() }
-      try {
-        lock.withLock {
-          if (file.isFile && file.length() > 0L) return@withLock file
-          val urls =
-            buildList {
-              if (!resolvedReleaseId.isNullOrBlank()) {
-                add("https://coverartarchive.org/release/$resolvedReleaseId/front-500")
-              }
-              if (!resolvedGroupId.isNullOrBlank()) {
-                add("https://coverartarchive.org/release-group/$resolvedGroupId/front-500")
-              }
+      lock.withLock {
+        if (file.isFile && file.length() > 0L) return@withLock file
+        val urls =
+          buildList {
+            if (!resolvedReleaseId.isNullOrBlank()) {
+              add("https://coverartarchive.org/release/$resolvedReleaseId/front-500")
             }
-          var allDefinitiveNotFound = urls.isNotEmpty()
-          for (url in urls) {
-            when (val outcome = downloadTo(url, file)) {
-              is DownloadOutcome.Saved -> {
-                missingUntil.remove(primaryId)
-                trimDiskCacheIfNeeded()
-                return@withLock outcome.file
-              }
-              DownloadOutcome.NotFound -> Unit
-              DownloadOutcome.TransientError -> allDefinitiveNotFound = false
+            if (!resolvedGroupId.isNullOrBlank()) {
+              add("https://coverartarchive.org/release-group/$resolvedGroupId/front-500")
             }
           }
-          val ttl = if (allDefinitiveNotFound) NEGATIVE_TTL_MS else TRANSIENT_MISS_TTL_MS
-          missingUntil[primaryId] = System.currentTimeMillis() + ttl
-          null
+        var allDefinitiveNotFound = urls.isNotEmpty()
+        for (url in urls) {
+          when (val outcome = downloadTo(url, file)) {
+            is DownloadOutcome.Saved -> {
+              missingUntil.remove(primaryId)
+              trimDiskCacheIfNeeded()
+              return@withLock outcome.file
+            }
+            DownloadOutcome.NotFound -> Unit
+            DownloadOutcome.TransientError -> allDefinitiveNotFound = false
+          }
         }
-      } finally {
-        inFlight.remove(primaryId, lock)
+        val ttl = if (allDefinitiveNotFound) NEGATIVE_TTL_MS else TRANSIENT_MISS_TTL_MS
+        missingUntil[primaryId] = System.currentTimeMillis() + ttl
+        null
       }
     }
 
@@ -189,6 +185,15 @@ class CoverArtArchiveRepository(
       decoded
     }
 
+  fun cachedArtworkUriForMbids(
+    releaseMbid: String?,
+    releaseGroupMbid: String?,
+  ): Uri? {
+    val primaryId = releaseMbid?.takeIf { it.isNotBlank() } ?: releaseGroupMbid?.takeIf { it.isNotBlank() } ?: return null
+    val file = fileForId(primaryId)
+    return if (file.isFile && file.length() > 0L) Uri.fromFile(file) else null
+  }
+
   fun cachedArtworkUri(
     title: String,
     artist: String,
@@ -196,9 +201,7 @@ class CoverArtArchiveRepository(
     durationMs: Long = 0L,
   ): Uri? {
     val cached = musicBrainzClient.getCached(title, artist, album, durationMs) ?: return null
-    val primaryId = cached.releaseMbid ?: cached.releaseGroupMbid ?: return null
-    val file = fileForId(primaryId)
-    return if (file.isFile && file.length() > 0L) Uri.fromFile(file) else null
+    return cachedArtworkUriForMbids(cached.releaseMbid, cached.releaseGroupMbid)
   }
 
   fun cacheSizeBytes(): Long =
@@ -260,11 +263,17 @@ class CoverArtArchiveRepository(
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return DownloadOutcome.TransientError
 
-        val tmp = File(target.parentFile, "${target.name}.tmp")
-        tmp.writeBytes(bytes)
-        if (!tmp.renameTo(target)) {
-          target.delete()
-          tmp.renameTo(target)
+        val tmp = File.createTempFile("caa_", ".tmp", target.parentFile)
+        try {
+          tmp.writeBytes(bytes)
+          if (!tmp.renameTo(target)) {
+            target.delete()
+            if (!tmp.renameTo(target)) {
+              return DownloadOutcome.TransientError
+            }
+          }
+        } finally {
+          if (tmp.exists()) tmp.delete()
         }
         DownloadOutcome.Saved(target)
       }
