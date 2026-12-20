@@ -26,6 +26,12 @@
 - **MediaInfo Android** (`io.github.marlboro-advance:mediainfo-android`): BSD-2-Clause License.
 - **HDiffPatch** (`app/src/main/cpp/hdiffpatch/`, `v5.1.3`): MIT License — Copyright (c) 2012–2026 HouSisong (`https://github.com/sisong/HDiffPatch`). Used for bounded-memory Smart Update differential APK reconstruction.
 
+## Fonts & Icons
+
+- **Inter** (`app/src/main/res/font/`): SIL Open Font License 1.1 — The Inter Project Authors.
+- **Noto Sans Arabic**, **IBM Plex Sans Arabic** and **Tajawal** subtitle fonts (`app/src/main/assets/subtitle-fonts/`): SIL Open Font License 1.1 — see the bundled `*-OFL.txt` files and `SOURCES.txt`.
+- **Lucide** icons (via `com.composables:icons-lucide-android`): ISC License — Lucide contributors.
+
 ## Major Open-Source Libraries
 
 - AndroidX, Jetpack Compose, Material 3, Room, Navigation 3, WorkManager, Media3 — Apache-2.0

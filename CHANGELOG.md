@@ -2,6 +2,25 @@
 
 ## 1.0.0
 
+Frame Mobile 1.0.0 is a stability and polish release. It focuses on smoother playback, a more dependable music player, faster libraries and safer updates rather than new screens.
+
+### Highlights
+
+- **More reliable video playback.** Fixes a rare freeze when opening or closing videos, saves your position before stopping, skipping or leaving picture-in-picture, and automatically loads subtitle files stored next to a video on Android 11 and later.
+- **Better music playback.** Crossfade, gapless playback and volume ducking no longer leave the volume too low, Repeat One works as expected, the queue keeps its shuffle order when reordered, and `.lrc` lyrics files next to your songs are picked up.
+- **Faster, steadier libraries.** The Library stays responsive during large scans, watch-progress lookups are indexed for large collections, and posters recover after you come back online.
+- **Safer Smart Updates.** Update downloads refuse insecure redirects, cancel immediately, clean up after installation and handle a full disk gracefully.
+- **Interface polish.** Fewer unnecessary redraws on Home, Radar and navigation, scrollable sheets and dialogs in landscape, correct spacing above the system navigation bar, and fixes across all six home-screen widgets.
+
+### Install and upgrade
+
+- Download `Frame-v1.0.0-arm64-v8a.apk` (33.9 MB) from the [v1.0.0 release](https://github.com/A67med/Frame-Mobile/releases/tag/v1.0.0). Requires Android 8.0 or later on a 64-bit ARM (`arm64-v8a`) device.
+- From v0.7.7, v0.8.0, v0.8.1, v0.8.5 or v0.9.1, **Settings → About Frame** offers a Smart Update of 6.4–7.6 MB. Older versions update with the full APK.
+- Install over your current copy. Do not uninstall first: uninstalling erases your library, history and settings.
+- The database moves to schema version 8 on first launch; existing libraries, progress and playlists are kept.
+
+### Technical changes
+
 - **Video Player Stability & Lifecycle:** Eliminated the 3-thread lock-order deadlock (`nativeLock` vs `ownershipLock`) and background-thread surface race in `PlayerObserver`; synchronized `MPVLib.commandNode` under `nativeLock`; eliminated main-thread native blocking in `MediaPlaybackService` position publishing; ensured forced playback-state saves run before stop, track skip, and Picture-in-Picture dismissal; fixed `MediaPlaybackService` re-arming across consecutive video launches; added SAF sidecar subtitle auto-loading on Android 11–16; closed detached `fd://` descriptors on rejected/cancelled loads; scoped external subtitles by load generation with thread-safe locking; eliminated main-thread JNI polling in `SubtitlesSheet` and `HwPlusGuard`; fixed stale intent extras leaking across queue episodes and Continue Watching resume override conflicts; clamped ultrawide/vertical PiP aspect ratios; and fixed subtitle delay/blend reset edge cases.
 - **Music Experience, Crossfade & Lyrics:** Centralized audio-focus ducking and crossfade gains in `PlaybackSession` so volume never leaks or corrupts; preserved crossfade fade-in across natural EOF transitions and fixed `RepeatMode.ONE` behavior; removed the 180ms transition mute guard on clean sequential audio loads to preserve gapless playback; hardened video/music coordination on PiP dismissal and restore failure; preserved shuffle order during queue drag-reorder and prevented frozen drag previews; moved MusicBrainz/Cover Art Archive cache lookups off the main thread, fixed enriched artwork cache misses, added 429/503 backoff, and used collision-resistant 64-bit song/album keys; added SAF sidecar `.lrc` support, stopped caching transient offline lyrics failures, respected enabled lyrics providers in cache and picker, and reported malformed provider responses as retryable failures.
 - **Library Intelligence & Integrations:** Kept interactive library actions responsive during large scans by releasing `scanMutex` across SAF/TMDB I/O while preserving concurrent user edits; added Room v8 migration indexing `frame_watch_progress.documentUri` and chunked `VideoMetadataCacheRepository` batch queries under SQLite's 999-bind limit; fixed OpenSubtitles REST API v1 canonical query sorting and allowlisted VIP `base_url` redirects; made Radar cache keys language-aware for non-default TMDB locales while preserving default cache compatibility and atomic digital-refresh fallback; hardened TMDB token validation and 429 connection release; fixed `FrameAsyncImage` retrying remote posters after temporary offline local-still fallbacks; and hardened SAF folder scanning and ancestor write-grant deletion.
