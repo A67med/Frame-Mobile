@@ -196,7 +196,10 @@ fun DelayCardContent( // Renamed from DelayCard and removed the Card wrapper
       var finalDelay by remember { mutableStateOf(delay) }
       LaunchedEffect(isDirectionPositive) {
         if (isDirectionPositive == null) {
-          onDelayChange(finalDelay)
+          if (timerStart != null) {
+            timerStart = null
+            onDelayChange(finalDelay)
+          }
           return@LaunchedEffect
         }
         finalDelay = delay

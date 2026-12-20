@@ -103,6 +103,17 @@ private fun Uri.tryFileDescriptorPath(
   }.getOrNull()
 
 /**
+ * Closes a detached `fd://` descriptor that was opened via [openContentFd] / [resolveUri]
+ * when it is NOT handed to mpv (e.g. rejected load, cancellation, or duplicate track).
+ */
+internal fun closeDetachedFdUri(uri: String?) {
+  if (uri == null || !uri.startsWith("fd://")) return
+  val fd = uri.removePrefix("fd://").toIntOrNull() ?: return
+  if (fd < 0) return
+  runCatching { android.os.ParcelFileDescriptor.adoptFd(fd).close() }
+}
+
+/**
  * Method 2: Query MediaStore for direct file path.
  * Works for media files indexed by MediaStore (videos, music, images).
  */

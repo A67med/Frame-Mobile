@@ -33,6 +33,7 @@ import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.repository.subtitle.OnlineSubtitleSearchMode
 import app.gyrolet.mpvrx.ui.mediainfo.PlaybackMediaInfoSheet
 import app.gyrolet.mpvrx.ui.player.Decoder
+import app.gyrolet.mpvrx.ui.player.PlaybackSession
 import app.gyrolet.mpvrx.ui.player.Panels
 import app.gyrolet.mpvrx.ui.player.PlayerViewModel
 import app.gyrolet.mpvrx.ui.player.Sheets
@@ -156,7 +157,11 @@ fun PlayerSheets(
       val translationEnabled by aiPreferences.subtitleTranslationEnabled.collectAsState()
       val autoTranslateLanguages by aiPreferences.autoTranslateLanguages.collectAsState()
 
-      val subtitlesOff = subtitles.none { isSubtitleSelected(it.id) }
+      val activeSidRaw by PlaybackSession.propString["sid"].composeCollectAsState()
+      val activeSecondarySidRaw by PlaybackSession.propString["secondary-sid"].composeCollectAsState()
+      val activePrimarySid = activeSidRaw?.toIntOrNull() ?: 0
+      val activeSecondarySid = activeSecondarySidRaw?.toIntOrNull() ?: 0
+      val subtitlesOff = activePrimarySid <= 0 && activeSecondarySid <= 0 && subtitles.none { isSubtitleSelected(it.id) }
 
       val aiConfigured = remember(aiEnabled, translationEnabled) { viewModel.isAiTranslationConfigured() }
       val aiProviderSummary = remember(aiEnabled, translationEnabled) { viewModel.aiTranslationProviderSummary() }

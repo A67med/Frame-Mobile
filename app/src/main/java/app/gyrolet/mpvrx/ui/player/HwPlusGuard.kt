@@ -15,8 +15,11 @@ import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.preferences.MpvConfigOverridePolicy
 import app.gyrolet.mpvrx.ui.components.AppToast
 import app.gyrolet.mpvrx.ui.components.AppToastType
-import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -26,10 +29,12 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 internal object HwPlusGuard {
   private const val SWITCH_TIMEOUT_MS = 3_000L
-  private const val SWITCH_POLL_MS = 50L
-  private val scope = MainScope()
+  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+  private var switchJob: Job? = null
 
-  private fun inUse(): Boolean = PlaybackSession.getPropertyString("hwdec-current") == Decoder.HWPlus.value
+  private fun inUse(): Boolean =
+    (PlaybackSession.propString.cachedValue("hwdec-current") ?: PlaybackSession.getPropertyString("hwdec-current")) ==
+      Decoder.HWPlus.value
 
   /**
    * Returns true, and says why in a toast, when HW+ would silently ignore [feature].
@@ -43,6 +48,7 @@ internal object HwPlusGuard {
     // Switching to HW decoding cannot help there; its copied frames could not be shown at all.
     if (MediaCodecEmbed.blocks(context, feature)) return true
     if (!inUse()) return false
+    val expectedGeneration = PlaybackSession.state.value.generation
     val toast =
       AppToast
         .makeText(
@@ -52,12 +58,19 @@ internal object HwPlusGuard {
         ).withType(AppToastType.Warning)
     if (!MpvConfigOverridePolicy.isOwnedByMpvConf("hwdec")) {
       toast.withAction(context.getString(R.string.player_hwplus_use_hw)) {
+        if (!PlaybackSession.isCurrentGeneration(expectedGeneration)) return@withAction
+        val hwdecFlow = PlaybackSession.propString["hwdec-current"]
         PlaybackSession.setPropertyString("hwdec", Decoder.HW.value)
-        scope.launch {
-          // A filter added before the swap would get a HW+ frame and stay disabled.
-          val switched = withTimeoutOrNull(SWITCH_TIMEOUT_MS) { while (inUse()) delay(SWITCH_POLL_MS) } != null
-          if (switched) retry()
-        }
+        switchJob?.cancel()
+        switchJob =
+          scope.launch {
+            // A filter added before the swap would get a HW+ frame and stay disabled.
+            val switched =
+              withTimeoutOrNull(SWITCH_TIMEOUT_MS) {
+                hwdecFlow.first { it != Decoder.HWPlus.value }
+              } != null
+            if (switched && PlaybackSession.isCurrentGeneration(expectedGeneration)) retry()
+          }
       }
     }
     toast.show()

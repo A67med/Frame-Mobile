@@ -246,7 +246,7 @@ fun SubtitlesMiscellaneousCard(
                 val defaultOverride = preferences.overrideAssSubs.deleteAndGet()
                 applySubtitleLayout(defaultSubPos, defaultOverride)
                 val defaultBlendSubtitles = preferences.blendSubtitlesWithVideo.deleteAndGet()
-                val blendMode = if (defaultBlendSubtitles && playerPreferences.isAmbientEnabled.get()) "video" else "no"
+                val blendMode = if (defaultBlendSubtitles && !playerPreferences.isAmbientEnabled.get()) "video" else "no"
                 PlaybackSession.setPropertyString("blend-subtitles", blendMode)
                 val defaultForceRtl = preferences.forceRtlSubtitles.deleteAndGet()
                 PlaybackSession.setPropertyString("sub-vsfilter-bidi-compat", if (defaultForceRtl) "yes" else "no")

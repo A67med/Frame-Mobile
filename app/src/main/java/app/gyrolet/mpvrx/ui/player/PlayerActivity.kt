@@ -515,7 +515,7 @@ class PlayerActivity :
   private var holdsAudioFocus = false
   private var resumeOnAudioFocusGain = false
   private var playbackDelayedForAudioFocus = false
-  private var volumeBeforeAudioFocusDuck: Double? = null
+  // Audio focus ducking is managed centrally via PlaybackSession.setDuckVolumeGain.
 
   // ==================== Broadcast Receivers ====================
 
@@ -612,12 +612,7 @@ class PlayerActivity :
           }
 
           AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-            if (volumeBeforeAudioFocusDuck == null) {
-              PlaybackSession.getPropertyDouble("volume")?.let { volume ->
-                volumeBeforeAudioFocusDuck = volume
-                PlaybackSession.setPropertyDouble("volume", volume * 0.5)
-              }
-            }
+            PlaybackSession.setDuckVolumeGain(0.5)
           }
 
           AudioManager.AUDIOFOCUS_GAIN -> {
@@ -1969,6 +1964,7 @@ class PlayerActivity :
       val resumeSuspendedMusic =
         ownsPlaybackSession &&
           !keepBackgroundPlaybackAlive &&
+          !pipDismissalCommitted &&
           !isChangingConfigurations &&
           !isCurrentMediaKnownAudio() &&
           com.a67med.frame.music.MusicPlaybackCoordinator.hasSuspendedMusic()
@@ -2145,8 +2141,7 @@ class PlayerActivity :
   }
 
   private fun restoreDuckedAudioVolume() {
-    volumeBeforeAudioFocusDuck?.let { volume -> PlaybackSession.setPropertyDouble("volume", volume) }
-    volumeBeforeAudioFocusDuck = null
+    PlaybackSession.setDuckVolumeGain(1.0)
   }
 
   private fun cleanupAudio() {
@@ -2495,6 +2490,15 @@ class PlayerActivity :
     }
   }
 
+  internal fun dismissFromPipCloseAction() {
+    if (!commitPipDismissal()) {
+      MediaPlaybackService.stopForTerminalDismissal()
+    }
+    if (!isFinishing && !isDestroyed) {
+      finishAndRemoveTask()
+    }
+  }
+
   private fun commitPipDismissal(): Boolean {
     if (handledPipDismissal || !mpvInitialized || !ownsPlaybackSession()) return false
 
@@ -2505,6 +2509,9 @@ class PlayerActivity :
     isBackgroundPlaybackSessionActive = false
     pendingBackgroundTransition = false
     silenceAudioOnClose()
+    if (fileName.isNotBlank() && !scriptRuntimeRestartPending) {
+      saveVideoPlaybackState(fileName, immediate = true)
+    }
     MediaPlaybackService.stopForTerminalDismissal()
     return true
   }
@@ -4261,6 +4268,10 @@ class PlayerActivity :
     val hasSubsToEnable = extras.containsKey("subs.enable")
     val subtitleTitles = extractSubtitleStringArray(extras, "subs.name", "subs.titles", "subs.filename")
     val subtitleLanguages = extractSubtitleStringArray(extras, "subs.langs", "subs.languages")
+    // Consume one-shot subtitle intent extras so advancing to subsequent episodes does not re-add them.
+    listOf("subs", "subs.enable", "subs.name", "subs.titles", "subs.filename", "subs.langs", "subs.languages").forEach {
+      intent.removeExtra(it)
+    }
     val subtitleEntries =
       IntentSubtitleLoadPolicy.entriesToLoad(
         subtitles = subList,
@@ -4298,21 +4309,28 @@ class PlayerActivity :
             }
           val displayTitle = title ?: language
 
-          withContext(Dispatchers.Main.immediate) {
-            if (!canIssueMpvCommands()) return@withContext
+          var handedOff = false
+          try {
+            handedOff =
+              withContext(Dispatchers.Main.immediate) {
+                if (!canIssueMpvCommands()) return@withContext false
 
-            Log.v(TAG, "Adding subtitles from intent extras: $subfile")
-            // track-list is read-only in mpv, so title/lang travel inside sub-add itself.
-            runCatching {
-              when {
-                displayTitle != null && language != null ->
-                  PlaybackSession.command("sub-add", subfile, flag, displayTitle, language)
-                displayTitle != null -> PlaybackSession.command("sub-add", subfile, flag, displayTitle)
-                else -> PlaybackSession.command("sub-add", subfile, flag)
+                Log.v(TAG, "Adding subtitles from intent extras: $subfile")
+                // track-list is read-only in mpv, so title/lang travel inside sub-add itself.
+                runCatching {
+                  when {
+                    displayTitle != null && language != null ->
+                      PlaybackSession.command("sub-add", subfile, flag, displayTitle, language)
+                    displayTitle != null -> PlaybackSession.command("sub-add", subfile, flag, displayTitle)
+                    else -> PlaybackSession.command("sub-add", subfile, flag)
+                  }
+                  true
+                }.onFailure { error ->
+                  Log.w(TAG, "Failed to add subtitle from intent extras: $subfile", error)
+                }.getOrDefault(false)
               }
-            }.onFailure { error ->
-              Log.w(TAG, "Failed to add subtitle from intent extras: $subfile", error)
-            }
+          } finally {
+            if (!handedOff) closeDetachedFdUri(subfile)
           }
         }
       }
@@ -4870,7 +4888,7 @@ class PlayerActivity :
       val hasNext = PlaybackSession.hasNext()
       if ((autoplay && hasNext) || repeatAll) {
         isAdvancingAtEof = true
-        playNextQueueItem()
+        playNextQueueItemInternal(fromEof = true)
       } else {
         finishAtEofIfRequested()
       }
@@ -4894,7 +4912,7 @@ class PlayerActivity :
               }
               val hasNext = PlaybackSession.hasNext()
               when {
-                (autoplay && hasNext) || (repeatAll && playlist.isNotEmpty()) -> playNextQueueItem()
+                (autoplay && hasNext) || (repeatAll && playlist.isNotEmpty()) -> playNextQueueItemInternal(fromEof = true)
                 repeatAll -> restartCurrentAtEof()
                 else -> finishAtEofIfRequested()
               }
@@ -5266,12 +5284,15 @@ class PlayerActivity :
                 Uri.parse(path).resolveUri(this@PlayerActivity, allowFdFallback = false)
               }
             } ?: parsePathFromIntent(loadedIntent)
-          if (filePath != null) {
+          val sourceUri = loadedPlaybackItem.originalUri
+          if (filePath != null || sourceUri.startsWith("content://")) {
             SubtitleOps.autoloadSubtitles(
-              videoFilePath = filePath,
+              videoFilePath = filePath ?: sourceUri,
               videoFileName = loadedFileName,
               expectedGeneration = loadGeneration,
               selectFirst = false,
+              sourceUri = sourceUri,
+              context = applicationContext,
             )
           }
         }
@@ -5618,7 +5639,7 @@ class PlayerActivity :
         duration = duration.toInt(),
         isPositionRestorePending =
           PlaybackSession.isPositionRestorePending(PlaybackSession.state.value.activeGeneration),
-        isLive = false,
+        isLive = duration <= 0.0 && PlaybackSession.getPropertyBoolean("seekable") == false,
         isAudio =
           when (item.declaredMediaKind()) {
             DeclaredPlaybackMediaKind.AUDIO -> true
@@ -6183,6 +6204,28 @@ class PlayerActivity :
       playlist.getOrNull(playlistIndex)?.toString()
         ?: extractUriFromIntent(this.intent)?.toString()
     val previousItemWasReady = isReady
+    val incomingFileName =
+      getFileName(intent).ifBlank { intent.data?.lastPathSegment ?: "Unknown Video" }
+    val incomingMediaIdentifier = getMediaIdentifier(intent, incomingFileName)
+    val incomingOriginalUri = extractUriFromIntent(intent)?.toString()
+    val hasIncomingPlaylist =
+      intent.hasExtra("playlist_id") ||
+        intent.hasExtra("playlist") ||
+        intent.getBooleanExtra(EXTRA_PREPARED_PLAYBACK_QUEUE, false)
+    val alreadyPlayingThisItem =
+      !hasIncomingPlaylist &&
+        previousItemWasReady &&
+        (
+          (previouslyLoadedIdentifier.isNotBlank() && previouslyLoadedIdentifier == incomingMediaIdentifier) ||
+            (incomingOriginalUri != null && incomingOriginalUri == previouslyLoadedUri)
+        )
+    if (alreadyPlayingThisItem) {
+      Log.d(TAG, "onNewIntent: same item already playing, skipping reload without clearing queue")
+      if (isBackgroundPlaybackEnabled()) {
+        syncBackgroundPlaybackService(updateThumbnail = false)
+      }
+      return
+    }
 
     viewModel.resetPlayerPresentation()
     setIntent(intent)
@@ -6497,6 +6540,16 @@ class PlayerActivity :
         .takeIf { it.isFinite() && it >= 0 }
         ?.also { intent.removeExtra(EXTRA_START_POSITION_SECONDS) }
         ?.let { PlaybackPositionRestoreOverride(positionSeconds = it, paused = false) }
+        ?: intent
+          .getIntExtra("position", POSITION_NOT_SET)
+          .takeIf { it != POSITION_NOT_SET && it >= 0 }
+          ?.also { intent.removeExtra("position") }
+          ?.let {
+            PlaybackPositionRestoreOverride(
+              positionSeconds = it / MILLISECONDS_TO_SECONDS.toDouble(),
+              paused = false,
+            )
+          }
     val requestedPositionOverride =
       positionRestoreOverride ?: scriptRestore ?: snapshotJump
     val restoreSavedPosition = playerPreferences.savePositionOnQuit.get()
@@ -7680,6 +7733,10 @@ class PlayerActivity :
    * Play the next video in the playlist
    */
   override fun playNextQueueItem() {
+    playNextQueueItemInternal(fromEof = false)
+  }
+
+  private fun playNextQueueItemInternal(fromEof: Boolean) {
     val next = PlaybackQueueReducer.peekNext(PlaybackSession.queue.value) ?: return
     if (next.frameLibrary) {
       val generation = PlaybackSession.state.value.generation
@@ -7692,7 +7749,11 @@ class PlayerActivity :
           advanceQueue()
         } else {
           isAdvancingAtEof = false
-          finishAtEofIfRequested()
+          if (fromEof) {
+            finishAtEofIfRequested()
+          } else {
+            Toast.makeText(this@PlayerActivity, "Next episode is unavailable", Toast.LENGTH_SHORT).show()
+          }
         }
       }
     } else {
@@ -7758,6 +7819,11 @@ class PlayerActivity :
 
     val uri = playlist[index]
     intent.removeExtra("position")
+    intent.removeExtra("introdb_season")
+    intent.removeExtra("introdb_episode")
+    listOf("subs", "subs.enable", "subs.name", "subs.titles", "subs.filename", "subs.langs", "subs.languages").forEach {
+      intent.removeExtra(it)
+    }
     val playableUri = uri.openContentFd(this, allowFdFallback = false) ?: uri.toString()
     currentPlayableUri = playableUri
     val persistedNetworkReference = NetworkPlaybackUri.parse(uri.toString())

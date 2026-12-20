@@ -477,6 +477,10 @@ object PlaybackSession : MPVLib.EventObserver {
   private var youTubeAmbientSubtitleMargins: Pair<Long, String>? = null
   private val ambientTransformProperties = setOf("video-zoom", "video-pan-x", "video-pan-y")
   private var streamingOptionsApplied = false
+  private var streamingLoopbackProxy: Boolean? = null
+  private var baseUserVolume: Double? = null
+  private var duckVolumeGain: Double = 1.0
+  private var crossfadeVolumeGain: Double = 1.0
   private var appliedUserAgent: String? = null
   private var defaultHttpHeaderFields: String? = null
   private var appliedHttpHeaderFields: String? = null
@@ -1321,6 +1325,10 @@ object PlaybackSession : MPVLib.EventObserver {
     initialized = false
     nativeCoreReady = false
     streamingOptionsApplied = false
+    streamingLoopbackProxy = null
+    baseUserVolume = null
+    duckVolumeGain = 1.0
+    crossfadeVolumeGain = 1.0
     activeCoreConfigurationKey = null
     activeUserScriptsKey = null
     clearTimelinePropertiesLocked()
@@ -1552,6 +1560,9 @@ object PlaybackSession : MPVLib.EventObserver {
       val generation = commit?.invoke(performCommit) ?: performCommit()
       if (generation < 0L) {
         resolved.archiveDescriptor?.let(::closeArchiveDescriptor)
+        if (resolved.uri.startsWith("fd://") && resolved.uri != item.playableUri) {
+          closeDetachedFdUri(resolved.uri)
+        }
         generation
       } else {
         val previousRegistration = previous
@@ -1562,6 +1573,9 @@ object PlaybackSession : MPVLib.EventObserver {
       }
     } catch (error: Throwable) {
       resolved.archiveDescriptor?.let(::closeArchiveDescriptor)
+      if (resolved.uri.startsWith("fd://") && resolved.uri != item.playableUri) {
+        closeDetachedFdUri(resolved.uri)
+      }
       throw error
     }
   }
@@ -1605,11 +1619,6 @@ object PlaybackSession : MPVLib.EventObserver {
       suspendedVideoTrack = null
       desiredPaused = positionRestoreOverride?.paused ?: false
 
-      // Keep replacement/startup audio muted until mpv has restarted cleanly. FILE_LOADED can be
-      // followed by saved-position and audio-track restoration; without this guard tiny fragments
-      // from the pre-restore timeline can reach AudioTrack and sound like a glitch/warble.
-      beginPlaybackTransitionAudioGuardLocked(canRestore = true)
-
       val generation = _state.value.generation + 1L
       _sleepAtSongEnd.value = false
       sleepTimerEofGeneration = null
@@ -1621,6 +1630,12 @@ object PlaybackSession : MPVLib.EventObserver {
       pendingPositionRestoreOverride = positionRestoreOverride?.let { generation to it }
       initialPositionGeneration = generation.takeIf { initialPosition != null } ?: 0L
       val holdForPositionRestore = pendingPositionRestoreGeneration == generation
+      // Keep replacement/startup audio muted until mpv has restarted cleanly when seeking or
+      // restoring saved video state. Skip the 180ms post-restart mute for clean audio-only
+      // transitions so gapless music tracks never have their opening transients clipped.
+      if (holdForPositionRestore || initialPosition != null || !resolvedItem.isDefinitelyAudioOnly()) {
+        beginPlaybackTransitionAudioGuardLocked(canRestore = true)
+      }
       deferredVideoSelectionGeneration =
         generation.takeIf { deferVideoSelectionUntilSurface }
       updateState {
@@ -1846,16 +1861,13 @@ object PlaybackSession : MPVLib.EventObserver {
       true
     }
 
-  fun commandNode(vararg command: String): MPVNode? {
-    val prepared =
-      withCore(null) {
-        if (MpvConfigOverridePolicy.shouldSuppress(command)) return@withCore null
-        val preparedCommand = prepareSeekCommandLocked(command)
-        if (handleAmbientShaderCommandLocked(preparedCommand)) return@withCore null
-        preparedCommand
-      } ?: return null
-    return MPVLib.commandNode(*prepared)
-  }
+  fun commandNode(vararg command: String): MPVNode? =
+    withReadyCore(null) {
+      if (MpvConfigOverridePolicy.shouldSuppress(command)) return@withReadyCore null
+      val preparedCommand = prepareSeekCommandLocked(command)
+      if (handleAmbientShaderCommandLocked(preparedCommand)) return@withReadyCore null
+      MPVLib.commandNode(*preparedCommand)
+    }
 
   /** 0 = Off, 1..7 = stats.lua pages, 8 = Console, 9 = mpv's keyboard-only page 0. */
   fun setStatisticsPage(page: Int) {
@@ -2109,6 +2121,16 @@ object PlaybackSession : MPVLib.EventObserver {
           return@withCore
         }
       }
+      if (property == "volume") {
+        baseUserVolume = value.toDouble()
+        val combinedGain = duckVolumeGain * crossfadeVolumeGain
+        if (combinedGain < 1.0) {
+          MPVLib.setPropertyDouble("volume", value * combinedGain)
+        } else {
+          MPVLib.setPropertyInt(property, value)
+        }
+        return@withCore
+      }
       MPVLib.setPropertyInt(property, value)
     }
   }
@@ -2182,8 +2204,54 @@ object PlaybackSession : MPVLib.EventObserver {
           rememberEofSeekLocked(value, listOf("absolute"))
           MPVLib.setPropertyDouble(property, value)
         }
+        "volume" -> {
+          if (value.isFinite() && value >= 0.0) {
+            baseUserVolume = value
+            val combinedGain = duckVolumeGain * crossfadeVolumeGain
+            MPVLib.setPropertyDouble("volume", value * combinedGain)
+          }
+        }
         else -> MPVLib.setPropertyDouble(property, value)
       }
+    }
+  }
+
+  /** Applies an independent audio-focus ducking gain (`0.0..1.0`) without clobbering user volume or crossfade. */
+  fun setDuckVolumeGain(gain: Double) {
+    val clamped = gain.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 1.0
+    withCore(Unit) {
+      if (duckVolumeGain == clamped) return@withCore
+      val wasScaled = duckVolumeGain * crossfadeVolumeGain < 1.0
+      if (!wasScaled && clamped < 1.0 && baseUserVolume == null) {
+        baseUserVolume = MPVLib.getPropertyDouble("volume")?.takeIf { it.isFinite() && it >= 0.0 }
+      }
+      duckVolumeGain = clamped
+      applyVolumeGainLocked()
+    }
+  }
+
+  /** Applies an independent crossfade gain (`0.0..1.0`) without clobbering user volume or audio-focus ducking. */
+  fun setCrossfadeVolumeGain(gain: Double) {
+    val clamped = gain.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 1.0
+    withCore(Unit) {
+      if (crossfadeVolumeGain == clamped) return@withCore
+      val wasScaled = duckVolumeGain * crossfadeVolumeGain < 1.0
+      if (!wasScaled && clamped < 1.0 && baseUserVolume == null) {
+        baseUserVolume = MPVLib.getPropertyDouble("volume")?.takeIf { it.isFinite() && it >= 0.0 }
+      }
+      crossfadeVolumeGain = clamped
+      applyVolumeGainLocked()
+    }
+  }
+
+  private fun applyVolumeGainLocked() {
+    val combinedGain = duckVolumeGain * crossfadeVolumeGain
+    val base = baseUserVolume ?: return
+    if (combinedGain >= 1.0) {
+      MPVLib.setPropertyDouble("volume", base)
+      baseUserVolume = null
+    } else {
+      MPVLib.setPropertyDouble("volume", base * combinedGain)
     }
   }
 
@@ -3504,10 +3572,23 @@ object PlaybackSession : MPVLib.EventObserver {
    * network instead of on every core init. A local file never pays for them.
    */
   private fun applyStreamingOptionsLocked(playableUri: String) {
-    if (streamingOptionsApplied) return
     if (!playableUri.requiresStreamingOptions()) return
     val context = applicationContext ?: return
+    val viaLoopbackProxy = playableUri.startsWith("http://127.0.0.1:")
+    if (streamingOptionsApplied) {
+      if (streamingLoopbackProxy != viaLoopbackProxy) {
+        streamingLoopbackProxy = viaLoopbackProxy
+        setPropertyString(
+          "stream-lavf-o",
+          (if (viaLoopbackProxy) "http_persistent=0," else "") +
+            "reconnect=1,reconnect_on_network_error=1,reconnect_on_http_error=5xx," +
+            "reconnect_streamed=1,reconnect_delay_max=5,reconnect_max_retries=5,reconnect_delay_total_max=20",
+        )
+      }
+      return
+    }
     streamingOptionsApplied = true
+    streamingLoopbackProxy = viaLoopbackProxy
 
     // Prefer the highest-bitrate rendition of an HLS master playlist by default. This is mpv's own
     // default (`max`); `no` means "don't select by bitrate" and makes mpv pick the first variant,
@@ -3532,7 +3613,6 @@ object PlaybackSession : MPVLib.EventObserver {
     // URL is opened by stream_lavf, which reads stream-lavf-o; without it a dropped connection or
     // one failed seek-reopen permanently stalls network playback (endless buffering). Persistent
     // connections are pointless against the loopback proxies, which close every response.
-    val viaLoopbackProxy = playableUri.startsWith("http://127.0.0.1:")
     setPropertyString(
       "stream-lavf-o",
       (if (viaLoopbackProxy) "http_persistent=0," else "") +

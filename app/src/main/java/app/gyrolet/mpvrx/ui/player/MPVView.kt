@@ -614,6 +614,10 @@ class MPVView(
 
   private fun observeProperties() {
     for ((name, format) in observedProps) PlaybackSession.observeProperty(name, format)
+    // Prime reactive string caches so main-thread subtitle/decoder checks never block on nativeLock.
+    PlaybackSession.propString["sid"]
+    PlaybackSession.propString["secondary-sid"]
+    PlaybackSession.propString["hwdec-current"]
   }
 
   private fun postInitOptions() {

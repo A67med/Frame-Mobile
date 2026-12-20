@@ -1289,16 +1289,17 @@ class PlayerViewModel(
 
           val updated = lyricsRepository.mergeOnline(path, fetched, allowOnline)
           val online = updated?.onlineLyrics ?: fetched.lyrics
+          val latest = lyricsUiState.value
           val updatedSources =
-            if (online != null) (current.availableSources + LyricsSourceType.ONLINE).distinct() else current.availableSources
-          val activeLyrics = online ?: current.embeddedLyrics
+            if (online != null) (latest.availableSources + LyricsSourceType.ONLINE).distinct() else latest.availableSources
+          val activeLyrics = online ?: latest.embeddedLyrics
           lyricsUiState.value =
-            current.copy(
+            latest.copy(
               isLoading = false,
               onlineLyrics = online,
               lyrics = activeLyrics,
               originalLyrics = activeLyrics,
-              selectedSource = if (online != null) LyricsSourceType.ONLINE else current.selectedSource,
+              selectedSource = if (online != null) LyricsSourceType.ONLINE else latest.selectedSource,
               availableSources = updatedSources,
               onlineProvider = updated?.onlineProvider ?: fetched.provider,
               preferredProvider = updated?.preferredOnlineProvider ?: if (fetched.raced) null else fetched.provider,
@@ -1306,7 +1307,7 @@ class PlayerViewModel(
               providerTimings = (updated?.onlineByProvider ?: fetched.byProvider).mapValues { it.value.timing() },
               missingProviders = updated?.missingProviders ?: fetched.missing,
               failedProviders = updated?.failedProviders ?: fetched.failed,
-              activeLineIndex = currentActiveLineIndex(activeLyrics, current.syncOffsetMs),
+              activeLineIndex = currentActiveLineIndex(activeLyrics, latest.syncOffsetMs),
             )
         }
       return
@@ -1390,27 +1391,28 @@ class PlayerViewModel(
 
         val updated = lyricsRepository.mergeOnline(path, fetched, allowOnline)
         val online = updated?.onlineLyrics ?: fetched.lyrics
-        val activeLyrics = online ?: current.embeddedLyrics
+        val latest = lyricsUiState.value
+        val activeLyrics = online ?: latest.embeddedLyrics
         val answeredLyrics = updated?.onlineByProvider ?: fetched.byProvider
         val answered = answeredLyrics.keys
-        val failed = updated?.failedProviders ?: ((current.failedProviders - answered - fetched.missing) + fetched.failed)
-        val missing = updated?.missingProviders ?: ((current.missingProviders - answered - fetched.failed) + fetched.missing)
+        val failed = updated?.failedProviders ?: ((latest.failedProviders - answered - fetched.missing) + fetched.failed)
+        val missing = updated?.missingProviders ?: ((latest.missingProviders - answered - fetched.failed) + fetched.missing)
 
         lyricsUiState.value =
-          current.copy(
+          latest.copy(
             isLoading = false,
             onlineLyrics = online,
             lyrics = activeLyrics,
             originalLyrics = activeLyrics,
-            selectedSource = if (online == null) current.selectedSource else LyricsSourceType.ONLINE,
-            availableSources = if (online == null) current.availableSources else (current.availableSources + LyricsSourceType.ONLINE).distinct(),
+            selectedSource = if (online == null) latest.selectedSource else LyricsSourceType.ONLINE,
+            availableSources = if (online == null) latest.availableSources else (latest.availableSources + LyricsSourceType.ONLINE).distinct(),
             onlineProvider = updated?.onlineProvider ?: fetched.provider,
             preferredProvider = updated?.preferredOnlineProvider ?: if (fetched.raced) null else fetched.provider,
             fetchedProviders = answered,
             providerTimings = answeredLyrics.mapValues { it.value.timing() },
             missingProviders = missing,
             failedProviders = failed,
-            activeLineIndex = currentActiveLineIndex(activeLyrics, current.syncOffsetMs),
+            activeLineIndex = currentActiveLineIndex(activeLyrics, latest.syncOffsetMs),
             errorMessage =
               if (online == null && provider != null) {
                 appContext.getString(R.string.lyrics_provider_not_found, provider.label)
@@ -2034,27 +2036,42 @@ class PlayerViewModel(
   @Volatile
   private var videoHashGeneration = 0
 
-  // External subtitle tracking
+  // External track collections are scoped by load generation and synchronized across IO/Main.
+  private val externalTrackLock = Any()
   private val _externalSubtitles = mutableListOf<String>()
-  val externalSubtitles: List<String> get() = _externalSubtitles.toList()
+  val externalSubtitles: List<String>
+    get() =
+      synchronized(externalTrackLock) {
+        syncExternalSubtitleScopeLocked()
+        _externalSubtitles.toList()
+      }
 
-  // External audio tracking, mirroring the subtitle list above but scoped by load
-  // generation instead of by media title: a title can repeat across different files (and
-  // stay the same across a reload), which would leave a previous file's URIs in the list —
-  // the next file would then skip re-adding its own tracks and could even persist the
-  // previous file's URIs under its own record. The generation changes on every load, so
-  // the list is reset the first time it is touched under a new generation.
+  @Volatile
+  private var externalSubtitleGeneration: Long = -1L
+
   private val _externalAudioTracks = mutableListOf<String>()
   val externalAudioTracks: List<String>
-    get() {
-      syncExternalAudioScope()
-      return _externalAudioTracks.toList()
-    }
+    get() =
+      synchronized(externalTrackLock) {
+        syncExternalAudioScopeLocked()
+        _externalAudioTracks.toList()
+      }
 
   @Volatile
   private var externalAudioGeneration: Long = -1L
 
-  private fun syncExternalAudioScope() {
+  private fun syncExternalSubtitleScopeLocked() {
+    val generation = PlaybackSession.state.value.generation
+    if (externalSubtitleGeneration != generation) {
+      externalSubtitleGeneration = generation
+      _externalSubtitles.clear()
+      mpvPathToUriMap.clear()
+    }
+  }
+
+  private fun syncExternalAudioScope() = synchronized(externalTrackLock) { syncExternalAudioScopeLocked() }
+
+  private fun syncExternalAudioScopeLocked() {
     val generation = PlaybackSession.state.value.generation
     if (externalAudioGeneration != generation) {
       externalAudioGeneration = generation
@@ -2070,6 +2087,8 @@ class PlayerViewModel(
 
   // Mapping from mpv internal path/URI to the original source URI (resolves deletion issues)
   private val mpvPathToUriMap = mutableMapOf<String, String>()
+  private var scanLocalSubtitlesJob: Job? = null
+  private var playlistRefreshJob: Job? = null
 
   fun calculateVideoHash(uri: Uri) {
     _videoHash.value = null
@@ -3507,37 +3526,47 @@ class PlayerViewModel(
               return@withLock
             }
 
-        if (forRestore && !PlaybackSession.isCurrentGeneration(restoreGeneration)) return@withLock
-        // Track the URI even when mpv already loaded the file, like addSubtitleSuspend.
-        if (!_externalAudioTracks.contains(uriString)) {
-          _externalAudioTracks.add(uriString)
-        }
-
-        if (!forRestore && audioTracks.value.any { it.externalFilename == path }) {
-          app.gyrolet.mpvrx.utils.logging.Log.d(
-            "PlayerViewModel",
-            "Audio already loaded by MPV, skipping audio-add: $path",
-          )
-          return@withLock
-        }
-
-        val title = getFileNameFromUri(uri)?.substringBeforeLast(".")?.ifBlank { null }
-        if (forRestore) {
-          val added =
-            withContext(Dispatchers.IO) {
-              ExternalAudioDiscovery.addIfAbsent(path, restoreGeneration, title)
-            }
-          if (!added) return@withLock
-        } else {
-          withContext(Dispatchers.Main) {
-            if (title != null) {
-              PlaybackSession.command("audio-add", path, "cached", title)
-            } else {
-              PlaybackSession.command("audio-add", path, "cached")
+        var handedOff = false
+        try {
+          if (forRestore && !PlaybackSession.isCurrentGeneration(restoreGeneration)) return@withLock
+          // Track the URI even when mpv already loaded the file, like addSubtitleSuspend.
+          synchronized(externalTrackLock) {
+            syncExternalAudioScopeLocked()
+            if (!_externalAudioTracks.contains(uriString)) {
+              _externalAudioTracks.add(uriString)
             }
           }
+
+          if (!forRestore && audioTracks.value.any { it.externalFilename == path }) {
+            app.gyrolet.mpvrx.utils.logging.Log.d(
+              "PlayerViewModel",
+              "Audio already loaded by MPV, skipping audio-add: $path",
+            )
+            return@withLock
+          }
+
+          val title = getFileNameFromUri(uri)?.substringBeforeLast(".")?.ifBlank { null }
+          if (forRestore) {
+            val added =
+              withContext(Dispatchers.IO) {
+                ExternalAudioDiscovery.addIfAbsent(path, restoreGeneration, title)
+              }
+            if (!added) return@withLock
+            handedOff = true
+          } else {
+            withContext(Dispatchers.Main) {
+              if (title != null) {
+                PlaybackSession.command("audio-add", path, "cached", title)
+              } else {
+                PlaybackSession.command("audio-add", path, "cached")
+              }
+            }
+            handedOff = true
+          }
+          if (!silent) withContext(Dispatchers.Main) { showToast("Audio track added") }
+        } finally {
+          if (!handedOff) closeDetachedFdUri(path)
         }
-        if (!silent) withContext(Dispatchers.Main) { showToast("Audio track added") }
       }.onFailure { e ->
         if (!silent) {
           withContext(Dispatchers.Main) {
@@ -3569,9 +3598,16 @@ class PlayerViewModel(
     subtitleAddMutex.withLock {
       val uriString = uri.toString()
       val browsing = browserGeneration != null
-      if (!browsing && uriString in _externalSubtitles) return@withLock true
+      val alreadyTracked =
+        synchronized(externalTrackLock) {
+          syncExternalSubtitleScopeLocked()
+          uriString in _externalSubtitles
+        }
+      if (!browsing && alreadyTracked) return@withLock true
       if (browserGeneration != null && !PlaybackSession.isCurrentGeneration(browserGeneration)) return@withLock false
 
+      var openedFdPath: String? = null
+      var handedOff = false
       try {
         val fileName = getFileNameFromUri(uri) ?: if (browsing) return@withLock false else "subtitle.srt"
         if (!isValidSubtitleFile(fileName)) {
@@ -3588,12 +3624,16 @@ class PlayerViewModel(
         }
 
         val tracked = if (browsing) {
-          subtitleTracks.value.firstOrNull { track ->
-            track.externalFilename?.let { mpvPathToUriMap[it] == uriString } == true
+          synchronized(externalTrackLock) {
+            subtitleTracks.value.firstOrNull { track ->
+              track.externalFilename?.let { mpvPathToUriMap[it] == uriString } == true
+            }
           }
         } else null
-        val mpvPath = tracked?.externalFilename ?: uri.resolveUri(appContext)
-          ?: if (browsing) return@withLock false else uriString
+        val mpvPath =
+          tracked?.externalFilename
+            ?: uri.resolveUri(appContext)?.also { if (it.startsWith("fd://")) openedFdPath = it }
+            ?: if (browsing) return@withLock false else uriString
         val existing = tracked?.id ?: subtitleTracks.value.find { it.externalFilename == mpvPath }?.id
         val mode = if (select) "select" else "auto"
         if (browserGeneration != null) {
@@ -3605,6 +3645,7 @@ class PlayerViewModel(
             if (!PlaybackSession.commandForGeneration(browserGeneration, "sub-add", mpvPath, mode, fileName)) {
               return@withLock false
             }
+            handedOff = true
             // A readable file with a valid suffix may still be rejected by the subtitle demuxer.
             val attached = withTimeoutOrNull(5_000L) {
               subtitleTracks.first { tracks -> tracks.any { it.externalFilename == mpvPath } }
@@ -3614,13 +3655,20 @@ class PlayerViewModel(
           if (!PlaybackSession.isCurrentGeneration(browserGeneration)) return@withLock false
         } else {
           withContext(Dispatchers.Main) {
-            if (existing == null) PlaybackSession.command("sub-add", mpvPath, mode, fileName)
-            else if (select) PlaybackSession.setPropertyInt("sid", existing)
+            if (existing == null) {
+              PlaybackSession.command("sub-add", mpvPath, mode, fileName)
+              handedOff = true
+            } else if (select) {
+              PlaybackSession.setPropertyInt("sid", existing)
+            }
           }
         }
 
-        mpvPathToUriMap[mpvPath] = uriString
-        if (uriString !in _externalSubtitles) _externalSubtitles.add(uriString)
+        synchronized(externalTrackLock) {
+          syncExternalSubtitleScopeLocked()
+          mpvPathToUriMap[mpvPath] = uriString
+          if (uriString !in _externalSubtitles) _externalSubtitles.add(uriString)
+        }
         if (!silent && existing == null) {
           val displayName = fileName.take(30).let { if (fileName.length > 30) "$it..." else it }
           withContext(Dispatchers.Main) { showToast("$displayName added") }
@@ -3631,13 +3679,16 @@ class PlayerViewModel(
       } catch (_: Exception) {
         if (!silent) withContext(Dispatchers.Main) { showToast("Failed to load subtitle") }
         false
+      } finally {
+        if (!handedOff) closeDetachedFdUri(openedFdPath)
       }
     }
 
   private var translationJob: Job? = null
 
   /** Reopen a picked subtitle using its original content URI instead of mpv's private fd path. */
-  internal fun clipSubtitleSource(externalPath: String): String = mpvPathToUriMap[externalPath] ?: externalPath
+  internal fun clipSubtitleSource(externalPath: String): String =
+    synchronized(externalTrackLock) { mpvPathToUriMap[externalPath] ?: externalPath }
 
   fun isAiTranslationConfigured(): Boolean {
     if (!aiPreferences.enabled.get()) return false
@@ -3689,7 +3740,7 @@ class PlayerViewModel(
     forceRetranslate: Boolean = false,
   ) {
     val externalPath = track.externalFilename ?: return
-    val uriString = mpvPathToUriMap[externalPath] ?: externalPath
+    val uriString = synchronized(externalTrackLock) { mpvPathToUriMap[externalPath] ?: externalPath }
 
     val uri =
       if (uriString.startsWith("/")) {
@@ -3872,7 +3923,7 @@ class PlayerViewModel(
       selectedAudio
         ?.externalFilename
         ?.takeIf(String::isNotBlank)
-        ?.let { path -> mpvPathToUriMap[path] ?: path }
+        ?.let { path -> synchronized(externalTrackLock) { mpvPathToUriMap[path] ?: path } }
     val runtimeSource =
       PlaybackSession
         .getPropertyString("stream-open-filename")
@@ -4177,56 +4228,70 @@ class PlayerViewModel(
   }
 
   private fun scanLocalSubtitles(mediaTitle: String) {
-    viewModelScope.launch(Dispatchers.IO) {
-      val saveFolderUri = subtitlesPreferences.subtitleSaveFolder.get()
-      if (saveFolderUri.isBlank()) return@launch
+    val expectedGeneration = PlaybackSession.state.value.generation
+    scanLocalSubtitlesJob?.cancel()
+    scanLocalSubtitlesJob =
+      viewModelScope.launch(Dispatchers.IO) {
+        val saveFolderUri = subtitlesPreferences.subtitleSaveFolder.get()
+        if (saveFolderUri.isBlank()) return@launch
+        if (MpvConfigOverridePolicy.ownsAny(MpvConfigControlledFeatures.SUBTITLE_DISCOVERY)) return@launch
 
-      var addedCount = 0
-      try {
-        val sanitizedTitle = MediaInfoParser.parse(mediaTitle).title
-        val fullTitle = mediaTitle.substringBeforeLast(".")
-        val checksumTitle = ChecksumUtils.getCRC32(mediaTitle)
-        val parentDirs = resolveSubtitleLookupDirectories(appContext, saveFolderUri)
-        if (parentDirs.isEmpty()) return@launch
+        var addedCount = 0
+        try {
+          val sanitizedTitle = MediaInfoParser.parse(mediaTitle).title
+          val fullTitle = mediaTitle.substringBeforeLast(".")
+          val checksumTitle = ChecksumUtils.getCRC32(mediaTitle)
+          val parentDirs = resolveSubtitleLookupDirectories(appContext, saveFolderUri)
+          if (parentDirs.isEmpty()) return@launch
 
-        // Scan potential folder names for compatibility: checksum, full, and sanitized
-        // Use seenUris so the same file found via multiple folder name variants isn't double-added
-        val seenUris = mutableSetOf<String>()
-        parentDirs.forEach { parentDir ->
-          listOf(checksumTitle, fullTitle, sanitizedTitle).distinct().forEach { folderName ->
-            val movieDir = parentDir.findFile(folderName) ?: return@forEach
-            if (movieDir.isDirectory) {
-              movieDir.listFiles().forEach { file ->
-                val uriStr = file.uri.toString()
-                if (file.isFile && isValidSubtitleFile(file.name ?: "") && seenUris.add(uriStr)) {
-                  // Don't auto-select during scan, just make available.
-                  addSubtitle(file.uri, select = false, silent = true)
-                  addedCount++
+          // Scan potential folder names for compatibility: checksum, full, and sanitized
+          // Use seenUris so the same file found via multiple folder name variants isn't double-added
+          val seenUris = mutableSetOf<String>()
+          parentDirs.forEach { parentDir ->
+            listOf(checksumTitle, fullTitle, sanitizedTitle).distinct().forEach { folderName ->
+              ensureActive()
+              if (!PlaybackSession.isCurrentGeneration(expectedGeneration)) return@launch
+              val movieDir = parentDir.findFile(folderName) ?: return@forEach
+              if (movieDir.isDirectory) {
+                movieDir.listFiles().forEach { file ->
+                  ensureActive()
+                  if (!PlaybackSession.isCurrentGeneration(expectedGeneration)) return@launch
+                  val uriStr = file.uri.toString()
+                  if (file.isFile && isValidSubtitleFile(file.name ?: "") && seenUris.add(uriStr)) {
+                    // Don't auto-select during scan, just make available.
+                    if (addSubtitleSuspend(file.uri, select = false, silent = true, browserGeneration = expectedGeneration)) {
+                      addedCount++
+                    }
+                  }
                 }
               }
             }
           }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+          throw cancelled
+        } catch (e: Exception) {
+          app.gyrolet.mpvrx.utils.logging.Log
+            .e("PlayerViewModel", "Error scanning local subtitles: ${e.message}", e)
         }
-      } catch (e: Exception) {
-        app.gyrolet.mpvrx.utils.logging.Log
-          .e("PlayerViewModel", "Error scanning local subtitles: ${e.message}", e)
-      }
 
-      // Auto-select the first external subtitle if the video has no embedded subtitle track active
-      if (addedCount > 0) {
-        // Give MPV time to register the sub-add commands
-        kotlinx.coroutines.delay(300)
-        withContext(Dispatchers.Main) {
-          val activeSid = getTrackSelectionId("sid")
-          if (activeSid == 0) {
-            val firstExternal = subtitleTracks.value.firstOrNull { it.external == true }
-            if (firstExternal != null) {
-              runCatching { setTrackSelectionId("sid", firstExternal.id) }
+        // Auto-select only when automatic subtitles are enabled and mpv.conf does not own selection.
+        if (addedCount > 0 &&
+          subtitlesPreferences.autoEnableSubtitles.get() &&
+          !MpvConfigOverridePolicy.ownsAny(MpvConfigControlledFeatures.SUBTITLE_TRACK_SELECTION)
+        ) {
+          kotlinx.coroutines.delay(300)
+          withContext(Dispatchers.Main) {
+            if (!PlaybackSession.isCurrentGeneration(expectedGeneration)) return@withContext
+            val activeSid = getTrackSelectionId("sid")
+            if (activeSid == 0) {
+              val firstExternal = subtitleTracks.value.firstOrNull { it.external == true }
+              if (firstExternal != null) {
+                runCatching { setTrackSelectionId("sid", firstExternal.id) }
+              }
             }
           }
         }
       }
-    }
   }
 
   fun setMediaTitle(mediaTitle: String) {
@@ -4236,8 +4301,12 @@ class PlayerViewModel(
       introLookupJob?.cancel()
       pendingIntroLookupTitle = null
       videoHashJob?.cancel()
+      scanLocalSubtitlesJob?.cancel()
       // Clear external subtitles when media changes
-      _externalSubtitles.clear()
+      synchronized(externalTrackLock) {
+        _externalSubtitles.clear()
+        mpvPathToUriMap.clear()
+      }
       // Reset subtitle hash when media changes.
       _videoHash.value = null
       scanLocalSubtitles(mediaTitle)
@@ -4721,14 +4790,16 @@ class PlayerViewModel(
       // If it's external, physically delete the file if we can find its URI
       if (trackToRemove?.external == true && trackToRemove.externalFilename != null) {
         val mpvPath = trackToRemove.externalFilename
-        val originalUriString = mpvPathToUriMap[mpvPath] ?: mpvPath
+        val originalUriString = synchronized(externalTrackLock) { mpvPathToUriMap[mpvPath] ?: mpvPath }
         val uri = Uri.parse(originalUriString)
 
         val deleted = wyzieRepository.deleteSubtitleFile(uri)
 
         if (deleted) {
-          _externalSubtitles.remove(originalUriString)
-          mpvPathToUriMap.remove(mpvPath)
+          synchronized(externalTrackLock) {
+            _externalSubtitles.remove(originalUriString)
+            mpvPathToUriMap.remove(mpvPath)
+          }
           withContext(Dispatchers.Main) {
             showToast("Subtitle deleted")
           }
@@ -6435,7 +6506,7 @@ class PlayerViewModel(
           uri
         }
       val localPath = uri.extractLocalPath() ?: if (uri.scheme == "file") uri.path else null
-      val path = localPath ?: resolvedUri.path?.takeIf { File(it).exists() } ?: resolvedUri.toString()
+      val path = localPath ?: resolvedUri.toString()
       val isAudio =
         isAudioOnly.value ||
           item.mimeType?.startsWith("audio/", ignoreCase = true) == true ||
@@ -6747,22 +6818,25 @@ class PlayerViewModel(
    * Called when a new video starts playing to update the playlist UI.
    */
   fun refreshPlaylistItems(forceMetadata: Boolean = sheetShown.value == Sheets.Playlist) {
-    viewModelScope.launch(Dispatchers.IO) {
-      val updatedItems = getPlaylistData()
-      if (updatedItems != null) {
-        // Clear cache if playlist size changed
-        if (_playlistItems.value.size != updatedItems.size) {
-          metadataCache.evictAll()
-        }
+    playlistRefreshJob?.cancel()
+    playlistRefreshJob =
+      viewModelScope.launch(Dispatchers.IO) {
+        val updatedItems = getPlaylistData()
+        ensureActive()
+        if (updatedItems != null) {
+          // Clear cache if playlist size changed
+          if (_playlistItems.value.size != updatedItems.size) {
+            metadataCache.evictAll()
+          }
 
-        _playlistItems.value = updatedItems
+          _playlistItems.value = updatedItems
 
-        if (forceMetadata) {
-          // Load metadata only when the playlist sheet is actually in use.
-          loadPlaylistMetadataAsync(updatedItems)
+          if (forceMetadata) {
+            // Load metadata only when the playlist sheet is actually in use.
+            loadPlaylistMetadataAsync(updatedItems)
+          }
         }
       }
-    }
   }
 
   /**

@@ -25,15 +25,6 @@ class PlayerObserver(
     }
   }
 
-  private fun isVideoGeometryProperty(property: String): Boolean =
-    property == "video-params/aspect" ||
-      property == "video-params/w" ||
-      property == "video-params/h"
-
-  private fun shouldBypassUiThread(property: String): Boolean =
-    isVideoGeometryProperty(property) ||
-      property == "container-fps"
-
   override fun eventProperty(property: String) {
     if (shouldIgnoreCallback()) return
     dispatchToUi { activity.onObserverEvent(property) }
@@ -44,11 +35,7 @@ class PlayerObserver(
     value: Long,
   ) {
     if (shouldIgnoreCallback()) return
-    if (shouldBypassUiThread(property)) {
-      activity.runIfActivePlaybackOwner { activity.onObserverEvent(property, value) }
-    } else {
-      dispatchToUi { activity.onObserverEvent(property, value) }
-    }
+    dispatchToUi { activity.onObserverEvent(property, value) }
   }
 
   override fun eventProperty(
@@ -75,11 +62,7 @@ class PlayerObserver(
     value: Double,
   ) {
     if (shouldIgnoreCallback()) return
-    if (shouldBypassUiThread(property)) {
-      activity.runIfActivePlaybackOwner { activity.onObserverEvent(property, value) }
-    } else {
-      dispatchToUi { activity.onObserverEvent(property, value) }
-    }
+    dispatchToUi { activity.onObserverEvent(property, value) }
   }
 
   @Suppress("EmptyFunctionBlock")

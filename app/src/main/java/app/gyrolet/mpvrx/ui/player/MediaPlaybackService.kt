@@ -412,8 +412,6 @@ class MediaPlaybackService :
     }
 
   @Volatile private var resumeAfterFocusGain = false
-
-  @Volatile private var volumeBeforeDuck: Double? = null
   private var noisyReceiverRegistered = false
   private var playbackObserversStarted = false
   private var handledEofGeneration: Long? = null
@@ -444,12 +442,7 @@ class MediaPlaybackService :
           PlaybackSession.setPropertyBoolean("pause", true)
         }
         AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-          if (volumeBeforeDuck == null) {
-            PlaybackSession.getPropertyDouble("volume")?.let { volume ->
-              volumeBeforeDuck = volume
-              PlaybackSession.setPropertyDouble("volume", volume * 0.5)
-            }
-          }
+          PlaybackSession.setDuckVolumeGain(0.5)
         }
         AudioManager.AUDIOFOCUS_GAIN -> {
           if (!ownsAudioFocus) return@OnAudioFocusChangeListener
@@ -484,6 +477,10 @@ class MediaPlaybackService :
 
   internal fun attachPlayerActivity(activity: PlayerActivity) {
     playerActivity = WeakReference(activity)
+    if (mpvAccessReleased) {
+      rearmAfterMpvRelease()
+      startPlaybackObservers()
+    }
   }
 
   internal fun detachPlayerActivity(activity: PlayerActivity) {
@@ -583,6 +580,12 @@ class MediaPlaybackService :
               backgroundRequested = false
               leaveForeground("the player core shut down")
             }
+            return@collect
+          }
+          if (phase == PlaybackPhase.ERROR && foregroundReady && !activityForeground && !handingBackToActivity) {
+            backgroundRequested = false
+            abandonAudioOwnership()
+            leaveForeground("detached playback failed")
             return@collect
           }
           if (pauseChanged) updateNotification()
@@ -695,7 +698,7 @@ class MediaPlaybackService :
     if (intent.action == MediaBrowserServiceCompat.SERVICE_INTERFACE) return super.onBind(intent)
     // The player on screen binds this service for the app's only MediaSession (mpv-android keeps
     // its session in the player); a closing player may have released this instance just before.
-    if (mpvAccessReleased && PlaybackSession.state.value.currentItem != null) rearmAfterMpvRelease()
+    if (mpvAccessReleased) rearmAfterMpvRelease()
     startPlaybackObservers()
     publishSession()
     return binder
@@ -732,7 +735,8 @@ class MediaPlaybackService :
       val session = PlaybackSession.state.value
       val detached =
         !session.paused && !session.surfaceAttached && !activityForeground && !handingBackToActivity
-      if (detached && !takeAudioOwnership()) {
+      val reclaimFocus = intent?.getBooleanExtra("reclaim_audio_focus", false) == true
+      if (detached && !takeAudioOwnership(reclaim = reclaimFocus)) {
         paused = true
         PlaybackSession.setPropertyBoolean("pause", true)
       }
@@ -920,9 +924,7 @@ class MediaPlaybackService :
     val previous = thumbnail
     lastThumbnailSource = source?.let(::WeakReference)
     thumbnail = ownedCopy
-    // Notifications are rebuilt from current state on every post, so a recycled bitmap is never
-    // parcelled again.
-    previous?.takeIf { it !== ownedCopy && !it.isRecycled }?.recycle()
+    // Do not eagerly recycle previous: Binder/MediaMetadataCompat may still parcel it.
     return previous !== ownedCopy
   }
 
@@ -949,18 +951,32 @@ class MediaPlaybackService :
       if (!hasAudioFocus) resumeAfterFocusGain = true
       return hasAudioFocus
     }
+    val desiredContentType =
+      if (notificationIsAudio || usesAudioBackgroundPlayback) {
+        AudioAttributes.CONTENT_TYPE_MUSIC
+      } else {
+        AudioAttributes.CONTENT_TYPE_MOVIE
+      }
+    val existingRequest = audioFocusRequest
     val request =
-      audioFocusRequest ?: AudioFocusRequest
-        .Builder(AudioManager.AUDIOFOCUS_GAIN)
-        .setAudioAttributes(
-          AudioAttributes
-            .Builder()
-            .setUsage(AudioAttributes.USAGE_MEDIA)
-            .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
-            .build(),
-        ).setOnAudioFocusChangeListener(audioFocusChangeListener)
-        .build()
-        .also { audioFocusRequest = it }
+      if (existingRequest != null && existingRequest.audioAttributes.contentType == desiredContentType) {
+        existingRequest
+      } else {
+        if (existingRequest != null && ownsAudioFocus) {
+          runCatching { audioManager.abandonAudioFocusRequest(existingRequest) }
+        }
+        AudioFocusRequest
+          .Builder(AudioManager.AUDIOFOCUS_GAIN)
+          .setAudioAttributes(
+            AudioAttributes
+              .Builder()
+              .setUsage(AudioAttributes.USAGE_MEDIA)
+              .setContentType(desiredContentType)
+              .build(),
+          ).setOnAudioFocusChangeListener(audioFocusChangeListener)
+          .build()
+          .also { audioFocusRequest = it }
+      }
     hasAudioFocus = audioManager.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
     if (hasAudioFocus) {
       ownsAudioFocus = true
@@ -991,13 +1007,12 @@ class MediaPlaybackService :
   }
 
   private fun restoreDuckedVolume() {
-    volumeBeforeDuck?.let { volume -> PlaybackSession.setPropertyDouble("volume", volume) }
-    volumeBeforeDuck = null
+    PlaybackSession.setDuckVolumeGain(1.0)
   }
 
   private fun playNextFromSession(): Boolean {
     if (!canHandleTransportAction()) return false
-    schedulePlaybackStateSave(force = true)
+    savePlaybackStateNow()
     val item = PlaybackSession.playNext()
     if (item == null) {
       refreshTransportControls()
@@ -1009,13 +1024,13 @@ class MediaPlaybackService :
 
   private fun playPreviousFromSession() {
     if (!canHandleTransportAction()) return
-    schedulePlaybackStateSave(force = true)
+    savePlaybackStateNow()
     PlaybackSession.playPrevious()?.let(::applySessionItem) ?: refreshTransportControls()
   }
 
   private fun playQueueItemFromSession(index: Int): Boolean {
     if (!canHandleTransportAction()) return false
-    schedulePlaybackStateSave(force = true)
+    savePlaybackStateNow()
     val item = PlaybackSession.playQueueItem(index)
     if (item == null) {
       refreshTransportControls()
@@ -1224,7 +1239,7 @@ class MediaPlaybackService :
       com.a67med.frame.music.MusicPlaybackCoordinator.clearSuspendedSession()
     }
     handingBackToActivity = false
-    schedulePlaybackStateSave(force = true)
+    savePlaybackStateNow()
     PlaybackSession.stop(clearQueue = true)
     paused = true
     mediaSession.setPlaybackState(
@@ -1368,7 +1383,7 @@ class MediaPlaybackService :
             override fun onSkipToQueueItem(id: Long) {
               if (!canHandleTransportAction()) return
               val index = publishedQueueIndexes[id] ?: return
-              schedulePlaybackStateSave(force = true)
+              savePlaybackStateNow()
               PlaybackSession.playQueueItem(index)?.let(::applySessionItem)
             }
 
@@ -1518,8 +1533,18 @@ class MediaPlaybackService :
 
   private fun sanitizedPositionMs(): Long {
     // Queue selection publishes the incoming title before native loadfile replaces the old file.
-    // Never put the outgoing position (or a cached position) under the incoming notification.
-    currentPositionSeconds = PlaybackSession.readLoadedPlaybackState(mediaIdentifier) { position, _, _ -> position } ?: 0.0
+    // Never put the outgoing position under the incoming notification, and never block Main on nativeLock.
+    val session = PlaybackSession.state.value
+    val isCurrentLoaded =
+      session.phase in setOf(PlaybackPhase.READY, PlaybackPhase.BACKGROUND) &&
+        session.currentItem?.stableId == mediaIdentifier
+    currentPositionSeconds =
+      if (isCurrentLoaded) {
+        PlaybackSession.propDouble.cachedValue("time-pos")?.takeIf { it.isFinite() && it >= 0.0 }
+          ?: currentPositionSeconds
+      } else {
+        0.0
+      }
     val seconds = currentPositionSeconds.takeIf { it.isFinite() && it > 0.0 } ?: return 0L
     return (seconds * 1000.0)
       .coerceAtMost(Long.MAX_VALUE.toDouble())
@@ -1716,10 +1741,17 @@ class MediaPlaybackService :
   ) {
     when (property) {
       "media-title" -> {
-        if (value.isNotBlank()) {
+        if (value.isNotBlank() && !value.startsWith("fd://") && !value.startsWith("content://")) {
           serviceScope.launch {
-            if (mediaTitle == value) return@launch
-            mediaTitle = value
+            val queue = PlaybackSession.queue.value
+            val resolved =
+              if (queue.isExplicitQueue) {
+                queue.currentItem?.title?.takeIf { it.isNotBlank() } ?: value
+              } else {
+                value
+              }
+            if (mediaTitle == resolved) return@launch
+            mediaTitle = resolved
             updateMediaSessionMetadata()
             updateNotification()
           }
@@ -1840,7 +1872,9 @@ class MediaPlaybackService :
       // via setMediaInfo(). See issue 2.4 in the leak audit.
       // We null the companion field (not the local instance field) so
       // the next setMediaInfo call starts from a clean state.
-      if (PlaybackSession.queue.value.currentItem == null) replaceOwnedThumbnail(null)
+      if (PlaybackSession.queue.value.currentItem == null) {
+        serviceScope.launch { replaceOwnedThumbnail(null) }
+      }
     }
   }
 
@@ -1984,7 +2018,7 @@ class MediaPlaybackService :
         duration = duration.toInt(),
         isPositionRestorePending =
           PlaybackSession.isPositionRestorePending(PlaybackSession.state.value.activeGeneration),
-        isLive = false,
+        isLive = duration <= 0.0 && PlaybackSession.getPropertyBoolean("seekable") == false,
         isAudio = resolveNotificationIsAudio(item, usesAudioBackgroundPlayback),
         playbackSpeed = readMpvDouble("speed", oldState?.playbackSpeed ?: DEFAULT_PLAYBACK_STATE_SPEED),
         videoZoom = PlaybackSession.videoZoom.value,

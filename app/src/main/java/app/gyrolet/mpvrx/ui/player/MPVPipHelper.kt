@@ -82,8 +82,10 @@ class MPVPipHelper(
             PIP_REWIND -> PlaybackSession.command("seek", "-10", "relative")
             PIP_FORWARD -> PlaybackSession.command("seek", "10", "relative")
             PIP_CLOSE -> {
-              MediaPlaybackService.stopForTerminalDismissal()
-              activity.finishAndRemoveTask()
+              (activity as? PlayerActivity)?.dismissFromPipCloseAction() ?: run {
+                MediaPlaybackService.stopForTerminalDismissal()
+                activity.finishAndRemoveTask()
+              }
               return
             }
           }
@@ -168,11 +170,12 @@ class MPVPipHelper(
         ?: (width.toDouble() / height.toDouble())
     val rotation = (PlaybackSession.getPropertyInt("video-params/rotate") ?: 0).mod(360)
     val displayedAspect = if (rotation == 90 || rotation == 270) 1.0 / sourceAspect else sourceAspect
-    if (!displayedAspect.isFinite() || displayedAspect !in 0.5..2.39) return null
+    if (!displayedAspect.isFinite() || displayedAspect <= 0.0) return null
+    val clampedAspect = displayedAspect.coerceIn(0.42, 2.39)
 
-    // Android accepts integer Rational only; retaining 1/10000 aspect precision avoids
-    // passing distorted ratios to PiP for anamorphic or rotated content.
-    return Rational((displayedAspect * 10_000).toInt().coerceAtLeast(1), 10_000)
+    // Android accepts integer Rational only (1/2.39..2.39); retaining 1/10000 aspect precision avoids
+    // passing distorted ratios to PiP for anamorphic, ultrawide, or rotated content.
+    return Rational((clampedAspect * 10_000).toInt().coerceAtLeast(1), 10_000)
   }
 
   private fun calculateSourceRect(aspectRatio: Rational): Rect? {

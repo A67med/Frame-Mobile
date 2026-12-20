@@ -99,7 +99,24 @@ object MediaUtils {
     }
     PlaybackSession.replaceQueue(queueItems, selectedIndex, isExplicitQueue = true)
     val item = queueItems[selectedIndex]
-    PlaybackSession.load(item)
+    val loadGeneration = PlaybackSession.load(item)
+    if (loadGeneration < 0L) {
+      // Session was stopping; wait briefly off the main thread or launch PlayerActivity fallback.
+      val token = PreparedPlaybackLaunchStore.stage(queueItems, selectedIndex, isExplicitQueue = true)
+      startPlayer(
+        context,
+        Intent(context, PlayerActivity::class.java)
+          .setAction(Intent.ACTION_VIEW)
+          .setData(Uri.parse(item.originalUri))
+          .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+          .putExtra("internal_launch", true)
+          .putExtra("is_audio", true)
+          .putExtra(PlayerActivity.EXTRA_PREPARED_PLAYBACK_QUEUE, true)
+          .putExtra(PlayerActivity.EXTRA_PREPARED_PLAYBACK_TOKEN, token)
+          .putExtra("playlist_index", selectedIndex),
+      )
+      return
+    }
     PlaybackSession.setPropertyBoolean("pause", false)
     PlaybackSession.markBackground()
     NavigationBarState.isMiniPlayerVisible = true
@@ -112,6 +129,7 @@ object MediaUtils {
         putExtra("media_identifier", item.stableId)
         putExtra("audio_background_playback", true)
         putExtra("is_audio", true)
+        putExtra("reclaim_audio_focus", true)
       }
     // Music in the mini player always has its media notification. This runs from visible UI, which
     // may always start a media foreground service.

@@ -9,9 +9,16 @@
 
 package app.gyrolet.mpvrx.utils.media
 
+import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
 import app.gyrolet.mpvrx.preferences.MpvConfigControlledFeatures
 import app.gyrolet.mpvrx.preferences.MpvConfigOverridePolicy
+import app.gyrolet.mpvrx.ui.player.PlaybackItem
 import app.gyrolet.mpvrx.ui.player.PlaybackSession
+import app.gyrolet.mpvrx.ui.player.SubtitleFileBrowser
+import app.gyrolet.mpvrx.ui.player.closeDetachedFdUri
+import app.gyrolet.mpvrx.ui.player.resolveUri
 import app.gyrolet.mpvrx.utils.logging.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -37,12 +44,29 @@ object SubtitleOps : KoinComponent {
     videoFileName: String,
     expectedGeneration: Long? = null,
     selectFirst: Boolean = true,
+    sourceUri: String? = null,
+    context: Context? = null,
   ) = withContext(Dispatchers.IO) {
     try {
       if (!isGenerationCurrent(expectedGeneration) ||
         MpvConfigOverridePolicy.ownsAny(MpvConfigControlledFeatures.SUBTITLE_DISCOVERY)
       ) {
         return@withContext
+      }
+      if (context != null) {
+        val candidateUri = sourceUri?.takeIf { it.isNotBlank() } ?: videoFilePath
+        if (candidateUri.startsWith("content://") || videoFilePath.startsWith('/')) {
+          val safLoaded =
+            autoloadSafSubtitles(
+              context = context,
+              sourceUri = candidateUri,
+              videoFilePath = videoFilePath,
+              videoFileName = videoFileName,
+              expectedGeneration = expectedGeneration,
+              selectFirst = selectFirst,
+            )
+          if (safLoaded) return@withContext
+        }
       }
       if (videoFilePath.matches(Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://.*"))) return@withContext
       autoloadLocalSubtitles(videoFilePath, videoFileName, expectedGeneration, selectFirst)
@@ -51,6 +75,102 @@ object SubtitleOps : KoinComponent {
     } catch (e: Exception) {
       Log.e(TAG, "Error loading subtitles", e)
     }
+  }
+
+  private suspend fun autoloadSafSubtitles(
+    context: Context,
+    sourceUri: String,
+    videoFilePath: String,
+    videoFileName: String,
+    expectedGeneration: Long?,
+    selectFirst: Boolean,
+  ): Boolean {
+    val item =
+      PlaybackItem.fromUri(sourceUri).copy(
+        playableUri = videoFilePath,
+        title = videoFileName,
+      )
+    val startFolder =
+      runCatching { SubtitleFileBrowser(context) { true }.locations(item).second }.getOrNull() ?: return false
+    if (startFolder.uri.scheme != "content") return false
+    val resolver = context.contentResolver
+    val subtitles =
+      SubtitleDiscovery.find(
+        directoryPath = startFolder.uri.toString(),
+        videoFileName = videoFileName,
+        videoPath = sourceUri,
+        isCurrent = { isGenerationCurrent(expectedGeneration) },
+      ) { folderUriString, limit, shouldContinue ->
+        val folderUri = Uri.parse(folderUriString)
+        val entries = mutableListOf<SubtitleDiscovery.Entry>()
+        var complete = true
+        try {
+          val docId = DocumentsContract.getDocumentId(folderUri)
+          val query = DocumentsContract.buildChildDocumentsUriUsingTree(folderUri, docId)
+          val columns =
+            arrayOf(
+              DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+              DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+              DocumentsContract.Document.COLUMN_MIME_TYPE,
+            )
+          resolver.query(query, columns, null, null, null)?.use { cursor ->
+            val idIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val nameIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            val mimeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+            if (idIdx >= 0 && nameIdx >= 0) {
+              while (cursor.moveToNext()) {
+                currentCoroutineContext().ensureActive()
+                if (entries.size >= limit || !shouldContinue()) {
+                  complete = false
+                  break
+                }
+                val childId = cursor.getString(idIdx)?.takeIf { it.isNotBlank() } ?: continue
+                val name = cursor.getString(nameIdx)?.takeIf { it.isNotBlank() } ?: continue
+                val isDir = mimeIdx >= 0 && cursor.getString(mimeIdx) == DocumentsContract.Document.MIME_TYPE_DIR
+                val childUri = DocumentsContract.buildDocumentUriUsingTree(folderUri, childId)
+                if (childUri != folderUri) {
+                  entries.add(SubtitleDiscovery.Entry(name = name, path = childUri.toString(), isDirectory = isDir))
+                }
+              }
+            }
+          }
+        } catch (cancellation: CancellationException) {
+          throw cancellation
+        } catch (error: Exception) {
+          complete = false
+          Log.d(TAG, "Cannot list SAF subtitle directory: $folderUriString", error)
+        }
+        SubtitleDiscovery.Listing(entries, complete)
+      }
+    if (subtitles.isEmpty()) return false
+    var anyAdded = false
+    for ((index, subtitle) in subtitles.withIndex()) {
+      currentCoroutineContext().ensureActive()
+      if (!isGenerationCurrent(expectedGeneration)) break
+      val resolvedPath = Uri.parse(subtitle.path).resolveUri(context) ?: continue
+      val added =
+        withContext(Dispatchers.Main) {
+          if (!isGenerationCurrent(expectedGeneration)) return@withContext false
+          val loadedPaths =
+            (0 until (PlaybackSession.getPropertyInt("track-list/count") ?: 0).coerceAtMost(512))
+              .mapNotNullTo(hashSetOf()) { PlaybackSession.getPropertyString("track-list/$it/external-filename") }
+          if (resolvedPath in loadedPaths) return@withContext false
+          val flag = if (index == 0 && selectFirst) "select" else "auto"
+          expectedGeneration?.let { generation ->
+            PlaybackSession.commandForGeneration(generation, "sub-add", resolvedPath, flag, subtitle.name)
+          } ?: run {
+            PlaybackSession.command("sub-add", resolvedPath, flag, subtitle.name)
+            true
+          }
+        }
+      if (added) {
+        anyAdded = true
+        Log.d(TAG, "Loaded SAF subtitle: ${subtitle.name}")
+      } else {
+        closeDetachedFdUri(resolvedPath)
+      }
+    }
+    return anyAdded
   }
 
   private suspend fun autoloadLocalSubtitles(
