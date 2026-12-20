@@ -248,9 +248,9 @@ class VideoMetadataCacheRepository(
 
       val results = mutableMapOf<String, MediaInfoOps.VideoMetadata>()
 
-      // Batch lookup from cache
+      // Batch lookup from cache (chunked to stay under SQLite's 999 bind limit on API 26-29)
       val paths = files.map { it.first.absolutePath }
-      val cachedEntries = dao.getMetadataBatch(paths)
+      val cachedEntries = paths.distinct().chunked(900).flatMap { dao.getMetadataBatch(it) }
       val cachedMap = cachedEntries.associateBy { it.path }
 
       // Separate cached and uncached files

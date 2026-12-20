@@ -22,7 +22,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     RadarCacheEntity::class,
     PendingPlaybackReset::class,
   ],
-  version = 7,
+  version = 8,
   exportSchema = true,
 )
 abstract class FrameDatabase : RoomDatabase() {
@@ -109,10 +109,17 @@ abstract class FrameDatabase : RoomDatabase() {
         }
       }
 
+    internal val MIGRATION_7_8 =
+      object : Migration(7, 8) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL("CREATE INDEX IF NOT EXISTS index_frame_watch_progress_documentUri ON frame_watch_progress(documentUri)")
+        }
+      }
+
     fun create(context: Context): FrameDatabase =
       Room
         .databaseBuilder(context.applicationContext, FrameDatabase::class.java, DB_NAME)
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
         .build()
   }
 }

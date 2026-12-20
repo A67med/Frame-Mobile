@@ -5,6 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import app.gyrolet.mpvrx.database.repository.SecureFolderRepository
@@ -19,12 +20,12 @@ internal fun LegacyRecoveryDialog(repository: SecureFolderRepository, initialCou
   val context = LocalContext.current
   val credentials = koinInject<SecureFolderPreferences>()
   val scope = rememberCoroutineScope()
-  var unlocked by remember { mutableStateOf(!credentials.isPinSet()) }
-  var answer by remember { mutableStateOf(false) }
+  var unlocked by rememberSaveable { mutableStateOf(!credentials.isPinSet()) }
+  var answer by rememberSaveable { mutableStateOf(false) }
   var input by remember { mutableStateOf("") }
-  var message by remember { mutableStateOf("") }
+  var message by rememberSaveable { mutableStateOf("") }
   var busy by remember { mutableStateOf(false) }
-  var remaining by remember { mutableIntStateOf(initialCount) }
+  var remaining by rememberSaveable { mutableIntStateOf(initialCount) }
   val chooseFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { destination ->
     if (destination != null && unlocked) {
       busy = true

@@ -255,7 +255,10 @@ internal object CrashReportStore {
         ).put("completed", true),
     )
     directory
-      .listFiles { file -> file.name.startsWith("mpvrx-crash-") && file.extension == "txt" }
+      .listFiles { file ->
+        (file.name.startsWith("Frame-crash-") || file.name.startsWith("mpvrx-crash-")) &&
+          file.extension == "txt"
+      }
       ?.sortedByDescending(File::lastModified)
       ?.drop(5)
       ?.forEach { it.delete() }

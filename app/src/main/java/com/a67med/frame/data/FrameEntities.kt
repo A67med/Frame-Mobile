@@ -106,7 +106,7 @@ data class SeriesEntity(
 
 @Entity(
   tableName = "frame_watch_progress",
-  indices = [Index(value = ["lastWatchedAt"])],
+  indices = [Index(value = ["lastWatchedAt"]), Index(value = ["documentUri"])],
 )
 data class WatchProgressEntity(
   @PrimaryKey val mediaKey: String,

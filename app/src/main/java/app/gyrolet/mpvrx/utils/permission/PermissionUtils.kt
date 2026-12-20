@@ -68,6 +68,21 @@ object PermissionUtils {
   }
 
   /**
+   * Clear the media access launcher when its owning MainActivity is destroyed.
+   */
+  fun clearMediaAccessLauncher(launcher: ActivityResultLauncher<IntentSenderRequest>) {
+    if (mediaRequestLauncher !== launcher) return
+    mediaRequestLauncher = null
+    if (mediaRequestPending) {
+      val cancelled = resultCancelledCallback
+      mediaRequestPending = false
+      resultOkCallback = {}
+      resultCancelledCallback = {}
+      cancelled()
+    }
+  }
+
+  /**
    * Handle result from MainActivity's launcher callback.
    */
   fun handleMediaAccessResult(resultCode: Int) {
@@ -97,6 +112,11 @@ object PermissionUtils {
         }
         resultCancelledCallback = {
           if (continuation.isActive) continuation.resumeWith(Result.success(false))
+        }
+        continuation.invokeOnCancellation {
+          mediaRequestPending = false
+          resultOkCallback = {}
+          resultCancelledCallback = {}
         }
         try {
           launcher.launch(IntentSenderRequest.Builder(sender).build())

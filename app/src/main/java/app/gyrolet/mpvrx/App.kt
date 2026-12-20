@@ -146,14 +146,15 @@ class App :
       )
       setup.edit().putBoolean("complete", existing).apply()
     }
-    deleteSharedPreferences("syncplay_connection")
-
     // Before anything reads the previous session's log (CrashMonitor.recordPreviousExits).
     AppLogFile.start(this)
     configureDebugStrictMode()
 
-    // Imports no longer revert later; drop any rollback an older version left behind.
-    applicationScope.launch(Dispatchers.IO) { runCatching { SettingsRestoreGuard.discardLegacyRollback(this@App) } }
+    // Cleanup legacy artifacts off the main thread.
+    applicationScope.launch(Dispatchers.IO) {
+      runCatching { deleteSharedPreferences("syncplay_connection") }
+      runCatching { SettingsRestoreGuard.discardLegacyRollback(this@App) }
+    }
 
     // Initialize Koin
     startKoin {

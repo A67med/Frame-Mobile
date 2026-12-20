@@ -52,6 +52,7 @@
 }
 
 # Frame — Preserve Room entities/DAOs/Database, Navigation3 Screen routes, and kotlinx.serialization DTOs
+-keep class * implements androidx.navigation3.runtime.NavKey { *; }
 -keep class com.a67med.frame.data.** { *; }
 -keep @kotlinx.serialization.Serializable class com.a67med.frame.** { *; }
 -keep @kotlinx.serialization.Serializable class app.gyrolet.mpvrx.domain.update.** { *; }

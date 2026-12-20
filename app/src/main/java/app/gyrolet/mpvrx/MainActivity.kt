@@ -130,34 +130,10 @@ private const val NON_VULKAN_NOTICE_SHOWN = "non_vulkan_notice_shown"
 open class MainActivity : AppCompatActivity() {
   private val appearancePreferences by inject<AppearancePreferences>()
   private val frameLibrary by inject<com.a67med.frame.library.SmartLibraryManager>()
-  private val gesturePreferences by inject<GesturePreferences>()
   private var appliedEdgeToEdgeDarkMode: Boolean? = null
   private var openUpdateSheet by mutableStateOf(false)
   private var openSettingsDestination by mutableStateOf<String?>(null)
   private var mediaDiscoveryJob: Job? = null
-  private var lastExitBackPressAt = 0L
-
-  /**
-   * Registered before setContent, so it only receives Back once no screen, rail, sheet or
-   * navigation entry wants it, which is exactly when Android would leave the app.
-   */
-  private val tvExitBackCallback =
-    object : OnBackPressedCallback(true) {
-      override fun handleOnBackPressed() {
-        val now = SystemClock.elapsedRealtime()
-        val confirmed = lastExitBackPressAt != 0L && now - lastExitBackPressAt <= TV_EXIT_BACK_WINDOW_MS
-        if (gesturePreferences.confirmBackToExit.get() && !confirmed) {
-          lastExitBackPressAt = now
-          Toast.makeText(this@MainActivity, R.string.toast_press_back_again_to_exit, Toast.LENGTH_SHORT).show()
-          return
-        }
-        lastExitBackPressAt = 0L
-        // Hand the press back to Android so the usual exit (or move to background) still happens.
-        isEnabled = false
-        onBackPressedDispatcher.onBackPressed()
-        isEnabled = true
-      }
-    }
 
   // Register the ActivityResultLauncher at class level
   private val mediaAccessLauncher =
@@ -203,14 +179,19 @@ open class MainActivity : AppCompatActivity() {
       // Set up theme and edge-to-edge display
       val dark by appearancePreferences.darkMode.collectAsState()
       val rendererNoticePreferences =
-        remember { getSharedPreferences(RENDERER_NOTICE_PREFERENCES, MODE_PRIVATE) }
+        remember {
+          if (BuildConfig.MPV_SUPPORTS_VULKAN) {
+            null
+          } else {
+            getSharedPreferences(RENDERER_NOTICE_PREFERENCES, MODE_PRIVATE)
+          }
+        }
       var showRendererBuildNotice by remember {
         mutableStateOf(
           !BuildConfig.MPV_SUPPORTS_VULKAN &&
-            !rendererNoticePreferences.getBoolean(NON_VULKAN_NOTICE_SHOWN, false),
+            rendererNoticePreferences?.getBoolean(NON_VULKAN_NOTICE_SHOWN, false) != true,
         )
       }
-      val deviceSupportsVulkan = remember { VulkanCapabilities.isDeviceSupported(this@MainActivity) }
 
       val isSystemInDarkTheme = isSystemInDarkTheme()
       val isDarkMode =
@@ -248,8 +229,9 @@ open class MainActivity : AppCompatActivity() {
             }
           }
           if (showRendererBuildNotice) {
+            val deviceSupportsVulkan = remember { VulkanCapabilities.isDeviceSupported(this@MainActivity) }
             val acknowledgeNotice = {
-              rendererNoticePreferences.edit().putBoolean(NON_VULKAN_NOTICE_SHOWN, true).apply()
+              rendererNoticePreferences?.edit()?.putBoolean(NON_VULKAN_NOTICE_SHOWN, true)?.apply()
               showRendererBuildNotice = false
             }
             AlertDialog(
@@ -323,6 +305,7 @@ open class MainActivity : AppCompatActivity() {
   }
 
   override fun onDestroy() {
+    PermissionUtils.clearMediaAccessLauncher(mediaAccessLauncher)
     try {
       super.onDestroy()
     } catch (e: Exception) {
@@ -367,7 +350,6 @@ open class MainActivity : AppCompatActivity() {
     const val EXTRA_OPEN_SETTINGS_SCREEN = "frame_open_settings_screen"
     const val SETTINGS_DEST_AI = "ai_integration"
     private const val SYSTEM_BAR_THEME_SWITCH_PROGRESS = 0.55f
-    private const val TV_EXIT_BACK_WINDOW_MS = 2_000L
   }
 
 

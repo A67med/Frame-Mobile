@@ -143,7 +143,16 @@ class CrashActivity : AppCompatActivity() {
     }
   }
 
-  private fun deleteDatabase(): Boolean = runCatching { deleteDatabase("mpvrx.db") }.getOrDefault(false)
+  private fun deleteFailingDatabases(exceptionString: String): Boolean {
+    val details = exceptionString.lowercase(java.util.Locale.ROOT)
+    val targets =
+      when {
+        "frame_cinema.db" in details && "mpvrx.db" !in details -> listOf("frame_cinema.db")
+        "mpvrx.db" in details && "frame_cinema.db" !in details -> listOf("mpvrx.db")
+        else -> listOf("frame_cinema.db", "mpvrx.db").filter { getDatabasePath(it).exists() }.ifEmpty { listOf("mpvrx.db") }
+      }
+    return targets.any { name -> runCatching { deleteDatabase(name) }.getOrDefault(false) }
+  }
 
   private fun copyReport() {
     val report = reportFile ?: return
@@ -261,7 +270,7 @@ class CrashActivity : AppCompatActivity() {
     val isDatabaseRelated =
       remember(exceptionString) {
         val details = exceptionString.lowercase(java.util.Locale.ROOT)
-        listOf("android.database.sqlite", "androidx.room", "mpvrx.db").any { it in details }
+        listOf("android.database.sqlite", "androidx.room", "mpvrx.db", "frame_cinema.db").any { it in details }
       }
 
     Scaffold(
@@ -470,7 +479,7 @@ class CrashActivity : AppCompatActivity() {
               resetting = true
               scope.launch {
                 try {
-                  databaseDeleted = withContext(Dispatchers.IO) { deleteDatabase() }
+                  databaseDeleted = withContext(Dispatchers.IO) { deleteFailingDatabases(exceptionString) }
                   resetFailed = !databaseDeleted
                 } finally {
                   resetting = false

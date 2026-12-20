@@ -10,6 +10,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import app.gyrolet.mpvrx.database.MpvRxDatabase
 import app.gyrolet.mpvrx.database.repository.SecureFolderRepository
 import app.gyrolet.mpvrx.di.MIGRATION_34_35
+import com.a67med.frame.data.FrameDatabase
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -81,5 +82,52 @@ class LegacyUpgradeTest {
       database.close()
       privateFiles.deleteRecursively()
     }
+  }
+
+  @Test fun frameDatabaseV7UpgradesToV8PreservingWatchProgressAndAddingIndex() = runBlocking {
+    val name = "frame-cinema-upgrade-" + System.nanoTime()
+    val path = "com.a67med.frame.data.FrameDatabase/7.json"
+    try {
+      val schema = instrument.context.assets.open(path).bufferedReader().use { JSONObject(it.readText()) }
+      SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(name), null).use { db ->
+        val entities = schema.getJSONObject("database").getJSONArray("entities")
+        for (i in 0 until entities.length()) {
+          val entity = entities.getJSONObject(i)
+          fun create(sql: String) = db.execSQL(sql.replace("$" + "{TABLE_NAME}", entity.getString("tableName")))
+          create(entity.getString("createSql"))
+          val indices = entity.optJSONArray("indices") ?: continue
+          for (j in 0 until indices.length()) create(indices.getJSONObject(j).getString("createSql"))
+        }
+        db.execSQL(
+          """
+          INSERT INTO frame_watch_progress
+          (mediaKey, documentUri, tmdbId, seriesTmdbId, mediaKind, title, subtitle, posterPath, backdropPath,
+           seasonNumber, episodeNumber, positionMs, durationMs, watched, lastWatchedAt, nativeIdentity)
+          VALUES ('local:42', 'content://tree/video.mkv', 100, NULL, 'MOVIE', 'Dune', '', NULL, NULL,
+                  NULL, NULL, 120000, 9000000, 0, 1700000000000, 'id:42')
+          """.trimIndent(),
+        )
+        db.version = 7
+      }
+      val room =
+        Room.databaseBuilder(context, FrameDatabase::class.java, name)
+          .addMigrations(FrameDatabase.MIGRATION_7_8)
+          .build()
+      try {
+        val row = room.watchHistoryDao().getProgressByDocumentUri("content://tree/video.mkv")
+        assertEquals("local:42", row?.mediaKey)
+        assertEquals(120000L, row?.positionMs)
+        val hasIndex =
+          room.openHelper.writableDatabase
+            .query("SELECT name FROM sqlite_master WHERE type='index' AND name='index_frame_watch_progress_documentUri'")
+            .use { it.moveToFirst() }
+        assertTrue(hasIndex)
+      } finally {
+        room.close()
+      }
+    } finally {
+      context.deleteDatabase(name)
+    }
+    Unit
   }
 }
