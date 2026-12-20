@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -113,8 +114,10 @@ import app.gyrolet.mpvrx.ui.utils.NavigationBackHandler
 import app.gyrolet.mpvrx.ui.utils.navigateTo
 import app.gyrolet.mpvrx.ui.utils.rememberAppHaptics
 import com.a67med.frame.core.FrameAsyncImage
+import com.a67med.frame.core.FrameImageCache
 import com.a67med.frame.core.FramePreferences
 import com.a67med.frame.core.FrameTmdbClient
+import okhttp3.OkHttpClient
 import com.a67med.frame.data.LibraryDao
 import com.a67med.frame.data.LibraryMediaEntity
 import com.a67med.frame.data.LocalMediaKind
@@ -131,6 +134,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import com.a67med.frame.theme.FrameDialog
 import com.a67med.frame.theme.FrameRadius
+import com.a67med.frame.theme.FrameSearchField
 import com.a67med.frame.theme.FrameSwitch
 import com.a67med.frame.theme.FrameTheme
 import com.a67med.frame.widget.FrameVideoWidgetSelector
@@ -155,6 +159,8 @@ fun FrameLibraryTab(
   val watchHistoryDao = koinInject<WatchHistoryDao>()
   val libraryManager = koinInject<SmartLibraryManager>()
   val framePrefs = koinInject<FramePreferences>()
+  val httpClient = koinInject<OkHttpClient>()
+  val offlineOnly by framePrefs.offlineModeOnly.collectAsState()
   val frameColors = FrameTheme.colors
 
   val folders by remember(libraryDao) { libraryDao.observeFolders() }.collectAsState(initial = emptyList())
@@ -162,20 +168,49 @@ fun FrameLibraryTab(
   val scanning by remember(scan) { derivedStateOf { scan.value.isScanning } }
 
   val viewModeRaw by framePrefs.libraryViewMode.collectAsState()
-  val sortCriterionRaw by framePrefs.librarySortCriterion.collectAsState()
-  val sortAscending by framePrefs.librarySortAscending.collectAsState()
+  val sortCriterionState = framePrefs.librarySortCriterion.collectAsState()
+  val sortAscendingState = framePrefs.librarySortAscending.collectAsState()
+  val hideWatchedMoviesState = framePrefs.libraryHideWatchedMovies.collectAsState()
+  val sortCriterionRaw by sortCriterionState
+  val sortAscending by sortAscendingState
+  val hideWatchedMovies by hideWatchedMoviesState
   val viewMode = remember(viewModeRaw) { LibraryViewMode.fromPref(viewModeRaw) }
   val sortCriterion = remember(sortCriterionRaw) { LibrarySortCriterion.fromPref(sortCriterionRaw) }
   val sortSpec = remember(sortCriterion, sortAscending) { LibrarySortSpec(sortCriterion, sortAscending) }
   var showUnmatchedOnly by rememberSaveable { mutableStateOf(false) }
+  var quickFilterName by rememberSaveable { mutableStateOf(LibraryQuickFilter.ALL.name) }
+  val quickFilter =
+    remember(quickFilterName) {
+      LibraryQuickFilter.entries.firstOrNull { it.name == quickFilterName } ?: LibraryQuickFilter.ALL
+    }
+  var searchExpanded by rememberSaveable { mutableStateOf(false) }
+  var searchQuery by rememberSaveable { mutableStateOf("") }
 
-  val libraryBundle by remember(libraryDao, watchHistoryDao) {
+  val hasActiveFilters = quickFilter != LibraryQuickFilter.ALL || (selectedSection == 0 && showUnmatchedOnly)
+  fun clearFilters() {
+    quickFilterName = LibraryQuickFilter.ALL.name
+    showUnmatchedOnly = false
+  }
+
+  val libraryBundle by remember(libraryDao, watchHistoryDao, sortCriterionState, sortAscendingState, hideWatchedMoviesState) {
     combine(
       libraryDao.observeAvailableMedia(),
       libraryDao.observeAllSeries(),
       watchHistoryDao.observeHistory(),
-      snapshotFlow { sortSpec to showUnmatchedOnly },
-    ) { media, allSeries, allHistory, (spec, unmatched) ->
+      snapshotFlow {
+        LibraryQueryParams(
+          sortSpec =
+            LibrarySortSpec(
+              criterion = LibrarySortCriterion.fromPref(sortCriterionState.value),
+              ascending = sortAscendingState.value,
+            ),
+          showUnmatchedOnly = showUnmatchedOnly,
+          hideWatchedMovies = hideWatchedMoviesState.value,
+          quickFilter = LibraryQuickFilter.entries.firstOrNull { it.name == quickFilterName } ?: LibraryQuickFilter.ALL,
+          searchQuery = searchQuery,
+        )
+      }.distinctUntilChanged(),
+    ) { media, allSeries, allHistory, params ->
       val seriesMap = allSeries.associateBy { it.tmdbId }
       val uriMap = allHistory.associateBy { it.documentUri }
       val keyMap = allHistory.associateBy { it.mediaKey }
@@ -183,14 +218,18 @@ fun FrameLibraryTab(
         content =
           libraryContent(
             allMedia = media,
-            sortSpec = spec,
-            showUnmatchedOnly = unmatched,
+            sortSpec = params.sortSpec,
+            showUnmatchedOnly = params.showUnmatchedOnly,
             seriesById = seriesMap,
             progressByUri = uriMap,
             progressByKey = keyMap,
+            hideWatchedMovies = params.hideWatchedMovies,
+            quickFilter = params.quickFilter,
+            searchQuery = params.searchQuery,
           ),
         seriesById = seriesMap,
         history = allHistory,
+        filteredHistory = filterHistoryEntries(allHistory, params.searchQuery),
         progressByUri = uriMap,
         progressByKey = keyMap,
       )
@@ -199,6 +238,7 @@ fun FrameLibraryTab(
   val content = libraryBundle.content
   val seriesById = libraryBundle.seriesById
   val history = libraryBundle.history
+  val filteredHistory = libraryBundle.filteredHistory
   val progressByUri = libraryBundle.progressByUri
   val progressByKey = libraryBundle.progressByKey
 
@@ -280,9 +320,32 @@ fun FrameLibraryTab(
     scrollDeltaAccum = 0f
   }
 
+  var lastAppliedSort by remember { mutableStateOf(sortSpec) }
+  LaunchedEffect(sortSpec) {
+    if (lastAppliedSort != sortSpec) {
+      lastAppliedSort = sortSpec
+      if (moviesGridState.firstVisibleItemIndex > 0 || moviesGridState.firstVisibleItemScrollOffset > 0) {
+        moviesGridState.scrollToItem(0)
+      }
+      if (moviesListState.firstVisibleItemIndex > 0 || moviesListState.firstVisibleItemScrollOffset > 0) {
+        moviesListState.scrollToItem(0)
+      }
+      if (showsGridState.firstVisibleItemIndex > 0 || showsGridState.firstVisibleItemScrollOffset > 0) {
+        showsGridState.scrollToItem(0)
+      }
+      if (showsListState.firstVisibleItemIndex > 0 || showsListState.firstVisibleItemScrollOffset > 0) {
+        showsListState.scrollToItem(0)
+      }
+    }
+  }
+
   val listBottom = bottomContentPadding + if (showResume) 84.dp else 18.dp
   NavigationBackHandler(resumeChooserExpanded) { dismissResumeChooser(withHaptic = true) }
   NavigationBackHandler(selecting) { selected = emptyList() }
+  NavigationBackHandler(searchExpanded) {
+    searchQuery = ""
+    searchExpanded = false
+  }
 
   fun toggle(key: String) {
     selected = if (key in selected) selected - key else selected + key
@@ -444,6 +507,48 @@ fun FrameLibraryTab(
   val filteredMovies = content.movies
   val groupedShows = content.shows
 
+  // Pre-warm upcoming poster artwork ahead of scroll so large libraries stay smooth and flicker-free.
+  LaunchedEffect(selectedSection, viewMode, filteredMovies, groupedShows, seriesById, offlineOnly) {
+    if (selectedSection == 0 && filteredMovies.isNotEmpty()) {
+      val stateFlow =
+        if (viewMode == LibraryViewMode.GRID) {
+          snapshotFlow { moviesGridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+        } else {
+          snapshotFlow { moviesListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+        }
+      stateFlow.distinctUntilChanged().collect { lastVisible ->
+        val start = (lastVisible + 1).coerceAtMost(filteredMovies.size)
+        val end = (start + 6).coerceAtMost(filteredMovies.size)
+        if (start < end) {
+          val urls =
+            filteredMovies.subList(start, end).mapNotNull { movie ->
+              FrameTmdbClient.posterUrl(movie.posterPath)
+            }
+          FrameImageCache.prefetch(context, httpClient, urls, offlineOnly = offlineOnly, maxDimensionPx = 640)
+        }
+      }
+    } else if (selectedSection == 1 && groupedShows.isNotEmpty()) {
+      val stateFlow =
+        if (viewMode == LibraryViewMode.GRID) {
+          snapshotFlow { showsGridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+        } else {
+          snapshotFlow { showsListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+        }
+      stateFlow.distinctUntilChanged().collect { lastVisible ->
+        val start = (lastVisible + 1).coerceAtMost(groupedShows.size)
+        val end = (start + 6).coerceAtMost(groupedShows.size)
+        if (start < end) {
+          val urls =
+            groupedShows.subList(start, end).mapNotNull { (_, head, _) ->
+              val path = seriesById[head.seriesTmdbId]?.posterPath ?: head.posterPath
+              FrameTmdbClient.posterUrl(path)
+            }
+          FrameImageCache.prefetch(context, httpClient, urls, offlineOnly = offlineOnly, maxDimensionPx = 640)
+        }
+      }
+    }
+  }
+
   val topOverlayHeight = 56.dp
   val statusTopPadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
 
@@ -475,7 +580,61 @@ fun FrameLibraryTab(
           )
         }
 
-        // Compact secondary control row (count + active filter reset + sort + direction + Grid/List toggle)
+        // Collapsible inline Library search field (preserves sorting, Hide Watched, and filters independently)
+        AnimatedVisibility(
+          visible = searchExpanded || searchQuery.isNotBlank(),
+          enter = if (reduceMotion) fadeIn(tween(0)) else fadeIn(tween(140)),
+          exit = if (reduceMotion) fadeOut(tween(0)) else fadeOut(tween(110)),
+        ) {
+          FrameSearchField(
+            query = searchQuery,
+            onQueryChange = { searchQuery = it },
+            placeholder =
+              when (selectedSection) {
+                0 -> "Search movies…"
+                1 -> "Search TV shows…"
+                else -> "Search watch history…"
+              },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+          )
+        }
+
+        // Compact Quick Filters + Hide Watched (Movies only) row
+        if (selectedSection == 0 || selectedSection == 1) {
+          LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            items(LibraryQuickFilter.entries, key = { it.name }) { filter ->
+              val isSelected = quickFilter == filter
+              LibraryFilterChip(
+                label = filter.label,
+                selected = isSelected,
+                onClick = {
+                  haptics.tick()
+                  quickFilterName = filter.name
+                },
+              )
+            }
+            if (selectedSection == 0) {
+              item(key = "hide_watched_movies") {
+                LibraryFilterChip(
+                  label = "Hide Watched",
+                  selected = hideWatchedMovies,
+                  leadingIcon = if (hideWatchedMovies) Icons.RoundedFilled.VisibilityOff else Icons.RoundedFilled.Visibility,
+                  onClick = {
+                    haptics.tick()
+                    framePrefs.libraryHideWatchedMovies.set(!hideWatchedMovies)
+                  },
+                )
+              }
+            }
+          }
+        }
+
+        // Compact secondary control row (count + Clear Filters + sort + direction + Grid/List toggle)
         if (selectedSection == 0 || selectedSection == 1) {
           val activeCriteria =
             if (selectedSection == 0) content.availableMovieCriteria else content.availableShowCriteria
@@ -506,26 +665,30 @@ fun FrameLibraryTab(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
               )
-              if (selectedSection == 0 && showUnmatchedOnly) {
+              if (hasActiveFilters) {
                 Surface(
-                  onClick = { showUnmatchedOnly = false },
+                  onClick = {
+                    haptics.tick()
+                    clearFilters()
+                  },
                   shape = CircleShape,
                   color = frameColors.accentContainer,
                 ) {
                   Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                   ) {
                     Text(
-                      text = "Unmatched",
+                      text = "Clear filters",
                       style = MaterialTheme.typography.labelSmall,
                       color = frameColors.onAccentContainer,
                       fontWeight = FontWeight.Medium,
+                      maxLines = 1,
                     )
                     Icon(
                       imageVector = Icons.RoundedFilled.Close,
-                      contentDescription = "Clear unmatched filter",
+                      contentDescription = "Clear filters",
                       tint = frameColors.onAccentContainer,
                       modifier = Modifier.size(13.dp),
                     )
@@ -622,26 +785,92 @@ fun FrameLibraryTab(
           // 0: Local Movies
           0 -> {
             if (filteredMovies.isEmpty()) {
-              FrameEmptyState(
-                title =
-                  when {
-                    folders.isEmpty() -> "No media folders added"
-                    showUnmatchedOnly -> "All movies are matched"
-                    else -> "No movies found"
-                  },
-                message =
-                  if (showUnmatchedOnly) {
-                    "Every indexed movie in your library has a metadata match."
-                  } else {
-                    "Select a folder containing movie files. Unmatched videos remain playable and can be matched anytime."
-                  },
-                primaryActionLabel = if (showUnmatchedOnly) "Show all movies" else "Select Media Folder",
-                onPrimaryAction = {
-                  if (showUnmatchedOnly) showUnmatchedOnly = false else addFolderLauncher.launch(null)
-                },
-                secondaryActionLabel = if (showUnmatchedOnly) null else "Open Single Video",
-                onSecondaryAction = if (showUnmatchedOnly) null else ({ openFileLauncher.launch(arrayOf("video/*")) }),
-              )
+              val trimmedSearch = searchQuery.trim()
+              when {
+                folders.isEmpty() && content.totalMoviesCount == 0 ->
+                  FrameEmptyState(
+                    icon = Icons.RoundedFilled.FolderOpen,
+                    title = "Your library is empty",
+                    message = "Add a folder with your local movies to start building your library.",
+                    primaryActionLabel = "Select Media Folder",
+                    onPrimaryAction = { addFolderLauncher.launch(null) },
+                    secondaryActionLabel = "Open Single Video",
+                    onSecondaryAction = { openFileLauncher.launch(arrayOf("video/*")) },
+                  )
+                content.totalMoviesCount == 0 ->
+                  FrameEmptyState(
+                    icon = Icons.RoundedFilled.Movie,
+                    title = "No movies found",
+                    message = "No movie files were found in your selected folders. Add another folder or open a video directly.",
+                    primaryActionLabel = "Select Media Folder",
+                    onPrimaryAction = { addFolderLauncher.launch(null) },
+                    secondaryActionLabel = "Open Single Video",
+                    onSecondaryAction = { openFileLauncher.launch(arrayOf("video/*")) },
+                  )
+                trimmedSearch.isNotEmpty() ->
+                  FrameEmptyState(
+                    icon = Icons.RoundedFilled.Search,
+                    title = "No matching movies",
+                    message =
+                      if (hasActiveFilters) {
+                        "No movies match \"$trimmedSearch\" with your active filters."
+                      } else {
+                        "No movies in your library match \"$trimmedSearch\"."
+                      },
+                    primaryActionLabel = "Clear search",
+                    onPrimaryAction = { searchQuery = "" },
+                    secondaryActionLabel = if (hasActiveFilters) "Clear filters" else null,
+                    onSecondaryAction = if (hasActiveFilters) ({ clearFilters() }) else null,
+                  )
+                quickFilter == LibraryQuickFilter.CONTINUE_WATCHING ->
+                  FrameEmptyState(
+                    icon = Icons.RoundedFilled.PlayArrow,
+                    title = "Nothing to continue",
+                    message = "Movies you start watching will appear here so you can pick up right where you left off.",
+                    primaryActionLabel = "Clear filters",
+                    onPrimaryAction = ::clearFilters,
+                  )
+                quickFilter == LibraryQuickFilter.UNWATCHED ->
+                  FrameEmptyState(
+                    icon = Icons.RoundedFilled.CheckCircle,
+                    title = "No unwatched movies",
+                    message = "You have finished watching every movie in your library.",
+                    primaryActionLabel = "Clear filters",
+                    onPrimaryAction = ::clearFilters,
+                  )
+                quickFilter == LibraryQuickFilter.RECENTLY_ADDED ->
+                  FrameEmptyState(
+                    icon = Icons.RoundedFilled.AccessTime,
+                    title = "No recently added movies",
+                    message = "Movies added to your library in the last 30 days will appear here.",
+                    primaryActionLabel = "Clear filters",
+                    onPrimaryAction = ::clearFilters,
+                  )
+                showUnmatchedOnly ->
+                  FrameEmptyState(
+                    icon = Icons.RoundedFilled.CheckCircle,
+                    title = "All movies are matched",
+                    message = "Every indexed movie in your library has a metadata match.",
+                    primaryActionLabel = "Clear filters",
+                    onPrimaryAction = ::clearFilters,
+                  )
+                hideWatchedMovies ->
+                  FrameEmptyState(
+                    icon = Icons.RoundedFilled.VisibilityOff,
+                    title = "No unwatched movies",
+                    message = "All movies in your library are marked as watched and hidden while Hide Watched is enabled.",
+                    primaryActionLabel = "Show watched movies",
+                    onPrimaryAction = { framePrefs.libraryHideWatchedMovies.set(false) },
+                  )
+                else ->
+                  FrameEmptyState(
+                    icon = Icons.RoundedFilled.Tune,
+                    title = "No movies match",
+                    message = "Try adjusting or clearing your active filters.",
+                    primaryActionLabel = "Clear filters",
+                    onPrimaryAction = ::clearFilters,
+                  )
+              }
             } else if (viewMode == LibraryViewMode.GRID) {
               LazyVerticalGrid(
                 state = moviesGridState,
@@ -725,12 +954,72 @@ fun FrameLibraryTab(
           // 1: Local TV Shows
           1 -> {
             if (groupedShows.isEmpty()) {
-              FrameEmptyState(
-                title = "No TV series indexed",
-                message = "Place episodes using standard S01E01 or Season folder naming inside your selected media folder.",
-                primaryActionLabel = "Select Media Folder",
-                onPrimaryAction = { addFolderLauncher.launch(null) },
-              )
+              val trimmedSearch = searchQuery.trim()
+              when {
+                folders.isEmpty() && content.totalShowsCount == 0 ->
+                  FrameEmptyState(
+                    icon = Icons.RoundedFilled.FolderOpen,
+                    title = "No media folders added",
+                    message = "Add a folder with TV episodes using S01E01 or Season folder naming.",
+                    primaryActionLabel = "Select Media Folder",
+                    onPrimaryAction = { addFolderLauncher.launch(null) },
+                  )
+                content.totalShowsCount == 0 ->
+                  FrameEmptyState(
+                    icon = Icons.RoundedFilled.Tv,
+                    title = "No TV series indexed",
+                    message = "Place episodes using standard S01E01 or Season folder naming inside your selected media folder.",
+                    primaryActionLabel = "Select Media Folder",
+                    onPrimaryAction = { addFolderLauncher.launch(null) },
+                  )
+                trimmedSearch.isNotEmpty() ->
+                  FrameEmptyState(
+                    icon = Icons.RoundedFilled.Search,
+                    title = "No matching TV shows",
+                    message =
+                      if (hasActiveFilters) {
+                        "No TV shows match \"$trimmedSearch\" with your active filters."
+                      } else {
+                        "No TV shows in your library match \"$trimmedSearch\"."
+                      },
+                    primaryActionLabel = "Clear search",
+                    onPrimaryAction = { searchQuery = "" },
+                    secondaryActionLabel = if (hasActiveFilters) "Clear filters" else null,
+                    onSecondaryAction = if (hasActiveFilters) ({ clearFilters() }) else null,
+                  )
+                quickFilter == LibraryQuickFilter.CONTINUE_WATCHING ->
+                  FrameEmptyState(
+                    icon = Icons.RoundedFilled.PlayArrow,
+                    title = "Nothing to continue",
+                    message = "Episodes you start watching will appear here so you can resume right away.",
+                    primaryActionLabel = "Clear filters",
+                    onPrimaryAction = ::clearFilters,
+                  )
+                quickFilter == LibraryQuickFilter.UNWATCHED ->
+                  FrameEmptyState(
+                    icon = Icons.RoundedFilled.CheckCircle,
+                    title = "No unwatched TV shows",
+                    message = "Every episode across your indexed TV shows is marked as watched.",
+                    primaryActionLabel = "Clear filters",
+                    onPrimaryAction = ::clearFilters,
+                  )
+                quickFilter == LibraryQuickFilter.RECENTLY_ADDED ->
+                  FrameEmptyState(
+                    icon = Icons.RoundedFilled.AccessTime,
+                    title = "No recently added shows",
+                    message = "TV shows with episodes added in the last 30 days will appear here.",
+                    primaryActionLabel = "Clear filters",
+                    onPrimaryAction = ::clearFilters,
+                  )
+                else ->
+                  FrameEmptyState(
+                    icon = Icons.RoundedFilled.Tune,
+                    title = "No TV shows match",
+                    message = "Try adjusting or clearing your active filters.",
+                    primaryActionLabel = "Clear filters",
+                    onPrimaryAction = ::clearFilters,
+                  )
+              }
             } else if (viewMode == LibraryViewMode.GRID) {
               LazyVerticalGrid(
                 state = showsGridState,
@@ -803,8 +1092,17 @@ fun FrameLibraryTab(
           2 -> {
             if (history.isEmpty()) {
               FrameEmptyState(
+                icon = Icons.RoundedFilled.History,
                 title = "No watch history yet",
-                message = "Your movies and episodes appear here after playback.",
+                message = "Your movies and episodes will appear here with saved progress after playback.",
+              )
+            } else if (filteredHistory.isEmpty()) {
+              FrameEmptyState(
+                icon = Icons.RoundedFilled.Search,
+                title = "No matching history",
+                message = "No watch history entries match \"${searchQuery.trim()}\".",
+                primaryActionLabel = "Clear search",
+                onPrimaryAction = { searchQuery = "" },
               )
             } else {
               Row(
@@ -813,12 +1111,12 @@ fun FrameLibraryTab(
               ) {
                 if (selecting) {
                   Text("${selected.size} selected", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                  TextButton(onClick = { selected = history.map { it.mediaKey } }) { Text("Select all") }
+                  TextButton(onClick = { selected = filteredHistory.map { it.mediaKey } }) { Text("Select all") }
                   IconButton(onClick = { remove(selected.toSet()) }) { Icon(Icons.RoundedFilled.Delete, "Delete selected") }
                   IconButton(onClick = { selected = emptyList() }) { Icon(Icons.RoundedFilled.Close, "Cancel selection") }
                 } else {
                   Text(
-                    "${history.size} ${if (history.size == 1) "entry" else "entries"}",
+                    "${filteredHistory.size} ${if (filteredHistory.size == 1) "entry" else "entries"}",
                     Modifier.weight(1f),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -831,7 +1129,7 @@ fun FrameLibraryTab(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = listBottom),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
               ) {
-                items(history, key = { it.mediaKey }) { entry ->
+                items(filteredHistory, key = { it.mediaKey }) { entry ->
                   Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = if (entry.mediaKey in selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
@@ -854,6 +1152,7 @@ fun FrameLibraryTab(
                         url = FrameTmdbClient.posterUrl(entry.posterPath, "w154"),
                         localUri = entry.documentUri,
                         contentDescription = entry.title,
+                        maxDimensionPx = 256,
                         modifier = Modifier.width(44.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)),
                       )
                       Column(modifier = Modifier.weight(1f)) {
@@ -927,8 +1226,57 @@ fun FrameLibraryTab(
             modifier = Modifier.weight(1f),
           )
 
+          // Compact circular Library Search toggle button
+          val searchActive = searchExpanded || searchQuery.isNotBlank()
+          val searchInteraction = remember { MutableInteractionSource() }
+          Box(
+            modifier =
+              Modifier
+                .size(44.dp)
+                .appPressFeedback(searchInteraction, enabled = true, pressedScale = 0.92f, reduceMotion = reduceMotion),
+            contentAlignment = Alignment.Center,
+          ) {
+            FrameAdaptiveGlassSurface(
+              shape = CircleShape,
+              containerColor =
+                if (searchActive) {
+                  MaterialTheme.colorScheme.primaryContainer
+                } else {
+                  MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+              modifier =
+                Modifier
+                  .size(40.dp)
+                  .clickable(
+                    interactionSource = searchInteraction,
+                    indication = null,
+                    onClick = {
+                      haptics.tick()
+                      if (searchActive) {
+                        searchQuery = ""
+                        searchExpanded = false
+                      } else {
+                        searchExpanded = true
+                      }
+                    },
+                  ),
+            ) {
+              Icon(
+                imageVector = if (searchActive) Icons.RoundedFilled.Close else Icons.RoundedFilled.Search,
+                contentDescription = if (searchActive) "Close library search" else "Search library",
+                tint =
+                  if (searchActive) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                  } else {
+                    MaterialTheme.colorScheme.onSurface
+                  },
+                modifier = Modifier.size(19.dp),
+              )
+            }
+          }
+
           // Compact circular Library Management button
-          val hasActiveFilter = showUnmatchedOnly && selectedSection == 0
+          val manageBadgeActive = (selectedSection == 0 && (showUnmatchedOnly || hideWatchedMovies)) || hasActiveFilters
           val manageInteraction = remember { MutableInteractionSource() }
           Box(
             modifier =
@@ -940,7 +1288,7 @@ fun FrameLibraryTab(
             FrameAdaptiveGlassSurface(
               shape = CircleShape,
               containerColor =
-                if (hasActiveFilter) {
+                if (manageBadgeActive) {
                   MaterialTheme.colorScheme.primaryContainer
                 } else {
                   MaterialTheme.colorScheme.surfaceContainerHigh
@@ -961,7 +1309,7 @@ fun FrameLibraryTab(
                 imageVector = Icons.RoundedFilled.Tune,
                 contentDescription = "Manage library",
                 tint =
-                  if (hasActiveFilter) {
+                  if (manageBadgeActive) {
                     MaterialTheme.colorScheme.onPrimaryContainer
                   } else {
                     MaterialTheme.colorScheme.onSurface
@@ -969,7 +1317,7 @@ fun FrameLibraryTab(
                 modifier = Modifier.size(20.dp),
               )
             }
-            if (hasActiveFilter) {
+            if (manageBadgeActive) {
               Box(
                 modifier =
                   Modifier
@@ -1085,6 +1433,29 @@ fun FrameLibraryTab(
                   Modifier
                     .fillMaxWidth()
                     .toggleable(
+                      value = hideWatchedMovies,
+                      role = Role.Switch,
+                      onValueChange = { framePrefs.libraryHideWatchedMovies.set(it) },
+                    ).padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+              ) {
+                Column(modifier = Modifier.weight(1f)) {
+                  Text("Hide Watched", style = MaterialTheme.typography.bodyLarge)
+                  Text(
+                    "Hide fully watched movies from Library. TV shows and watch history are unaffected.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+                FrameSwitch(checked = hideWatchedMovies, onCheckedChange = null)
+              }
+              HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+              Row(
+                modifier =
+                  Modifier
+                    .fillMaxWidth()
+                    .toggleable(
                       value = showUnmatchedOnly,
                       role = Role.Switch,
                       onValueChange = { showUnmatchedOnly = it },
@@ -1102,17 +1473,42 @@ fun FrameLibraryTab(
                 }
                 FrameSwitch(checked = showUnmatchedOnly, onCheckedChange = null)
               }
-              if (showUnmatchedOnly) {
+              if (hasActiveFilters) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 TextButton(
                   onClick = {
-                    showUnmatchedOnly = false
+                    clearFilters()
                     showManageSheet = false
                   },
                   modifier = Modifier.align(Alignment.End).padding(horizontal = 8.dp),
                 ) {
-                  Text("Reset filter")
+                  Text("Clear filters")
                 }
+              }
+            }
+          }
+        } else if (selectedSection == 1 && hasActiveFilters) {
+          Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Text(
+                text = "Active filter: ${quickFilter.label}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+              TextButton(
+                onClick = {
+                  clearFilters()
+                  showManageSheet = false
+                },
+              ) {
+                Text("Clear filters")
               }
             }
           }
@@ -1324,6 +1720,7 @@ private fun LibraryMovieListRow(
             url = FrameTmdbClient.posterUrl(movie.posterPath, "w342"),
             localUri = movie.documentUri,
             contentDescription = movie.title,
+            maxDimensionPx = 360,
             modifier = Modifier.fillMaxSize(),
             placeholderContent = { FrameMark(Modifier.size(22.dp)) },
           )
@@ -1555,6 +1952,7 @@ private fun LibraryShowListRow(
             url = FrameTmdbClient.posterUrl(posterPath, "w342"),
             localUri = head.documentUri,
             contentDescription = title,
+            maxDimensionPx = 360,
             modifier = Modifier.fillMaxSize(),
             placeholderContent = { FrameMark(Modifier.size(22.dp)) },
           )
@@ -1701,10 +2099,61 @@ private fun LibrarySheetActionRow(
   }
 }
 
+@Composable
+private fun LibraryFilterChip(
+  label: String,
+  selected: Boolean,
+  onClick: () -> Unit,
+  leadingIcon: app.gyrolet.mpvrx.ui.icons.AppIcon? = null,
+) {
+  val frameColors = FrameTheme.colors
+  Surface(
+    onClick = onClick,
+    shape = CircleShape,
+    color = if (selected) frameColors.accentContainer else frameColors.surfacePanel,
+    border =
+      BorderStroke(
+        width = 1.dp,
+        color = if (selected) frameColors.accent.copy(alpha = 0.55f) else frameColors.borderSubtle,
+      ),
+  ) {
+    Row(
+      modifier = Modifier.heightIn(min = 32.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      if (leadingIcon != null) {
+        Icon(
+          imageVector = leadingIcon,
+          contentDescription = null,
+          tint = if (selected) frameColors.onAccentContainer else frameColors.textSecondary,
+          modifier = Modifier.size(14.dp),
+        )
+      }
+      Text(
+        text = label,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+        color = if (selected) frameColors.onAccentContainer else frameColors.textSecondary,
+        maxLines = 1,
+      )
+    }
+  }
+}
+
+private data class LibraryQueryParams(
+  val sortSpec: LibrarySortSpec,
+  val showUnmatchedOnly: Boolean,
+  val hideWatchedMovies: Boolean,
+  val quickFilter: LibraryQuickFilter,
+  val searchQuery: String,
+)
+
 private data class LibraryCombinedState(
   val content: LibraryContent = LibraryContent(),
   val seriesById: Map<Int, SeriesEntity> = emptyMap(),
   val history: List<WatchProgressEntity> = emptyList(),
+  val filteredHistory: List<WatchProgressEntity> = emptyList(),
   val progressByUri: Map<String, WatchProgressEntity> = emptyMap(),
   val progressByKey: Map<String, WatchProgressEntity> = emptyMap(),
 )

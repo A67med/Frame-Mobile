@@ -12,16 +12,12 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.os.Build
+import android.os.SystemClock
+import android.util.LruCache
 import android.util.Size
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.core.net.toUri
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
-import app.gyrolet.mpvrx.preferences.preference.collectAsState
-import app.gyrolet.mpvrx.ui.theme.AppMotion
-import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -40,20 +36,25 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.net.toUri
 import app.gyrolet.mpvrx.network.awaitResponse
+import app.gyrolet.mpvrx.preferences.preference.collectAsState
+import app.gyrolet.mpvrx.ui.theme.AppMotion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.koin.compose.koinInject
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -61,18 +62,28 @@ import java.util.concurrent.atomic.AtomicInteger
  * and cast portraits without introducing extra image-loader dependencies.
  */
 object FrameImageCache {
-  private val requests = ImageRequests<Bitmap?>(CoroutineScope(SupervisorJob() + Dispatchers.IO))
-  private val downloads = Semaphore(3)
+  private val loaderScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+  private val requests = ImageRequests<Bitmap?>(loaderScope)
+  private val diskDecoders = Semaphore(4)
+  private val downloads = Semaphore(4)
+  private val prefetchGate = Semaphore(2)
+  private val failureCooldown = ImageFailureCooldown()
   private var store: PosterStore? = null
   private val generation = AtomicInteger()
   private val diskLock = Any()
   private const val DISK_LIMIT = 96L * 1024 * 1024
 
+  private sealed interface DownloadOutcome {
+    data class Success(val bytes: ByteArray, val bitmap: Bitmap) : DownloadOutcome
+
+    data class Failure(val permanent: Boolean) : DownloadOutcome
+  }
+
   private fun directory(context: Context) = File(context.cacheDir, "frame_images")
 
   fun sizeBytes(context: Context): Long = directory(context).listFiles()?.sumOf { it.length() } ?: 0L
 
-  private val budgetKiB = (Runtime.getRuntime().maxMemory() / (1024 * 8)).coerceIn(4096, 32768).toInt()
+  private val budgetKiB = (Runtime.getRuntime().maxMemory() / (1024 * 8)).coerceIn(8192, 49152).toInt()
   private val memoryCache =
     object : LruCache<String, Bitmap>(budgetKiB) {
       override fun sizeOf(
@@ -93,8 +104,18 @@ object FrameImageCache {
 
   private fun cached(key: String) = memoryCache.get(key)?.takeUnless { it.isRecycled }
 
+  private fun cachedOrVariant(url: String): Bitmap? {
+    cached(url)?.let { return it }
+    for (fallbackUrl in tmdbImageFallbackUrls(url)) {
+      cached(fallbackUrl)?.let { return it }
+    }
+    return null
+  }
+
   fun peek(url: String?, localUri: String? = null): Bitmap? =
-    url?.let(::cached) ?: localUri?.let { cached("still:$it") }
+    url?.let(::cachedOrVariant) ?: localUri?.let { cached("still:$it") }
+
+  fun peekExact(url: String?): Bitmap? = url?.let(::cached)
 
   private val localDecoders = Semaphore(2)
 
@@ -116,31 +137,84 @@ object FrameImageCache {
   private fun extractStill(context: Context, uri: String): Bitmap? {
     val source = uri.toUri()
     if (source.scheme !in setOf("file", "content")) return null
-    val frame = runCatching {
-      val retriever = MediaMetadataRetriever()
-      try {
-        retriever.setDataSource(context, source)
-        val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
-        val timeUs = duration?.let { it * 400L } ?: -1L
-        if (Build.VERSION.SDK_INT >= 27) {
-          retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 720, 405)
-        } else {
-          retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { raw ->
-            if (raw.width > 720 || raw.height > 405) {
-              val scale = minOf(720f / raw.width, 405f / raw.height)
-              val w = (raw.width * scale).toInt().coerceAtLeast(1)
-              val h = (raw.height * scale).toInt().coerceAtLeast(1)
-              Bitmap.createScaledBitmap(raw, w, h, true).also { if (it !== raw) raw.recycle() }
-            } else {
-              raw
+    val frame =
+      runCatching {
+        val retriever = MediaMetadataRetriever()
+        try {
+          retriever.setDataSource(context, source)
+          val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+          val timeUs = duration?.let { it * 400L } ?: -1L
+          if (Build.VERSION.SDK_INT >= 27) {
+            retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 720, 405)
+          } else {
+            retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { raw ->
+              if (raw.width > 720 || raw.height > 405) {
+                val scale = minOf(720f / raw.width, 405f / raw.height)
+                val w = (raw.width * scale).toInt().coerceAtLeast(1)
+                val h = (raw.height * scale).toInt().coerceAtLeast(1)
+                Bitmap.createScaledBitmap(raw, w, h, true).also { if (it !== raw) raw.recycle() }
+              } else {
+                raw
+              }
             }
           }
+        } finally {
+          retriever.release()
         }
-      } finally { retriever.release() }
-    }.getOrNull()
-    return frame ?: if (Build.VERSION.SDK_INT >= 29) runCatching {
-      context.contentResolver.loadThumbnail(source, Size(720, 405), null)
-    }.getOrNull() else null
+      }.getOrNull()
+    return frame ?: if (Build.VERSION.SDK_INT >= 29) {
+      runCatching {
+        context.contentResolver.loadThumbnail(source, Size(720, 405), null)
+      }.getOrNull()
+    } else {
+      null
+    }
+  }
+
+  private fun ensureStore(dir: File): PosterStore =
+    store?.takeIf { it.directory == dir } ?: PosterStore(dir, DISK_LIMIT).also { store = it }
+
+  private fun readAndDecodeFromDisk(
+    dir: File,
+    url: String,
+    revision: Int,
+    maxDimensionPx: Int,
+  ): Bitmap? {
+    val file = File(dir, sha256Short(url) + ".img")
+    val bytes =
+      synchronized(diskLock) {
+        if (revision != generation.get()) return null
+        ensureStore(dir).read(file)
+      } ?: return null
+    val decoded = runCatching { decodeSampled(bytes, maxDimensionPx) }.getOrNull()
+    if (decoded == null) {
+      synchronized(diskLock) {
+        if (revision == generation.get() && store?.read(file)?.contentEquals(bytes) == true) {
+          store?.remove(file)
+        }
+      }
+      return null
+    }
+    return decoded
+  }
+
+  private fun findCachedVariant(
+    dir: File,
+    url: String,
+    revision: Int,
+    maxDimensionPx: Int,
+  ): Bitmap? {
+    for (fallbackUrl in tmdbImageFallbackUrls(url)) {
+      cached(fallbackUrl)?.let { return it }
+      val fromDisk = readAndDecodeFromDisk(dir, fallbackUrl, revision, maxDimensionPx)
+      if (fromDisk != null) {
+        if (revision == generation.get()) {
+          memoryCache.put(fallbackUrl, fromDisk)
+        }
+        return fromDisk
+      }
+    }
+    return null
   }
 
   suspend fun load(
@@ -148,62 +222,136 @@ object FrameImageCache {
     httpClient: OkHttpClient,
     url: String,
     offlineOnly: Boolean = false,
+    maxDimensionPx: Int = 1280,
   ): Bitmap? {
     cached(url)?.let { return it }
     val revision = generation.get()
     val app = context.applicationContext
-    return requests.join("$revision:$offlineOnly:$url") {
-      downloads.withPermit {
-        cached(url)?.let { return@withPermit it }
-        if (revision != generation.get()) return@withPermit null
-        val dir = directory(app)
-        val file = File(dir, sha256Short(url) + ".img")
-        val bytes = synchronized(diskLock) {
-          val disk = store?.takeIf { it.directory == dir } ?: PosterStore(dir, DISK_LIMIT).also { store = it }
-          disk.read(file)
+    return requests.join("$revision:$offlineOnly:$maxDimensionPx:$url") {
+      cached(url)?.let { return@join it }
+      if (revision != generation.get()) return@join null
+      val dir = directory(app)
+
+      // 1. Prioritize local disk cache without blocking behind slow network downloads.
+      val fromDisk =
+        diskDecoders.withPermit {
+          cached(url)?.let { return@withPermit it }
+          readAndDecodeFromDisk(dir, url, revision, maxDimensionPx)
         }
-        val decoded = bytes?.let { runCatching { decodeSampled(it) }.getOrNull() }
-        if (bytes != null && decoded == null) {
+      if (fromDisk != null) {
+        currentCoroutineContext().ensureActive()
+        if (revision == generation.get()) {
+          memoryCache.put(url, fromDisk)
+          return@join fromDisk
+        }
+        return@join null
+      }
+
+      // 2. In offline mode or active failure cooldown, reuse any already-cached TMDB size variant.
+      if (offlineOnly || failureCooldown.isInCooldown(url)) {
+        val variant =
+          diskDecoders.withPermit {
+            findCachedVariant(dir, url, revision, maxDimensionPx)
+          }
+        return@join variant
+      }
+
+      // 3. Network fetch gated separately from disk decodes.
+      val outcome =
+        downloads.withPermit {
+          cached(url)?.let { return@withPermit DownloadOutcome.Success(ByteArray(0), it) }
+          if (revision != generation.get()) return@withPermit null
+          download(httpClient, url, maxDimensionPx)
+        }
+
+      when (outcome) {
+        is DownloadOutcome.Success -> {
+          currentCoroutineContext().ensureActive()
+          failureCooldown.clear(url)
           synchronized(diskLock) {
-            if (revision == generation.get() && store?.read(file)?.contentEquals(bytes) == true) store?.remove(file)
+            if (revision != generation.get()) return@join null
+            if (outcome.bytes.isNotEmpty()) {
+              val file = File(dir, sha256Short(url) + ".img")
+              val _ = runCatching { ensureStore(dir).put(file, outcome.bytes) }
+            }
+            memoryCache.put(url, outcome.bitmap)
+            outcome.bitmap
           }
         }
-        val fetched = if (decoded == null && !offlineOnly && revision == generation.get()) {
-          download(httpClient, url)
-        } else {
-          null
+        is DownloadOutcome.Failure -> {
+          if (revision == generation.get()) {
+            failureCooldown.recordFailure(url, permanent = outcome.permanent)
+          }
+          // Gracefully fall back to any cached size variant when offline/flaky network occurs.
+          diskDecoders.withPermit {
+            findCachedVariant(dir, url, revision, maxDimensionPx)
+          }
         }
-        val bitmap = decoded ?: fetched?.second ?: return@withPermit null
-        currentCoroutineContext().ensureActive()
-        synchronized(diskLock) {
-          if (revision != generation.get()) return@withPermit null
-          if (fetched != null) runCatching { store?.put(file, fetched.first) }
-          memoryCache.put(url, bitmap)
-          bitmap
+        null -> null
+      }
+    }
+  }
+
+  /**
+   * Gently pre-warms upcoming poster URLs off the main thread so fast scrolling hits RAM cache.
+   */
+  fun prefetch(
+    context: Context,
+    httpClient: OkHttpClient,
+    urls: List<String>,
+    offlineOnly: Boolean,
+    maxDimensionPx: Int = 640,
+  ) {
+    if (urls.isEmpty()) return
+    val app = context.applicationContext
+    val candidates =
+      urls
+        .asSequence()
+        .distinct()
+        .filter { url -> cached(url) == null && (offlineOnly || !failureCooldown.isInCooldown(url)) }
+        .take(6)
+        .toList()
+    if (candidates.isEmpty()) return
+    for (url in candidates) {
+      loaderScope.launch {
+        prefetchGate.withPermit {
+          val _ = runCatching { load(app, httpClient, url, offlineOnly = offlineOnly, maxDimensionPx = maxDimensionPx) }
         }
       }
     }
   }
 
-  private suspend fun download(client: OkHttpClient, url: String): Pair<ByteArray, Bitmap>? {
+  private suspend fun download(
+    client: OkHttpClient,
+    url: String,
+    maxDimensionPx: Int,
+  ): DownloadOutcome {
     return try {
       val request = Request.Builder().url(url).build()
       val call = client.newCall(request)
       call.timeout().timeout(20L, TimeUnit.SECONDS)
       call.awaitResponse().use { response ->
+        val code = response.code
         val body = response.body
         val type = body.contentType()
-        if (response.code != 200 || type != null && type.type != "image") return null
+        if (code == 404 || code == 410 || code == 403) {
+          return DownloadOutcome.Failure(permanent = true)
+        }
+        if (code != 200 || (type != null && type.type != "image")) {
+          return DownloadOutcome.Failure(permanent = code in 400..499)
+        }
         val job = currentCoroutineContext()
-        val bytes = body.byteStream().readImage(body.contentLength()) { job.ensureActive() } ?: return null
+        val bytes = body.byteStream().readImage(body.contentLength()) { job.ensureActive() }
+          ?: return DownloadOutcome.Failure(permanent = false)
         job.ensureActive()
-        val bitmap = decodeSampled(bytes) ?: return null
-        bytes to bitmap
+        val bitmap = decodeSampled(bytes, maxDimensionPx)
+          ?: return DownloadOutcome.Failure(permanent = true)
+        DownloadOutcome.Success(bytes, bitmap)
       }
     } catch (cancelled: CancellationException) {
       throw cancelled
     } catch (_: Exception) {
-      null
+      DownloadOutcome.Failure(permanent = false)
     }
   }
 
@@ -212,17 +360,23 @@ object FrameImageCache {
       generation.incrementAndGet()
       store = null
       memoryCache.evictAll()
+      failureCooldown.clearAll()
       directory(context).listFiles()?.forEach { if (it.isFile) it.delete() }
     }
   }
 
-  private fun decodeSampled(bytes: ByteArray): Bitmap? {
+  private fun decodeSampled(
+    bytes: ByteArray,
+    maxDimensionPx: Int = 1280,
+  ): Bitmap? {
     val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
     val maxDim = maxOf(opts.outWidth, opts.outHeight)
     if (opts.outWidth <= 0 || opts.outHeight <= 0 || maxDim > 16384) return null
+    val bound = maxDimensionPx.coerceIn(128, 2048)
     var sample = 1
-    while (maxDim / sample > 1280) sample *= 2
+    while (maxDim / (sample * 2) >= bound) sample *= 2
+    if (maxDim / sample > bound) sample *= 2
     val decodeOpts =
       BitmapFactory.Options().apply {
         inSampleSize = sample
@@ -250,30 +404,43 @@ fun FrameAsyncImage(
   contentScale: ContentScale = ContentScale.Crop,
   placeholderColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
   localUri: String? = null,
+  maxDimensionPx: Int = 1280,
   placeholderContent: (@Composable () -> Unit)? = null,
 ) {
   val context = LocalContext.current
   val httpClient = koinInject<OkHttpClient>()
   val framePrefs = koinInject<FramePreferences>()
   val offline by framePrefs.offlineModeOnly.collectAsState()
-  val initialBitmap = remember(url, localUri, offline) { FrameImageCache.peek(url, localUri) }
-  val hasPreferred = remember(url, offline) { url == null || FrameImageCache.peek(url) != null }
-  var bitmap by remember(url, localUri, offline) { mutableStateOf(initialBitmap) }
+  val initialBitmap = remember(url, localUri) { FrameImageCache.peek(url, localUri) }
+  val hasExactRemoteInitial = remember(url) { url == null || FrameImageCache.peekExact(url) != null }
+  var bitmap by remember(url, localUri) { mutableStateOf(initialBitmap) }
+  var instantReveal by remember(url, localUri) { mutableStateOf(initialBitmap != null) }
+  var hasExactRemote by remember(url, localUri) { mutableStateOf(hasExactRemoteInitial) }
   val reduceMotion = AppMotion.shouldReduceMotion()
 
   LaunchedEffect(url, localUri, offline) {
-    if (hasPreferred && bitmap != null) return@LaunchedEffect
-    val remote = url?.let { FrameImageCache.load(context, httpClient, it, offline) }
+    if (hasExactRemote && bitmap != null) return@LaunchedEffect
+    val startedAt = SystemClock.elapsedRealtime()
+    val remote = url?.let { FrameImageCache.load(context, httpClient, it, offline, maxDimensionPx) }
     val result = remote ?: bitmap ?: localUri?.let { FrameImageCache.localStill(context, it) }
     currentCoroutineContext().ensureActive()
-    if (result != null) bitmap = result
+    if (remote != null) {
+      hasExactRemote = true
+    }
+    if (result != null && result !== bitmap) {
+      val elapsedMs = SystemClock.elapsedRealtime() - startedAt
+      if (elapsedMs < 60L) {
+        instantReveal = true
+      }
+      bitmap = result
+    }
   }
 
   val current = bitmap
   val imageBitmap = remember(current) { current?.takeUnless { it.isRecycled }?.asImageBitmap() }
   val imageAlpha by animateFloatAsState(
     targetValue = if (imageBitmap != null) 1f else 0f,
-    animationSpec = if (initialBitmap != null || reduceMotion) snap() else tween(150),
+    animationSpec = if (instantReveal || reduceMotion) snap() else tween(140),
     label = "frame_image_alpha",
   )
 

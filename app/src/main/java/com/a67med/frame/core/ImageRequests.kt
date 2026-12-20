@@ -46,6 +46,77 @@ internal class ImageRequests<T>(
 
 internal const val MAX_IMAGE_BYTES = 6 * 1024 * 1024
 
+private const val TMDB_IMAGE_PREFIX = "https://image.tmdb.org/t/p/"
+private val TMDB_FALLBACK_SIZES = listOf("w342", "w500", "w780", "w185", "w300", "w154")
+
+/**
+ * Given a TMDB image URL, returns candidate alternate size URLs for the same asset path so
+ * offline mode and network failures can seamlessly reuse an already-cached variant.
+ */
+internal fun tmdbImageFallbackUrls(url: String): List<String> {
+  if (!url.startsWith(TMDB_IMAGE_PREFIX)) return emptyList()
+  val rest = url.removePrefix(TMDB_IMAGE_PREFIX)
+  val slash = rest.indexOf('/')
+  if (slash <= 0 || slash >= rest.lastIndex) return emptyList()
+  val currentSize = rest.substring(0, slash)
+  val assetPath = rest.substring(slash) // keeps leading '/'
+  return TMDB_FALLBACK_SIZES
+    .filter { it != currentSize }
+    .map { size -> "$TMDB_IMAGE_PREFIX$size$assetPath" }
+}
+
+/**
+ * Bounded cooldown cache preventing repeated failed network attempts during scrolling
+ * while allowing quick recovery after transient outages or explicit cache clears.
+ */
+internal class ImageFailureCooldown(
+  private val maxEntries: Int = 512,
+  private val transientTtlMs: Long = 30_000L,
+  private val permanentTtlMs: Long = 5L * 60_000L,
+) {
+  private val expiresAtByUrl = LinkedHashMap<String, Long>(32, 0.75f, true)
+
+  @Synchronized
+  fun isInCooldown(
+    url: String,
+    nowMs: Long = System.currentTimeMillis(),
+  ): Boolean {
+    val expiresAt = expiresAtByUrl[url] ?: return false
+    if (nowMs >= expiresAt) {
+      expiresAtByUrl.remove(url)
+      return false
+    }
+    return true
+  }
+
+  @Synchronized
+  fun recordFailure(
+    url: String,
+    permanent: Boolean,
+    nowMs: Long = System.currentTimeMillis(),
+  ) {
+    val ttl = if (permanent) permanentTtlMs else transientTtlMs
+    expiresAtByUrl[url] = nowMs + ttl
+    if (expiresAtByUrl.size > maxEntries) {
+      val iter = expiresAtByUrl.entries.iterator()
+      while (expiresAtByUrl.size > maxEntries && iter.hasNext()) {
+        val _ = iter.next()
+        iter.remove()
+      }
+    }
+  }
+
+  @Synchronized
+  fun clear(url: String) {
+    expiresAtByUrl.remove(url)
+  }
+
+  @Synchronized
+  fun clearAll() {
+    expiresAtByUrl.clear()
+  }
+}
+
 internal fun InputStream.readImage(
   length: Long,
   checkActive: () -> Unit,
@@ -84,6 +155,8 @@ internal class PosterStore(
     }
     trim()
   }
+
+  fun contains(file: File): Boolean = entries.containsKey(file)
 
   fun read(file: File): ByteArray? {
     val size = entries[file] ?: return null

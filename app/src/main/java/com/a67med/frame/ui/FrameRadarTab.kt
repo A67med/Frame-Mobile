@@ -183,6 +183,7 @@ fun FrameRadarTab(
               .padding(top = 64.dp),
         ) {
           FrameEmptyState(
+            icon = Icons.RoundedFilled.Explore,
             title = "Explore Radar",
             message = "Connect TMDB to discover trending films, global digital releases, and upcoming premieres.",
             primaryActionLabel = "Connect TMDB",
@@ -198,6 +199,7 @@ fun FrameRadarTab(
               .padding(top = 64.dp),
         ) {
           FrameEmptyState(
+            icon = if (error != null) Icons.RoundedFilled.Warning else Icons.RoundedFilled.Explore,
             title = if (error != null) "Radar couldn’t refresh" else "No titles in this view",
             message = error ?: "Try a different filter or check again later.",
             primaryActionLabel = "Refresh",

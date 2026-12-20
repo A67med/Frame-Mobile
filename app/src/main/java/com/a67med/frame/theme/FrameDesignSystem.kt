@@ -52,6 +52,20 @@ enum class FrameNavBarStyle(val label: String) {
 }
 
 /**
+ * Active-tab indicator style shared by both Navigation Bar and Navigation Island.
+ */
+enum class FrameNavIndicatorStyle(
+  val label: String,
+  val subtitle: String,
+) {
+  MOVING_CAPSULE("Moving Capsule", "Animated capsule behind the active tab"),
+  ICON_HIGHLIGHT("Icon Highlight", "Emphasized active icon with accent tint"),
+  DOT("Dot Indicator", "Subtle dot beneath the active icon"),
+  UNDERLINE("Underline Indicator", "Thin bar beneath the active tab"),
+  MINIMAL("Minimal", "Active icon color only"),
+}
+
+/**
  * Authentic Frame brand palette tokens recovered from Frame's original cinema identity:
  * deep cinema slate (#0C1217), warm amber gold (#F3AE69), and cool slate mist (#A9BAC5 / #7FA6BE).
  */

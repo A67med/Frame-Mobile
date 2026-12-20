@@ -127,4 +127,241 @@ class LibraryContentTest {
       )
     assertEquals(listOf(2L, 1L), byProgress.movies.map { it.id })
   }
+
+  @Test
+  fun addedDateSortsUnsortedInputDeterministicallyInBothDirections() {
+    val oldest = media(1, title = "Alpha").copy(addedAt = 100L)
+    val tieB = media(2, title = "Beta").copy(addedAt = 200L)
+    val tieA = media(3, title = "Aaron").copy(addedAt = 200L)
+    val newest = media(4, title = "Delta").copy(addedAt = 300L)
+    val missing = media(5, title = "Zero").copy(addedAt = 0L)
+    val unsorted = listOf(tieB, missing, oldest, newest, tieA)
+
+    val desc =
+      libraryContent(
+        allMedia = unsorted,
+        sortSpec = LibrarySortSpec(LibrarySortCriterion.ADDED_DATE, ascending = false),
+        showUnmatchedOnly = false,
+      )
+    assertEquals(listOf(4L, 3L, 2L, 1L, 5L), desc.movies.map { it.id })
+
+    val asc =
+      libraryContent(
+        allMedia = unsorted,
+        sortSpec = LibrarySortSpec(LibrarySortCriterion.ADDED_DATE, ascending = true),
+        showUnmatchedOnly = false,
+      )
+    assertEquals(listOf(1L, 3L, 2L, 4L, 5L), asc.movies.map { it.id })
+  }
+
+  @Test
+  fun hideWatchedMoviesHidesOnlyFullyWatchedMoviesAndNeverAffectsTvShows() {
+    val unwatchedMovie = media(1, title = "Unwatched Movie")
+    val partialMovie = media(2, title = "Partial Movie")
+    val watchedMovie = media(3, title = "Watched Movie")
+
+    val completedShowEp1 =
+      media(10, title = "Completed Show").copy(
+        mediaKind = "EPISODE",
+        seriesTmdbId = 101,
+        seasonNumber = 1,
+        episodeNumber = 1,
+      )
+    val completedShowEp2 =
+      media(11, title = "Completed Show").copy(
+        mediaKind = "EPISODE",
+        seriesTmdbId = 101,
+        seasonNumber = 1,
+        episodeNumber = 2,
+      )
+    val partialShowEp1 =
+      media(20, title = "Partial Show").copy(
+        mediaKind = "EPISODE",
+        seriesTmdbId = 202,
+        seasonNumber = 1,
+        episodeNumber = 1,
+      )
+    val partialShowEp2 =
+      media(21, title = "Partial Show").copy(
+        mediaKind = "EPISODE",
+        seriesTmdbId = 202,
+        seasonNumber = 1,
+        episodeNumber = 2,
+      )
+
+    val allMedia = listOf(unwatchedMovie, partialMovie, watchedMovie, completedShowEp1, completedShowEp2, partialShowEp1, partialShowEp2)
+    val progressByUri =
+      mapOf(
+        partialMovie.documentUri to
+          WatchProgressEntity(
+            mediaKey = SmartLibraryManager.mediaKeyFor(partialMovie),
+            documentUri = partialMovie.documentUri,
+            title = partialMovie.title,
+            positionMs = 600_000L,
+            durationMs = 6_000_000L,
+            watched = false,
+          ),
+        watchedMovie.documentUri to
+          WatchProgressEntity(
+            mediaKey = SmartLibraryManager.mediaKeyFor(watchedMovie),
+            documentUri = watchedMovie.documentUri,
+            title = watchedMovie.title,
+            positionMs = 6_000_000L,
+            durationMs = 6_000_000L,
+            watched = true,
+          ),
+        completedShowEp1.documentUri to
+          WatchProgressEntity(
+            mediaKey = SmartLibraryManager.mediaKeyFor(completedShowEp1),
+            documentUri = completedShowEp1.documentUri,
+            title = completedShowEp1.title,
+            mediaKind = "EPISODE",
+            positionMs = 2_400_000L,
+            durationMs = 2_400_000L,
+            watched = true,
+          ),
+        completedShowEp2.documentUri to
+          WatchProgressEntity(
+            mediaKey = SmartLibraryManager.mediaKeyFor(completedShowEp2),
+            documentUri = completedShowEp2.documentUri,
+            title = completedShowEp2.title,
+            mediaKind = "EPISODE",
+            positionMs = 2_400_000L,
+            durationMs = 2_400_000L,
+            watched = true,
+          ),
+        partialShowEp1.documentUri to
+          WatchProgressEntity(
+            mediaKey = SmartLibraryManager.mediaKeyFor(partialShowEp1),
+            documentUri = partialShowEp1.documentUri,
+            title = partialShowEp1.title,
+            mediaKind = "EPISODE",
+            positionMs = 900_000L,
+            durationMs = 2_400_000L,
+            watched = false,
+          ),
+      )
+
+    val hidden =
+      libraryContent(
+        allMedia = allMedia,
+        sortSpec = LibrarySortSpec(LibrarySortCriterion.TITLE, ascending = true),
+        showUnmatchedOnly = false,
+        progressByUri = progressByUri,
+        hideWatchedMovies = true,
+      )
+
+    // Only the fully watched movie disappears; unwatched and partially watched movies remain.
+    assertEquals(listOf(2L, 1L), hidden.movies.map { it.id })
+    // Both TV shows (including the fully completed one) remain completely unaffected.
+    assertEquals(listOf("tmdb:101", "tmdb:202"), hidden.shows.map { it.first })
+    assertEquals(3, hidden.totalMoviesCount)
+    assertEquals(2, hidden.totalShowsCount)
+
+    // Disabling Hide Watched restores all movies immediately.
+    val visible =
+      libraryContent(
+        allMedia = allMedia,
+        sortSpec = LibrarySortSpec(LibrarySortCriterion.TITLE, ascending = true),
+        showUnmatchedOnly = false,
+        progressByUri = progressByUri,
+        hideWatchedMovies = false,
+      )
+    assertEquals(listOf(2L, 1L, 3L), visible.movies.map { it.id })
+  }
+
+  @Test
+  fun quickFiltersSearchAndSortingComposeCorrectly() {
+    val now = 10_000_000_000L
+    val oldMovie =
+      media(1, title = "Blade Runner", releaseDate = "2026-01-01").copy(
+        addedAt = now - RECENTLY_ADDED_WINDOW_MS - 10_000L,
+        updatedAt = now, // Metadata update date must NOT qualify as recently added
+      )
+    val recentUnwatched =
+      media(2, title = "Arrival", releaseDate = "2016-11-11").copy(
+        addedAt = now - 3_600_000L,
+      )
+    val recentInProgress =
+      media(3, title = "Dune", releaseDate = "2021-10-22").copy(
+        addedAt = now - 1_800_000L,
+      )
+    val recentWatched =
+      media(4, title = "Tenet", releaseDate = "2020-08-26").copy(
+        addedAt = now - 900_000L,
+      )
+    val allMovies = listOf(oldMovie, recentUnwatched, recentInProgress, recentWatched)
+    val progressByUri =
+      mapOf(
+        recentInProgress.documentUri to
+          WatchProgressEntity(
+            mediaKey = SmartLibraryManager.mediaKeyFor(recentInProgress),
+            documentUri = recentInProgress.documentUri,
+            title = recentInProgress.title,
+            positionMs = 1_200_000L,
+            durationMs = 9_000_000L,
+            watched = false,
+          ),
+        recentWatched.documentUri to
+          WatchProgressEntity(
+            mediaKey = SmartLibraryManager.mediaKeyFor(recentWatched),
+            documentUri = recentWatched.documentUri,
+            title = recentWatched.title,
+            positionMs = 9_000_000L,
+            durationMs = 9_000_000L,
+            watched = true,
+          ),
+      )
+
+    // Unwatched excludes completed movie, keeps unwatched & in-progress, respects Title ASC sort
+    val unwatched =
+      libraryContent(
+        allMedia = allMovies,
+        sortSpec = LibrarySortSpec(LibrarySortCriterion.TITLE, ascending = true),
+        showUnmatchedOnly = false,
+        progressByUri = progressByUri,
+        quickFilter = LibraryQuickFilter.UNWATCHED,
+        nowMs = now,
+      )
+    assertEquals(listOf(2L, 1L, 3L), unwatched.movies.map { it.id })
+
+    // Recently Added uses actual addedAt timestamp (ignores releaseDate and updatedAt) and honors Hide Watched + Sort
+    val recentlyAdded =
+      libraryContent(
+        allMedia = allMovies,
+        sortSpec = LibrarySortSpec(LibrarySortCriterion.TITLE, ascending = true),
+        showUnmatchedOnly = false,
+        progressByUri = progressByUri,
+        hideWatchedMovies = true,
+        quickFilter = LibraryQuickFilter.RECENTLY_ADDED,
+        nowMs = now,
+      )
+    assertEquals(listOf(2L, 3L), recentlyAdded.movies.map { it.id })
+
+    // Continue Watching uses ContinueWatchingEligibility.isUnfinished
+    val continueWatching =
+      libraryContent(
+        allMedia = allMovies,
+        sortSpec = LibrarySortSpec(LibrarySortCriterion.ADDED_DATE, ascending = false),
+        showUnmatchedOnly = false,
+        progressByUri = progressByUri,
+        quickFilter = LibraryQuickFilter.CONTINUE_WATCHING,
+        nowMs = now,
+      )
+    assertEquals(listOf(3L), continueWatching.movies.map { it.id })
+
+    // Search combines with sorting and Hide Watched without altering sort order
+    val searched =
+      libraryContent(
+        allMedia = allMovies,
+        sortSpec = LibrarySortSpec(LibrarySortCriterion.TITLE, ascending = false),
+        showUnmatchedOnly = false,
+        progressByUri = progressByUri,
+        hideWatchedMovies = true,
+        quickFilter = LibraryQuickFilter.ALL,
+        searchQuery = "e", // matches Blade Runner, Dune (Tenet is watched & hidden)
+        nowMs = now,
+      )
+    assertEquals(listOf(3L, 1L), searched.movies.map { it.id })
+  }
 }

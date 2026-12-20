@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.1.0
+
+Frame Mobile v1.1.0 introduces customizable Navigation Active Indicators, Hide Watched for completed movies, Quick Library Filters, Clear Filters, inline Library search, faster poster loading and offline caching, improved empty states, and a root-cause fix for Library sorting.
+
+### What's New
+- **Customizable Navigation Active Indicators:** Choose between **Moving Capsule**, **Icon Highlight**, **Dot Indicator**, **Underline Indicator**, and **Minimal** under **Settings → Appearance & navigation → Navigation**, applied consistently to both Navigation Bar and Navigation Island with live previews across **Frame**, **Frame Black**, and **Material You**.
+- **Hide Watched (Movies Only):** Toggle **Hide Watched** in Library or Library management to hide fully watched movies while keeping partially watched movies, unwatched movies, all TV shows, and watch history untouched.
+- **Quick Library Filters:** Filter Library directly with **All**, **Unwatched**, **Recently Added** (based on library-added timestamp), and **Continue Watching** chips.
+
+### Library Improvements
+- **Remember Sort Preference:** Persist the selected sorting criterion and direction across navigation, Grid/List switches, and app restarts independently of temporary filters and search.
+- **Clear Filters:** Reset active Library filters in one tap without resetting your sort preference, search query, or Hide Watched toggle.
+- **Improved Library filtering and sorting behavior:** Added collapsible inline Library search across Movies, TV Shows, and History, kept available sort criteria stable while filtering, and reset scroll position to the top when changing sort order.
+
+### Performance Improvements
+- **Improved poster loading and caching:** Decoupled local disk cache decoding from network download concurrency so cached posters render immediately during fast scrolling, and added ahead-of-scroll prefetching in Library.
+- **Improved offline poster handling:** Added cross-size TMDB cache fallback so already-cached posters remain available offline across views using different sizes, plus bounded failure cooldowns to prevent repeated failed fetches.
+- **Improved scrolling and image stability:** Eliminated unnecessary placeholder-to-image fade flashes on fast cache hits and applied bounded decode dimensions per card size.
+
+### UI & UX
+- **Improved Empty States:** Upgraded empty states across Library, Search, Filters, Unwatched, Continue Watching, History, Hidden Movies, Source Folders, and Radar with contextual icons, clear guidance, and direct actions.
+- **Better navigation indicator customization and previews:** Added mini visual previews for each indicator style alongside the live interactive Navigation Bar / Island preview and Settings Search indexing.
+
+### Bug Fixes
+- **Fixed the Library sorting issue:** Resolved a stale Compose snapshot capture in `FrameLibraryTab` that kept the Library collection locked to its initial sort order despite updating sort preferences.
+- **Deterministic tie-breaking and unsorted Added Date handling:** Removed the pre-sorted shortcut for descending Added Date and added deterministic tie-breaking by title and item identity across all sort criteria.
+- **Prevented bitmap reset on offline-mode toggle:** Preserved already-loaded poster bitmaps in `FrameAsyncImage` when toggling offline mode.
+
 ## 1.0.0
 
 Frame Mobile 1.0.0 is a stability and polish release. It focuses on smoother playback, a more dependable music player, faster libraries and safer updates rather than new screens.

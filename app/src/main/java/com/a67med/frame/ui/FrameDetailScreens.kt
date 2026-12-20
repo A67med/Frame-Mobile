@@ -1074,7 +1074,15 @@ object FrameSearchScreen : Screen {
           }
         }
         if (query.trim().length >= 2 && !searchFailed && !isSearching && localHits.isEmpty() && onlineHits.isEmpty()) {
-          item { Text("No matching titles", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+          item {
+            FrameEmptyState(
+              icon = Icons.RoundedFilled.Search,
+              title = "No matching titles",
+              message = "Nothing matched \"${query.trim()}\" in your library or on TMDB.",
+              primaryActionLabel = "Clear search",
+              onPrimaryAction = { query = "" },
+            )
+          }
         }
         if (isSearching) {
           item {

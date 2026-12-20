@@ -133,6 +133,7 @@ object FrameHiddenMoviesScreen : Screen {
           verticalArrangement = Arrangement.Center,
         ) {
           FrameEmptyState(
+            icon = Icons.RoundedFilled.VisibilityOff,
             title = "No hidden movies",
             message = "Long-press any movie poster in your Library and choose Hide from Library. Hidden files stay untouched on your device and keep their watch progress.",
           )

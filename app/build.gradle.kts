@@ -48,8 +48,8 @@ val activeAbis =
 // AGP cannot build an app bundle while ABI splits produce multiple APKs (issuetracker 402800800).
 val isBundleBuild =
   gradle.startParameter.taskNames.any { it.substringAfterLast(':').startsWith("bundle") }
-val stableVersionCode = project.findProperty("versionCodeOverride")?.toString()?.toIntOrNull() ?: 16
-val stableVersionName = project.findProperty("versionNameOverride")?.toString()?.takeIf { it.isNotBlank() } ?: "1.0.0"
+val stableVersionCode = project.findProperty("versionCodeOverride")?.toString()?.toIntOrNull() ?: 17
+val stableVersionName = project.findProperty("versionNameOverride")?.toString()?.takeIf { it.isNotBlank() } ?: "1.1.0"
 
 plugins {
   alias(libs.plugins.android.application)

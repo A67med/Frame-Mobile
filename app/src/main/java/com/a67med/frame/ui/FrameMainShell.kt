@@ -101,6 +101,7 @@ import app.gyrolet.mpvrx.ui.utils.rememberTabNavigation
 import com.a67med.frame.core.FramePreferences
 import com.a67med.frame.music.MusicPlaybackCoordinator
 import com.a67med.frame.theme.FrameNavBarStyle
+import com.a67med.frame.theme.FrameNavIndicatorStyle
 import com.a67med.frame.theme.FrameSizes
 import com.a67med.frame.theme.FrameTheme
 import org.koin.compose.koinInject
@@ -149,6 +150,7 @@ fun FrameMainShell() {
 
   val framePrefs = koinInject<FramePreferences>()
   val navStyle by framePrefs.navBarStyle.collectAsState()
+  val navIndicatorStyle by framePrefs.navIndicatorStyle.collectAsState()
   val scrollAwareNav by framePrefs.scrollAwareNavigation.collectAsState()
   val showMusicTab by framePrefs.showMusicTab.collectAsState()
   val showRadarTab by framePrefs.showRadarTab.collectAsState()
@@ -344,6 +346,7 @@ fun FrameMainShell() {
           destination = destination,
           onDestinationSelected = ::navigateToDestination,
           style = navStyle,
+          indicatorStyle = navIndicatorStyle,
           destinations = visibleDestinations,
           inset = true,
           reportMetrics = true,
@@ -366,6 +369,7 @@ internal fun FrameBottomNavigation(
   onDestinationSelected: (FrameDestination) -> Unit,
   style: FrameNavBarStyle,
   modifier: Modifier = Modifier,
+  indicatorStyle: FrameNavIndicatorStyle = FrameNavIndicatorStyle.MOVING_CAPSULE,
   destinations: List<FrameDestination> = FrameDestination.entries,
   inset: Boolean = true,
   reportMetrics: Boolean = false,
@@ -375,6 +379,7 @@ internal fun FrameBottomNavigation(
   val reduceMotion = AppMotion.shouldReduceMotion()
   val haptics = rememberAppHaptics()
   val isIsland = style == FrameNavBarStyle.NAVIGATION_ISLAND
+  val useMovingCapsule = indicatorStyle == FrameNavIndicatorStyle.MOVING_CAPSULE
   val barContent: @Composable (Modifier) -> Unit = { containerModifier ->
     BoxWithConstraints(
       modifier =
@@ -383,51 +388,53 @@ internal fun FrameBottomNavigation(
           .height(if (isIsland) FrameSizes.NavIslandHeight else FrameSizes.NavBarHeight)
           .padding(horizontal = if (isIsland) 4.dp else 10.dp),
     ) {
-      val selectedIndex = destinations.indexOf(destination).coerceAtLeast(0)
-      val animatedIndexState =
-        animateFloatAsState(
-          targetValue = selectedIndex.toFloat(),
-          animationSpec =
-            if (reduceMotion) {
-              snap()
-            } else if (isIsland) {
-              spring(dampingRatio = 0.82f, stiffness = 500f)
-            } else {
-              spring(dampingRatio = 0.85f, stiffness = 560f)
-            },
-          label = "frame_nav_capsule_index",
+      if (useMovingCapsule) {
+        val selectedIndex = destinations.indexOf(destination).coerceAtLeast(0)
+        val animatedIndexState =
+          animateFloatAsState(
+            targetValue = selectedIndex.toFloat(),
+            animationSpec =
+              if (reduceMotion) {
+                snap()
+              } else if (isIsland) {
+                spring(dampingRatio = 0.82f, stiffness = 500f)
+              } else {
+                spring(dampingRatio = 0.85f, stiffness = 560f)
+              },
+            label = "frame_nav_capsule_index",
+          )
+        val capsuleColor by animateColorAsState(
+          targetValue = colors.navActiveCapsule,
+          animationSpec = if (reduceMotion) snap() else tween(180),
+          label = "frame_nav_capsule_color",
         )
-      val capsuleColor by animateColorAsState(
-        targetValue = colors.navActiveCapsule,
-        animationSpec = if (reduceMotion) snap() else tween(180),
-        label = "frame_nav_capsule_color",
-      )
-      val count = destinations.size.coerceAtLeast(1)
-      val slotWidth = maxWidth / count
-      val capsuleWidth =
-        if (isIsland) {
-          (slotWidth - 4.dp).coerceIn(48.dp, FrameSizes.NavIslandCapsuleWidth)
-        } else {
-          (slotWidth - 8.dp).coerceIn(46.dp, FrameSizes.NavCapsuleWidth)
-        }
-      val capsuleHeight = if (isIsland) FrameSizes.NavIslandCapsuleHeight else FrameSizes.NavCapsuleHeight
-      val slotWidthPx = with(density) { slotWidth.toPx() }
-      val capsuleWidthPx = with(density) { capsuleWidth.toPx() }
+        val count = destinations.size.coerceAtLeast(1)
+        val slotWidth = maxWidth / count
+        val capsuleWidth =
+          if (isIsland) {
+            (slotWidth - 4.dp).coerceIn(48.dp, FrameSizes.NavIslandCapsuleWidth)
+          } else {
+            (slotWidth - 8.dp).coerceIn(46.dp, FrameSizes.NavCapsuleWidth)
+          }
+        val capsuleHeight = if (isIsland) FrameSizes.NavIslandCapsuleHeight else FrameSizes.NavCapsuleHeight
+        val slotWidthPx = with(density) { slotWidth.toPx() }
+        val capsuleWidthPx = with(density) { capsuleWidth.toPx() }
 
-      // Smooth sliding rounded capsule behind the active destination icon.
-      Box(
-        modifier =
-          Modifier
-            .align(Alignment.CenterStart)
-            .offset {
-              val slotCenterPx = slotWidthPx * (animatedIndexState.value + 0.5f)
-              IntOffset((slotCenterPx - capsuleWidthPx * 0.5f).roundToInt(), 0)
-            }
-            .size(width = capsuleWidth, height = capsuleHeight)
-            .testTag("frame_nav_active_capsule")
-            .clip(CircleShape)
-            .background(capsuleColor),
-      )
+        // Smooth sliding rounded capsule behind the active destination icon.
+        Box(
+          modifier =
+            Modifier
+              .align(Alignment.CenterStart)
+              .offset {
+                val slotCenterPx = slotWidthPx * (animatedIndexState.value + 0.5f)
+                IntOffset((slotCenterPx - capsuleWidthPx * 0.5f).roundToInt(), 0)
+              }
+              .size(width = capsuleWidth, height = capsuleHeight)
+              .testTag("frame_nav_active_capsule")
+              .clip(CircleShape)
+              .background(capsuleColor),
+        )
+      }
 
       Row(
         modifier = Modifier.fillMaxSize().selectableGroup(),
@@ -436,15 +443,29 @@ internal fun FrameBottomNavigation(
         destinations.forEach { tab ->
           val selected = tab == destination
           val interactionSource = remember(tab) { MutableInteractionSource() }
-          val iconTint by animateColorAsState(
-            targetValue = when {
+          val targetTint =
+            when {
+              selected && indicatorStyle == FrameNavIndicatorStyle.ICON_HIGHLIGHT -> colors.accent
               selected -> colors.iconActive
-              isIsland -> colors.iconInactive.copy(alpha = colors.iconInactive.alpha * 0.72f)
-              else -> colors.iconInactive
-            },
+              useMovingCapsule && isIsland -> colors.iconInactive.copy(alpha = colors.iconInactive.alpha * 0.72f)
+              useMovingCapsule -> colors.iconInactive
+              else -> colors.textSecondary
+            }
+          val iconTint by animateColorAsState(
+            targetValue = targetTint,
             animationSpec = if (reduceMotion) snap() else tween(160),
             label = "frame_nav_icon_tint",
           )
+          val indicatorProgress by animateFloatAsState(
+            targetValue = if (selected) 1f else 0f,
+            animationSpec = if (reduceMotion) snap() else tween(160, easing = FastOutSlowInEasing),
+            label = "frame_nav_indicator_progress",
+          )
+          val iconVerticalOffset =
+            when (indicatorStyle) {
+              FrameNavIndicatorStyle.DOT, FrameNavIndicatorStyle.UNDERLINE -> (-3).dp
+              else -> 0.dp
+            }
           Box(
             modifier =
               Modifier
@@ -464,35 +485,104 @@ internal fun FrameBottomNavigation(
                 ),
             contentAlignment = Alignment.Center,
           ) {
-            if (isIsland) {
+            val useFilledForSelected =
+              when (indicatorStyle) {
+                FrameNavIndicatorStyle.MOVING_CAPSULE -> !isIsland
+                FrameNavIndicatorStyle.ICON_HIGHLIGHT,
+                FrameNavIndicatorStyle.DOT,
+                FrameNavIndicatorStyle.UNDERLINE,
+                FrameNavIndicatorStyle.MINIMAL,
+                -> true
+              }
+            val targetScale =
+              when {
+                !selected -> 1f
+                indicatorStyle == FrameNavIndicatorStyle.ICON_HIGHLIGHT -> 1.12f
+                indicatorStyle == FrameNavIndicatorStyle.MOVING_CAPSULE && isIsland -> 1.04f
+                else -> 1f
+              }
+            val iconSize = if (isIsland) 24.dp else 22.dp
+
+            if (isIsland && indicatorStyle == FrameNavIndicatorStyle.MOVING_CAPSULE) {
               val scale by animateFloatAsState(
-                targetValue = if (selected) 1.04f else 1f,
+                targetValue = targetScale,
                 animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.80f, stiffness = 560f),
                 label = "frame_island_icon_scale",
               )
               Icon(
                 imageVector = tab.outlineIcon,
                 contentDescription = null,
-                modifier = Modifier.size(24.dp).graphicsLayer { scaleX = scale; scaleY = scale },
+                modifier = Modifier.size(iconSize).graphicsLayer { scaleX = scale; scaleY = scale },
                 tint = iconTint,
               )
-            } else AnimatedContent(
-              targetState = selected,
-              transitionSpec = {
-                if (reduceMotion) {
-                  EnterTransition.None togetherWith ExitTransition.None
-                } else {
-                  (fadeIn(tween(140)) + scaleIn(tween(160), initialScale = 0.88f)) togetherWith
-                    (fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.92f))
+            } else {
+              val scale by animateFloatAsState(
+                targetValue = targetScale,
+                animationSpec = if (reduceMotion) snap() else tween(160, easing = FastOutSlowInEasing),
+                label = "frame_nav_icon_scale",
+              )
+              Box(
+                modifier =
+                  Modifier
+                    .offset(y = iconVerticalOffset)
+                    .graphicsLayer {
+                      scaleX = scale
+                      scaleY = scale
+                    },
+                contentAlignment = Alignment.Center,
+              ) {
+                AnimatedContent(
+                  targetState = selected && useFilledForSelected,
+                  transitionSpec = {
+                    if (reduceMotion) {
+                      EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                      (fadeIn(tween(140)) + scaleIn(tween(160), initialScale = 0.90f)) togetherWith
+                        (fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.94f))
+                    }
+                  },
+                  label = "frame_nav_icon_state",
+                ) { isFilled ->
+                  Icon(
+                    imageVector = if (isFilled) tab.filledIcon else tab.outlineIcon,
+                    contentDescription = null,
+                    modifier = Modifier.size(iconSize),
+                    tint = iconTint,
+                  )
                 }
-              },
-              label = "frame_nav_icon_state",
-            ) { isSelected ->
-              Icon(
-                imageVector = if (isSelected) tab.filledIcon else tab.outlineIcon,
-                contentDescription = null,
-                modifier = Modifier.size(22.dp),
-                tint = iconTint,
+              }
+            }
+
+            if (indicatorStyle == FrameNavIndicatorStyle.DOT && indicatorProgress > 0.01f) {
+              Box(
+                modifier =
+                  Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = if (isIsland) 8.dp else 7.dp)
+                    .size(5.dp)
+                    .graphicsLayer {
+                      alpha = indicatorProgress
+                      scaleX = 0.6f + 0.4f * indicatorProgress
+                      scaleY = 0.6f + 0.4f * indicatorProgress
+                    }
+                    .testTag("frame_nav_active_dot")
+                    .clip(CircleShape)
+                    .background(colors.accent),
+              )
+            } else if (indicatorStyle == FrameNavIndicatorStyle.UNDERLINE && indicatorProgress > 0.01f) {
+              Box(
+                modifier =
+                  Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = if (isIsland) 7.dp else 5.dp)
+                    .size(width = 22.dp, height = 2.5.dp)
+                    .graphicsLayer {
+                      alpha = indicatorProgress
+                      scaleX = 0.4f + 0.6f * indicatorProgress
+                    }
+                    .testTag("frame_nav_active_underline")
+                    .clip(CircleShape)
+                    .background(colors.accent),
               )
             }
           }

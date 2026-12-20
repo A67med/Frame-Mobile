@@ -5,6 +5,7 @@ import com.a67med.frame.data.LibraryMediaEntity
 import com.a67med.frame.data.LocalMediaKind
 import com.a67med.frame.data.SeriesEntity
 import com.a67med.frame.data.WatchProgressEntity
+import com.a67med.frame.library.ContinueWatchingEligibility
 import com.a67med.frame.library.SmartLibraryManager
 import com.a67med.frame.library.localShowGroups
 
@@ -17,6 +18,13 @@ enum class LibraryViewMode {
     fun fromPref(value: String?): LibraryViewMode =
       entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: GRID
   }
+}
+
+enum class LibraryQuickFilter(val label: String) {
+  ALL("All"),
+  UNWATCHED("Unwatched"),
+  RECENTLY_ADDED("Recently Added"),
+  CONTINUE_WATCHING("Continue Watching"),
 }
 
 enum class LibrarySortCriterion(
@@ -49,9 +57,13 @@ data class LibrarySortSpec(
   val ascending: Boolean = false,
 )
 
+internal const val RECENTLY_ADDED_WINDOW_MS: Long = 30L * 24 * 60 * 60 * 1000L
+
 internal data class LibraryContent(
   val movies: List<LibraryMediaEntity> = emptyList(),
   val shows: List<Triple<String, LibraryMediaEntity, List<LibraryMediaEntity>>> = emptyList(),
+  val totalMoviesCount: Int = 0,
+  val totalShowsCount: Int = 0,
   val availableMovieCriteria: List<LibrarySortCriterion> = listOf(LibrarySortCriterion.ADDED_DATE, LibrarySortCriterion.TITLE),
   val availableShowCriteria: List<LibrarySortCriterion> = listOf(LibrarySortCriterion.ADDED_DATE, LibrarySortCriterion.TITLE),
 )
@@ -63,52 +75,143 @@ internal fun libraryContent(
   seriesById: Map<Int, SeriesEntity> = emptyMap(),
   progressByUri: Map<String, WatchProgressEntity> = emptyMap(),
   progressByKey: Map<String, WatchProgressEntity> = emptyMap(),
+  hideWatchedMovies: Boolean = false,
+  quickFilter: LibraryQuickFilter = LibraryQuickFilter.ALL,
+  searchQuery: String = "",
+  nowMs: Long = System.currentTimeMillis(),
 ): LibraryContent {
-  val rawMovies =
+  fun progressFor(media: LibraryMediaEntity): WatchProgressEntity? =
+    progressByUri[media.documentUri] ?: progressByKey[SmartLibraryManager.mediaKeyFor(media)]
+
+  val normalizedQuery = searchQuery.trim().lowercase()
+  val recentThresholdMs = (nowMs - RECENTLY_ADDED_WINDOW_MS).coerceAtLeast(1L)
+
+  val allIndexedMovies =
     allMedia.filter {
-      (it.mediaKind == LocalMediaKind.MOVIE.name || it.mediaKind == LocalMediaKind.UNMATCHED.name) &&
-        (!showUnmatchedOnly || it.tmdbId == null)
+      it.mediaKind == LocalMediaKind.MOVIE.name || it.mediaKind == LocalMediaKind.UNMATCHED.name
     }
 
-  fun movieProgress(movie: LibraryMediaEntity): WatchProgressEntity? =
-    progressByUri[movie.documentUri] ?: progressByKey[SmartLibraryManager.mediaKeyFor(movie)]
+  val filteredMovies =
+    allIndexedMovies.filter { movie ->
+      val progress = progressFor(movie)
+      // Strict scope: Hide Watched applies to fully completed movies ONLY.
+      // Partially watched and unwatched movies remain visible.
+      if (hideWatchedMovies && progress?.watched == true) return@filter false
+      if (showUnmatchedOnly && movie.tmdbId != null) return@filter false
+      if (!matchesMovieQuickFilter(movie, progress, quickFilter, recentThresholdMs)) return@filter false
+      if (normalizedQuery.isNotEmpty() && !matchesMediaQuery(movie, normalizedQuery)) return@filter false
+      true
+    }
 
-  val availableMovieCriteria = computeAvailableMovieCriteria(rawMovies, ::movieProgress)
+  val availableMovieCriteria = computeAvailableMovieCriteria(allIndexedMovies, ::progressFor)
   val effectiveMovieCriterion =
     if (sortSpec.criterion in availableMovieCriteria) sortSpec.criterion else LibrarySortCriterion.ADDED_DATE
   val sortedMovies =
     sortMovies(
-      movies = rawMovies,
+      movies = filteredMovies,
       criterion = effectiveMovieCriterion,
       ascending = sortSpec.ascending,
-      progressFor = ::movieProgress,
+      progressFor = ::progressFor,
     )
 
-  val rawShows =
+  val allIndexedShows =
     localShowGroups(allMedia)
       .entries
       .map { (key, episodes) ->
         Triple(key, episodes.firstOrNull { it.seriesTmdbId != null } ?: episodes.first(), episodes)
       }
 
-  val availableShowCriteria = computeAvailableShowCriteria(rawShows, seriesById, ::movieProgress)
+  // TV Shows are NEVER affected by hideWatchedMovies.
+  val filteredShows =
+    allIndexedShows.filter { (_, head, episodes) ->
+      val series = seriesById[head.seriesTmdbId]
+      if (!matchesShowQuickFilter(episodes, ::progressFor, quickFilter, recentThresholdMs)) return@filter false
+      if (normalizedQuery.isNotEmpty() && !matchesShowQuery(head, series, episodes, normalizedQuery)) return@filter false
+      true
+    }
+
+  val availableShowCriteria = computeAvailableShowCriteria(allIndexedShows, seriesById, ::progressFor)
   val effectiveShowCriterion =
     if (sortSpec.criterion in availableShowCriteria) sortSpec.criterion else LibrarySortCriterion.ADDED_DATE
   val sortedShows =
     sortShows(
-      shows = rawShows,
+      shows = filteredShows,
       criterion = effectiveShowCriterion,
       ascending = sortSpec.ascending,
       seriesById = seriesById,
-      progressFor = ::movieProgress,
+      progressFor = ::progressFor,
     )
 
   return LibraryContent(
     movies = sortedMovies,
     shows = sortedShows,
+    totalMoviesCount = allIndexedMovies.size,
+    totalShowsCount = allIndexedShows.size,
     availableMovieCriteria = availableMovieCriteria,
     availableShowCriteria = availableShowCriteria,
   )
+}
+
+private fun matchesMovieQuickFilter(
+  movie: LibraryMediaEntity,
+  progress: WatchProgressEntity?,
+  quickFilter: LibraryQuickFilter,
+  recentThresholdMs: Long,
+): Boolean =
+  when (quickFilter) {
+    LibraryQuickFilter.ALL -> true
+    LibraryQuickFilter.UNWATCHED -> progress?.watched != true
+    LibraryQuickFilter.RECENTLY_ADDED -> movie.addedAt >= recentThresholdMs
+    LibraryQuickFilter.CONTINUE_WATCHING -> progress != null && ContinueWatchingEligibility.isUnfinished(progress)
+  }
+
+private fun matchesShowQuickFilter(
+  episodes: List<LibraryMediaEntity>,
+  progressFor: (LibraryMediaEntity) -> WatchProgressEntity?,
+  quickFilter: LibraryQuickFilter,
+  recentThresholdMs: Long,
+): Boolean =
+  when (quickFilter) {
+    LibraryQuickFilter.ALL -> true
+    LibraryQuickFilter.UNWATCHED -> episodes.any { progressFor(it)?.watched != true }
+    LibraryQuickFilter.RECENTLY_ADDED -> (episodes.maxOfOrNull { it.addedAt } ?: 0L) >= recentThresholdMs
+    LibraryQuickFilter.CONTINUE_WATCHING ->
+      episodes.any { ep ->
+        val progress = progressFor(ep)
+        progress != null && ContinueWatchingEligibility.isUnfinished(progress)
+      }
+  }
+
+private fun matchesMediaQuery(
+  media: LibraryMediaEntity,
+  normalizedQuery: String,
+): Boolean =
+  media.title.lowercase().contains(normalizedQuery) ||
+    media.parsedTitle.lowercase().contains(normalizedQuery) ||
+    media.fileName.lowercase().contains(normalizedQuery) ||
+    media.genresCsv.lowercase().contains(normalizedQuery)
+
+private fun matchesShowQuery(
+  head: LibraryMediaEntity,
+  series: SeriesEntity?,
+  episodes: List<LibraryMediaEntity>,
+  normalizedQuery: String,
+): Boolean =
+  (series?.title?.lowercase()?.contains(normalizedQuery) == true) ||
+    (series?.genresCsv?.lowercase()?.contains(normalizedQuery) == true) ||
+    matchesMediaQuery(head, normalizedQuery) ||
+    episodes.any { it.episodeTitle?.lowercase()?.contains(normalizedQuery) == true }
+
+internal fun filterHistoryEntries(
+  history: List<WatchProgressEntity>,
+  searchQuery: String,
+): List<WatchProgressEntity> {
+  val normalizedQuery = searchQuery.trim().lowercase()
+  if (normalizedQuery.isEmpty()) return history
+  return history.filter { entry ->
+    entry.title.lowercase().contains(normalizedQuery) ||
+      entry.subtitle.lowercase().contains(normalizedQuery)
+  }
 }
 
 private fun computeAvailableMovieCriteria(
@@ -164,29 +267,33 @@ private fun sortMovies(
   ascending: Boolean,
   progressFor: (LibraryMediaEntity) -> WatchProgressEntity?,
 ): List<LibraryMediaEntity> {
-  if (criterion == LibrarySortCriterion.ADDED_DATE && !ascending) {
-    // observeAvailableMedia supplies descending addedAt; preserve input order including ties.
-    return movies
-  }
+  val titleKey: (LibraryMediaEntity) -> String = { it.title.trim().lowercase() }
+  val idKey: (LibraryMediaEntity) -> Long = { it.id }
+
   return when (criterion) {
     LibrarySortCriterion.ADDED_DATE ->
-      movies.sortedWith(compareNullable(ascending, { it.addedAt.takeIf { ts -> ts > 0L } }, { it.title.lowercase() }))
+      movies.sortedWith(compareNullable(ascending, { it.addedAt.takeIf { ts -> ts > 0L } }, titleKey, idKey))
     LibrarySortCriterion.TITLE ->
-      if (ascending) movies.sortedBy { it.title.lowercase() } else movies.sortedByDescending { it.title.lowercase() }
+      movies.sortedWith(
+        Comparator { a, b ->
+          val cmp = if (ascending) titleKey(a).compareTo(titleKey(b)) else titleKey(b).compareTo(titleKey(a))
+          if (cmp != 0) cmp else idKey(a).compareTo(idKey(b))
+        },
+      )
     LibrarySortCriterion.RELEASE_DATE ->
-      movies.sortedWith(compareNullable(ascending, ::movieReleaseSortKey, { it.title.lowercase() }))
+      movies.sortedWith(compareNullable(ascending, ::movieReleaseSortKey, titleKey, idKey))
     LibrarySortCriterion.DURATION ->
-      movies.sortedWith(compareNullable(ascending, { it.runtimeMinutes?.takeIf { m -> m > 0 } }, { it.title.lowercase() }))
+      movies.sortedWith(compareNullable(ascending, { it.runtimeMinutes?.takeIf { m -> m > 0 } }, titleKey, idKey))
     LibrarySortCriterion.IMDB_RATING ->
-      movies.sortedWith(compareNullable(ascending, { it.imdbRating?.takeIf { r -> r > 0.0 } }, { it.title.lowercase() }))
+      movies.sortedWith(compareNullable(ascending, { it.imdbRating?.takeIf { r -> r > 0.0 } }, titleKey, idKey))
     LibrarySortCriterion.POPULARITY ->
-      movies.sortedWith(compareNullable(ascending, { it.popularity.takeIf { p -> p > 0.0 } }, { it.title.lowercase() }))
+      movies.sortedWith(compareNullable(ascending, { it.popularity.takeIf { p -> p > 0.0 } }, titleKey, idKey))
     LibrarySortCriterion.LAST_PLAYED ->
-      movies.sortedWith(compareNullable(ascending, { progressFor(it)?.lastWatchedAt?.takeIf { ts -> ts > 0L } }, { it.title.lowercase() }))
+      movies.sortedWith(compareNullable(ascending, { progressFor(it)?.lastWatchedAt?.takeIf { ts -> ts > 0L } }, titleKey, idKey))
     LibrarySortCriterion.WATCH_PROGRESS ->
-      movies.sortedWith(compareNullable(ascending, { movieWatchProgressValue(progressFor(it)) }, { it.title.lowercase() }))
+      movies.sortedWith(compareNullable(ascending, { movieWatchProgressValue(progressFor(it)) }, titleKey, idKey))
     LibrarySortCriterion.FILE_SIZE ->
-      movies.sortedWith(compareNullable(ascending, { it.fileSize.takeIf { sz -> sz > 0L } }, { it.title.lowercase() }))
+      movies.sortedWith(compareNullable(ascending, { it.fileSize.takeIf { sz -> sz > 0L } }, titleKey, idKey))
   }
 }
 
@@ -198,15 +305,22 @@ private fun sortShows(
   progressFor: (LibraryMediaEntity) -> WatchProgressEntity?,
 ): List<Triple<String, LibraryMediaEntity, List<LibraryMediaEntity>>> {
   fun titleOf(triple: Triple<String, LibraryMediaEntity, List<LibraryMediaEntity>>): String =
-    (seriesById[triple.second.seriesTmdbId]?.title ?: triple.second.title).lowercase()
+    (seriesById[triple.second.seriesTmdbId]?.title ?: triple.second.title).trim().lowercase()
+
+  fun keyOf(triple: Triple<String, LibraryMediaEntity, List<LibraryMediaEntity>>): String = triple.first
 
   return when (criterion) {
     LibrarySortCriterion.ADDED_DATE ->
-      shows.sortedWith(compareNullable(ascending, { (_, _, eps) -> eps.maxOfOrNull { it.addedAt } }, ::titleOf))
+      shows.sortedWith(compareNullable(ascending, { (_, _, eps) -> eps.maxOfOrNull { it.addedAt }?.takeIf { it > 0L } }, ::titleOf, ::keyOf))
     LibrarySortCriterion.TITLE ->
-      if (ascending) shows.sortedBy(::titleOf) else shows.sortedByDescending(::titleOf)
+      shows.sortedWith(
+        Comparator { a, b ->
+          val cmp = if (ascending) titleOf(a).compareTo(titleOf(b)) else titleOf(b).compareTo(titleOf(a))
+          if (cmp != 0) cmp else keyOf(a).compareTo(keyOf(b))
+        },
+      )
     LibrarySortCriterion.RELEASE_DATE ->
-      shows.sortedWith(compareNullable(ascending, { (_, head, _) -> showReleaseSortKey(head, seriesById[head.seriesTmdbId]) }, ::titleOf))
+      shows.sortedWith(compareNullable(ascending, { (_, head, _) -> showReleaseSortKey(head, seriesById[head.seriesTmdbId]) }, ::titleOf, ::keyOf))
     LibrarySortCriterion.DURATION ->
       shows.sortedWith(
         compareNullable(
@@ -216,6 +330,7 @@ private fun sortShows(
             if (runtimes.isEmpty()) null else runtimes.average()
           },
           ::titleOf,
+          ::keyOf,
         ),
       )
     LibrarySortCriterion.IMDB_RATING ->
@@ -224,6 +339,7 @@ private fun sortShows(
           ascending,
           { (_, head, _) -> (seriesById[head.seriesTmdbId]?.imdbRating ?: head.imdbRating)?.takeIf { it > 0.0 } },
           ::titleOf,
+          ::keyOf,
         ),
       )
     LibrarySortCriterion.POPULARITY ->
@@ -232,6 +348,7 @@ private fun sortShows(
           ascending,
           { (_, head, _) -> (seriesById[head.seriesTmdbId]?.popularity ?: head.popularity).takeIf { it > 0.0 } },
           ::titleOf,
+          ::keyOf,
         ),
       )
     LibrarySortCriterion.LAST_PLAYED ->
@@ -240,16 +357,18 @@ private fun sortShows(
           ascending,
           { (_, _, eps) -> eps.mapNotNull { progressFor(it)?.lastWatchedAt?.takeIf { ts -> ts > 0L } }.maxOrNull() },
           ::titleOf,
+          ::keyOf,
         ),
       )
     LibrarySortCriterion.WATCH_PROGRESS ->
-      shows.sortedWith(compareNullable(ascending, { (_, _, eps) -> showWatchProgressValue(eps, progressFor) }, ::titleOf))
+      shows.sortedWith(compareNullable(ascending, { (_, _, eps) -> showWatchProgressValue(eps, progressFor) }, ::titleOf, ::keyOf))
     LibrarySortCriterion.FILE_SIZE ->
       shows.sortedWith(
         compareNullable(
           ascending,
           { (_, _, eps) -> eps.sumOf { it.fileSize.coerceAtLeast(0L) }.takeIf { it > 0L } },
           ::titleOf,
+          ::keyOf,
         ),
       )
   }
@@ -257,23 +376,33 @@ private fun sortShows(
 
 /**
  * Sorts items with a valid key in ascending or descending order while ALWAYS placing items
- * with missing metadata (`null`) consistently at the end, breaking ties alphabetically by title.
+ * with missing metadata (`null`) consistently at the end, breaking ties deterministically by
+ * title and stable item identity.
  */
-private fun <T, K : Comparable<K>> compareNullable(
+private fun <T, K : Comparable<K>, ID : Comparable<ID>> compareNullable(
   ascending: Boolean,
   keySelector: (T) -> K?,
   tieBreaker: (T) -> String,
+  idTieBreaker: (T) -> ID,
 ): Comparator<T> =
   Comparator { a, b ->
     val ka = keySelector(a)
     val kb = keySelector(b)
     when {
-      ka == null && kb == null -> tieBreaker(a).compareTo(tieBreaker(b))
+      ka == null && kb == null -> {
+        val t = tieBreaker(a).compareTo(tieBreaker(b))
+        if (t != 0) t else idTieBreaker(a).compareTo(idTieBreaker(b))
+      }
       ka == null -> 1
       kb == null -> -1
       else -> {
         val cmp = if (ascending) ka.compareTo(kb) else kb.compareTo(ka)
-        if (cmp != 0) cmp else tieBreaker(a).compareTo(tieBreaker(b))
+        if (cmp != 0) {
+          cmp
+        } else {
+          val t = tieBreaker(a).compareTo(tieBreaker(b))
+          if (t != 0) t else idTieBreaker(a).compareTo(idTieBreaker(b))
+        }
       }
     }
   }

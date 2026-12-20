@@ -72,6 +72,7 @@ import com.a67med.frame.theme.FrameDialog
 import com.a67med.frame.theme.FrameDivider
 import com.a67med.frame.theme.FrameIconButton
 import com.a67med.frame.theme.FrameNavBarStyle
+import com.a67med.frame.theme.FrameNavIndicatorStyle
 import com.a67med.frame.theme.FrameRadius
 import com.a67med.frame.theme.FrameSegmentedControl
 import com.a67med.frame.theme.FrameSlider
@@ -103,6 +104,7 @@ object FrameGeneralSettingsScreen : Screen {
 
     val appTheme by appearancePrefs.appTheme.collectAsState()
     val navBarStyle by framePrefs.navBarStyle.collectAsState()
+    val navIndicatorStyle by framePrefs.navIndicatorStyle.collectAsState()
     val scrollAwareNav by framePrefs.scrollAwareNavigation.collectAsState()
     val showMusicTab by framePrefs.showMusicTab.collectAsState()
     val showRadarTab by framePrefs.showRadarTab.collectAsState()
@@ -292,9 +294,45 @@ object FrameGeneralSettingsScreen : Screen {
                       destination = activePreviewDestination,
                       onDestinationSelected = { previewDestination = it },
                       style = navBarStyle,
+                      indicatorStyle = navIndicatorStyle,
                       destinations = previewDestinations,
                       inset = false,
                       reportMetrics = false,
+                    )
+                  }
+                }
+              }
+
+              // Active Indicator Style customization (independent of Navigation Bar vs Island)
+              Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  Text(
+                    text = "Active indicator style",
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = frameColors.textPrimary,
+                  )
+                  Text(
+                    text = navIndicatorStyle.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = frameColors.accent,
+                  )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                  FrameNavIndicatorStyle.entries.forEach { indicatorOption ->
+                    NavIndicatorStyleOptionRow(
+                      indicatorStyle = indicatorOption,
+                      selected = navIndicatorStyle == indicatorOption,
+                      colors = frameColors,
+                      onClick = { framePrefs.navIndicatorStyle.set(indicatorOption) },
                     )
                   }
                 }
@@ -422,6 +460,7 @@ object FrameGeneralSettingsScreen : Screen {
           appearancePrefs.appTheme.set(AppTheme.FrameBrand)
           appearancePrefs.appUiScale.set(0.95f)
           framePrefs.navBarStyle.set(FrameNavBarStyle.STANDARD_BAR)
+          framePrefs.navIndicatorStyle.set(FrameNavIndicatorStyle.MOVING_CAPSULE)
           framePrefs.scrollAwareNavigation.set(false)
           framePrefs.showMusicTab.set(true)
           framePrefs.showRadarTab.set(true)
@@ -691,5 +730,161 @@ internal fun GeneralSwitchRow(
       )
     }
     FrameSwitch(checked = checked, onCheckedChange = null)
+  }
+}
+
+@Composable
+private fun NavIndicatorStyleOptionRow(
+  indicatorStyle: FrameNavIndicatorStyle,
+  selected: Boolean,
+  colors: FrameColors,
+  onClick: () -> Unit,
+) {
+  val borderColor by animateColorAsState(
+    targetValue = if (selected) colors.accent else colors.borderSubtle,
+    label = "nav_indicator_border",
+  )
+  val containerColor by animateColorAsState(
+    targetValue = if (selected) colors.selectedCapsule else colors.surfaceSecondary,
+    label = "nav_indicator_bg",
+  )
+
+  Surface(
+    onClick = onClick,
+    shape = FrameRadius.CardShape,
+    color = containerColor,
+    border = BorderStroke(if (selected) 1.5.dp else 1.dp, borderColor),
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      NavIndicatorMiniPreview(
+        indicatorStyle = indicatorStyle,
+        colors = colors,
+      )
+      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+          text = indicatorStyle.label,
+          style = MaterialTheme.typography.bodyMedium,
+          fontWeight = FontWeight.SemiBold,
+          color = colors.textPrimary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+          text = indicatorStyle.subtitle,
+          style = MaterialTheme.typography.labelSmall,
+          color = colors.textSecondary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+      if (selected) {
+        Box(
+          modifier =
+            Modifier
+              .size(20.dp)
+              .clip(CircleShape)
+              .background(colors.accent),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = Icons.RoundedFilled.Check,
+            contentDescription = "Selected",
+            tint = colors.onAccent,
+            modifier = Modifier.size(12.dp),
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun NavIndicatorMiniPreview(
+  indicatorStyle: FrameNavIndicatorStyle,
+  colors: FrameColors,
+) {
+  val previewTabs =
+    remember {
+      listOf(
+        FrameDestination.HOME,
+        FrameDestination.LIBRARY,
+        FrameDestination.SETTINGS,
+      )
+    }
+  val activeTint =
+    if (indicatorStyle == FrameNavIndicatorStyle.ICON_HIGHLIGHT) colors.accent else colors.iconActive
+  val inactiveTint =
+    if (indicatorStyle == FrameNavIndicatorStyle.MOVING_CAPSULE) colors.iconInactive.copy(alpha = 0.72f) else colors.textSecondary
+
+  Row(
+    modifier =
+      Modifier
+        .width(96.dp)
+        .height(38.dp)
+        .clip(RoundedCornerShape(10.dp))
+        .background(colors.background)
+        .border(1.dp, colors.borderSubtle, RoundedCornerShape(10.dp))
+        .padding(horizontal = 4.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    previewTabs.forEachIndexed { idx, tab ->
+      val isActive = idx == 1
+      Box(
+        modifier = Modifier.weight(1f).height(34.dp),
+        contentAlignment = Alignment.Center,
+      ) {
+        if (isActive && indicatorStyle == FrameNavIndicatorStyle.MOVING_CAPSULE) {
+          Box(
+            modifier =
+              Modifier
+                .size(width = 28.dp, height = 22.dp)
+                .clip(CircleShape)
+                .background(colors.navActiveCapsule),
+          )
+        }
+        Icon(
+          imageVector = if (isActive) tab.filledIcon else tab.outlineIcon,
+          contentDescription = null,
+          tint = if (isActive) activeTint else inactiveTint,
+          modifier =
+            Modifier
+              .size(if (isActive && indicatorStyle == FrameNavIndicatorStyle.ICON_HIGHLIGHT) 16.dp else 14.dp)
+              .padding(
+                bottom =
+                  if (indicatorStyle == FrameNavIndicatorStyle.DOT || indicatorStyle == FrameNavIndicatorStyle.UNDERLINE) {
+                    2.dp
+                  } else {
+                    0.dp
+                  },
+              ),
+        )
+        if (isActive && indicatorStyle == FrameNavIndicatorStyle.DOT) {
+          Box(
+            modifier =
+              Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 4.dp)
+                .size(4.dp)
+                .clip(CircleShape)
+                .background(colors.accent),
+          )
+        } else if (isActive && indicatorStyle == FrameNavIndicatorStyle.UNDERLINE) {
+          Box(
+            modifier =
+              Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 4.dp)
+                .size(width = 14.dp, height = 2.dp)
+                .clip(CircleShape)
+                .background(colors.accent),
+          )
+        }
+      }
+    }
   }
 }

@@ -7,6 +7,7 @@
 package com.a67med.frame.core
 
 import com.a67med.frame.theme.FrameNavBarStyle
+import com.a67med.frame.theme.FrameNavIndicatorStyle
 import com.a67med.frame.theme.NavigationStyle
 import app.gyrolet.mpvrx.preferences.preference.PreferenceStore
 import app.gyrolet.mpvrx.preferences.preference.getEnum
@@ -38,6 +39,7 @@ class FramePreferences(
 
   // Frame Design System & Navigation preferences
   val navBarStyle = preferenceStore.getEnum("frame_nav_bar_style", FrameNavBarStyle.STANDARD_BAR)
+  val navIndicatorStyle = preferenceStore.getEnum("frame_nav_indicator_style", FrameNavIndicatorStyle.MOVING_CAPSULE)
   val scrollAwareNavigation = preferenceStore.getBoolean("frame_scroll_aware_navigation", false)
   val musicDynamicAlbumColors = preferenceStore.getBoolean("frame_music_dynamic_album_colors", false)
 
@@ -59,10 +61,11 @@ class FramePreferences(
   val homeHiddenSections = preferenceStore.getStringSet("frame_home_hidden_sections", emptySet())
   val homeRecentHeroIds = preferenceStore.getString("frame_home_recent_hero_ids", "")
 
-  // Library presentation & sorting
+  // Library presentation, filtering & sorting
   val libraryViewMode = preferenceStore.getString("frame_library_view_mode", "GRID")
   val librarySortCriterion = preferenceStore.getString("frame_library_sort_criterion", "ADDED_DATE")
   val librarySortAscending = preferenceStore.getBoolean("frame_library_sort_ascending", false)
+  val libraryHideWatchedMovies = preferenceStore.getBoolean("frame_library_hide_watched_movies", false)
 
   // Privacy & network
   val offlineModeOnly = preferenceStore.getBoolean("frame_offline_mode", false)

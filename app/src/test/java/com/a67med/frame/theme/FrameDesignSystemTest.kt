@@ -77,6 +77,36 @@ class FrameDesignSystemTest {
   }
 
   @Test
+  fun supportedNavIndicatorStylesContainAllFiveExpectedModesWithClearInactiveContrast() {
+    assertEquals(
+      listOf(
+        FrameNavIndicatorStyle.MOVING_CAPSULE,
+        FrameNavIndicatorStyle.ICON_HIGHLIGHT,
+        FrameNavIndicatorStyle.DOT,
+        FrameNavIndicatorStyle.UNDERLINE,
+        FrameNavIndicatorStyle.MINIMAL,
+      ),
+      FrameNavIndicatorStyle.entries,
+    )
+    for (style in FrameNavIndicatorStyle.entries) {
+      assertTrue(style.label.isNotBlank())
+      assertTrue(style.subtitle.isNotBlank())
+    }
+    // Verify muted inactive tint used by non-capsule indicators maintains WCAG AA contrast on both bar and island.
+    for (palette in listOf(DefaultFrameBrandColors, DefaultFrameBlackColors)) {
+      for (surface in listOf(palette.background, palette.surfaceSecondary)) {
+        val l1 = maxOf(palette.textSecondary.luminance(), surface.luminance())
+        val l2 = minOf(palette.textSecondary.luminance(), surface.luminance())
+        val contrast = (l1 + 0.05f) / (l2 + 0.05f)
+        assertTrue(
+          "Inactive icon tint contrast must be >= 4.5 for ${palette.appearanceMode} (was $contrast)",
+          contrast >= 4.5f,
+        )
+      }
+    }
+  }
+
+  @Test
   fun navigationIslandPlacementAndActiveCapsuleTokensMaintainHighContrast() {
     assertEquals(4.dp, FrameSizes.NavIslandBottom)
     assertEquals(70.dp, FrameSizes.NavIslandClearance)

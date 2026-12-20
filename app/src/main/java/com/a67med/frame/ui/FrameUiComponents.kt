@@ -45,6 +45,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import app.gyrolet.mpvrx.ui.browser.NavigationGlassSurface
+import app.gyrolet.mpvrx.ui.icons.AppIcon
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.theme.AppMotion
 import app.gyrolet.mpvrx.ui.theme.appPressFeedback
@@ -336,6 +337,7 @@ fun FramePosterCard(
         url = posterUrl,
         localUri = localUri,
         contentDescription = title,
+        maxDimensionPx = 640,
         modifier = Modifier.fillMaxSize(),
         placeholderContent = {
           FrameMark(Modifier.size(30.dp))
@@ -660,7 +662,9 @@ fun FrameEmptyState(
   secondaryActionLabel: String? = null,
   onSecondaryAction: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
+  icon: AppIcon? = null,
 ) {
+  val frameColors = com.a67med.frame.theme.FrameTheme.colors
   Column(
     modifier =
       modifier
@@ -671,41 +675,51 @@ fun FrameEmptyState(
   ) {
     Surface(
       shape = RoundedCornerShape(18.dp),
-      color = MaterialTheme.colorScheme.surfaceContainerHigh,
+      color = frameColors.surfacePanel,
+      border = androidx.compose.foundation.BorderStroke(1.dp, frameColors.borderSubtle),
       modifier = Modifier.size(64.dp),
     ) {
       Box(contentAlignment = Alignment.Center) {
-        FrameMark(Modifier.size(34.dp))
+        if (icon != null) {
+          Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = frameColors.accent,
+            modifier = Modifier.size(28.dp),
+          )
+        } else {
+          FrameMark(Modifier.size(34.dp))
+        }
       }
     }
     Text(
       text = title,
       style = MaterialTheme.typography.titleMedium,
       fontWeight = FontWeight.SemiBold,
+      color = frameColors.textPrimary,
       textAlign = TextAlign.Center,
     )
     Text(
       text = message,
       style = MaterialTheme.typography.bodyMedium,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      color = frameColors.textSecondary,
       textAlign = TextAlign.Center,
     )
     if (!primaryActionLabel.isNullOrBlank() && onPrimaryAction != null) {
       Spacer(Modifier.height(4.dp))
-      Button(
+      com.a67med.frame.theme.FrameButton(
         onClick = onPrimaryAction,
-        colors =
-          ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-          ),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
       ) {
-        Text(primaryActionLabel)
+        Text(primaryActionLabel, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
       }
     }
     if (!secondaryActionLabel.isNullOrBlank() && onSecondaryAction != null) {
-      OutlinedButton(onClick = onSecondaryAction) {
-        Text(secondaryActionLabel)
+      com.a67med.frame.theme.FrameSecondaryButton(
+        onClick = onSecondaryAction,
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+      ) {
+        Text(secondaryActionLabel, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
       }
     }
   }

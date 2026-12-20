@@ -87,4 +87,36 @@ class ImageRequestsTest {
       root.deleteRecursively()
     }
   }
+
+  @Test
+  fun tmdbFallbackUrlsProduceAlternativeSizesWithoutDuplicates() {
+    val fallbacks = tmdbImageFallbackUrls("https://image.tmdb.org/t/p/w500/poster123.jpg")
+    assertTrue("https://image.tmdb.org/t/p/w342/poster123.jpg" in fallbacks)
+    assertTrue("https://image.tmdb.org/t/p/w185/poster123.jpg" in fallbacks)
+    assertFalse("https://image.tmdb.org/t/p/w500/poster123.jpg" in fallbacks)
+    assertEquals(fallbacks.distinct(), fallbacks)
+    assertTrue(tmdbImageFallbackUrls("https://example.com/custom.jpg").isEmpty())
+  }
+
+  @Test
+  fun failureCooldownRespectsTransientAndPermanentTtlAndBoundsSize() {
+    val cooldown = ImageFailureCooldown(maxEntries = 2, transientTtlMs = 1_000L, permanentTtlMs = 5_000L)
+    cooldown.recordFailure("https://example.com/a.jpg", permanent = false, nowMs = 100L)
+    cooldown.recordFailure("https://example.com/b.jpg", permanent = true, nowMs = 100L)
+
+    assertTrue(cooldown.isInCooldown("https://example.com/a.jpg", nowMs = 500L))
+    assertFalse(cooldown.isInCooldown("https://example.com/a.jpg", nowMs = 1_100L))
+    assertTrue(cooldown.isInCooldown("https://example.com/b.jpg", nowMs = 4_000L))
+    assertFalse(cooldown.isInCooldown("https://example.com/b.jpg", nowMs = 5_100L))
+
+    // Bounded capacity evicts oldest entry
+    cooldown.recordFailure("https://example.com/c.jpg", permanent = true, nowMs = 6_000L)
+    cooldown.recordFailure("https://example.com/d.jpg", permanent = true, nowMs = 6_000L)
+    cooldown.recordFailure("https://example.com/e.jpg", permanent = true, nowMs = 6_000L)
+    assertFalse(cooldown.isInCooldown("https://example.com/c.jpg", nowMs = 6_100L))
+    assertTrue(cooldown.isInCooldown("https://example.com/e.jpg", nowMs = 6_100L))
+
+    cooldown.clearAll()
+    assertFalse(cooldown.isInCooldown("https://example.com/e.jpg", nowMs = 6_100L))
+  }
 }

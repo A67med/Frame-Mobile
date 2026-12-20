@@ -109,7 +109,15 @@ object FrameSourceFoldersScreen : Screen {
           FrameSectionHeader("Source folders")
         }
         if (folders.isEmpty()) {
-          item { Text("Choose where Frame looks for videos.", Modifier.padding(horizontal = 16.dp)) }
+          item {
+            FrameEmptyState(
+              icon = Icons.RoundedFilled.FolderOpen,
+              title = "No source folders yet",
+              message = "Add folders where your movies and TV shows live so Frame can index them automatically.",
+              primaryActionLabel = "Add folder",
+              onPrimaryAction = { add.launch(null) },
+            )
+          }
         }
         items(folders, key = { it.id }) { folder ->
           ListItem(

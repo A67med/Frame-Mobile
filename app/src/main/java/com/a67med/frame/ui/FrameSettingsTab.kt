@@ -110,6 +110,7 @@ import com.a67med.frame.theme.FrameDivider
 import com.a67med.frame.theme.FrameGhostButton
 import com.a67med.frame.theme.FrameIconButton
 import com.a67med.frame.theme.FrameNavBarStyle
+import com.a67med.frame.theme.FrameNavIndicatorStyle
 import com.a67med.frame.theme.FrameRadius
 import com.a67med.frame.theme.FrameSwitch
 import com.a67med.frame.theme.FrameTextField
@@ -519,6 +520,7 @@ fun FrameSettingsTab(
               runCatching {
                 settingsManager.resetSettings()
                 framePrefs.navBarStyle.set(FrameNavBarStyle.STANDARD_BAR)
+                framePrefs.navIndicatorStyle.set(FrameNavIndicatorStyle.MOVING_CAPSULE)
                 framePrefs.scrollAwareNavigation.set(false)
                 framePrefs.musicDynamicAlbumColors.set(false)
                 framePrefs.showMusicTab.set(true)
@@ -681,6 +683,14 @@ internal object FrameSettingsSearchCatalog {
         subtitle = "Choose standard bottom bar or floating Navigation Island with live preview",
         section = "General",
         keywords = listOf("navigation", "bar", "island", "bottom", "tabs", "style", "preview"),
+        action = FrameSettingsSearchAction.OPEN_GENERAL_SETTINGS,
+      ),
+      FrameSettingsCatalogEntry(
+        id = "navigation_indicator_style",
+        title = "Active indicator style",
+        subtitle = "Choose Moving Capsule, Icon Highlight, Dot, Underline, or Minimal indicator",
+        section = "General",
+        keywords = listOf("navigation", "indicator", "active", "capsule", "highlight", "dot", "underline", "minimal", "bar", "island"),
         action = FrameSettingsSearchAction.OPEN_GENERAL_SETTINGS,
       ),
       FrameSettingsCatalogEntry(
@@ -1415,6 +1425,7 @@ object FrameSettingsSearchScreen : Screen {
                 runCatching {
                   settingsManager.resetSettings()
                   framePrefs.navBarStyle.set(FrameNavBarStyle.STANDARD_BAR)
+                  framePrefs.navIndicatorStyle.set(FrameNavIndicatorStyle.MOVING_CAPSULE)
                   framePrefs.scrollAwareNavigation.set(false)
                   framePrefs.musicDynamicAlbumColors.set(false)
                   framePrefs.showMusicTab.set(true)

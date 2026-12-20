@@ -32,6 +32,7 @@ import app.gyrolet.mpvrx.ui.theme.MpvrxTheme
 import com.a67med.frame.data.WatchProgressEntity
 import com.a67med.frame.library.ResumableCandidate
 import com.a67med.frame.theme.FrameNavBarStyle
+import com.a67med.frame.theme.FrameNavIndicatorStyle
 import com.a67med.frame.ui.FrameBottomNavigation
 import com.a67med.frame.ui.FrameDestination
 import com.a67med.frame.ui.FrameFloatingActionButton
@@ -285,6 +286,60 @@ class FrameV075UiMotionTest {
       compose.waitForIdle()
       assertEquals(2, selected)
       compose.onNodeWithText("History").assertIsSelected()
+    }
+  }
+
+  @Test
+  fun navigationActiveIndicatorsRenderDistinctlyAcrossBarAndIsland() {
+    var selected by mutableStateOf(FrameDestination.LIBRARY)
+    var barStyle by mutableStateOf(FrameNavBarStyle.STANDARD_BAR)
+    var indicatorStyle by mutableStateOf(FrameNavIndicatorStyle.MOVING_CAPSULE)
+
+    withHostedContent(
+      content = {
+        MpvrxTheme {
+          CompositionLocalProvider(LocalMotionPolicy provides MotionPolicy(reduceMotion = true)) {
+            FrameBottomNavigation(
+              destination = selected,
+              onDestinationSelected = { selected = it },
+              style = barStyle,
+              indicatorStyle = indicatorStyle,
+              modifier = Modifier.width(320.dp),
+              inset = false,
+            )
+          }
+        }
+      },
+    ) {
+      for (style in listOf(FrameNavBarStyle.STANDARD_BAR, FrameNavBarStyle.NAVIGATION_ISLAND)) {
+        barStyle = style
+
+        indicatorStyle = FrameNavIndicatorStyle.MOVING_CAPSULE
+        compose.waitForIdle()
+        compose.onNodeWithTag("frame_nav_active_capsule").assertIsDisplayed()
+
+        indicatorStyle = FrameNavIndicatorStyle.DOT
+        compose.waitForIdle()
+        compose.onNodeWithTag("frame_nav_active_dot").assertIsDisplayed()
+        compose.onNodeWithTag("frame_nav_active_capsule").assertDoesNotExist()
+
+        indicatorStyle = FrameNavIndicatorStyle.UNDERLINE
+        compose.waitForIdle()
+        compose.onNodeWithTag("frame_nav_active_underline").assertIsDisplayed()
+        compose.onNodeWithTag("frame_nav_active_capsule").assertDoesNotExist()
+
+        indicatorStyle = FrameNavIndicatorStyle.ICON_HIGHLIGHT
+        compose.waitForIdle()
+        compose.onNodeWithTag("frame_nav_active_capsule").assertDoesNotExist()
+        compose.onNodeWithTag("frame_nav_active_dot").assertDoesNotExist()
+        compose.onNodeWithTag("frame_nav_active_underline").assertDoesNotExist()
+
+        indicatorStyle = FrameNavIndicatorStyle.MINIMAL
+        compose.waitForIdle()
+        compose.onNodeWithTag("frame_nav_active_capsule").assertDoesNotExist()
+        compose.onNodeWithTag("frame_nav_active_dot").assertDoesNotExist()
+        compose.onNodeWithTag("frame_nav_active_underline").assertDoesNotExist()
+      }
     }
   }
 }
