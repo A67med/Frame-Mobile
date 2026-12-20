@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 7,
-    "identityHash": "3ae3a612fa0202ddc814e4678ff57be5",
+    "identityHash": "e1e7b63a1d843e6f6da406b4df1b6e4d",
     "entities": [
       {
         "tableName": "frame_library_folders",
@@ -78,7 +78,7 @@
       },
       {
         "tableName": "frame_library_media",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `folderId` INTEGER NOT NULL, `documentUri` TEXT NOT NULL, `fileName` TEXT NOT NULL, `relativePath` TEXT NOT NULL, `fileSize` INTEGER NOT NULL, `lastModified` INTEGER NOT NULL, `mediaKind` TEXT NOT NULL, `parsedTitle` TEXT NOT NULL, `parsedYear` INTEGER, `seasonNumber` INTEGER, `episodeNumber` INTEGER, `episodeTitle` TEXT, `tmdbId` INTEGER, `seriesTmdbId` INTEGER, `imdbId` TEXT, `title` TEXT NOT NULL, `overview` TEXT NOT NULL, `posterPath` TEXT, `backdropPath` TEXT, `stillPath` TEXT, `releaseDate` TEXT, `runtimeMinutes` INTEGER, `voteAverage` REAL NOT NULL, `popularity` REAL NOT NULL DEFAULT 0.0, `imdbRating` REAL DEFAULT NULL, `genresCsv` TEXT NOT NULL, `castJson` TEXT NOT NULL, `available` INTEGER NOT NULL, `hidden` INTEGER NOT NULL DEFAULT 0, `matchedManually` INTEGER NOT NULL, `addedAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, FOREIGN KEY(`folderId`) REFERENCES `frame_library_folders`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `folderId` INTEGER NOT NULL, `documentUri` TEXT NOT NULL, `fileName` TEXT NOT NULL, `relativePath` TEXT NOT NULL, `fileSize` INTEGER NOT NULL, `lastModified` INTEGER NOT NULL, `mediaKind` TEXT NOT NULL, `parsedTitle` TEXT NOT NULL, `parsedYear` INTEGER, `seasonNumber` INTEGER, `episodeNumber` INTEGER, `episodeTitle` TEXT, `tmdbId` INTEGER, `seriesTmdbId` INTEGER, `imdbId` TEXT, `title` TEXT NOT NULL, `overview` TEXT NOT NULL, `posterPath` TEXT, `backdropPath` TEXT, `stillPath` TEXT, `releaseDate` TEXT, `runtimeMinutes` INTEGER, `voteAverage` REAL NOT NULL, `popularity` REAL NOT NULL DEFAULT 0.0, `imdbRating` REAL, `genresCsv` TEXT NOT NULL, `castJson` TEXT NOT NULL, `available` INTEGER NOT NULL, `hidden` INTEGER NOT NULL DEFAULT 0, `matchedManually` INTEGER NOT NULL, `addedAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, FOREIGN KEY(`folderId`) REFERENCES `frame_library_folders`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
@@ -222,8 +222,7 @@
           {
             "fieldPath": "imdbRating",
             "columnName": "imdbRating",
-            "affinity": "REAL",
-            "defaultValue": "NULL"
+            "affinity": "REAL"
           },
           {
             "fieldPath": "genresCsv",
@@ -329,7 +328,7 @@
       },
       {
         "tableName": "frame_series",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`tmdbId` INTEGER NOT NULL, `title` TEXT NOT NULL, `overview` TEXT NOT NULL, `posterPath` TEXT, `backdropPath` TEXT, `firstAirDate` TEXT, `voteAverage` REAL NOT NULL, `popularity` REAL NOT NULL DEFAULT 0.0, `imdbRating` REAL DEFAULT NULL, `genresCsv` TEXT NOT NULL, `castJson` TEXT NOT NULL, `numberOfSeasons` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `seasonEpisodeCountsJson` TEXT NOT NULL DEFAULT '{}', PRIMARY KEY(`tmdbId`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`tmdbId` INTEGER NOT NULL, `title` TEXT NOT NULL, `overview` TEXT NOT NULL, `posterPath` TEXT, `backdropPath` TEXT, `firstAirDate` TEXT, `voteAverage` REAL NOT NULL, `popularity` REAL NOT NULL DEFAULT 0.0, `imdbRating` REAL, `genresCsv` TEXT NOT NULL, `castJson` TEXT NOT NULL, `numberOfSeasons` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `seasonEpisodeCountsJson` TEXT NOT NULL DEFAULT '{}', PRIMARY KEY(`tmdbId`))",
         "fields": [
           {
             "fieldPath": "tmdbId",
@@ -380,8 +379,7 @@
           {
             "fieldPath": "imdbRating",
             "columnName": "imdbRating",
-            "affinity": "REAL",
-            "defaultValue": "NULL"
+            "affinity": "REAL"
           },
           {
             "fieldPath": "genresCsv",
@@ -585,7 +583,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '3ae3a612fa0202ddc814e4678ff57be5')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'e1e7b63a1d843e6f6da406b4df1b6e4d')"
     ]
   }
 }
