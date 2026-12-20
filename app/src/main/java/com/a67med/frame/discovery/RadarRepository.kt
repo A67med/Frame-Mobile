@@ -231,7 +231,8 @@ class RadarRepository(
   ): Result<RadarPageResult> =
     withContext(Dispatchers.IO) {
       val lang = tmdbClient.currentLanguage()
-      val cacheKey = "trending:$lang:$mediaFilter:$page"
+      val langSegment = if (lang == "en-US") "" else "$lang:"
+      val cacheKey = "trending:$langSegment$mediaFilter:$page"
       freshCachedPage(cacheKey, forceRefresh)?.let { return@withContext Result.success(it) }
       val today = CairoTime.todayCairo()
 
@@ -285,7 +286,8 @@ class RadarRepository(
     withContext(Dispatchers.IO) {
       val today = CairoTime.todayCairo()
       val lang = tmdbClient.currentLanguage()
-      val cacheKey = "releases:upcoming:$lang:$mediaFilter:$page:$today"
+      val langSegment = if (lang == "en-US") "" else "$lang:"
+      val cacheKey = "releases:upcoming:$langSegment$mediaFilter:$page:$today"
       freshCachedPage(cacheKey, forceRefresh)?.let { return@withContext Result.success(it) }
 
       val networkResult =
@@ -407,7 +409,8 @@ class RadarRepository(
       val fromDate = if (upcoming) today.plusDays(1) else today.minusDays(60)
       val toDate = if (upcoming) today.plusDays(120) else today
       val lang = tmdbClient.currentLanguage()
-      val cacheKey = "global_digital:$lang:${if (upcoming) "upcoming" else "recent"}:$page:$today"
+      val langSegment = if (lang == "en-US") "" else "$lang:"
+      val cacheKey = "global_digital:$langSegment${if (upcoming) "upcoming" else "recent"}:$page:$today"
       freshCachedPage(cacheKey, forceRefresh)?.let { return@withContext Result.success(it) }
 
       val networkResult =
@@ -423,29 +426,24 @@ class RadarRepository(
               ),
             ).getOrThrow()
 
-          val candidates = discoverResp.results.filterNot { it.adult }
-          val verifiedResults =
+          val verifiedItems =
             coroutineScope {
-              candidates
+              discoverResp.results
+                .filterNot { it.adult }
                 .map { movie ->
                   async {
-                    val releaseDatesResult = tmdbClient.getMovieReleaseDates(movie.id)
-                    releaseDatesResult.map { releaseDates ->
-                      RadarAggregator.aggregateGlobalDigitalRelease(
-                        movie = movie,
-                        countryReleases = releaseDates.results,
-                        fromDate = fromDate,
-                        toDate = toDate,
-                        today = today,
-                      )
-                    }
+                    val releaseDates = tmdbClient.getMovieReleaseDates(movie.id).getOrThrow()
+                    RadarAggregator.aggregateGlobalDigitalRelease(
+                      movie = movie,
+                      countryReleases = releaseDates.results,
+                      fromDate = fromDate,
+                      toDate = toDate,
+                      today = today,
+                    )
                   }
                 }.awaitAll()
+                .filterNotNull()
             }
-          if (candidates.isNotEmpty() && verifiedResults.all { it.isFailure }) {
-            throw verifiedResults.firstNotNullOf { it.exceptionOrNull() }
-          }
-          val verifiedItems = verifiedResults.mapNotNull { it.getOrNull() }
 
           val sorted =
             if (upcoming) {
