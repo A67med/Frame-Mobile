@@ -51,9 +51,11 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -156,13 +158,8 @@ fun FrameLibraryTab(
   val frameColors = FrameTheme.colors
 
   val folders by remember(libraryDao) { libraryDao.observeFolders() }.collectAsState(initial = emptyList())
-  val series by remember(libraryDao) { libraryDao.observeAllSeries() }.collectAsState(initial = emptyList())
-  val seriesById = remember(series) { series.associateBy { it.tmdbId } }
-  val history by remember(watchHistoryDao) { watchHistoryDao.observeHistory() }.collectAsState(initial = emptyList())
   val scan = libraryManager.scanState.collectAsState()
   val scanning by remember(scan) { derivedStateOf { scan.value.isScanning } }
-  val progressByUri = remember(history) { history.associateBy { it.documentUri } }
-  val progressByKey = remember(history) { history.associateBy { it.mediaKey } }
 
   val viewModeRaw by framePrefs.libraryViewMode.collectAsState()
   val sortCriterionRaw by framePrefs.librarySortCriterion.collectAsState()
@@ -172,23 +169,38 @@ fun FrameLibraryTab(
   val sortSpec = remember(sortCriterion, sortAscending) { LibrarySortSpec(sortCriterion, sortAscending) }
   var showUnmatchedOnly by rememberSaveable { mutableStateOf(false) }
 
-  val content by remember(libraryDao, watchHistoryDao) {
+  val libraryBundle by remember(libraryDao, watchHistoryDao) {
     combine(
       libraryDao.observeAvailableMedia(),
       libraryDao.observeAllSeries(),
       watchHistoryDao.observeHistory(),
       snapshotFlow { sortSpec to showUnmatchedOnly },
     ) { media, allSeries, allHistory, (spec, unmatched) ->
-      libraryContent(
-        allMedia = media,
-        sortSpec = spec,
-        showUnmatchedOnly = unmatched,
-        seriesById = allSeries.associateBy { it.tmdbId },
-        progressByUri = allHistory.associateBy { it.documentUri },
-        progressByKey = allHistory.associateBy { it.mediaKey },
+      val seriesMap = allSeries.associateBy { it.tmdbId }
+      val uriMap = allHistory.associateBy { it.documentUri }
+      val keyMap = allHistory.associateBy { it.mediaKey }
+      LibraryCombinedState(
+        content =
+          libraryContent(
+            allMedia = media,
+            sortSpec = spec,
+            showUnmatchedOnly = unmatched,
+            seriesById = seriesMap,
+            progressByUri = uriMap,
+            progressByKey = keyMap,
+          ),
+        seriesById = seriesMap,
+        history = allHistory,
+        progressByUri = uriMap,
+        progressByKey = keyMap,
       )
     }.distinctUntilChanged().flowOn(Dispatchers.Default)
-  }.collectAsState(initial = LibraryContent())
+  }.collectAsState(initial = LibraryCombinedState())
+  val content = libraryBundle.content
+  val seriesById = libraryBundle.seriesById
+  val history = libraryBundle.history
+  val progressByUri = libraryBundle.progressByUri
+  val progressByKey = libraryBundle.progressByKey
 
   val sync = koinInject<FramePlaybackSync>()
   val resumableMovies by remember(libraryManager) { libraryManager.observeResumableMovies() }.collectAsState(initial = emptyList())
@@ -202,7 +214,9 @@ fun FrameLibraryTab(
   var pendingDeleteAuth by remember { mutableStateOf<DeleteMovieResult.NeedsAuthorization?>(null) }
   var isDeletingMovie by remember { mutableStateOf(false) }
   val selecting = selectedSection == 2 && selected.isNotEmpty()
-  val isImeClosed = WindowInsets.ime.getBottom(LocalDensity.current) == 0
+  val libraryDensity = LocalDensity.current
+  val imeInsets = WindowInsets.ime
+  val isImeClosed by remember(libraryDensity, imeInsets) { derivedStateOf { imeInsets.getBottom(libraryDensity) == 0 } }
   val showResume = !selecting && resumableMovies.isNotEmpty() && isImeClosed
 
   val isPageActive = LocalNavigationPageActive.current
@@ -643,7 +657,7 @@ fun FrameLibraryTab(
                     media = movie,
                     progress = entry?.posterProgress(),
                     watched = entry?.watched == true,
-                    sharedElementKey = "poster-movie-${movie.tmdbId ?: movie.id}",
+                    sharedElementKey = "poster-movie-${movie.tmdbId?.takeIf { it > 0 } ?: movie.id}",
                     onClick = { backStack.navigateTo(movie.detailsScreen()) },
                     onHideFromLibrary = {
                       scope.launch {
@@ -838,6 +852,7 @@ fun FrameLibraryTab(
                     ) {
                       FrameAsyncImage(
                         url = FrameTmdbClient.posterUrl(entry.posterPath, "w154"),
+                        localUri = entry.documentUri,
                         contentDescription = entry.title,
                         modifier = Modifier.width(44.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)),
                       )
@@ -1002,7 +1017,13 @@ fun FrameLibraryTab(
       contentColor = frameColors.textPrimary,
     ) {
       Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         Text(
@@ -1114,6 +1135,7 @@ fun FrameLibraryTab(
         modifier =
           Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .navigationBarsPadding()
             .padding(horizontal = 20.dp)
             .padding(bottom = 24.dp),
@@ -1294,7 +1316,7 @@ private fun LibraryMovieListRow(
             Modifier
               .width(66.dp)
               .aspectRatio(2f / 3f)
-              .posterSharedElement("poster-movie-${movie.tmdbId ?: movie.id}")
+              .posterSharedElement("poster-movie-${movie.tmdbId?.takeIf { it > 0 } ?: movie.id}")
               .clip(RoundedCornerShape(8.dp))
               .background(frameColors.surfaceSecondary),
         ) {
@@ -1678,3 +1700,11 @@ private fun LibrarySheetActionRow(
     Icon(Icons.RoundedFilled.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
   }
 }
+
+private data class LibraryCombinedState(
+  val content: LibraryContent = LibraryContent(),
+  val seriesById: Map<Int, SeriesEntity> = emptyMap(),
+  val history: List<WatchProgressEntity> = emptyList(),
+  val progressByUri: Map<String, WatchProgressEntity> = emptyMap(),
+  val progressByKey: Map<String, WatchProgressEntity> = emptyMap(),
+)

@@ -99,11 +99,11 @@ fun <T> FrameSegmentedTabsRow(
       else -> animatedDiscretePos
     }
 
-  var measuredBounds by remember(items.size) { mutableStateOf<List<Pair<Int, Int>>>(emptyList()) }
+  val measuredBoundsHolder = remember(items.size) { arrayOfNulls<Pair<Int, Int>>(items.size) }
   val drawMetrics = remember(items.size) { FloatArray(2 + items.size) }
 
-  LaunchedEffect(safeSelected, measuredBounds) {
-    val tabBounds = measuredBounds.getOrNull(safeSelected) ?: return@LaunchedEffect
+  LaunchedEffect(safeSelected, items.size) {
+    val tabBounds = measuredBoundsHolder.getOrNull(safeSelected) ?: return@LaunchedEffect
     val (tabLeft, tabWidth) = tabBounds
     val viewport = scrollState.viewportSize
     if (viewport > 0) {
@@ -185,8 +185,15 @@ fun <T> FrameSegmentedTabsRow(
                   val indLeft = drawMetrics[0]
                   val indWidth = drawMetrics[1]
                   val tabLeft = drawMetrics[2 + index]
-                  val left = (indLeft - tabLeft).coerceAtLeast(0f)
-                  val right = (indLeft + indWidth - tabLeft).coerceAtMost(size.width)
+                  val (left, right) =
+                    if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) {
+                      val indRightFromEnd = indLeft + indWidth
+                      val rtlLeft = (size.width - (indRightFromEnd - tabLeft)).coerceAtLeast(0f)
+                      val rtlRight = (size.width - (indLeft - tabLeft)).coerceAtMost(size.width)
+                      rtlLeft to rtlRight
+                    } else {
+                      (indLeft - tabLeft).coerceAtLeast(0f) to (indLeft + indWidth - tabLeft).coerceAtMost(size.width)
+                    }
                   if (right > left) {
                     clipRect(left = left, top = 0f, right = right, bottom = size.height) {
                       this@drawWithContent.drawContent()
@@ -217,14 +224,13 @@ fun <T> FrameSegmentedTabsRow(
       var maxH = 0
       for (i in 0 until count) {
         val p = basePlaceables[i]
-        bounds.add(cursorX to p.width)
+        val entry = cursorX to p.width
+        bounds.add(entry)
+        measuredBoundsHolder[i] = entry
         drawMetrics[2 + i] = cursorX.toFloat()
         cursorX += p.width
         if (i < count - 1) cursorX += spacingPx
         if (p.height > maxH) maxH = p.height
-      }
-      if (measuredBounds != bounds) {
-        measuredBounds = bounds
       }
 
       val i0 = floor(activePosition).toInt().coerceIn(0, count - 1)

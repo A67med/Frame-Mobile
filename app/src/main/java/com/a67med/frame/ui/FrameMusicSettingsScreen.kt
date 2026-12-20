@@ -18,8 +18,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -119,7 +122,7 @@ object FrameMusicSettingsScreen : Screen {
             .filter { it.isReadPermission }
             .map { it.uri.toString() }
             .toSet()
-        }.getOrDefault(emptySet())
+        }.getOrNull()
       }
 
     val addFolderLauncher =
@@ -135,7 +138,6 @@ object FrameMusicSettingsScreen : Screen {
             }.getOrDefault(false)
           val normalized = MusicLibraryScanner.SourceFolderPolicy.normalizeFolders(musicFolders + uri.toString())
           audioPrefs.musicSourceFolders.set(normalized)
-          MediaLibraryEvents.notifyChanged()
           scope.launch {
             snackbar.showSnackbar(
               if (granted) "Music folder added — rescanning library" else "Folder added (temporary access)",
@@ -147,7 +149,7 @@ object FrameMusicSettingsScreen : Screen {
     Scaffold(
       containerColor = frameColors.background,
       contentWindowInsets = WindowInsets(0),
-      snackbarHost = { SnackbarHost(snackbar) },
+      snackbarHost = { SnackbarHost(snackbar, modifier = Modifier.navigationBarsPadding()) },
       topBar = {
         Row(
           modifier =
@@ -176,7 +178,13 @@ object FrameMusicSettingsScreen : Screen {
     ) { padding ->
       LazyColumn(
         modifier = Modifier.fillMaxSize().padding(padding),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 36.dp),
+        contentPadding =
+          PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 4.dp,
+            bottom = 36.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+          ),
         verticalArrangement = Arrangement.spacedBy(18.dp),
       ) {
         // 1. Source Folders & Library Scanning
@@ -248,7 +256,7 @@ object FrameMusicSettingsScreen : Screen {
                     remember(uriStr) {
                       MusicLibraryScanner.SourceFolderPolicy.readableStoragePath(uriStr)
                     }
-                  val accessLost = persistedReadTrees.isNotEmpty() && uriStr !in persistedReadTrees
+                  val accessLost = persistedReadTrees != null && uriStr !in persistedReadTrees
                   Row(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -286,7 +294,6 @@ object FrameMusicSettingsScreen : Screen {
                           )
                         }
                         audioPrefs.musicSourceFolders.set(musicFolders - uriStr)
-                        MediaLibraryEvents.notifyChanged()
                         scope.launch { snackbar.showSnackbar("Removed $label") }
                       },
                       icon = Icons.RoundedFilled.Delete,

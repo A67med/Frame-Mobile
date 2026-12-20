@@ -374,23 +374,28 @@ private fun SmartResumeMorphingSurface(
         }
       },
     ) { measurables, constraints ->
+      val safeMaxH = menuMaxHeightPx.coerceAtMost(constraints.maxHeight).coerceAtLeast(0)
+      val safeBtnH = buttonHeightPx.coerceAtMost(safeMaxH)
+      val safeMaxW = constraints.maxWidth.coerceAtLeast(0)
+      val safeBtnMinW = buttonHeightPx.coerceAtMost(safeMaxW)
       val buttonPlaceable =
         measurables[0].measure(
           Constraints(
-            minWidth = buttonHeightPx,
-            maxWidth = constraints.maxWidth.coerceAtLeast(buttonHeightPx),
-            minHeight = buttonHeightPx,
-            maxHeight = buttonHeightPx,
+            minWidth = safeBtnMinW,
+            maxWidth = safeMaxW.coerceAtLeast(safeBtnMinW),
+            minHeight = safeBtnH,
+            maxHeight = safeBtnH,
           ),
         )
       val menuPlaceable =
         if (measurables.size > 1) {
+          val safeMenuW = menuWidthPx.coerceAtMost(safeMaxW).coerceAtLeast(0)
           measurables[1].measure(
             Constraints(
-              minWidth = menuWidthPx.coerceAtMost(constraints.maxWidth),
-              maxWidth = menuWidthPx.coerceAtMost(constraints.maxWidth),
-              minHeight = buttonHeightPx,
-              maxHeight = menuMaxHeightPx.coerceAtMost(constraints.maxHeight),
+              minWidth = safeMenuW,
+              maxWidth = safeMenuW,
+              minHeight = safeBtnH,
+              maxHeight = safeMaxH,
             ),
           )
         } else {

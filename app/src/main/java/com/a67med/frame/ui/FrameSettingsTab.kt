@@ -21,10 +21,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -54,6 +56,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -939,9 +943,11 @@ object FrameSettingsSearchScreen : Screen {
     val focusRequester = remember { FocusRequester() }
     val frameColors = FrameTheme.colors
 
-    // Reliably focus the search input and open IME once the screen settles.
+    val navTransition = androidx.navigation3.ui.LocalNavAnimatedContentScope.current.transition
+    // Wait for the shared-bounds entry transition to settle before opening the IME to avoid layout jitter.
     LaunchedEffect(Unit) {
-      delay(60)
+      snapshotFlow { navTransition.currentState }
+        .first { it == androidx.compose.animation.EnterExitState.Visible }
       runCatching { focusRequester.requestFocus() }
       keyboard?.show()
     }
@@ -1152,7 +1158,13 @@ object FrameSettingsSearchScreen : Screen {
     ) { padding ->
       LazyColumn(
         modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+        contentPadding =
+          PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 8.dp,
+            bottom = 32.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+          ),
         verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
         if (!statusMessage.isNullOrBlank()) {

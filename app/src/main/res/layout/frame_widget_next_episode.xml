@@ -32,6 +32,7 @@
             android:layout_alignParentTop="true"
             android:layout_margin="10dp"
             android:background="@drawable/frame_widget_pill_bg"
+            android:backgroundTint="#F3AE69"
             android:paddingStart="8dp"
             android:paddingTop="3dp"
             android:paddingEnd="8dp"

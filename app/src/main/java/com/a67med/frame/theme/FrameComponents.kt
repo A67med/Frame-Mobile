@@ -760,7 +760,9 @@ fun FrameDialog(
             )
           }
         }
-        content()
+        Column(modifier = Modifier.weight(1f, fill = false)) {
+          content()
+        }
         if (confirmLabel != null || dismissLabel != null) {
           Row(
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),

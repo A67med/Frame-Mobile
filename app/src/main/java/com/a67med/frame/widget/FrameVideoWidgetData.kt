@@ -329,7 +329,8 @@ internal object FrameWidgetRenderer {
         ?: fallbackUrl?.let { FrameImageCache.load(context, httpClient, it, offlineOnly = offline) }
         ?: localUri?.let { FrameImageCache.localStill(context, it) }
 
-    val out = Bitmap.createBitmap(targetWidthPx.coerceAtLeast(64), targetHeightPx.coerceAtLeast(64), Bitmap.Config.ARGB_8888)
+    val config = if (cornerRadiusPx > 0f) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
+    val out = Bitmap.createBitmap(targetWidthPx.coerceAtLeast(64), targetHeightPx.coerceAtLeast(64), config)
     val canvas = Canvas(out)
     val rect = RectF(0f, 0f, out.width.toFloat(), out.height.toFloat())
     val useCornerClip = cornerRadiusPx > 0f

@@ -116,7 +116,10 @@ abstract class BaseFrameVideoWidgetProvider : AppWidgetProvider() {
     sharedScope.launch {
       try {
         withTimeoutOrNull(8_000L) {
-          renderWidgets(appContext, AppWidgetManager.getInstance(appContext), ids, extraShuffle, generation)
+          val manager = AppWidgetManager.getInstance(appContext)
+          val allIds = manager.getAppWidgetIds(ComponentName(appContext, javaClass))
+          val targetIds = if (allIds.isNotEmpty()) allIds else ids
+          renderWidgets(appContext, manager, targetIds, extraShuffle, generation)
         }
       } catch (_: Exception) {
         // Never crash launcher widget host.
@@ -124,6 +127,20 @@ abstract class BaseFrameVideoWidgetProvider : AppWidgetProvider() {
         pending.finish()
       }
     }
+  }
+
+  protected fun applyCardBackground(
+    views: RemoteViews,
+    rootId: Int,
+    palette: FrameWidgetPalette,
+  ) {
+    val bgRes =
+      if (palette.background == Color.BLACK) {
+        R.drawable.frame_widget_card_bg_black
+      } else {
+        R.drawable.frame_widget_card_bg
+      }
+    views.setInt(rootId, "setBackgroundResource", bgRes)
   }
 
   protected fun isLatestGeneration(generation: Long): Boolean =
@@ -292,6 +309,7 @@ class ContinueWatchingWidget : BaseFrameVideoWidgetProvider() {
           val layoutRes =
             if (compact) R.layout.frame_widget_continue_watching_compact else R.layout.frame_widget_continue_watching
           val views = RemoteViews(context.packageName, layoutRes)
+          applyCardBackground(views, R.id.widget_cw_root, palette)
           if (item == null) {
             views.setViewVisibility(R.id.widget_cw_content, View.GONE)
             views.setViewVisibility(R.id.widget_cw_empty, View.VISIBLE)
@@ -337,7 +355,7 @@ class ContinueWatchingWidget : BaseFrameVideoWidgetProvider() {
           views
         }
       if (!isLatestGeneration(generation)) return
-      manager.updateAppWidget(widgetId, remoteViews)
+      runCatching { manager.updateAppWidget(widgetId, remoteViews) }
     }
   }
 }
@@ -399,6 +417,7 @@ class ContinueWatchingCollectionWidget : BaseFrameVideoWidgetProvider() {
       val remoteViews =
         buildResponsiveRemoteViews(manager, widgetId, defaultWidthDp = 280, defaultHeightDp = 140) { widthDp, _ ->
           val views = RemoteViews(context.packageName, R.layout.frame_widget_collection)
+          applyCardBackground(views, R.id.widget_col_root, palette)
           views.setTextColor(R.id.widget_col_header, palette.textSecondary)
           views.setOnClickPendingIntent(R.id.widget_col_root, openHomePendingIntent(context, 9300 + widgetId))
 
@@ -437,7 +456,7 @@ class ContinueWatchingCollectionWidget : BaseFrameVideoWidgetProvider() {
           views
         }
       if (!isLatestGeneration(generation)) return
-      manager.updateAppWidget(widgetId, remoteViews)
+      runCatching { manager.updateAppWidget(widgetId, remoteViews) }
     }
   }
 }
@@ -517,6 +536,7 @@ class NextEpisodeWidget : BaseFrameVideoWidgetProvider() {
       val remoteViews =
         buildResponsiveRemoteViews(manager, widgetId, defaultWidthDp = 150, defaultHeightDp = 150) { widthDp, heightDp ->
           val views = RemoteViews(context.packageName, R.layout.frame_widget_next_episode)
+          applyCardBackground(views, R.id.widget_ne_root, palette)
           if (next == null) {
             views.setViewVisibility(R.id.widget_ne_content, View.GONE)
             views.setViewVisibility(R.id.widget_ne_empty, View.VISIBLE)
@@ -566,7 +586,7 @@ class NextEpisodeWidget : BaseFrameVideoWidgetProvider() {
           views
         }
       if (!isLatestGeneration(generation)) return
-      manager.updateAppWidget(widgetId, remoteViews)
+      runCatching { manager.updateAppWidget(widgetId, remoteViews) }
     }
   }
 }
@@ -683,6 +703,7 @@ class SurpriseMeWidget : BaseFrameVideoWidgetProvider() {
       val remoteViews =
         buildResponsiveRemoteViews(manager, widgetId, defaultWidthDp = 150, defaultHeightDp = 150) { widthDp, heightDp ->
           val views = RemoteViews(context.packageName, R.layout.frame_widget_surprise_me)
+          applyCardBackground(views, R.id.widget_sm_root, palette)
           if (picked == null) {
             views.setViewVisibility(R.id.widget_sm_content, View.GONE)
             views.setViewVisibility(R.id.widget_sm_empty, View.VISIBLE)
@@ -710,7 +731,7 @@ class SurpriseMeWidget : BaseFrameVideoWidgetProvider() {
           views
         }
       if (!isLatestGeneration(generation)) return
-      manager.updateAppWidget(widgetId, remoteViews)
+      runCatching { manager.updateAppWidget(widgetId, remoteViews) }
     }
   }
 

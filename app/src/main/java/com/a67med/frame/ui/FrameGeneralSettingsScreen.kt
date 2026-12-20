@@ -20,9 +20,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -117,7 +120,7 @@ object FrameGeneralSettingsScreen : Screen {
     Scaffold(
       containerColor = frameColors.background,
       contentWindowInsets = WindowInsets(0),
-      snackbarHost = { SnackbarHost(snackbar) },
+      snackbarHost = { SnackbarHost(snackbar, modifier = Modifier.navigationBarsPadding()) },
       topBar = {
         Row(
           modifier =
@@ -146,7 +149,13 @@ object FrameGeneralSettingsScreen : Screen {
     ) { padding ->
       LazyColumn(
         modifier = Modifier.fillMaxSize().padding(padding),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 36.dp),
+        contentPadding =
+          PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 4.dp,
+            bottom = 36.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+          ),
         verticalArrangement = Arrangement.spacedBy(18.dp),
       ) {
         // 1. Appearance Mode (Frame, Frame Black, Material You) + Live Preview

@@ -129,10 +129,15 @@ class ThemeTransitionState {
     clickPosition = Offset.Zero
     isAnimating = false
     // Let Compose detach the ImageBitmap before releasing its Android backing bitmap.
-    captureView?.postDelayed(
-      { oldBitmap?.takeUnless { it.isRecycled }?.recycle() },
-      BITMAP_RECYCLE_DELAY_MS,
-    )
+    val view = captureView
+    if (view != null) {
+      view.postDelayed(
+        { oldBitmap?.takeUnless { it.isRecycled }?.recycle() },
+        BITMAP_RECYCLE_DELAY_MS,
+      )
+    } else {
+      oldBitmap?.takeUnless { it.isRecycled }?.recycle()
+    }
   }
 
   suspend fun resetProgress() {
@@ -174,11 +179,13 @@ private fun ThemeTransitionOverlay(
   val reduceMotion = LocalMotionPolicy.current.reduceMotion
   val featherPx = with(LocalDensity.current) { THEME_REVEAL_FEATHER.toPx() }
   val bitmap = state.screenshotBitmap
-  val progress = state.animationProgress.value
 
   DisposableEffect(view, state) {
     state.setView(view)
-    onDispose { state.setView(null) }
+    onDispose {
+      state.setView(null)
+      if (state.isAnimating) state.finishTransition()
+    }
   }
 
   LaunchedEffect(state.isAnimating, bitmap, reduceMotion) {
@@ -228,26 +235,27 @@ private fun ThemeTransitionOverlay(
                   hypot(center.x, size.height - center.y),
                   hypot(size.width - center.x, size.height - center.y),
                 )
-              val revealRadius = (maxRadius + featherPx) * progress
-              val maskRadius = (revealRadius + featherPx).coerceAtLeast(1f)
-              val clearStop = ((revealRadius - featherPx) / maskRadius).coerceIn(0f, 1f)
-              val softStop = (revealRadius / maskRadius).coerceIn(clearStop, 1f)
-              val mask =
-                Brush.radialGradient(
-                  colorStops =
-                    arrayOf(
-                      0f to Color.Transparent,
-                      clearStop to Color.Transparent,
-                      softStop to Color.Black.copy(alpha = 0.28f),
-                      1f to Color.Black,
-                    ),
-                  center = center,
-                  radius = maskRadius,
-                )
 
               onDrawWithContent {
+                val progress = state.animationProgress.value
                 drawContent()
                 if (progress > 0f) {
+                  val revealRadius = (maxRadius + featherPx) * progress
+                  val maskRadius = (revealRadius + featherPx).coerceAtLeast(1f)
+                  val clearStop = ((revealRadius - featherPx) / maskRadius).coerceIn(0f, 1f)
+                  val softStop = (revealRadius / maskRadius).coerceIn(clearStop, 1f)
+                  val mask =
+                    Brush.radialGradient(
+                      colorStops =
+                        arrayOf(
+                          0f to Color.Transparent,
+                          clearStop to Color.Transparent,
+                          softStop to Color.Black.copy(alpha = 0.28f),
+                          1f to Color.Black,
+                        ),
+                      center = center,
+                      radius = maskRadius,
+                    )
                   drawRect(brush = mask, blendMode = BlendMode.DstIn)
                 }
               }

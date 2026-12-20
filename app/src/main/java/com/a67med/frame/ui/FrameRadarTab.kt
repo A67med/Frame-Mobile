@@ -616,33 +616,37 @@ private fun RadarFeaturedCarousel(
                   fontWeight = FontWeight.SemiBold,
                 )
               }
-
-              if (items.size > 1) {
-                Row(
-                  horizontalArrangement = Arrangement.spacedBy(5.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                ) {
-                  repeat(items.size) { dotIndex ->
-                    val active = pagerState.currentPage == dotIndex
-                    val dotWidth by animateDpAsState(
-                      targetValue = if (active) 18.dp else 6.dp,
-                      animationSpec = tween(if (reduceMotion) 0 else 200),
-                      label = "carousel_dot_w",
-                    )
-                    Box(
-                      modifier =
-                        Modifier
-                          .height(6.dp)
-                          .width(dotWidth)
-                          .clip(CircleShape)
-                          .background(
-                            if (active) colors.primary else colors.onBackground.copy(alpha = 0.28f),
-                          ),
-                    )
-                  }
-                }
-              }
             }
+          }
+        }
+      }
+
+      if (items.size > 1) {
+        Row(
+          modifier =
+            Modifier
+              .align(Alignment.BottomEnd)
+              .padding(end = 18.dp, bottom = 36.dp),
+          horizontalArrangement = Arrangement.spacedBy(5.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          repeat(items.size) { dotIndex ->
+            val active = pagerState.currentPage == dotIndex
+            val dotWidth by animateDpAsState(
+              targetValue = if (active) 18.dp else 6.dp,
+              animationSpec = tween(if (reduceMotion) 0 else 200),
+              label = "carousel_dot_w",
+            )
+            Box(
+              modifier =
+                Modifier
+                  .height(6.dp)
+                  .width(dotWidth)
+                  .clip(CircleShape)
+                  .background(
+                    if (active) colors.primary else colors.onBackground.copy(alpha = 0.28f),
+                  ),
+            )
           }
         }
       }

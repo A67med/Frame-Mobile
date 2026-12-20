@@ -46,8 +46,10 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
@@ -144,11 +146,6 @@ fun FrameHomeTab(
   val framePrefs = koinInject<FramePreferences>()
 
   val folders by remember(library) { library.observeFolders() }.collectAsState(initial = emptyList())
-  val allSeries by remember(library) { library.observeAllSeries() }.collectAsState(initial = emptyList())
-  val seriesByTmdb = remember(allSeries) { allSeries.associateBy { it.tmdbId } }
-  val unfinished by remember(manager) { manager.observeContinueWatching() }.collectAsState(initial = emptyList())
-  val unfinishedByUri = remember(unfinished) { unfinished.associateBy { it.documentUri } }
-  val allHistory by remember(watchHistoryDao) { watchHistoryDao.observeHistory() }.collectAsState(initial = emptyList())
 
   val savedOrderCsv by framePrefs.homeSectionOrder.collectAsState()
   val hiddenSectionNames by framePrefs.homeHiddenSections.collectAsState()
@@ -161,22 +158,37 @@ fun FrameHomeTab(
   // Snapshot recent hero IDs once per composition so lead rotation happens across launches without jumping mid-session.
   val sessionRecentHeroIds = remember { HomeDashboardLogic.parseRecentHeroIds(framePrefs.homeRecentHeroIds.get()) }
 
-  val dashboardState by remember(library, watchHistoryDao, manager, sessionRecentHeroIds) {
+  val homeBundle by remember(library, watchHistoryDao, manager, sessionRecentHeroIds) {
     combine(
       library.observeAvailableMedia(),
       library.observeAllSeries(),
       manager.observeContinueWatching(),
       watchHistoryDao.observeHistory(),
     ) { media, series, continueWatching, history ->
-      HomeDashboardLogic.buildDashboard(
-        media = media,
-        seriesByTmdb = series.associateBy { it.tmdbId },
+      val seriesMap = series.associateBy { it.tmdbId }
+      val continueMap = continueWatching.associateBy { it.documentUri }
+      val dashboard =
+        HomeDashboardLogic.buildDashboard(
+          media = media,
+          seriesByTmdb = seriesMap,
+          unfinished = continueWatching,
+          allHistory = history,
+          recentHeroIds = sessionRecentHeroIds,
+        )
+      HomeCombinedState(
+        dashboard = dashboard,
+        seriesByTmdb = seriesMap,
         unfinished = continueWatching,
+        unfinishedByUri = continueMap,
         allHistory = history,
-        recentHeroIds = sessionRecentHeroIds,
       )
     }.distinctUntilChanged().flowOn(Dispatchers.Default)
   }.collectAsState(initial = null)
+  val dashboardState = homeBundle?.dashboard
+  val seriesByTmdb = homeBundle?.seriesByTmdb.orEmpty()
+  val unfinished = homeBundle?.unfinished.orEmpty()
+  val unfinishedByUri = homeBundle?.unfinishedByUri.orEmpty()
+  val allHistory = homeBundle?.allHistory.orEmpty()
 
   val scan = manager.scanState.collectAsState()
   val scanning by remember(scan) { derivedStateOf { scan.value.isScanning } }
@@ -660,13 +672,6 @@ private fun FeaturedHeroCarousel(
           listOfNotNull(episodeLabel, year, runtime, genre, remaining).joinToString(" · ")
         }
 
-      val pageOffset =
-        if (reduceMotion) {
-          0f
-        } else {
-          ((pages.currentPage - index) + pages.currentPageOffsetFraction).absoluteValue.coerceIn(0f, 1f)
-        }
-
       Box(
         modifier =
           Modifier
@@ -674,6 +679,8 @@ private fun FeaturedHeroCarousel(
             .heightIn(min = topInset + 246.dp)
             .graphicsLayer {
               if (!reduceMotion) {
+                val pageOffset =
+                  ((pages.currentPage - index) + pages.currentPageOffsetFraction).absoluteValue.coerceIn(0f, 1f)
                 alpha = 1f - (pageOffset * 0.22f)
                 val scale = 1f - (pageOffset * 0.02f)
                 scaleX = scale
@@ -1569,6 +1576,7 @@ private fun HomePersonalizationSheet(
       modifier =
         Modifier
           .fillMaxWidth()
+          .verticalScroll(rememberScrollState())
           .navigationBarsPadding()
           .padding(horizontal = 20.dp)
           .padding(bottom = 20.dp),
@@ -1681,3 +1689,11 @@ internal fun LibraryMediaEntity.detailsScreen() =
 
 private fun LibraryMediaEntity.localShowKey(): String? =
   if (seriesTmdbId != null) null else "local:${localShowNameKey()}"
+
+private data class HomeCombinedState(
+  val dashboard: HomeDashboardData,
+  val seriesByTmdb: Map<Int, SeriesEntity>,
+  val unfinished: List<WatchProgressEntity>,
+  val unfinishedByUri: Map<String, WatchProgressEntity>,
+  val allHistory: List<WatchProgressEntity>,
+)

@@ -59,7 +59,7 @@ object FrameSourceFoldersScreen : Screen {
     val dao = koinInject<LibraryDao>()
     val manager = koinInject<SmartLibraryManager>()
     val prefs = koinInject<FramePreferences>()
-    val folders by dao.observeFolders().collectAsState(emptyList())
+    val folders by remember(dao) { dao.observeFolders() }.collectAsState(emptyList())
     val exclusions by prefs.excludedFolders.collectAsState()
     val scan by manager.scanState.collectAsState()
     val snackbar = remember { SnackbarHostState() }

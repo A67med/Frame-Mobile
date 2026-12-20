@@ -57,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -223,7 +224,9 @@ fun FrameMainShell() {
     }
 
   var librarySection by rememberSaveable { mutableIntStateOf(0) }
-  val isImeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+  val shellDensity = LocalDensity.current
+  val imeInsets = WindowInsets.ime
+  val isImeOpen by remember(shellDensity, imeInsets) { derivedStateOf { imeInsets.getBottom(shellDensity) > 0 } }
   val isSelectionOverlayActive = NavigationBarState.isInSelectionMode || NavigationBarState.shouldHideNavigationBar
   val showNavChrome = !isImeOpen && !isSelectionOverlayActive && !scrollHidden
   val reduceMotion = AppMotion.shouldReduceMotion()
@@ -381,18 +384,19 @@ internal fun FrameBottomNavigation(
           .padding(horizontal = if (isIsland) 4.dp else 10.dp),
     ) {
       val selectedIndex = destinations.indexOf(destination).coerceAtLeast(0)
-      val animatedIndex by animateFloatAsState(
-        targetValue = selectedIndex.toFloat(),
-        animationSpec =
-          if (reduceMotion) {
-            snap()
-          } else if (isIsland) {
-            spring(dampingRatio = 0.82f, stiffness = 500f)
-          } else {
-            spring(dampingRatio = 0.85f, stiffness = 560f)
-          },
-        label = "frame_nav_capsule_index",
-      )
+      val animatedIndexState =
+        animateFloatAsState(
+          targetValue = selectedIndex.toFloat(),
+          animationSpec =
+            if (reduceMotion) {
+              snap()
+            } else if (isIsland) {
+              spring(dampingRatio = 0.82f, stiffness = 500f)
+            } else {
+              spring(dampingRatio = 0.85f, stiffness = 560f)
+            },
+          label = "frame_nav_capsule_index",
+        )
       val capsuleColor by animateColorAsState(
         targetValue = colors.navActiveCapsule,
         animationSpec = if (reduceMotion) snap() else tween(180),
@@ -407,18 +411,18 @@ internal fun FrameBottomNavigation(
           (slotWidth - 8.dp).coerceIn(46.dp, FrameSizes.NavCapsuleWidth)
         }
       val capsuleHeight = if (isIsland) FrameSizes.NavIslandCapsuleHeight else FrameSizes.NavCapsuleHeight
-      val capsuleLeftPx =
-        with(density) {
-          val slotCenterPx = slotWidth.toPx() * (animatedIndex + 0.5f)
-          (slotCenterPx - capsuleWidth.toPx() * 0.5f).roundToInt()
-        }
+      val slotWidthPx = with(density) { slotWidth.toPx() }
+      val capsuleWidthPx = with(density) { capsuleWidth.toPx() }
 
       // Smooth sliding rounded capsule behind the active destination icon.
       Box(
         modifier =
           Modifier
             .align(Alignment.CenterStart)
-            .offset { IntOffset(capsuleLeftPx, 0) }
+            .offset {
+              val slotCenterPx = slotWidthPx * (animatedIndexState.value + 0.5f)
+              IntOffset((slotCenterPx - capsuleWidthPx * 0.5f).roundToInt(), 0)
+            }
             .size(width = capsuleWidth, height = capsuleHeight)
             .testTag("frame_nav_active_capsule")
             .clip(CircleShape)

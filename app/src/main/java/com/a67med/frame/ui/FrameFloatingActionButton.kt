@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -118,7 +119,7 @@ internal fun computeFrameFloatingButtonBottomOffset(
 fun rememberFrameFloatingButtonBottomOffset(): Dp {
   val density = LocalDensity.current
   val reduceMotion = AppMotion.shouldReduceMotion()
-  val safeBottomInset = with(density) { WindowInsets.safeDrawing.getBottom(this).toDp() }
+  val safeBottomInset = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
   val targetBottom =
     computeFrameFloatingButtonBottomOffset(
       safeBottomInset = safeBottomInset,

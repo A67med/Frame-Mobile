@@ -440,7 +440,7 @@ data class FrameMovieDetailScreen(
               contentPadding = PaddingValues(horizontal = 16.dp),
               horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-              items(cast, key = { "${it.id}_${it.character}" }) { member ->
+              itemsIndexed(cast, key = { index, member -> "${member.id}_${member.character}_$index" }) { _, member ->
                 Column(
                   horizontalAlignment = Alignment.CenterHorizontally,
                   modifier =
@@ -466,7 +466,7 @@ data class FrameMovieDetailScreen(
           }
         }
 
-        val recs = tmdbDetail?.recommendations?.results.orEmpty().take(12)
+        val recs = tmdbDetail?.recommendations?.results.orEmpty().distinctBy { it.id }.take(12)
         if (recs.isNotEmpty()) {
           item {
             Spacer(Modifier.height(12.dp))
@@ -834,8 +834,9 @@ data class FramePersonDetailScreen(
     var isLoading by remember { mutableStateOf(true) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var roleFilter by remember { mutableStateOf("any") }
+    var reloadKey by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(personId) {
+    LaunchedEffect(personId, reloadKey) {
       isLoading = true
       errorText = null
       tmdbClient
@@ -880,6 +881,8 @@ data class FramePersonDetailScreen(
         FrameEmptyState(
           title = "Unable to load person",
           message = errorText ?: "Configure your TMDB key in Settings > Metadata Services to view filmographies.",
+          primaryActionLabel = "Retry",
+          onPrimaryAction = { reloadKey++ },
           modifier = Modifier.padding(padding),
         )
       } else {
@@ -1042,10 +1045,12 @@ object FrameSearchScreen : Screen {
                   }
                 })
               if (query.isNotEmpty()) {
-                Icon(
-                  Icons.RoundedFilled.Close,
+                com.a67med.frame.theme.FrameIconButton(
+                  onClick = { query = "" },
+                  icon = Icons.RoundedFilled.Close,
                   contentDescription = "Clear search",
-                  modifier = Modifier.size(18.dp).clip(CircleShape).clickable { query = "" },
+                  size = 34.dp,
+                  iconSize = 18.dp,
                   tint = colors.onSurfaceVariant,
                 )
               }

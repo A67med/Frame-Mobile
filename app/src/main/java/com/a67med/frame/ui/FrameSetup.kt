@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -45,7 +47,14 @@ internal fun FrameSetup(finish: () -> Unit) {
     }
   }
   BackHandler { if (!adding) { if (step == 0) finish() else step-- } }
-  Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.Center) {
+  Column(
+    Modifier
+      .fillMaxSize()
+      .safeDrawingPadding()
+      .verticalScroll(rememberScrollState())
+      .padding(24.dp),
+    verticalArrangement = Arrangement.Center,
+  ) {
     Text(listOf("Welcome to Frame", "Add your library", "Movie metadata", "Online subtitles")[step], style = MaterialTheme.typography.headlineLarge)
     Text(listOf("Keep your movies and shows together and resume where you left off.",
       "Choose a folder containing your movies or TV episodes.", "Connect TMDB for posters, cast and Radar.",

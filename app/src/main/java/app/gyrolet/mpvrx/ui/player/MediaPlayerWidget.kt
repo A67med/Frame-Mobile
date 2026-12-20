@@ -89,7 +89,9 @@ class MediaPlayerWidget : AppWidgetProvider() {
       }
     scope.launch {
       try {
-        withTimeoutOrNull(8_000L) { rendering.join() }
+        if (withTimeoutOrNull(8_000L) { rendering.join() } == null) {
+          rendering.cancel()
+        }
       } finally {
         pending.finish()
       }
@@ -466,19 +468,44 @@ class MediaPlayerWidget : AppWidgetProvider() {
         val options = manager.getAppWidgetOptions(id)
         val minWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: 250
         val maxWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH).takeIf { it > 0 } ?: minWidthDp
-        val widthDp = minWidthDp
-        val widthPx = (widthDp * density).roundToInt().coerceIn(1, 1024)
-        val key = uri?.let { PillArtworkKey(it, widthPx, pillHeightPx, pillArtPx) }
-        val cached = if (showArtwork) key?.let(pillArtworkCache::get) else null
+        val minWidthPx = (minWidthDp * density).roundToInt().coerceIn(1, 1024)
+        val maxWidthPx = (maxWidthDp * density).roundToInt().coerceIn(1, 1024)
+        val minKey = uri?.let { PillArtworkKey(it, minWidthPx, pillHeightPx, pillArtPx) }
+        val maxKey =
+          if (maxWidthPx != minWidthPx) {
+            uri?.let { PillArtworkKey(it, maxWidthPx, pillHeightPx, pillArtPx) }
+          } else {
+            minKey
+          }
+        val cachedMin = if (showArtwork) minKey?.let(pillArtworkCache::get) else null
+        val cachedMax = if (showArtwork) maxKey?.let(pillArtworkCache::get) else null
+        val fallbackMin =
+          if (cachedMin == null) {
+            withContext(Dispatchers.Default) { composePillFallback(minWidthPx, pillHeightPx) }
+          } else {
+            null
+          }
+        val fallbackMax =
+          if (cachedMax == null) {
+            if (maxWidthPx == minWidthPx) {
+              fallbackMin
+            } else {
+              withContext(Dispatchers.Default) { composePillFallback(maxWidthPx, pillHeightPx) }
+            }
+          } else {
+            null
+          }
 
         fun pillViewsForWidth(
           targetWidthDp: Int,
           artwork: PillArtwork?,
+          fallbackBitmap: Bitmap?,
         ): RemoteViews {
-          val targetWidthPx = (targetWidthDp * density).roundToInt().coerceIn(1, 1024)
-          val bodyBitmap = artwork?.body ?: composePillFallback(targetWidthPx, pillHeightPx)
+          val bodyBitmap = artwork?.body ?: fallbackBitmap
           val views = RemoteViews(context.packageName, R.layout.media_player_pill_widget)
-          views.setImageViewBitmap(R.id.media_widget_pill_background, bodyBitmap)
+          if (bodyBitmap != null) {
+            views.setImageViewBitmap(R.id.media_widget_pill_background, bodyBitmap)
+          }
           if (artwork?.disc != null) {
             views.setImageViewBitmap(R.id.media_widget_pill_artwork, artwork.disc)
           } else {
@@ -536,18 +563,24 @@ class MediaPlayerWidget : AppWidgetProvider() {
           return views
         }
 
-        fun publishPill(artwork: PillArtwork?) {
+        fun publishPill(
+          minArtwork: PillArtwork?,
+          maxArtwork: PillArtwork?,
+        ) {
           val rv =
             if (minWidthDp != maxWidthDp) {
-              RemoteViews(pillViewsForWidth(maxWidthDp, artwork), pillViewsForWidth(minWidthDp, artwork))
+              RemoteViews(
+                pillViewsForWidth(maxWidthDp, maxArtwork, fallbackMax),
+                pillViewsForWidth(minWidthDp, minArtwork, fallbackMin),
+              )
             } else {
-              pillViewsForWidth(minWidthDp, artwork)
+              pillViewsForWidth(minWidthDp, minArtwork, fallbackMin)
             }
           runCatching { manager.updateAppWidget(id, rv) }
         }
 
-        publishPill(cached)
-        if (showArtwork && cached == null && uri != null) {
+        publishPill(cachedMin, cachedMax)
+        if (showArtwork && (cachedMin == null || cachedMax == null) && uri != null) {
           val source =
             repository.getArtwork(item?.originalUri, item?.artworkUri, item?.isDefinitelyAudioOnly() == true)
               ?: if (item?.isDefinitelyAudioOnly() == true && audioPrefs.musicCoverArtArchive.get()) {
@@ -559,19 +592,27 @@ class MediaPlayerWidget : AppWidgetProvider() {
                       title = title,
                       artist = PlaybackSession.getPropertyString("metadata/by-key/artist"),
                       album = PlaybackSession.getPropertyString("metadata/by-key/album"),
+                      durationMs = (item.durationSeconds ?: 0).coerceAtLeast(0) * 1000L,
                     )
                 }.getOrNull()
               } else {
                 null
               }
           if (source != null && pillUpdates.get() == update && revision == repository.cacheRevision.value) {
-            val composed =
-              withContext(Dispatchers.Default) {
-                composePillArtwork(source, widthPx, pillHeightPx, pillArtPx)
+            val composedMin =
+              cachedMin ?: withContext(Dispatchers.Default) {
+                composePillArtwork(source, minWidthPx, pillHeightPx, pillArtPx)
+              }.also { pillArtworkCache.put(checkNotNull(minKey), it) }
+            val composedMax =
+              if (maxWidthPx == minWidthPx) {
+                composedMin
+              } else {
+                cachedMax ?: withContext(Dispatchers.Default) {
+                  composePillArtwork(source, maxWidthPx, pillHeightPx, pillArtPx)
+                }.also { pillArtworkCache.put(checkNotNull(maxKey), it) }
               }
-            pillArtworkCache.put(checkNotNull(key), composed)
             if (pillUpdates.get() == update) {
-              publishPill(composed)
+              publishPill(composedMin, composedMax)
             }
           }
         }
@@ -608,14 +649,8 @@ class MediaPlayerWidget : AppWidgetProvider() {
       val preferences =
         org.koin.java.KoinJavaComponent
           .get<AppearancePreferences>(AppearancePreferences::class.java)
-      val dark =
-        when (preferences.darkMode.get()) {
-          DarkMode.Dark -> true
-          DarkMode.Light -> false
-          DarkMode.System ->
-            context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
-              Configuration.UI_MODE_NIGHT_YES
-        }
+      // Frame always renders dark color schemes (Frame Original, Frame Black, Material You Dark).
+      val dark = true
       val selectedCustomThemeName = preferences.selectedCustomThemeName.get()
       val serializedCustomThemes = preferences.customTheme.get()
       val customTheme =
@@ -1001,7 +1036,9 @@ class MediaPlayerPillWidget : AppWidgetProvider() {
       }
     scope.launch {
       try {
-        withTimeoutOrNull(8_000L) { rendering.join() }
+        if (withTimeoutOrNull(8_000L) { rendering.join() } == null) {
+          rendering.cancel()
+        }
       } finally {
         pending.finish()
       }
