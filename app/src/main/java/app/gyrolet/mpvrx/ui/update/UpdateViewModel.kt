@@ -20,6 +20,7 @@ import app.gyrolet.mpvrx.domain.update.StartupUpdateCheckPolicy
 import app.gyrolet.mpvrx.domain.update.UpdateDownloadMode
 import app.gyrolet.mpvrx.domain.update.UpdateInstaller
 import app.gyrolet.mpvrx.domain.update.UpdateManager
+import app.gyrolet.mpvrx.domain.update.UpdateNotifications
 import app.gyrolet.mpvrx.domain.update.UpdateSelectionPlan
 import app.gyrolet.mpvrx.domain.update.UpdateStage
 import app.gyrolet.mpvrx.domain.update.UpdateTaskState
@@ -292,11 +293,18 @@ class UpdateViewModel(
       UpdateWork.recordDismissedUpdate(app, current.release.tagName)
     }
     val persistedStage = UpdateWork.state(app).value.stage
-    if (persistedStage in setOf(UpdateStage.CANCELLED, UpdateStage.FAILED, UpdateStage.FALLBACK_REQUIRED)) {
+    val clearTerminalState =
+      persistedStage in setOf(UpdateStage.CANCELLED, UpdateStage.FAILED, UpdateStage.FALLBACK_REQUIRED)
+    if (clearTerminalState) {
       UpdateWork.update(app) { UpdateTaskState() }
+      UpdateNotifications.cancelStatus(app)
     }
     stopChecking()
-    _uiState.update { it.copy(visible = false, checking = false, selecting = false) }
+    if (clearTerminalState) {
+      _uiState.value = UpdateUiState()
+    } else {
+      _uiState.update { it.copy(visible = false, checking = false, selecting = false) }
+    }
   }
 
   private fun stopChecking() {

@@ -6,5 +6,6 @@
         <domain includeSubdomains="true">themoviedb.org</domain>
         <domain includeSubdomains="true">opensubtitles.com</domain>
         <domain includeSubdomains="true">github.com</domain>
+        <domain includeSubdomains="true">githubusercontent.com</domain>
     </domain-config>
 </network-security-config>

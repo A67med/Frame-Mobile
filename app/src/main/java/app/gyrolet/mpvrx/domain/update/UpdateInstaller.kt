@@ -34,7 +34,7 @@ import java.util.concurrent.TimeUnit
 object UpdateInstaller {
   const val ACTION_RESULT = "app.gyrolet.mpvrx.UPDATE_INSTALL_RESULT"
   private val installMutex = Mutex()
-  private var approvalIntent: Intent? = null
+  @Volatile private var approvalIntent: Intent? = null
 
   @Volatile private var resumeAfterPermission = false
 
@@ -172,9 +172,14 @@ object UpdateInstaller {
     when {
       Build.VERSION.SDK_INT < Build.VERSION_CODES.S || current.useSystemInstaller -> manualInstall(context, release)
       current.stage == UpdateStage.APPROVAL && approvalIntent != null -> {
+        val pendingApproval = approvalIntent
+        if (pendingApproval == null) {
+          manualInstall(context, release)
+          return
+        }
         try {
           withContext(Dispatchers.Main) {
-            context.startActivity(Intent(approvalIntent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            context.startActivity(Intent(pendingApproval).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
           }
         } catch (cancelled: CancellationException) {
           throw cancelled
@@ -461,8 +466,10 @@ object UpdateInstaller {
 
   suspend fun completed(context: Context) =
     withContext(Dispatchers.IO) {
+      val current = UpdateWork.state(context).value
       val wasOurUpdate =
-        UpdateWork.state(context).value.sessionId >= 0 || UpdateWork.state(context).value.stage == UpdateStage.READY
+        current.sessionId >= 0 ||
+          current.stage in setOf(UpdateStage.READY, UpdateStage.INSTALLING, UpdateStage.APPROVAL)
       approvalIntent = null
       UpdateWork.update(context) { UpdateTaskState(stage = UpdateStage.COMPLETE) }
       androidx.work.WorkManager
@@ -470,7 +477,11 @@ object UpdateInstaller {
         .cancelUniqueWork(UpdateWork.DOWNLOAD_WORK)
       UpdateManager(context).clearCache()
       UpdateNotifications.cancelProgress(context)
-      if (wasOurUpdate) UpdateNotifications.status(context, UpdateStage.COMPLETE)
+      if (wasOurUpdate) {
+        UpdateNotifications.status(context, UpdateStage.COMPLETE)
+      } else {
+        UpdateNotifications.cancelStatus(context)
+      }
     }
 }
 

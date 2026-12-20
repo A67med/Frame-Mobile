@@ -52,13 +52,25 @@ class SmartPatchFallbackException(
 /** Signals insufficient local storage so workers fail fast instead of retrying with backoff. */
 internal class InsufficientStorageException(message: String) : IOException(message)
 
+/** Signals deterministic full-APK package/signature rejection so workers do not re-download 3x. */
+internal class PackageVerificationException(
+  message: String,
+  cause: Throwable? = null,
+) : IOException(message, cause)
+
 class UpdateManager(
   private val context: Context,
-  private val client: OkHttpClient = SharedHttpClient.base,
+  client: OkHttpClient = SharedHttpClient.base,
   private val trustConfig: UpdateTrustConfig = UpdateTrustConfig(),
   private val failedPatchStore: () -> Set<String> = { UpdateWork.failedPatchShas(context) },
   private val patchEngineAvailable: () -> Boolean = { NativePatchEngine.isAvailable() },
 ) {
+  private val client: OkHttpClient =
+    if (client.followSslRedirects) {
+      client.newBuilder().followSslRedirects(false).build()
+    } else {
+      client
+    }
   private val json =
     Json {
       ignoreUnknownKeys = true
@@ -121,8 +133,14 @@ class UpdateManager(
       )
     }
 
-  internal fun isInstalledRelease(release: Release): Boolean =
-    release.tagName.removePrefix("v") == BuildConfig.VERSION_NAME.substringBefore('-')
+  internal fun isInstalledRelease(release: Release): Boolean {
+    val installedVersion = BuildConfig.VERSION_NAME.substringBefore('-')
+    val releaseVersion = release.tagName.removePrefix("v")
+    if (releaseVersion == installedVersion) return true
+    return isValidStableVersion(release.tagName) &&
+      isValidStableVersion(installedVersion) &&
+      !isNewerStableVersion(release.tagName, installedVersion)
+  }
 
   private suspend fun getLatestRelease(url: String): Release =
     withContext(Dispatchers.IO) {
@@ -169,6 +187,7 @@ class UpdateManager(
         runCatching {
           downloadSmallAssetBytes(manifestAsset, UpdateTrustConfig.MAX_MANIFEST_BYTES)
         }.getOrElse { error ->
+          if (error is kotlinx.coroutines.CancellationException) throw error
           return@withContext ManifestVerificationResult.Rejected(
             FallbackReason.MANIFEST_UNAVAILABLE,
             "Failed to download update manifest: ${error.message}",
@@ -180,6 +199,7 @@ class UpdateManager(
           runCatching {
             downloadSmallAssetBytes(asset, UpdateTrustConfig.MAX_SIG_BYTES).toString(Charsets.UTF_8)
           }.getOrElse { error ->
+            if (error is kotlinx.coroutines.CancellationException) throw error
             return@withContext ManifestVerificationResult.Rejected(
               FallbackReason.MANIFEST_UNTRUSTED,
               "Failed to download manifest signature: ${error.message}",
@@ -482,7 +502,7 @@ class UpdateManager(
             )
           } catch (error: Exception) {
             finalApk.delete()
-            throw IOException("Downloaded APK failed package verification: ${error.message}", error)
+            throw PackageVerificationException("Downloaded APK failed package verification: ${error.message}", error)
           }
         }
         emit(DownloadProgress(UpdateStage.READY, plan.fullAsset.size, plan.fullAsset.size, 100f))
@@ -588,7 +608,13 @@ class UpdateManager(
         }
       }
 
-      client.newCall(requestBuilder.build()).awaitResponse().use { response ->
+      val activeCall = client.newCall(requestBuilder.build())
+      val cancelHandle =
+        currentCoroutineContext()[kotlinx.coroutines.Job]?.invokeOnCompletion { cause ->
+          if (cause != null) activeCall.cancel()
+        }
+      try {
+        activeCall.awaitResponse().use { response ->
         if (response.code == HTTP_RANGE_NOT_SATISFIABLE && allowResume) {
           partial.delete()
           metaFile.delete()
@@ -682,6 +708,9 @@ class UpdateManager(
           runCatching { inputStream.close() }
           runCatching { outputStream.close() }
         }
+        }
+      } finally {
+        cancelHandle?.dispose()
       }
     }
 

@@ -156,6 +156,10 @@ object UpdateNotifications {
   }
 
   fun cancelProgress(context: Context) {
-    context.getSystemService(NotificationManager::class.java).cancel(PROGRESS_ID)
+    runCatching { context.getSystemService(NotificationManager::class.java).cancel(PROGRESS_ID) }
+  }
+
+  fun cancelStatus(context: Context) {
+    runCatching { context.getSystemService(NotificationManager::class.java).cancel(STATUS_ID) }
   }
 }

@@ -197,6 +197,11 @@ Java_app_gyrolet_mpvrx_domain_update_NativePatchEngine_nativeApplyPatch(
     result = FRAME_PATCH_ERR_MEM_LIMIT;
     goto cleanup;
   }
+  uint64_t payloadSize = (diffInfo.compressedSize > 0) ? diffInfo.compressedSize : diffInfo.uncompressedSize;
+  if (diffInfo.diffDataPos > diffCtx.size || payloadSize > (diffCtx.size - diffInfo.diffDataPos)) {
+    result = FRAME_PATCH_ERR_DIFF_HEADER;
+    goto cleanup;
+  }
 
   hpatch_TDecompress* decompressPlugin = NULL;
   if (diffInfo.compressedSize > 0) {

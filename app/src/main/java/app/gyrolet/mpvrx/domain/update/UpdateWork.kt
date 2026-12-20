@@ -106,16 +106,25 @@ object UpdateWork {
       if (fromRetiredChannel || mutableState.value.automatic) {
         Log.i("UpdateWork", "Discarding a pending update from a retired update channel")
         mutableState.value = UpdateTaskState()
-        check(storage(context).edit().putString("state", json.encodeToString(mutableState.value)).commit())
+        persistStateBestEffort(context, mutableState.value)
         WorkManager.getInstance(context).cancelUniqueWork(DOWNLOAD_WORK)
-      }
-      if (mutableState.value.release?.let { UpdateManager(context).isInstalledRelease(it) } == true) {
-        mutableState.value = UpdateTaskState(stage = UpdateStage.COMPLETE)
-        check(storage(context).edit().putString("state", json.encodeToString(mutableState.value)).commit())
       }
       initialized = true
     }
     return mutableState.asStateFlow()
+  }
+
+  private fun persistStateBestEffort(
+    context: Context,
+    state: UpdateTaskState,
+  ) {
+    val encoded = json.encodeToString(state)
+    val editor = storage(context).edit().putString("state", encoded)
+    if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+      editor.apply()
+    } else if (!editor.commit()) {
+      Log.w("UpdateWork", "Could not synchronously persist update state; disk may be full")
+    }
   }
 
   @Synchronized
@@ -126,7 +135,7 @@ object UpdateWork {
   ) {
     state(context)
     val next = transform(mutableState.value)
-    if (persist) check(storage(context).edit().putString("state", json.encodeToString(next)).commit())
+    if (persist) persistStateBestEffort(context, next)
     mutableState.value = next
   }
 
@@ -426,6 +435,16 @@ class UpdateDownloadWorker(
             )
           }
           UpdateNotifications.status(context, UpdateStage.FALLBACK_REQUIRED)
+          Result.failure()
+        } catch (verificationError: PackageVerificationException) {
+          UpdateWork.update(context) {
+            it.copy(
+              stage = UpdateStage.FAILED,
+              downloadError = true,
+              fallbackMessage = verificationError.message,
+            )
+          }
+          UpdateNotifications.status(context, UpdateStage.FAILED)
           Result.failure()
         } catch (storageError: InsufficientStorageException) {
           UpdateWork.update(context) {
