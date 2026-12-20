@@ -316,29 +316,29 @@ class FrameV075UiMotionTest {
 
         indicatorStyle = FrameNavIndicatorStyle.MOVING_CAPSULE
         compose.waitForIdle()
-        compose.onNodeWithTag("frame_nav_active_capsule").assertIsDisplayed()
+        compose.onNodeWithTag("frame_nav_active_capsule", useUnmergedTree = true).assertIsDisplayed()
 
         indicatorStyle = FrameNavIndicatorStyle.DOT
         compose.waitForIdle()
-        compose.onNodeWithTag("frame_nav_active_dot").assertIsDisplayed()
-        compose.onNodeWithTag("frame_nav_active_capsule").assertDoesNotExist()
+        compose.onNodeWithTag("frame_nav_active_dot", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("frame_nav_active_capsule", useUnmergedTree = true).assertDoesNotExist()
 
         indicatorStyle = FrameNavIndicatorStyle.UNDERLINE
         compose.waitForIdle()
-        compose.onNodeWithTag("frame_nav_active_underline").assertIsDisplayed()
-        compose.onNodeWithTag("frame_nav_active_capsule").assertDoesNotExist()
+        compose.onNodeWithTag("frame_nav_active_underline", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("frame_nav_active_capsule", useUnmergedTree = true).assertDoesNotExist()
 
         indicatorStyle = FrameNavIndicatorStyle.ICON_HIGHLIGHT
         compose.waitForIdle()
-        compose.onNodeWithTag("frame_nav_active_capsule").assertDoesNotExist()
-        compose.onNodeWithTag("frame_nav_active_dot").assertDoesNotExist()
-        compose.onNodeWithTag("frame_nav_active_underline").assertDoesNotExist()
+        compose.onNodeWithTag("frame_nav_active_capsule", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("frame_nav_active_dot", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("frame_nav_active_underline", useUnmergedTree = true).assertDoesNotExist()
 
         indicatorStyle = FrameNavIndicatorStyle.MINIMAL
         compose.waitForIdle()
-        compose.onNodeWithTag("frame_nav_active_capsule").assertDoesNotExist()
-        compose.onNodeWithTag("frame_nav_active_dot").assertDoesNotExist()
-        compose.onNodeWithTag("frame_nav_active_underline").assertDoesNotExist()
+        compose.onNodeWithTag("frame_nav_active_capsule", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("frame_nav_active_dot", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("frame_nav_active_underline", useUnmergedTree = true).assertDoesNotExist()
       }
     }
   }
