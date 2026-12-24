@@ -778,45 +778,22 @@ class PlaylistRepository(
   }
 
   /**
-   * Preserves audio playlists and Favorites across library rescans when a local file has been
-   * moved or switched between MediaStore/SAF paths by matching on normalized filename or title.
+   * Keeps audio playlists and Favorites together when songs moved: [newPathOf] gets the address and
+   * name of an item and returns where it is now, or null to leave it alone.
    */
-  suspend fun reconcileAudioPlaylistPaths(
-    currentPaths: Set<String>,
-    byLowerFileName: Map<String, String>,
-    byLowerTitle: Map<String, String>,
-  ) = withContext(Dispatchers.IO) {
-    if (currentPaths.isEmpty()) return@withContext
-    playlistWriteMutex.withLock {
-      val audioPlaylists = playlistDao.getAllPlaylists().filter { it.isAudio && !it.isM3uPlaylist && !it.isZipPlaylist }
-      for (playlist in audioPlaylists) {
-        val items = playlistDao.getPlaylistItems(playlist.id)
-        if (items.isEmpty()) continue
-        var changed = false
-        val updated =
-          items.map { item ->
-            if (item.filePath in currentPaths) {
-              item
-            } else {
-              val candidateByName =
-                item.filePath.substringAfterLast('/').substringAfterLast("%2F").lowercase().let(byLowerFileName::get)
-                  ?: item.fileName.lowercase().let(byLowerFileName::get)
-              val candidateByTitle = item.fileName.substringBeforeLast('.').lowercase().let(byLowerTitle::get)
-              val resolvedPath = candidateByName ?: candidateByTitle
-              if (resolvedPath != null && resolvedPath != item.filePath) {
-                changed = true
-                item.copy(filePath = resolvedPath)
-              } else {
-                item
-              }
-            }
+  suspend fun relinkAudioItems(newPathOf: (path: String, name: String) -> String?) =
+    withContext(Dispatchers.IO) {
+      playlistWriteMutex.withLock {
+        val audioPlaylists = playlistDao.getAllPlaylists().filter { it.isAudio && !it.isM3uPlaylist && !it.isZipPlaylist }
+        for (playlist in audioPlaylists) {
+          val items = playlistDao.getPlaylistItems(playlist.id)
+          val updated = items.map { item -> newPathOf(item.filePath, item.fileName)?.let { item.copy(filePath = it) } ?: item }
+          if (updated != items) {
+            playlistDao.replacePlaylistItems(playlist.copy(updatedAt = System.currentTimeMillis()), updated)
           }
-        if (changed) {
-          playlistDao.replacePlaylistItems(playlist.copy(updatedAt = System.currentTimeMillis()), updated)
         }
       }
     }
-  }
 }
 
 private data class RemotePlaylist(

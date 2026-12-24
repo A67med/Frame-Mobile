@@ -118,8 +118,7 @@ class CoverArtArchiveRepository(
 
       val enrichment =
         if (releaseMbid.isNullOrBlank() && releaseGroupMbid.isNullOrBlank()) {
-          musicBrainzClient.getCached(title, artist, album, durationMs)
-            ?: musicBrainzClient.lookupRecording(title, artist, album, durationMs, allowForCoverArt = true)
+          (musicBrainzClient.lookup(title, artist, album, durationMs, forCoverArt = true) as? MusicLookup.Found)?.details
         } else {
           null
         }

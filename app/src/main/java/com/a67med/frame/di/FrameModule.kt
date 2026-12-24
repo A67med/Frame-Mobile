@@ -22,6 +22,7 @@ import com.a67med.frame.ui.FrameTabRequests
 import com.a67med.frame.music.CoverArtArchiveRepository
 import com.a67med.frame.music.MusicBrainzClient
 import com.a67med.frame.music.MusicCrossfadeController
+import com.a67med.frame.music.MusicLibraryStore
 import com.a67med.frame.subtitles.OpenSubtitlesRepository
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
@@ -50,4 +51,5 @@ val FrameModule =
     single { MusicBrainzClient(androidContext(), get(), get(), get()) }
     single { CoverArtArchiveRepository(androidContext(), get(), get(), get(), get()) }
     single { MusicCrossfadeController(get()) }
+    single { MusicLibraryStore(androidContext(), get(), get(), get(), get(), get(), get(), get()) }
   }

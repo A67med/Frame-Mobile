@@ -13,8 +13,12 @@ import app.gyrolet.mpvrx.preferences.AudioPreferences
 import app.gyrolet.mpvrx.utils.logging.Log
 import com.a67med.frame.core.FramePreferences
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -49,6 +53,19 @@ data class MusicBrainzEnrichment(
     get() = releaseDate?.take(4)?.toIntOrNull()?.takeIf { it in 1900..2100 }
 }
 
+/** The answer to a question about a song. */
+sealed interface MusicLookup {
+  class Found(
+    val details: MusicBrainzEnrichment,
+  ) : MusicLookup
+
+  /** MusicBrainz has no recording that matches well enough. */
+  data object Unknown : MusicLookup
+
+  /** Lookups are switched off, the device is offline or the service did not answer. Worth another try later. */
+  data object Unavailable : MusicLookup
+}
+
 /**
  * MusicBrainz WS/2 metadata enrichment client for local audio tracks.
  *
@@ -69,7 +86,13 @@ class MusicBrainzClient(
     private const val RATE_LIMIT_MS = 1_100L
     private const val NEGATIVE_TTL_MS = 7L * 24L * 60L * 60L * 1000L
     private const val POSITIVE_TTL_MS = 90L * 24L * 60L * 60L * 1000L
+    private const val MAX_CACHE_ENTRIES = 5_000
+    private const val SAVE_DELAY_MS = 5_000L
+    private const val SAME_LENGTH_SECONDS = 3L
     private val UNKNOWN_VALUES = setOf("", "unknown", "unknown artist", "unknown album", "<unknown>")
+    private val NOT_LETTER_OR_DIGIT = Regex("""[^\p{L}\p{N}]+""")
+    private val AUDIO_SUFFIX = Regex("""\.(mp3|flac|m4a|aac|wav|ogg|opus|wma|alac)$""", RegexOption.IGNORE_CASE)
+    private val TRACK_PREFIX = Regex("""^\s*\d{1,3}\s*[-._]\s+""")
     val USER_AGENT = "FrameMobile/${BuildConfig.VERSION_NAME} (https://github.com/a67med/Frame-Mobile)"
   }
 
@@ -93,6 +116,9 @@ class MusicBrainzClient(
   private val cache = ConcurrentHashMap<String, MusicBrainzEnrichment>()
 
   @Volatile private var cacheLoaded = false
+  private val saving = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+  @Volatile private var pendingSave: Job? = null
 
   fun cacheKey(
     title: String,
@@ -119,85 +145,74 @@ class MusicBrainzClient(
     return entry.takeIf { !it.notFound }
   }
 
-  suspend fun lookupRecording(
+  /**
+   * Asks which recording a song is. Answers are remembered for months, and for a week that there is
+   * none, so a library is only looked up once. [forCoverArt] also asks when only artwork is wanted.
+   */
+  suspend fun lookup(
     title: String,
     artist: String,
     album: String? = null,
     durationMs: Long = 0L,
-    forceRefresh: Boolean = false,
-    allowForCoverArt: Boolean = false,
-    persistImmediately: Boolean = true,
-  ): MusicBrainzEnrichment? =
+    forCoverArt: Boolean = false,
+  ): MusicLookup =
     withContext(Dispatchers.IO) {
-      if (!allowForCoverArt && !audioPreferences.musicMetadataEnrichment.get()) return@withContext null
+      if (!forCoverArt && !audioPreferences.musicMetadataEnrichment.get()) return@withContext MusicLookup.Unavailable
       ensureLoadedSync()
 
       val cleanTitle = cleanQueryTerm(title)
-      if (cleanTitle.isBlank()) return@withContext null
-      val cleanArtist =
-        artist
-          .trim()
-          .takeUnless { it.lowercase(Locale.ROOT) in UNKNOWN_VALUES }
-          ?.let(::cleanQueryTerm)
-          .orEmpty()
-      val cleanAlbum =
-        album
-          ?.trim()
-          ?.takeUnless { it.lowercase(Locale.ROOT) in UNKNOWN_VALUES }
-          ?.let(::cleanQueryTerm)
-          .orEmpty()
+      if (cleanTitle.isBlank()) return@withContext MusicLookup.Unknown
+      val cleanArtist = cleanQueryTerm(knownValue(artist))
+      val cleanAlbum = cleanQueryTerm(knownValue(album))
 
       val key = cacheKey(title, artist, album, durationMs)
       val now = System.currentTimeMillis()
-      if (!forceRefresh) {
-        cache[key]?.let { existing ->
-          val ttl = if (existing.notFound) NEGATIVE_TTL_MS else POSITIVE_TTL_MS
-          if (now - existing.fetchedAtMs < ttl) {
-            return@withContext existing.takeIf { !it.notFound }
-          }
-        }
+      val stored = cache[key]
+      if (stored != null && now - stored.fetchedAtMs < if (stored.notFound) NEGATIVE_TTL_MS else POSITIVE_TTL_MS) {
+        return@withContext stored.asLookup()
       }
+      // An answer that is due for a refresh still beats none.
+      val fallback = stored?.takeUnless { it.notFound }?.asLookup() ?: MusicLookup.Unavailable
+      if (framePreferences.offlineModeOnly.get()) return@withContext fallback
 
-      if (framePreferences.offlineModeOnly.get()) {
-        return@withContext cache[key]?.takeIf { !it.notFound }
-      }
-
-      val luceneQuery =
+      val byName =
         buildString {
           append("recording:\"").append(escapeLucene(cleanTitle)).append('"')
-          if (cleanArtist.isNotBlank()) {
-            append(" AND artist:\"").append(escapeLucene(cleanArtist)).append('"')
-          }
-          if (cleanAlbum.isNotBlank()) {
-            append(" AND release:\"").append(escapeLucene(cleanAlbum)).append('"')
-          }
+          if (cleanArtist.isNotBlank()) append(" AND artist:\"").append(escapeLucene(cleanArtist)).append('"')
         }
-
-      val firstAttempt = fetchRecordings(luceneQuery)
       val candidates =
-        when {
-          firstAttempt == null -> return@withContext null
-          firstAttempt.isNotEmpty() -> firstAttempt
-          cleanAlbum.isNotBlank() && cleanArtist.isNotBlank() -> {
-            fetchRecordings(
-              "recording:\"${escapeLucene(cleanTitle)}\" AND artist:\"${escapeLucene(cleanArtist)}\"",
-            ) ?: return@withContext null
-          }
-          else -> emptyList()
+        if (cleanAlbum.isBlank()) {
+          fetchRecordings(byName) ?: return@withContext fallback
+        } else {
+          val onAlbum = fetchRecordings("$byName AND release:\"${escapeLucene(cleanAlbum)}\"") ?: return@withContext fallback
+          onAlbum.ifEmpty { if (cleanArtist.isBlank()) emptyList() else fetchRecordings(byName) ?: return@withContext fallback }
         }
 
-      val best = pickBestMatch(candidates, cleanTitle, cleanArtist, cleanAlbum, durationMs)
-      val enrichment =
-        best ?: MusicBrainzEnrichment(fetchedAtMs = now, notFound = true)
-      cache[key] = enrichment
-      if (persistImmediately) persistCache()
-      enrichment.takeIf { !it.notFound }
+      val answer = pickBestMatch(candidates, cleanTitle, cleanArtist, cleanAlbum, durationMs) ?: MusicBrainzEnrichment(notFound = true)
+      cache[key] = answer
+      saveSoon()
+      answer.asLookup()
     }
 
-  suspend fun flushCache() = persistCache()
+  private fun MusicBrainzEnrichment.asLookup(): MusicLookup = if (notFound) MusicLookup.Unknown else MusicLookup.Found(this)
+
+  private fun knownValue(value: String?): String = value?.trim().orEmpty().takeUnless { it.lowercase(Locale.ROOT) in UNKNOWN_VALUES }.orEmpty()
+
+  /** One write for all answers of the next seconds. */
+  private fun saveSoon() {
+    if (pendingSave?.isActive == true) return
+    pendingSave =
+      saving.launch {
+        delay(SAVE_DELAY_MS)
+        pendingSave = null
+        persistCache()
+      }
+  }
 
   suspend fun clearCache() =
     withContext(Dispatchers.IO) {
+      pendingSave?.cancel()
+      ensureLoadedSync()
       cache.clear()
       diskMutex.withLock {
         runCatching { File(context.noBackupFilesDir, CACHE_FILE).delete() }
@@ -264,6 +279,12 @@ class MusicBrainzClient(
     val normArtist = normalize(artist)
     val normAlbum = normalize(album)
 
+    // A title alone fits many songs, so without an artist the length has to match and all have to agree on who it is.
+    if (normArtist.isBlank()) {
+      val same = recordings.filter { it.score >= 90 && normalize(it.title) == normTitle && it.isAsLongAs(durationMs) }
+      if (same.isEmpty() || same.mapTo(hashSetOf()) { normalize(it.artistName) }.size > 1) return null
+    }
+
     val scored =
       recordings
         .mapNotNull { rec ->
@@ -276,7 +297,7 @@ class MusicBrainzClient(
               recTitle.contains(normTitle) || normTitle.contains(recTitle) -> 10
               else -> -25
             }
-          val recArtistName = rec.artistCredit.joinToString("") { it.name + (it.joinPhrase ?: "") }.trim()
+          val recArtistName = rec.artistName
           val recArtistNorm = normalize(recArtistName)
           val artistBonus =
             when {
@@ -335,6 +356,11 @@ class MusicBrainzClient(
     return scored.maxByOrNull { it.first }?.second
   }
 
+  private val MbRecording.artistName: String get() = artistCredit.joinToString("") { it.name + (it.joinPhrase ?: "") }.trim()
+
+  private fun MbRecording.isAsLongAs(durationMs: Long): Boolean =
+    durationMs > 0L && length != null && abs(durationMs - length) <= SAME_LENGTH_SECONDS * 1_000L
+
   private fun ensureLoadedSync() {
     if (cacheLoaded) return
     synchronized(this) {
@@ -356,11 +382,10 @@ class MusicBrainzClient(
         val dir = context.noBackupFilesDir
         val target = File(dir, CACHE_FILE)
         val tmp = File(dir, "$CACHE_FILE.tmp")
-        // Cap cache size to 2000 most recent entries to keep disk footprint tiny.
         val snapshot =
           cache.entries
             .sortedByDescending { it.value.fetchedAtMs }
-            .take(2_000)
+            .take(MAX_CACHE_ENTRIES)
             .associate { it.key to it.value }
         tmp.writeText(json.encodeToString(snapshot))
         if (!tmp.renameTo(target)) {
@@ -374,13 +399,13 @@ class MusicBrainzClient(
   private fun normalize(value: String): String =
     value
       .lowercase(Locale.ROOT)
-      .replace(Regex("""[^\p{L}\p{N}]+"""), " ")
+      .replace(NOT_LETTER_OR_DIGIT, " ")
       .trim()
 
   private fun cleanQueryTerm(raw: String): String =
     raw
-      .replace(Regex("""\.(mp3|flac|m4a|aac|wav|ogg|opus|wma|alac)$""", RegexOption.IGNORE_CASE), "")
-      .replace(Regex("""^\s*\d{1,3}\s*[-._]\s+"""), "")
+      .replace(AUDIO_SUFFIX, "")
+      .replace(TRACK_PREFIX, "")
       .trim()
 
   private fun escapeLucene(value: String): String =

@@ -344,23 +344,7 @@ class MusicLibraryViewModel :
     }
   }
 
-  private fun reconcilePlaylistsAfterScan(songs: List<MusicSong>) {
-    if (songs.isEmpty()) return
-    viewModelScope.launch(Dispatchers.IO) {
-      val currentPaths = songs.map { it.path }.toSet()
-      val byFileName = mutableMapOf<String, String>()
-      val byTitle = mutableMapOf<String, String>()
-      songs.forEach { song ->
-        val fileName = song.path.substringAfterLast('/').substringAfterLast("%2F").lowercase()
-        if (fileName.isNotBlank()) byFileName.putIfAbsent(fileName, song.path)
-        val titleKey = song.title.trim().lowercase()
-        if (titleKey.isNotBlank()) byTitle.putIfAbsent(titleKey, song.path)
-      }
-      runCatching {
-        playlistRepository.reconcileAudioPlaylistPaths(currentPaths, byFileName, byTitle)
-      }
-    }
-  }
+  private fun reconcilePlaylistsAfterScan(songs: List<MusicSong>) = Unit
 
   private fun applyCachedMusicBrainz(songs: List<MusicSong>): List<MusicSong> {
     if (!audioPreferences.musicMetadataEnrichment.get()) return songs
@@ -412,65 +396,7 @@ class MusicLibraryViewModel :
 
   private var enrichmentJob: kotlinx.coroutines.Job? = null
 
-  private fun scheduleBackgroundMetadataEnrichment() {
-    if (!audioPreferences.musicMetadataEnrichment.get()) return
-    enrichmentJob?.cancel()
-    enrichmentJob =
-      viewModelScope.launch(Dispatchers.IO) {
-        val snapshot = allSongsState.value
-        val candidates =
-          snapshot
-            .filter { !it.hasAlbumTag || it.year <= 0 || it.albumArtUri == null }
-            .take(40)
-        var changed = false
-        var dirtyCache = false
-        var consecutiveMisses = 0
-        val enrichedById = mutableMapOf<Long, MusicSong>()
-        try {
-          for (song in candidates) {
-            val mb =
-              musicBrainzClient.lookupRecording(
-                title = song.title,
-                artist = song.artist,
-                album = song.album.takeIf { song.hasAlbumTag },
-                durationMs = song.durationMs,
-                persistImmediately = false,
-              )
-            if (mb == null) {
-              if (++consecutiveMisses >= 4) break
-              continue
-            }
-            consecutiveMisses = 0
-            dirtyCache = true
-            var updated = enrichSong(song, mb)
-            if (updated.albumArtUri == null && audioPreferences.musicCoverArtArchive.get()) {
-              val file =
-                coverArtArchive.resolveArtworkFile(
-                  title = updated.title,
-                  artist = updated.artist,
-                  album = updated.album.takeIf { updated.hasAlbumTag },
-                  durationMs = updated.durationMs,
-                  releaseMbid = mb.releaseMbid,
-                  releaseGroupMbid = mb.releaseGroupMbid,
-                )
-              if (file != null) {
-                updated = updated.copy(albumArtUri = android.net.Uri.fromFile(file))
-              }
-            }
-            if (updated != song) {
-              enrichedById[song.id] = updated
-              changed = true
-            }
-          }
-        } finally {
-          if (dirtyCache) musicBrainzClient.flushCache()
-        }
-        if (changed) {
-          allSongsState.value = allSongsState.value.map { enrichedById[it.id] ?: it }
-          applyFilters()
-        }
-      }
-  }
+  private fun scheduleBackgroundMetadataEnrichment() = Unit
 
   /**
    * Minimum duration is a lower bound only. There is intentionally no upper bound: if the user
