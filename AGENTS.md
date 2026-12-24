@@ -109,10 +109,15 @@ Smart Updates extend — and must **never** weaken or replace — the full-APK G
   ```bash
   ./gradlew :app:connectedStandardDebugAndroidTest -PtargetAbi=x86_64
   ```
-  (Includes `SmartUpdateInstrumentationTest`, `FrameV075UiMotionTest`, and Room persistence/upgrade tests.)
+  (Includes `SmartUpdateInstrumentationTest`, `SmartUpdateReconstructionTest`, `FrameV075UiMotionTest`, and Room persistence/upgrade tests.)
+- Release tooling tests when touching `scripts/` (signs with a throwaway key; downloads the pinned HDiffPatch once, or set `FRAME_HDIFFPATCH_DIR`):
+  ```bash
+  python3 -m unittest discover -s scripts/tests
+  ```
+- New Room schema versions: add the migration to `FrameDatabase.MIGRATIONS` or `MPVRX_MIGRATIONS` (the app and the tests both use these lists) and commit the exported schema.
 
 ### Before Publishing Any Release
-- `Frame Android CI` (`verify` + `persistence` jobs) is green on the exact release commit.
+- `Frame Android CI` (`verify` plus both `persistence` jobs: "Android persistence tests" and "Android interface, player and updater tests") is green on the exact release commit.
 - Final APK passes `aapt2 dump badging` (`com.a67med.frame`, matching `versionCode`/`versionName`, `arm64-v8a`), `zipalign -c -P 16 4`, and `apksigner verify` with the official certificate (`35501291961d2000a3b38c8186afd7b760563ae076ded46041b58dff6a09c021`).
 - Every published `.hdiff` patch was reconstructed and SHA-256/`apksigner`-verified by `smart_update_release.py`.
 - `update-manifest.json.sig` passes verification against `UpdateManifestVerifier.OFFICIAL_PUBLIC_KEY_SPKI_B64`.

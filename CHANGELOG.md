@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased
+
+Changes on `main` since v1.1.0. They are not in a published release yet.
+
+### Library
+- Scrolling down now slides the top row away smoothly and leaves the filter chips under the status bar. Scrolling up brings it back. Short lists stay still, and the blank band above the list is gone.
+- The selected quick filter and the unmatched-only filter are remembered after Frame restarts, as sorting already was.
+
+### Settings
+- Settings are grouped into General, Library, Playback, Subtitles, Storage & backup and About. **Software updates** has its own row, and search covers the same list.
+- Backup, restore and reset now include Frame's theme, navigation, Home and Library choices and newer player and music options. API keys and folders are still left out of backups.
+- Restore recognizes Frame's own `frame_settings_*` backup files.
+- Removed a Vulkan import option that no longer did anything and two search results that led nowhere.
+
+### Smart Updates
+- The update sheet shows Download, Patch, Verify and Install as separate steps with real patching progress, and can be hidden while the work continues.
+- Losing the network no longer shows as a cancelled download, and low storage is reported instead of leaving the update waiting.
+- Cancelling now stops a download at once even when the server has stopped responding. Before, it waited for the network timeout.
+- Patches stored without compression are accepted.
+- A shortage of memory or storage while patching no longer marks a good patch as broken.
+- Releases are staged in an empty folder and checked again as a whole before upload. A patch is published only when it is at least 30% smaller than the full APK.
+
+### Player
+- After Android closes Frame in the background, the player reopens the episode you had reached instead of the first one in the queue.
+- Playback no longer resumes on the speaker after a call if headphones were unplugged or you paused during it.
+
+### Reliability
+- The app and its tests share one list of database migrations, and upgrades are tested with filled databases from earlier schema versions.
+- CI reports database and settings tests separately from interface, player and updater tests.
+
 ## 1.1.0
 
 Frame Mobile v1.1.0 introduces customizable Navigation Active Indicators, Hide Watched for completed movies, Quick Library Filters, Clear Filters, inline Library search, faster poster loading and offline caching, improved empty states, and a root-cause fix for Library sorting.

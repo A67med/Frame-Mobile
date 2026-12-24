@@ -9,7 +9,7 @@
 Frame turns the folders you choose into a personal media library, with a libmpv video player,<br>
 a full music player and signed, verified updates.
 
-[![Release v1.0.0](https://img.shields.io/badge/release-v1.0.0-f3ae69?style=flat-square)][release]
+[![Release v1.1.0](https://img.shields.io/badge/release-v1.1.0-f3ae69?style=flat-square)][release]
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3a4a55?style=flat-square)](#install)
 [![ARM64](https://img.shields.io/badge/ABI-arm64--v8a-3a4a55?style=flat-square)](#install)
 [![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-3a4a55?style=flat-square)](LICENSE)
@@ -87,8 +87,8 @@ Frame updates itself from this repository's GitHub releases. Open **Settings →
 | | Full APK | Smart Update |
 | --- | --- | --- |
 | What downloads | The complete signed APK | A small patch for your exact installed APK |
-| v1.0.0 size | 33.9 MB | 6.4 – 7.6 MB, depending on your version |
-| Works from | Any earlier version | For v1.0.0: v0.7.7, v0.8.0, v0.8.1, v0.8.5 and v0.9.1 |
+| v1.1.0 size | 33.9 MB | 6.4 – 7.3 MB, depending on your version |
+| Works from | Any earlier version | For v1.1.0: v0.8.0, v0.8.1, v0.8.5, v0.9.1 and v1.0.0 |
 
 **When Frame offers a Smart Update.** Frame reads a release manifest and checks its signature against Frame's pinned release key. A patch is offered only when it was built for your exact installed APK — the same SHA-256 digest, size, version code, CPU architecture and build variant — and when it saves at least 30% compared with the full download. Frame also checks that there is enough free space before it starts.
 
@@ -131,7 +131,7 @@ Those requests go directly from your device to that service and follow its own p
 
 **Requirements:** Android 8.0 (API 26) or later on a 64-bit ARM device (`arm64-v8a`). That covers nearly every Android phone and tablet from the last several years. x86 and 32-bit ARM builds are not published.
 
-1. Download **[`Frame-v1.0.0-arm64-v8a.apk`][apk]** (33.9 MB) from the [v1.0.0 release][release].
+1. Download **[`Frame-v1.1.0-arm64-v8a.apk`][apk]** (33.9 MB) from the [v1.1.0 release][release].
 2. Open the file. If Android asks, allow your browser or file manager to install unknown apps, then tap **Install**.
 3. Open Frame and choose **Skip setup** or **Continue**. Add a video folder under **Settings → Library → Video source folders**, and a music folder under **Settings → Music**.
 4. Optional: add API keys under **Settings → Integrations**. Local playback works without any.
@@ -236,5 +236,5 @@ Frame is a modified version of [mpvRx](https://github.com/Riteshp2001/mpvRx) by 
 
 Contributions are welcome. Please open an issue before large changes, and follow the [Code of Conduct](CODE_OF_CONDUCT.md). By contributing you agree that your work is licensed under AGPL-3.0-or-later.
 
-[release]: https://github.com/A67med/Frame-Mobile/releases/tag/v1.0.0
-[apk]: https://github.com/A67med/Frame-Mobile/releases/download/v1.0.0/Frame-v1.0.0-arm64-v8a.apk
+[release]: https://github.com/A67med/Frame-Mobile/releases/tag/v1.1.0
+[apk]: https://github.com/A67med/Frame-Mobile/releases/download/v1.1.0/Frame-v1.1.0-arm64-v8a.apk
