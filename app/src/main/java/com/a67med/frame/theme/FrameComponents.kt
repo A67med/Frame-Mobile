@@ -462,6 +462,36 @@ fun FrameSlider(
   )
 }
 
+/** Two ends of one range, such as the years to show. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun FrameRangeSlider(
+  value: ClosedFloatingPointRange<Float>,
+  onValueChange: (ClosedFloatingPointRange<Float>) -> Unit,
+  valueRange: ClosedFloatingPointRange<Float>,
+  modifier: Modifier = Modifier,
+  steps: Int = 0,
+  onValueChangeFinished: (() -> Unit)? = null,
+) {
+  val colors = FrameTheme.colors
+  androidx.compose.material3.RangeSlider(
+    value = value,
+    onValueChange = onValueChange,
+    modifier = modifier,
+    valueRange = valueRange,
+    steps = steps,
+    onValueChangeFinished = onValueChangeFinished,
+    colors =
+      SliderDefaults.colors(
+        thumbColor = colors.progressActive,
+        activeTrackColor = colors.progressActive,
+        inactiveTrackColor = colors.progressTrack,
+        activeTickColor = Color.Transparent,
+        inactiveTickColor = Color.Transparent,
+      ),
+  )
+}
+
 @Composable
 fun <T> FrameSegmentedControl(
   options: List<Pair<T, String>>,

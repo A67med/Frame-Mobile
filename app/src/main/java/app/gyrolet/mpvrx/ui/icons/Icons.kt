@@ -15,9 +15,11 @@ import com.composables.icons.lucide.AlignLeft
 import com.composables.icons.lucide.AlignRight
 import com.composables.icons.lucide.AlignVerticalJustifyCenter
 import com.composables.icons.lucide.Aperture
+import com.composables.icons.lucide.ArrowDown
 import com.composables.icons.lucide.ArrowDownAZ
 import com.composables.icons.lucide.ArrowLeft
 import com.composables.icons.lucide.ArrowRight
+import com.composables.icons.lucide.ArrowUp
 import com.composables.icons.lucide.ArrowUpDown
 import com.composables.icons.lucide.AudioLines
 import com.composables.icons.lucide.AudioWaveform
@@ -33,6 +35,7 @@ import com.composables.icons.lucide.Calendar
 import com.composables.icons.lucide.Camera
 import com.composables.icons.lucide.Captions
 import com.composables.icons.lucide.Cast
+import com.composables.icons.lucide.ChartColumn
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.ChevronLeft
@@ -42,6 +45,7 @@ import com.composables.icons.lucide.CircleAlert
 import com.composables.icons.lucide.CircleCheck
 import com.composables.icons.lucide.CircleHelp
 import com.composables.icons.lucide.CircleMinus
+import com.composables.icons.lucide.CirclePlay
 import com.composables.icons.lucide.CirclePlus
 import com.composables.icons.lucide.CircleUser
 import com.composables.icons.lucide.CircleX
@@ -49,6 +53,7 @@ import com.composables.icons.lucide.Clapperboard
 import com.composables.icons.lucide.Clipboard
 import com.composables.icons.lucide.Clock
 import com.composables.icons.lucide.CloudDownload
+import com.composables.icons.lucide.CloudOff
 import com.composables.icons.lucide.Code
 import com.composables.icons.lucide.Compass
 import com.composables.icons.lucide.Contrast
@@ -56,18 +61,23 @@ import com.composables.icons.lucide.Copy
 import com.composables.icons.lucide.Cpu
 import com.composables.icons.lucide.Crop
 import com.composables.icons.lucide.Crown
+import com.composables.icons.lucide.Dices
+import com.composables.icons.lucide.DiscAlbum
 import com.composables.icons.lucide.DollarSign
 import com.composables.icons.lucide.Download
 import com.composables.icons.lucide.Droplet
 import com.composables.icons.lucide.Droplets
+import com.composables.icons.lucide.Ear
 import com.composables.icons.lucide.EllipsisVertical
 import com.composables.icons.lucide.Eye
 import com.composables.icons.lucide.EyeOff
 import com.composables.icons.lucide.FastForward
 import com.composables.icons.lucide.FileDown
 import com.composables.icons.lucide.FilePlus
+import com.composables.icons.lucide.FileQuestion
 import com.composables.icons.lucide.FileText
 import com.composables.icons.lucide.FileUp
+import com.composables.icons.lucide.Files
 import com.composables.icons.lucide.Film
 import com.composables.icons.lucide.Fingerprint
 import com.composables.icons.lucide.FlipHorizontal
@@ -76,17 +86,21 @@ import com.composables.icons.lucide.FolderArchive
 import com.composables.icons.lucide.FolderInput
 import com.composables.icons.lucide.FolderOpen
 import com.composables.icons.lucide.FolderPlus
+import com.composables.icons.lucide.FolderSearch
 import com.composables.icons.lucide.FolderUp
 import com.composables.icons.lucide.FolderX
+import com.composables.icons.lucide.GalleryVerticalEnd
 import com.composables.icons.lucide.Gauge
 import com.composables.icons.lucide.GitFork
 import com.composables.icons.lucide.Globe
 import com.composables.icons.lucide.GripHorizontal
+import com.composables.icons.lucide.GripVertical
 import com.composables.icons.lucide.Hand
 import com.composables.icons.lucide.HardDrive
 import com.composables.icons.lucide.Headphones
 import com.composables.icons.lucide.Heart
 import com.composables.icons.lucide.History
+import com.composables.icons.lucide.Hourglass
 import com.composables.icons.lucide.House
 import com.composables.icons.lucide.Image
 import com.composables.icons.lucide.Info
@@ -98,8 +112,12 @@ import com.composables.icons.lucide.LayoutDashboard
 import com.composables.icons.lucide.LayoutGrid
 import com.composables.icons.lucide.LayoutList
 import com.composables.icons.lucide.Link2
+import com.composables.icons.lucide.ListChecks
+import com.composables.icons.lucide.ListEnd
+import com.composables.icons.lucide.ListFilter
 import com.composables.icons.lucide.ListMusic
 import com.composables.icons.lucide.ListPlus
+import com.composables.icons.lucide.ListStart
 import com.composables.icons.lucide.ListVideo
 import com.composables.icons.lucide.Lock
 import com.composables.icons.lucide.LockOpen
@@ -109,6 +127,7 @@ import com.composables.icons.lucide.Maximize
 import com.composables.icons.lucide.Maximize2
 import com.composables.icons.lucide.MemoryStick
 import com.composables.icons.lucide.Mic
+import com.composables.icons.lucide.MicVocal
 import com.composables.icons.lucide.Minus
 import com.composables.icons.lucide.MonitorPlay
 import com.composables.icons.lucide.Moon
@@ -116,6 +135,7 @@ import com.composables.icons.lucide.Move
 import com.composables.icons.lucide.Music
 import com.composables.icons.lucide.Network
 import com.composables.icons.lucide.Palette
+import com.composables.icons.lucide.PanelsTopLeft
 import com.composables.icons.lucide.Pause
 import com.composables.icons.lucide.Pencil
 import com.composables.icons.lucide.PencilOff
@@ -133,6 +153,7 @@ import com.composables.icons.lucide.RotateCw
 import com.composables.icons.lucide.Scan
 import com.composables.icons.lucide.Scissors
 import com.composables.icons.lucide.Search
+import com.composables.icons.lucide.SearchX
 import com.composables.icons.lucide.Settings
 import com.composables.icons.lucide.Share2
 import com.composables.icons.lucide.Shield
@@ -149,6 +170,7 @@ import com.composables.icons.lucide.Star
 import com.composables.icons.lucide.Sun
 import com.composables.icons.lucide.SunDim
 import com.composables.icons.lucide.SunMedium
+import com.composables.icons.lucide.Tag
 import com.composables.icons.lucide.Thermometer
 import com.composables.icons.lucide.Timer
 import com.composables.icons.lucide.Trash2
@@ -158,8 +180,10 @@ import com.composables.icons.lucide.Tv
 import com.composables.icons.lucide.Type
 import com.composables.icons.lucide.Undo2
 import com.composables.icons.lucide.Unlink2
+import com.composables.icons.lucide.Unplug
 import com.composables.icons.lucide.Usb
 import com.composables.icons.lucide.User
+import com.composables.icons.lucide.Users
 import com.composables.icons.lucide.Video
 import com.composables.icons.lucide.Volume
 import com.composables.icons.lucide.Volume1
@@ -391,6 +415,31 @@ object Icons {
     val Fps24 by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Film) }
     val Fps30 by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Film) }
     val Fps60 by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Zap) }
+    val Layers by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Layers) }
+    val FilterList by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.ListFilter) }
+    val Insights by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.ChartColumn) }
+    val Files by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Files) }
+    val FileMissing by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.FileQuestion) }
+    val Album by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.DiscAlbum) }
+    val Artist by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.MicVocal) }
+    val Collections by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.GalleryVerticalEnd) }
+    val Checklist by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.ListChecks) }
+    val ArrowUp by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.ArrowUp) }
+    val ArrowDown by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.ArrowDown) }
+    val Dice by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Dices) }
+    val CloudOff by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.CloudOff) }
+    val SearchOff by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.SearchX) }
+    val Reorder by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.GripVertical) }
+    val LayoutEdit by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.PanelsTopLeft) }
+    val Label by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Tag) }
+    val HearingImpaired by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Ear) }
+    val Disconnected by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Unplug) }
+    val PlayCircle by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.CirclePlay) }
+    val PlayNext by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.ListStart) }
+    val PlayLast by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.ListEnd) }
+    val People by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Users) }
+    val FolderSearch by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.FolderSearch) }
+    val Hourglass by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Hourglass) }
   }
 
   object Alternatives {

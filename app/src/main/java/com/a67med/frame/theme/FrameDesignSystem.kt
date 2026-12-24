@@ -108,7 +108,7 @@ object FrameBlackTokens {
   val SurfaceElevated = Color(0xFF2C2C2C)
   val TextPrimary = Color(0xFFFFFFFF)
   val TextSecondary = Color(0xFF929292)
-  val TextTertiary = Color(0xFF6B6B6B)
+  val TextTertiary = Color(0xFF808080)
   val BorderSubtle = Color(0xFF262626)
   val Divider = Color(0xFF1C1C1C)
   val Error = Color(0xFFFF5C5C)
