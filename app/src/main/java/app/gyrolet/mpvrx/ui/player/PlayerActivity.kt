@@ -617,7 +617,6 @@ class PlayerActivity :
 
           AudioManager.AUDIOFOCUS_GAIN -> {
             if (audioFocusRequestActive) {
-              audioFocusRequestActive = true
               holdsAudioFocus = true
               restoreDuckedAudioVolume()
               val shouldResume = resumeOnAudioFocusGain || playbackDelayedForAudioFocus
@@ -793,6 +792,8 @@ class PlayerActivity :
 
     val preparedPlaybackQueue =
       playlist.isEmpty() && restorePreparedPlaybackQueue(intent)
+
+    reopenSavedItemIfQueueIsGone()
 
     var restoredSavedPlaylistItem = false
     if (playlist.isNotEmpty()) {
@@ -8264,6 +8265,42 @@ class PlayerActivity :
     } else {
       null
     }
+  }
+
+  /** Points the launch at the item that was playing when only its saved identity survived. */
+  private fun reopenSavedItemIfQueueIsGone() {
+    val saved = pendingSavedPlaylistSelection ?: return
+    val launchUri = extractUriFromIntent(intent)?.toString()
+    val savedUri =
+      PlayerLifecyclePolicy.savedItemToReopen(
+        launchUri = launchUri,
+        savedUri = saved.originalUri,
+        hasQueue = playlist.isNotEmpty(),
+        hasPlaylistId = playlistId != null,
+        canReattach = hasValidSavedPlaybackSession(),
+        launchIsPlaylistFile =
+          M3uPlaybackPolicy.looksLikeM3uForPlayback(launchUri.orEmpty(), null, getFileName(intent), intent.type),
+      ) ?: return
+
+    intent.action = Intent.ACTION_VIEW
+    intent.setDataAndType(Uri.parse(savedUri), intent.type)
+    // Everything that described the first item would mislabel this one.
+    listOf(
+      "uri", "local_media_path", "title", "filename", "media_title", "position", "playlist_index", "playlistIndex",
+      "network_file_path", "network_connection_id", "introdb_season", "introdb_episode",
+      "subs", "subs.enable", "subs.name", "subs.titles", "subs.filename", "subs.langs", "subs.languages",
+      Intent.EXTRA_STREAM, MediaUtils.EXTRA_MEDIA_TITLE, MediaUtils.EXTRA_MEDIA_POSTER_URL,
+      EXTRA_VIDEO_WIDTH, EXTRA_VIDEO_HEIGHT, EXTRA_VIDEO_ROTATION,
+      EXTRA_PREPARED_PLAYBACK_QUEUE, EXTRA_PREPARED_PLAYBACK_TOKEN,
+    ).forEach(intent::removeExtra)
+    if (saved.stableId != null) {
+      intent.putExtra("media_identifier", saved.stableId)
+    } else {
+      intent.removeExtra("media_identifier")
+    }
+    playlistIndex = 0
+    pendingSavedPlaylistSelection = null
+    Log.d(TAG, "Reopening the item saved before the app was ended")
   }
 
   /** Resolves by identity first, with the saved numeric cursor as the final compatibility fallback. */

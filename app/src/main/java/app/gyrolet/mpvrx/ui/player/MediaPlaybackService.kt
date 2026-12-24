@@ -463,6 +463,8 @@ class MediaPlaybackService :
         if (canHandleDetachedTransport() &&
           intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY
         ) {
+          // Unplugged during a call: playback must not come back on the speaker when the call ends.
+          resumeAfterFocusGain = false
           PlaybackSession.setPropertyBoolean("pause", true)
         }
       }
@@ -1045,6 +1047,8 @@ class MediaPlaybackService :
       SingleActionGesture.PlayPause -> {
         if (shouldPlay && !PlaybackSession.state.value.surfaceAttached && !takeAudioOwnership(reclaim = true)) return
         if (!shouldPlay && notificationIsAudio) com.a67med.frame.music.MusicPlaybackCoordinator.clearSuspendedSession()
+        // A pause by the user outlasts the call or sound that interrupted playback.
+        if (!shouldPlay) resumeAfterFocusGain = false
         PlaybackSession.setPropertyBoolean("pause", !shouldPlay)
         refreshTransportControls()
       }

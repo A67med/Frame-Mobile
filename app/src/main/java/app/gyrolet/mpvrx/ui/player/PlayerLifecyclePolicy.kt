@@ -106,6 +106,24 @@ internal object PlayerLifecyclePolicy {
     }
   }
 
+  /**
+   * The item to reopen after Android ended the app in the background, or null to keep the launch.
+   *
+   * An in-app queue lives in memory only. Once it is gone the launch intent still names the item the
+   * viewer started with, not the one they had reached.
+   */
+  fun savedItemToReopen(
+    launchUri: String?,
+    savedUri: String?,
+    hasQueue: Boolean,
+    hasPlaylistId: Boolean,
+    canReattach: Boolean,
+    launchIsPlaylistFile: Boolean,
+  ): String? =
+    savedUri?.takeIf {
+      it.isNotBlank() && it != launchUri && !hasQueue && !hasPlaylistId && !canReattach && !launchIsPlaylistFile
+    }
+
   /** Auto-PiP owns Home/Back navigation whenever a playable video can enter it. */
   fun shouldEnterPipOnNavigation(
     autoPipEnabled: Boolean,
