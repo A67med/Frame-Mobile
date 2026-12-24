@@ -4,7 +4,6 @@ package com.a67med.frame.library
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
-import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
@@ -18,7 +17,6 @@ import com.a67med.frame.data.*
 import com.a67med.frame.theme.*
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import org.json.JSONObject
 import org.junit.*
 import org.junit.Assert.*
 import org.koin.core.context.GlobalContext
@@ -154,30 +152,14 @@ class PlaybackHistoryTest {
 
   @Test fun versionFourUpgradeKeepsProgressAndFolderRecords() = runBlocking {
     val name = "history-v4-" + System.nanoTime() + ".db"
-    val schema = JSONObject(instrument.context.assets.open("com.a67med.frame.data.FrameDatabase/4.json").bufferedReader().use { it.readText() }).getJSONObject("database")
     try {
-      SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(name), null).use { old ->
-        val entities = schema.getJSONArray("entities")
-        for (i in 0 until entities.length()) {
-          val entity = entities.getJSONObject(i)
-          val table = entity.getString("tableName")
-          fun sql(template: String) = old.execSQL(template.replace("$" + "{TABLE_NAME}", table))
-          sql(entity.getString("createSql"))
-          val indexes = entity.optJSONArray("indices") ?: continue
-          for (j in 0 until indexes.length()) sql(indexes.getJSONObject(j).getString("createSql"))
-        }
+      SchemaFixture.frame(4).create(context.getDatabasePath(name)).use { old ->
         old.execSQL("INSERT INTO frame_library_folders VALUES (1,'content://kept','Kept',1,2,1,1,1)")
         old.execSQL("INSERT INTO frame_watch_progress VALUES ('direct:key','file:///demo',NULL,NULL,'MOVIE','Film','',NULL,NULL,NULL,NULL,12500,30000,0,1)")
-        old.version = 4
       }
       val migrated =
         Room.databaseBuilder(context, FrameDatabase::class.java, name)
-          .addMigrations(
-            FrameDatabase.MIGRATION_4_5,
-            FrameDatabase.MIGRATION_5_6,
-            FrameDatabase.MIGRATION_6_7,
-            FrameDatabase.MIGRATION_7_8,
-          )
+          .addMigrations(*FrameDatabase.MIGRATIONS)
           .build()
       try {
         assertEquals(12500L, migrated.watchHistoryDao().getProgress("direct:key")!!.positionMs)

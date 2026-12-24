@@ -116,10 +116,14 @@ abstract class FrameDatabase : RoomDatabase() {
         }
       }
 
+    /** The upgrade path the app ships. Tests use this list too, so a forgotten step fails there. */
+    internal val MIGRATIONS =
+      arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+
     fun create(context: Context): FrameDatabase =
       Room
         .databaseBuilder(context.applicationContext, FrameDatabase::class.java, DB_NAME)
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+        .addMigrations(*MIGRATIONS)
         .build()
   }
 }

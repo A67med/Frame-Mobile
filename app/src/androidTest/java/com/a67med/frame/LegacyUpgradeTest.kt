@@ -3,17 +3,16 @@ package com.a67med.frame
 
 import android.content.Context
 import android.content.ContextWrapper
-import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import app.gyrolet.mpvrx.database.MpvRxDatabase
 import app.gyrolet.mpvrx.database.repository.SecureFolderRepository
-import app.gyrolet.mpvrx.di.MIGRATION_34_35
+import app.gyrolet.mpvrx.di.MPVRX_MIGRATIONS
 import com.a67med.frame.data.FrameDatabase
+import com.a67med.frame.data.SchemaFixture
 import java.io.File
 import kotlinx.coroutines.runBlocking
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -24,24 +23,13 @@ class LegacyUpgradeTest {
 
   @Test fun retiredServerCredentialsAreClearedAndLocalPlaylistsSurvive() = runBlocking {
     val name = "frame-upgrade-" + System.nanoTime()
-    val path = "app.gyrolet.mpvrx.database.MpvRxDatabase/34.json"
     try {
-      val schema = instrument.context.assets.open(path).bufferedReader().use { JSONObject(it.readText()) }
-      SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(name), null).use { db ->
-        val entities = schema.getJSONObject("database").getJSONArray("entities")
-        for (i in 0 until entities.length()) {
-          val entity = entities.getJSONObject(i)
-          fun create(sql: String) = db.execSQL(sql.replace("$" + "{TABLE_NAME}", entity.getString("tableName")))
-          create(entity.getString("createSql"))
-          val indices = entity.optJSONArray("indices") ?: continue
-          for (j in 0 until indices.length()) create(indices.getJSONObject(j).getString("createSql"))
-        }
+      SchemaFixture.mpvRx(34).create(context.getDatabasePath(name)).use { db ->
         db.execSQL("INSERT INTO jellyfin_servers VALUES (1,'fixture','https://example.invalid','1','fixture','test',0)")
         db.execSQL("INSERT INTO PlaylistEntity (name,createdAt,updatedAt,isM3uPlaylist,isAudio,isXtreamPlaylist) VALUES ('Local',1,1,0,0,0)")
         db.execSQL("INSERT INTO PlaylistEntity (name,createdAt,updatedAt,isM3uPlaylist,isAudio,isXtreamPlaylist,xtreamUsername,xtreamEncryptedPassword) VALUES ('Legacy',1,1,1,0,1,'fixture','test')")
-        db.version = 34
       }
-      val room = Room.databaseBuilder(context, MpvRxDatabase::class.java, name).addMigrations(MIGRATION_34_35).build()
+      val room = Room.databaseBuilder(context, MpvRxDatabase::class.java, name).addMigrations(*MPVRX_MIGRATIONS).build()
       try {
         val db = room.openHelper.writableDatabase
         fun count(sql: String) = db.query(sql).use { cursor -> check(cursor.moveToFirst()); cursor.getInt(0) }
@@ -86,18 +74,8 @@ class LegacyUpgradeTest {
 
   @Test fun frameDatabaseV7UpgradesToV8PreservingWatchProgressAndAddingIndex() = runBlocking {
     val name = "frame-cinema-upgrade-" + System.nanoTime()
-    val path = "com.a67med.frame.data.FrameDatabase/7.json"
     try {
-      val schema = instrument.context.assets.open(path).bufferedReader().use { JSONObject(it.readText()) }
-      SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(name), null).use { db ->
-        val entities = schema.getJSONObject("database").getJSONArray("entities")
-        for (i in 0 until entities.length()) {
-          val entity = entities.getJSONObject(i)
-          fun create(sql: String) = db.execSQL(sql.replace("$" + "{TABLE_NAME}", entity.getString("tableName")))
-          create(entity.getString("createSql"))
-          val indices = entity.optJSONArray("indices") ?: continue
-          for (j in 0 until indices.length()) create(indices.getJSONObject(j).getString("createSql"))
-        }
+      SchemaFixture.frame(7).create(context.getDatabasePath(name)).use { db ->
         db.execSQL(
           """
           INSERT INTO frame_watch_progress
@@ -107,11 +85,10 @@ class LegacyUpgradeTest {
                   NULL, NULL, 120000, 9000000, 0, 1700000000000, 'id:42')
           """.trimIndent(),
         )
-        db.version = 7
       }
       val room =
         Room.databaseBuilder(context, FrameDatabase::class.java, name)
-          .addMigrations(FrameDatabase.MIGRATION_7_8)
+          .addMigrations(*FrameDatabase.MIGRATIONS)
           .build()
       try {
         val row = room.watchHistoryDao().getProgressByDocumentUri("content://tree/video.mkv")
