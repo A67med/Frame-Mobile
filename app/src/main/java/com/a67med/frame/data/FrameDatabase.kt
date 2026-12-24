@@ -21,8 +21,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     WatchProgressEntity::class,
     RadarCacheEntity::class,
     PendingPlaybackReset::class,
+    CinemaCollectionEntity::class,
+    CinemaCollectionItemEntity::class,
   ],
-  version = 8,
+  version = 9,
   exportSchema = true,
 )
 abstract class FrameDatabase : RoomDatabase() {
@@ -31,6 +33,8 @@ abstract class FrameDatabase : RoomDatabase() {
   abstract fun watchHistoryDao(): WatchHistoryDao
 
   abstract fun radarCacheDao(): RadarCacheDao
+
+  abstract fun cinemaCollectionDao(): CinemaCollectionDao
 
   companion object {
     const val DB_NAME = "frame_cinema.db"
@@ -116,9 +120,61 @@ abstract class FrameDatabase : RoomDatabase() {
         }
       }
 
+    /**
+     * Adds franchises, preferred versions and the difference between a missing file, a folder Android
+     * no longer lets Frame read and storage that is not there. Nothing existing is rewritten.
+     */
+    internal val MIGRATION_8_9 =
+      object : Migration(8, 9) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL("ALTER TABLE frame_library_folders ADD COLUMN accessState TEXT NOT NULL DEFAULT 'AVAILABLE'")
+          db.execSQL("UPDATE frame_library_folders SET accessState = 'UNREACHABLE' WHERE isAvailable = 0")
+          db.execSQL("ALTER TABLE frame_library_media ADD COLUMN collectionTmdbId INTEGER")
+          db.execSQL("ALTER TABLE frame_library_media ADD COLUMN collectionName TEXT")
+          db.execSQL("ALTER TABLE frame_library_media ADD COLUMN collectionCheckedAt INTEGER NOT NULL DEFAULT 0")
+          db.execSQL("ALTER TABLE frame_library_media ADD COLUMN preferredVersion INTEGER NOT NULL DEFAULT 0")
+          db.execSQL("ALTER TABLE frame_library_media ADD COLUMN missingSince INTEGER")
+          db.execSQL("UPDATE frame_library_media SET missingSince = updatedAt WHERE available = 0")
+          db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS frame_cinema_collections (
+              id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, tmdbCollectionId INTEGER, name TEXT NOT NULL,
+              overview TEXT NOT NULL DEFAULT '', posterPath TEXT, backdropPath TEXT,
+              partsJson TEXT NOT NULL DEFAULT '[]', sortMode TEXT NOT NULL DEFAULT 'RELEASE',
+              hidden INTEGER NOT NULL DEFAULT 0, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL,
+              fetchedAt INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent(),
+          )
+          db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS index_frame_cinema_collections_tmdbCollectionId " +
+              "ON frame_cinema_collections(tmdbCollectionId)",
+          )
+          db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS frame_cinema_collection_items (
+              collectionId INTEGER NOT NULL, itemKey TEXT NOT NULL, position INTEGER NOT NULL,
+              excluded INTEGER NOT NULL DEFAULT 0, addedAt INTEGER NOT NULL,
+              PRIMARY KEY(collectionId, itemKey),
+              FOREIGN KEY(collectionId) REFERENCES frame_cinema_collections(id) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent(),
+          )
+        }
+      }
+
     /** The upgrade path the app ships. Tests use this list too, so a forgotten step fails there. */
     internal val MIGRATIONS =
-      arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+      arrayOf(
+        MIGRATION_1_2,
+        MIGRATION_2_3,
+        MIGRATION_3_4,
+        MIGRATION_4_5,
+        MIGRATION_5_6,
+        MIGRATION_6_7,
+        MIGRATION_7_8,
+        MIGRATION_8_9,
+      )
 
     fun create(context: Context): FrameDatabase =
       Room

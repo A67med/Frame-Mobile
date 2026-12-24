@@ -20,6 +20,7 @@ class SchemaHistoryTest {
     6 to "fcaadc0b00fc27b86448e84e3240bb63",
     7 to "e1e7b63a1d843e6f6da406b4df1b6e4d",
     8 to "b10c7cf50961c0a98f3a52340d4e6451",
+    9 to "abfb14d474a2e19fecc3071668da40f1",
   )
 
   private val shippedPlayer = mapOf(

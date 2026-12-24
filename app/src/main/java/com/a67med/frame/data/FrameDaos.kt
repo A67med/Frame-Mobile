@@ -25,6 +25,9 @@ interface LibraryDao {
   @Query("SELECT * FROM frame_library_folders ORDER BY addedAt ASC")
   suspend fun getFolders(): List<LibraryFolderEntity>
 
+  @Query("SELECT * FROM frame_library_folders ORDER BY addedAt ASC")
+  fun observeAllFolders(): Flow<List<LibraryFolderEntity>>
+
   @Insert(onConflict = OnConflictStrategy.IGNORE)
   suspend fun insertFolder(folder: LibraryFolderEntity): Long
 
@@ -72,8 +75,45 @@ interface LibraryDao {
   @Query("UPDATE OR IGNORE frame_watch_progress SET mediaKey = :newKey WHERE mediaKey = :oldKey")
   suspend fun moveUriKey(oldKey: String, newKey: String)
 
-  @Query("UPDATE frame_library_media SET available = 0, updatedAt = :now WHERE id IN (:ids)")
+  @Query(
+    "UPDATE frame_library_media SET available = 0, missingSince = COALESCE(missingSince, :now), updatedAt = :now " +
+      "WHERE id IN (:ids)",
+  )
   suspend fun markMissing(ids: List<Long>, now: Long = System.currentTimeMillis())
+
+  /** Files a completed scan no longer found, in folders Frame can still read. */
+  @Query(
+    "SELECT * FROM frame_library_media WHERE available = 0 AND hidden = 0 AND missingSince IS NOT NULL " +
+      "AND folderId IN (SELECT id FROM frame_library_folders WHERE enabled = 1 AND isAvailable = 1) " +
+      "ORDER BY missingSince DESC, title ASC",
+  )
+  fun observeMissingMedia(): Flow<List<LibraryMediaEntity>>
+
+  @Query("DELETE FROM frame_library_media WHERE id IN (:ids) AND available = 0")
+  suspend fun forgetMissing(ids: List<Long>)
+
+  @Query(
+    "SELECT * FROM frame_library_media WHERE " + ACTIVE_MEDIA +
+      " AND mediaKind = 'MOVIE' AND tmdbId IS NOT NULL AND collectionCheckedAt = 0 ORDER BY addedAt DESC LIMIT :limit",
+  )
+  suspend fun moviesWithoutCollectionLookup(limit: Int): List<LibraryMediaEntity>
+
+  @Query(
+    "UPDATE frame_library_media SET collectionTmdbId = :collectionId, collectionName = :name, " +
+      "collectionCheckedAt = :now WHERE tmdbId = :tmdbId AND mediaKind = 'MOVIE'",
+  )
+  suspend fun setMovieCollection(
+    tmdbId: Int,
+    collectionId: Int?,
+    name: String?,
+    now: Long = System.currentTimeMillis(),
+  )
+
+  @Query("UPDATE frame_library_media SET preferredVersion = (id = :preferredId) WHERE id IN (:versionIds)")
+  suspend fun setPreferredVersion(
+    preferredId: Long,
+    versionIds: List<Long>,
+  )
 
   @Transaction
   suspend fun removeIndexedMovie(id: Long, folder: LibraryFolderEntity?) {
@@ -83,6 +123,12 @@ interface LibraryDao {
 
   @Update
   suspend fun updateMedia(item: LibraryMediaEntity)
+
+  @Query("UPDATE frame_library_media SET popularity = :popularity WHERE id = :id")
+  suspend fun setPopularity(
+    id: Long,
+    popularity: Double,
+  )
 
   @Query("UPDATE frame_library_media SET available = :available, updatedAt = :now WHERE id = :id")
   suspend fun setMediaAvailable(
@@ -195,6 +241,54 @@ interface WatchHistoryDao {
 
   @Query("DELETE FROM frame_watch_progress")
   suspend fun clearHistory()
+}
+
+@Dao
+interface CinemaCollectionDao {
+  @Query("SELECT * FROM frame_cinema_collections ORDER BY name COLLATE NOCASE ASC")
+  fun observeCollections(): Flow<List<CinemaCollectionEntity>>
+
+  @Query("SELECT * FROM frame_cinema_collection_items ORDER BY collectionId ASC, position ASC, addedAt ASC")
+  fun observeItems(): Flow<List<CinemaCollectionItemEntity>>
+
+  @Query("SELECT * FROM frame_cinema_collections WHERE id = :id LIMIT 1")
+  suspend fun getCollection(id: Long): CinemaCollectionEntity?
+
+  @Query("SELECT * FROM frame_cinema_collections WHERE tmdbCollectionId = :tmdbId LIMIT 1")
+  suspend fun getByTmdbId(tmdbId: Int): CinemaCollectionEntity?
+
+  @Insert(onConflict = OnConflictStrategy.ABORT)
+  suspend fun insertCollection(collection: CinemaCollectionEntity): Long
+
+  @Update
+  suspend fun updateCollection(collection: CinemaCollectionEntity)
+
+  @Query("DELETE FROM frame_cinema_collections WHERE id = :id")
+  suspend fun deleteCollection(id: Long)
+
+  @Query("SELECT * FROM frame_cinema_collection_items WHERE collectionId = :collectionId ORDER BY position ASC, addedAt ASC")
+  suspend fun getItems(collectionId: Long): List<CinemaCollectionItemEntity>
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun upsertItems(items: List<CinemaCollectionItemEntity>)
+
+  @Query("DELETE FROM frame_cinema_collection_items WHERE collectionId = :collectionId AND itemKey = :itemKey")
+  suspend fun deleteItem(
+    collectionId: Long,
+    itemKey: String,
+  )
+
+  @Query("DELETE FROM frame_cinema_collection_items WHERE collectionId = :collectionId")
+  suspend fun deleteItems(collectionId: Long)
+
+  @Transaction
+  suspend fun replaceItems(
+    collectionId: Long,
+    items: List<CinemaCollectionItemEntity>,
+  ) {
+    deleteItems(collectionId)
+    upsertItems(items)
+  }
 }
 
 @Dao

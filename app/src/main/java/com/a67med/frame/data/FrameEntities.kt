@@ -25,7 +25,34 @@ data class LibraryFolderEntity(
   val isAvailable: Boolean = true,
   val mediaCount: Int = 0,
   @ColumnInfo(defaultValue = "1") val enabled: Boolean = true,
-)
+  @ColumnInfo(defaultValue = "'AVAILABLE'") val accessState: String = FolderAccess.AVAILABLE.name,
+) {
+  val access: FolderAccess get() = FolderAccess.fromStored(accessState, isAvailable)
+}
+
+/** Why a source folder can or cannot be read. The two failures need different help from the user. */
+enum class FolderAccess {
+  AVAILABLE,
+
+  /** Android no longer grants Frame access, so the user has to select the folder again. */
+  PERMISSION_LOST,
+
+  /** Access is still granted, but the storage did not answer: an unplugged drive or a deleted folder. */
+  UNREACHABLE,
+  ;
+
+  companion object {
+    fun fromStored(
+      value: String,
+      isAvailable: Boolean,
+    ): FolderAccess =
+      if (isAvailable) {
+        AVAILABLE
+      } else {
+        entries.firstOrNull { it.name == value && it != AVAILABLE } ?: UNREACHABLE
+      }
+  }
+}
 
 enum class LocalMediaKind {
   MOVIE,
@@ -84,6 +111,15 @@ data class LibraryMediaEntity(
   val matchedManually: Boolean = false,
   val addedAt: Long = System.currentTimeMillis(),
   val updatedAt: Long = System.currentTimeMillis(),
+  /** The TMDB franchise this movie belongs to. Null when it has none or was not looked up yet. */
+  val collectionTmdbId: Int? = null,
+  val collectionName: String? = null,
+  /** When TMDB was last asked for the franchise; 0 means never. */
+  @ColumnInfo(defaultValue = "0") val collectionCheckedAt: Long = 0L,
+  /** The copy to play when several files hold the same title. */
+  @ColumnInfo(defaultValue = "0") val preferredVersion: Boolean = false,
+  /** When a scan first failed to find the file. Null while the file is present. */
+  val missingSince: Long? = null,
 )
 
 @Entity(tableName = "frame_series")
@@ -136,3 +172,64 @@ data class RadarCacheEntity(
 
 @Entity(tableName = "frame_pending_playback_reset")
 data class PendingPlaybackReset(@PrimaryKey val identity: String)
+
+/**
+ * A group of movies: a TMDB franchise when [tmdbCollectionId] is set, otherwise one the user made.
+ * The installments TMDB lists are cached in [partsJson] so the group works offline.
+ */
+@Entity(
+  tableName = "frame_cinema_collections",
+  indices = [Index(value = ["tmdbCollectionId"], unique = true)],
+)
+data class CinemaCollectionEntity(
+  @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+  val tmdbCollectionId: Int? = null,
+  val name: String,
+  @ColumnInfo(defaultValue = "''") val overview: String = "",
+  val posterPath: String? = null,
+  val backdropPath: String? = null,
+  @ColumnInfo(defaultValue = "'[]'") val partsJson: String = "[]",
+  @ColumnInfo(defaultValue = "'RELEASE'") val sortMode: String = CollectionSortMode.RELEASE.name,
+  @ColumnInfo(defaultValue = "0") val hidden: Boolean = false,
+  val createdAt: Long = System.currentTimeMillis(),
+  val updatedAt: Long = System.currentTimeMillis(),
+  /** When the installment list was last fetched; 0 for collections the user made. */
+  @ColumnInfo(defaultValue = "0") val fetchedAt: Long = 0L,
+) {
+  val isManual: Boolean get() = tmdbCollectionId == null
+}
+
+enum class CollectionSortMode {
+  RELEASE,
+  CUSTOM,
+  ;
+
+  companion object {
+    fun fromStored(value: String?): CollectionSortMode = entries.firstOrNull { it.name == value } ?: RELEASE
+  }
+}
+
+/**
+ * What the user changed about a collection. For a collection they made, one row per movie; for a
+ * TMDB franchise, only the movies they added, moved or left out.
+ */
+@Entity(
+  tableName = "frame_cinema_collection_items",
+  primaryKeys = ["collectionId", "itemKey"],
+  foreignKeys = [
+    ForeignKey(
+      entity = CinemaCollectionEntity::class,
+      parentColumns = ["id"],
+      childColumns = ["collectionId"],
+      onDelete = ForeignKey.CASCADE,
+    ),
+  ],
+)
+data class CinemaCollectionItemEntity(
+  val collectionId: Long,
+  /** `tmdb:<id>` for a matched movie, so it survives a moved file, otherwise `local:<media id>`. */
+  val itemKey: String,
+  val position: Int = 0,
+  @ColumnInfo(defaultValue = "0") val excluded: Boolean = false,
+  val addedAt: Long = System.currentTimeMillis(),
+)

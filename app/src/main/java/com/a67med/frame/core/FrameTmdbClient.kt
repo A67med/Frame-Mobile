@@ -25,6 +25,12 @@ class TmdbMissingKeyException : IOException("TMDB API key is not configured. Add
 
 class TmdbOfflineException : IOException("Offline mode is enabled or network is unavailable.")
 
+/** TMDB answered, but not with what was asked for. */
+class TmdbHttpException(
+  val code: Int,
+  message: String,
+) : IOException(message)
+
 @Serializable
 data class TmdbPagedResponse<T>(
   val page: Int = 1,
@@ -148,6 +154,30 @@ data class TmdbSeasonDetail(
   val episodes: List<TmdbEpisodeDetail> = emptyList(),
 )
 
+/** The franchise a movie belongs to, as TMDB names it inside the movie's own record. */
+@Serializable
+data class TmdbCollectionRef(
+  val id: Int,
+  val name: String = "",
+  @SerialName("poster_path") val posterPath: String? = null,
+  @SerialName("backdrop_path") val backdropPath: String? = null,
+)
+
+@Serializable
+data class TmdbCollectionDetail(
+  val id: Int,
+  val name: String = "",
+  val overview: String? = null,
+  @SerialName("poster_path") val posterPath: String? = null,
+  @SerialName("backdrop_path") val backdropPath: String? = null,
+  val parts: List<TmdbMediaSummary> = emptyList(),
+)
+
+@Serializable
+private data class TmdbMovieCollectionOnly(
+  @SerialName("belongs_to_collection") val collection: TmdbCollectionRef? = null,
+)
+
 @Serializable
 data class TmdbMovieDetail(
   val id: Int,
@@ -167,7 +197,19 @@ data class TmdbMovieDetail(
   @SerialName("external_ids") val externalIds: TmdbExternalIds? = null,
   @SerialName("release_dates") val releaseDates: TmdbReleaseDatesEnvelope? = null,
   val recommendations: TmdbPagedResponse<TmdbMediaSummary>? = null,
-)
+  @SerialName("belongs_to_collection") val collection: TmdbCollectionRef? = null,
+  /**
+   * Written when Frame stores the record. Copies cached before 1.2.0 read back as 0: they dropped the
+   * franchise, so their missing [collection] does not mean the movie has none.
+   */
+  @SerialName("frame_detail_version") val storedVersion: Int = 0,
+) {
+  val knowsCollection: Boolean get() = storedVersion >= MOVIE_DETAIL_VERSION
+
+  companion object {
+    const val MOVIE_DETAIL_VERSION = 1
+  }
+}
 
 @Serializable
 data class TmdbTvDetail(
@@ -386,10 +428,16 @@ class FrameTmdbClient(
   }
 
   suspend fun getMovieDetails(tmdbId: Int): Result<TmdbMovieDetail> =
-    cachedDetail(
+    cachedDetail<TmdbMovieDetail>(
       "movie/$tmdbId",
       mapOf("append_to_response" to "credits,release_dates,external_ids,recommendations"),
-    )
+    ) { it.copy(storedVersion = TmdbMovieDetail.MOVIE_DETAIL_VERSION) }
+
+  /** Only the franchise of a movie, for libraries matched before Frame stored it. */
+  suspend fun getMovieCollection(tmdbId: Int): Result<TmdbCollectionRef?> =
+    get<TmdbMovieCollectionOnly>("movie/$tmdbId").map { it.collection }
+
+  suspend fun getCollection(collectionId: Int): Result<TmdbCollectionDetail> = cachedDetail("collection/$collectionId")
 
   suspend fun getTvDetails(tmdbId: Int): Result<TmdbTvDetail> =
     cachedDetail(
@@ -420,6 +468,7 @@ class FrameTmdbClient(
     path: String,
     params: Map<String, String> = emptyMap(),
     forceRefresh: Boolean = false,
+    prepare: (T) -> T = { it },
   ): Result<T> {
     val key = "detail:${preferences.tmdbLanguage.get()}:$path"
     val now = System.currentTimeMillis()
@@ -431,7 +480,7 @@ class FrameTmdbClient(
         if (decoded.isSuccess) return decoded
       }
     }
-    val result = get<T>(path, params)
+    val result = get<T>(path, params).map(prepare)
     kotlinx.coroutines.currentCoroutineContext().ensureActive()
     val fetchedAt = System.currentTimeMillis()
     val since = fetchedAt - 30L * 24 * 60 * 60 * 1000
@@ -511,7 +560,7 @@ class FrameTmdbClient(
                       404 -> "TMDB resource not found (HTTP 404)."
                       else -> "TMDB request failed (HTTP ${response.code})."
                     }
-                  throw IOException(msg)
+                  throw TmdbHttpException(response.code, msg)
                 }
                 val body = response.body.string()
                 json.decodeFromString<T>(body)
