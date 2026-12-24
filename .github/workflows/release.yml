@@ -60,6 +60,20 @@ jobs:
             test "$(git rev-list -1 "refs/tags/$TAG")" = "$GITHUB_SHA"
           fi
 
+      - name: Refuse to rebuild a published release or go back to an older version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || true)" = "false" ]; then
+            echo "::error::$TAG is already published. Published assets are never replaced; release a new version."
+            exit 1
+          fi
+          LATEST="$(gh release list --exclude-drafts --exclude-pre-releases --limit 100 --json tagName --jq '.[].tagName' | sort -V | tail -n 1)"
+          if [ -n "$LATEST" ] && [ "$(printf '%s\n%s\n' "$LATEST" "$TAG" | sort -V | tail -n 1)" != "$TAG" ]; then
+            echo "::error::$TAG is older than the published $LATEST."
+            exit 1
+          fi
+
       - name: Validate release signing secrets
         env:
           FRAME_KEYSTORE_BASE64: ${{ secrets.FRAME_KEYSTORE_BASE64 }}
@@ -128,6 +142,9 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/signature"
           grep -F "Signer #1 certificate SHA-256 digest: $(sed -n 's/^CERT_SHA256=//p' "$RUNNER_TEMP/identity")" "$RUNNER_TEMP/signature"
 
+      - name: Test the release tooling
+        run: python3 -m unittest discover -s scripts/tests
+
       - name: Generate and verify Smart Update patches and signed manifest
         env:
           HISTORY: ${{ inputs.max_history || '5' }}
@@ -185,7 +202,10 @@ jobs:
           PY
 
           if gh release view "$TAG" --json isDraft,assets > "$RUNNER_TEMP/existing.json"; then
-            jq -e '.isDraft == true' "$RUNNER_TEMP/existing.json"
+            jq -e '.isDraft == true' "$RUNNER_TEMP/existing.json" >/dev/null || {
+              echo "::error::$TAG was published while this run was building."
+              exit 1
+            }
             for existing_asset in $(jq -r '.assets[].name' "$RUNNER_TEMP/existing.json"); do
               if [ ! -f "$RUNNER_TEMP/release-assets/$existing_asset" ]; then
                 gh release delete-asset "$TAG" "$existing_asset" --yes

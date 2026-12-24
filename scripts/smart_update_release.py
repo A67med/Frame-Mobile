@@ -36,6 +36,7 @@ import time
 import urllib.error
 import urllib.request
 import zipfile
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -86,6 +87,51 @@ def parse_semver(tag: str) -> tuple[int, int, int] | None:
 def eligible_source(version: tuple[int, int, int], minimum: tuple[int, int, int], target: tuple[int, int, int]) -> bool:
     # The first 0.7.5 rollout is full-APK only, even when an engine is present.
     return max(minimum, (0, 7, 5)) <= version < target and version != (0, 7, 5)
+
+
+def meets_savings_rule(patch_size: int, full_size: int, min_savings: float) -> bool:
+    """A patch ships only when it is at most (1 - min_savings) of the full APK.
+
+    Exact arithmetic: with floats a patch of exactly 70% could land on either side of the limit.
+    """
+    return 0 < patch_size and patch_size <= full_size * (1 - Fraction(str(min_savings)))
+
+
+def require_clean_output_dir(out_dir: Path, target_apks: list[Path]) -> None:
+    """Everything in this directory is uploaded, so a file left by an earlier run must stop the release."""
+    allowed = {apk.resolve() for apk in target_apks}
+    leftovers = sorted(p.name for p in out_dir.iterdir() if p.resolve() not in allowed)
+    if leftovers:
+        raise SystemExit(f"Output directory {out_dir} is not empty: {', '.join(leftovers)}. Use a new directory.")
+
+
+def verify_staged_release(out_dir: Path, manifest: dict[str, Any], min_savings: float) -> None:
+    """Checks the files on disk against the manifest that is about to be signed."""
+    expected: dict[str, tuple[int, str]] = {}
+    for artifact in manifest["artifacts"]:
+        expected[artifact["apkName"]] = (artifact["size"], artifact["sha256"])
+        if not artifact["downloadUrl"].endswith(f"/v{manifest['targetVersionName']}/{artifact['apkName']}"):
+            raise RuntimeError(f"Wrong download URL for {artifact['apkName']}")
+        for patch in artifact["patches"]:
+            name = patch["patchName"]
+            if name in expected:
+                raise RuntimeError(f"Duplicate patch {name}")
+            expected[name] = (patch["patchSize"], patch["patchSha256"])
+            if not patch["downloadUrl"].endswith(f"/v{manifest['targetVersionName']}/{name}"):
+                raise RuntimeError(f"Wrong download URL for {name}")
+            if patch["sourceVersionCode"] >= manifest["targetVersionCode"]:
+                raise RuntimeError(f"{name} does not upgrade its source version")
+            if (patch["targetSize"], patch["targetSha256"]) != (artifact["size"], artifact["sha256"]):
+                raise RuntimeError(f"{name} targets a different APK")
+            if not meets_savings_rule(patch["patchSize"], artifact["size"], min_savings):
+                raise RuntimeError(f"{name} is too large to publish")
+    staged = {p.name for p in out_dir.iterdir()} - {"update-manifest.json", "update-manifest.json.sig"}
+    if staged != set(expected):
+        raise RuntimeError(f"Staged files differ from the manifest: {sorted(staged ^ set(expected))}")
+    for name, (size, sha256) in expected.items():
+        path = out_dir / name
+        if path.stat().st_size != size or sha256_file(path) != sha256:
+            raise RuntimeError(f"{name} changed after it was verified")
 
 
 def official_identity(repo_root: Path) -> tuple[str, str]:
@@ -308,14 +354,20 @@ def generate_and_verify_patch(
     min_savings_ratio: float,
     work_dir: Path,
 ) -> dict[str, Any] | None:
-    subprocess.run(
-        [hdiffz, "-f", "-SD-2m", "-c-zlib", str(source_meta["path"]), str(target_meta["path"]), str(out_patch_path)],
-        check=True,
-    )
+    try:
+        subprocess.run(
+            [hdiffz, "-f", "-SD-2m", "-c-zlib", str(source_meta["path"]), str(target_meta["path"]), str(out_patch_path)],
+            check=True,
+        )
+    except subprocess.CalledProcessError as exc:
+        # The full APK still ships, so one failed delta must not block the release.
+        print(f"REJECTING patch {out_patch_path.name}: generation failed ({exc})", file=sys.stderr)
+        out_patch_path.unlink(missing_ok=True)
+        return None
     patch_size = out_patch_path.stat().st_size
     target_size = target_meta["size"]
     savings_ratio = 1.0 - (patch_size / float(target_size))
-    if savings_ratio < min_savings_ratio:
+    if not meets_savings_rule(patch_size, target_size, min_savings_ratio):
         print(
             f"Skipping patch {out_patch_path.name}: savings {savings_ratio * 100:.2f}% < threshold {min_savings_ratio * 100:.2f}%"
         )
@@ -323,7 +375,12 @@ def generate_and_verify_patch(
         return None
 
     # Validate HDIFFSF20 header bounds before streaming reconstruction (matches frame_hpatch_jni.c).
-    header = inspect_single_compressed_diff_header(out_patch_path)
+    try:
+        header = inspect_single_compressed_diff_header(out_patch_path)
+    except (RuntimeError, UnicodeDecodeError) as exc:
+        print(f"REJECTING patch {out_patch_path.name}: unreadable header ({exc})", file=sys.stderr)
+        out_patch_path.unlink(missing_ok=True)
+        return None
     if header["compressType"] not in ("", "zlib"):
         print(f"REJECTING patch {out_patch_path.name}: unsupported compressType '{header['compressType']}'", file=sys.stderr)
         out_patch_path.unlink(missing_ok=True)
@@ -369,7 +426,7 @@ def generate_and_verify_patch(
     }
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Generate & verify Frame Smart Update release assets and manifest.")
     parser.add_argument("--tag", required=True, help="Release tag, e.g. v0.7.5")
     parser.add_argument("--apk", action="append", required=True, help="Signed target APK path (repeatable per ABI)")
@@ -387,7 +444,7 @@ def main() -> int:
     parser.add_argument("--hpatchz", default=None, help="Path to hpatchz binary")
     parser.add_argument("--keystore-props", default="keystore.properties", help="Path to keystore.properties for signing manifest")
     parser.add_argument("--no-sign", action="store_true", help="Skip signing manifest (testing only)")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if not 0 <= args.max_history <= 5 or not 0.30 <= args.min_savings <= 1.0:
         parser.error("Use 0–5 history entries and a savings threshold of 0.30–1.00")
     if args.variant != "standard":
@@ -407,6 +464,7 @@ def main() -> int:
     apksigner = find_sdk_tool("apksigner", sdk_dir)
     out_dir = Path(args.output_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
+    require_clean_output_dir(out_dir, [Path(apk) for apk in args.apk])
 
     download_prefix = args.download_prefix or f"https://github.com/{args.repo}/releases/download/"
     if not download_prefix.endswith("/"):
@@ -518,6 +576,8 @@ def main() -> int:
                         ):
                             historical_candidates.append(meta)
                             per_abi_counts[abi] += 1
+                        else:
+                            print(f"Skipping {expected_name}: its identity does not allow an update to {args.tag}")
                     except Exception as exc:
                         raise RuntimeError(f"Could not validate historical APK {expected_name}") from exc
 
@@ -604,6 +664,7 @@ def main() -> int:
         "artifacts": manifest_artifacts,
     }
 
+    verify_staged_release(out_dir, manifest, args.min_savings)
     manifest_path = out_dir / "update-manifest.json"
     manifest_bytes = (json.dumps(manifest, indent=2) + "\n").encode("utf-8")
     manifest_path.write_bytes(manifest_bytes)
