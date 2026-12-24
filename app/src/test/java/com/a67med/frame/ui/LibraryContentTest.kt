@@ -364,4 +364,89 @@ class LibraryContentTest {
       )
     assertEquals(listOf(3L, 1L), searched.movies.map { it.id })
   }
+
+  @Test
+  fun everyCombinationOfSearchFiltersSortingAndHideWatchedMatchesItsRules() {
+    val now = 100L * 24 * 60 * 60 * 1000
+    val recent = now - 1000
+    // Every movie differs in a combination of: watched / started / untouched, recent / old, matched / unmatched.
+    val movies =
+      (0 until 24).map { n ->
+        media(n + 1, title = if (n % 4 < 2) "Dune $n" else "Heat $n", fileSize = (n * 7 % 24 + 1).toLong())
+          .copy(addedAt = if (n % 5 < 2) recent + n else 1L + n)
+      }
+    val progress =
+      movies.mapIndexedNotNull { n, movie ->
+        when (n % 3) {
+          0 -> progress(movie, watched = true)
+          1 -> progress(movie, watched = false)
+          else -> null
+        }
+      }.associateBy { it.documentUri }
+    val watchedEpisode = media(100, title = "Dune Prophecy").copy(mediaKind = "EPISODE", seriesTmdbId = 9, seasonNumber = 1, episodeNumber = 1)
+    val all = movies + watchedEpisode
+    val allProgress = progress + (watchedEpisode.documentUri to progress(watchedEpisode, watched = true))
+    val index = LibraryIndex(all, emptyMap(), allProgress, emptyMap())
+
+    for (filter in LibraryQuickFilter.entries) for (hide in listOf(false, true)) for (unmatched in listOf(false, true)) {
+      for (search in listOf("", "dune", " HEAT ", "nothing")) for (criterion in LibrarySortCriterion.entries) for (ascending in listOf(false, true)) {
+        val query = LibraryQuery(LibrarySortSpec(criterion, ascending), unmatched, hide, filter, search)
+        val result = index.content(query, now)
+        val withoutHide =
+          movies.filter { movie ->
+            val entry = progress[movie.documentUri]
+            (!unmatched || movie.tmdbId == null) &&
+              movie.title.lowercase().contains(search.trim().lowercase()) &&
+              when (filter) {
+                LibraryQuickFilter.ALL -> true
+                LibraryQuickFilter.UNWATCHED -> entry?.watched != true
+                LibraryQuickFilter.RECENTLY_ADDED -> movie.addedAt >= recent
+                LibraryQuickFilter.CONTINUE_WATCHING -> entry?.watched == false
+              }
+          }
+        val expected = withoutHide.filter { !hide || progress[it.documentUri]?.watched != true }
+        assertEquals("$query", expected.map { it.id }.toSet(), result.movies.map { it.id }.toSet())
+        assertEquals("$query", expected.size, result.movies.size)
+        assertEquals("$query", withoutHide.size - expected.size, result.hiddenWatchedMatches)
+        // Reusing the index gives the same order as a fresh one, whatever was asked before.
+        assertEquals("$query", LibraryIndex(all, emptyMap(), allProgress, emptyMap()).content(query, now), result)
+        // A finished show never disappears because of Hide Watched.
+        assertEquals("$query", index.content(query.copy(hideWatchedMovies = false), now).shows, result.shows)
+        if (filter == LibraryQuickFilter.ALL && search == "dune") assertEquals(1, result.shows.size)
+      }
+    }
+  }
+
+  @Test
+  fun hidingWatchedMoviesLeavesTheLibraryAndItsProgressUntouched() {
+    val movie = media(1)
+    val entry = progress(movie, watched = true)
+    val before = entry.copy()
+    val index = LibraryIndex(listOf(movie), emptyMap(), mapOf(movie.documentUri to entry), emptyMap())
+    val hidden = index.content(LibraryQuery(hideWatchedMovies = true))
+    assertTrue(hidden.movies.isEmpty())
+    assertEquals(1, hidden.totalMoviesCount)
+    assertEquals(before, entry)
+    assertEquals(listOf(movie), index.content(LibraryQuery()).movies)
+  }
+
+  @Test
+  fun unknownSavedChoicesFallBackToDefaults() {
+    assertEquals(LibraryQuickFilter.ALL, LibraryQuickFilter.fromPref("REMOVED"))
+    assertEquals(LibraryQuickFilter.ALL, LibraryQuickFilter.fromPref(null))
+    for (filter in LibraryQuickFilter.entries) assertEquals(filter, LibraryQuickFilter.fromPref(filter.name))
+    assertEquals(LibrarySortCriterion.ADDED_DATE, LibrarySortCriterion.fromPref("REMOVED"))
+  }
+
+  private fun progress(media: LibraryMediaEntity, watched: Boolean) =
+    WatchProgressEntity(
+      mediaKey = SmartLibraryManager.mediaKeyFor(media),
+      documentUri = media.documentUri,
+      mediaKind = media.mediaKind,
+      title = media.title,
+      positionMs = if (watched) 0L else 600_000L,
+      durationMs = 6_000_000L,
+      watched = watched,
+      lastWatchedAt = media.id,
+    )
 }

@@ -66,6 +66,8 @@ class FramePreferences(
   val librarySortCriterion = preferenceStore.getString("frame_library_sort_criterion", "ADDED_DATE")
   val librarySortAscending = preferenceStore.getBoolean("frame_library_sort_ascending", false)
   val libraryHideWatchedMovies = preferenceStore.getBoolean("frame_library_hide_watched_movies", false)
+  val libraryQuickFilter = preferenceStore.getString("frame_library_quick_filter", "ALL")
+  val libraryUnmatchedOnly = preferenceStore.getBoolean("frame_library_unmatched_only", false)
 
   // Privacy & network
   val offlineModeOnly = preferenceStore.getBoolean("frame_offline_mode", false)

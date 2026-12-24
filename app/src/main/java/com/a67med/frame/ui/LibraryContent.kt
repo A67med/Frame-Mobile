@@ -8,6 +8,7 @@ import com.a67med.frame.data.WatchProgressEntity
 import com.a67med.frame.library.ContinueWatchingEligibility
 import com.a67med.frame.library.SmartLibraryManager
 import com.a67med.frame.library.localShowGroups
+import java.util.IdentityHashMap
 
 enum class LibraryViewMode {
   GRID,
@@ -25,6 +26,11 @@ enum class LibraryQuickFilter(val label: String) {
   UNWATCHED("Unwatched"),
   RECENTLY_ADDED("Recently Added"),
   CONTINUE_WATCHING("Continue Watching"),
+  ;
+
+  companion object {
+    fun fromPref(value: String?): LibraryQuickFilter = entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: ALL
+  }
 }
 
 enum class LibrarySortCriterion(
@@ -59,11 +65,22 @@ data class LibrarySortSpec(
 
 internal const val RECENTLY_ADDED_WINDOW_MS: Long = 30L * 24 * 60 * 60 * 1000L
 
+/** Everything the user can choose on the Library screen. */
+internal data class LibraryQuery(
+  val sortSpec: LibrarySortSpec = LibrarySortSpec(),
+  val showUnmatchedOnly: Boolean = false,
+  val hideWatchedMovies: Boolean = false,
+  val quickFilter: LibraryQuickFilter = LibraryQuickFilter.ALL,
+  val searchQuery: String = "",
+)
+
 internal data class LibraryContent(
   val movies: List<LibraryMediaEntity> = emptyList(),
   val shows: List<Triple<String, LibraryMediaEntity, List<LibraryMediaEntity>>> = emptyList(),
   val totalMoviesCount: Int = 0,
   val totalShowsCount: Int = 0,
+  /** Movies that match the search and filters and are missing only because of Hide Watched. */
+  val hiddenWatchedMatches: Int = 0,
   val availableMovieCriteria: List<LibrarySortCriterion> = listOf(LibrarySortCriterion.ADDED_DATE, LibrarySortCriterion.TITLE),
   val availableShowCriteria: List<LibrarySortCriterion> = listOf(LibrarySortCriterion.ADDED_DATE, LibrarySortCriterion.TITLE),
 )
@@ -79,77 +96,97 @@ internal fun libraryContent(
   quickFilter: LibraryQuickFilter = LibraryQuickFilter.ALL,
   searchQuery: String = "",
   nowMs: Long = System.currentTimeMillis(),
-): LibraryContent {
-  fun progressFor(media: LibraryMediaEntity): WatchProgressEntity? =
-    progressByUri[media.documentUri] ?: progressByKey[SmartLibraryManager.mediaKeyFor(media)]
+): LibraryContent =
+  LibraryIndex(allMedia, seriesById, progressByUri, progressByKey)
+    .content(LibraryQuery(sortSpec, showUnmatchedOnly, hideWatchedMovies, quickFilter, searchQuery), nowMs)
 
-  val normalizedQuery = searchQuery.trim().lowercase()
-  val recentThresholdMs = (nowMs - RECENTLY_ADDED_WINDOW_MS).coerceAtLeast(1L)
-
-  val allIndexedMovies =
-    allMedia.filter {
-      it.mediaKind == LocalMediaKind.MOVIE.name || it.mediaKind == LocalMediaKind.UNMATCHED.name
+/**
+ * The library prepared once per database change. Typing in the search field or switching a filter
+ * only walks these lists, so it needs no grouping, sorting or database access.
+ *
+ * Not thread-safe: one collector asks for content at a time.
+ */
+internal class LibraryIndex(
+  allMedia: List<LibraryMediaEntity>,
+  private val seriesById: Map<Int, SeriesEntity>,
+  progressByUri: Map<String, WatchProgressEntity>,
+  progressByKey: Map<String, WatchProgressEntity>,
+) {
+  private val progress = IdentityHashMap<LibraryMediaEntity, WatchProgressEntity>()
+  private val movies =
+    allMedia.filter { it.mediaKind == LocalMediaKind.MOVIE.name || it.mediaKind == LocalMediaKind.UNMATCHED.name }
+  private val shows =
+    localShowGroups(allMedia).map { (key, episodes) ->
+      Triple(key, episodes.firstOrNull { it.seriesTmdbId != null } ?: episodes.first(), episodes)
     }
 
-  val filteredMovies =
-    allIndexedMovies.filter { movie ->
-      val progress = progressFor(movie)
-      // Strict scope: Hide Watched applies to fully completed movies ONLY.
-      // Partially watched and unwatched movies remain visible.
-      if (hideWatchedMovies && progress?.watched == true) return@filter false
-      if (showUnmatchedOnly && movie.tmdbId != null) return@filter false
-      if (!matchesMovieQuickFilter(movie, progress, quickFilter, recentThresholdMs)) return@filter false
-      if (normalizedQuery.isNotEmpty() && !matchesMediaQuery(movie, normalizedQuery)) return@filter false
-      true
+  init {
+    for (media in allMedia) {
+      (progressByUri[media.documentUri] ?: progressByKey[SmartLibraryManager.mediaKeyFor(media)])?.let { progress[media] = it }
     }
+  }
 
-  val availableMovieCriteria = computeAvailableMovieCriteria(allIndexedMovies, ::progressFor)
-  val effectiveMovieCriterion =
-    if (sortSpec.criterion in availableMovieCriteria) sortSpec.criterion else LibrarySortCriterion.ADDED_DATE
-  val sortedMovies =
-    sortMovies(
-      movies = filteredMovies,
-      criterion = effectiveMovieCriterion,
-      ascending = sortSpec.ascending,
-      progressFor = ::progressFor,
-    )
+  private val movieCriteria = computeAvailableMovieCriteria(movies, ::progressFor)
+  private val showCriteria = computeAvailableShowCriteria(shows, seriesById, ::progressFor)
+  private val movieText by lazy(LazyThreadSafetyMode.NONE) { movies.associateWithTo(IdentityHashMap(), ::searchText) }
+  private val showText by lazy(LazyThreadSafetyMode.NONE) {
+    shows.associate { (key, head, episodes) ->
+      val series = seriesById[head.seriesTmdbId]
+      val parts = listOfNotNull(series?.title, series?.genresCsv) + episodes.mapNotNull { it.episodeTitle }
+      key to searchText(head) + "\n" + parts.joinToString("\n").lowercase()
+    }
+  }
+  private var sortedBy: LibrarySortSpec? = null
+  private var sortedMovies = movies
+  private var sortedShows = shows
 
-  val allIndexedShows =
-    localShowGroups(allMedia)
-      .entries
-      .map { (key, episodes) ->
-        Triple(key, episodes.firstOrNull { it.seriesTmdbId != null } ?: episodes.first(), episodes)
+  private fun progressFor(media: LibraryMediaEntity): WatchProgressEntity? = progress[media]
+
+  fun content(
+    query: LibraryQuery,
+    nowMs: Long = System.currentTimeMillis(),
+  ): LibraryContent {
+    sort(query.sortSpec)
+    val text = query.searchQuery.trim().lowercase()
+    val recentThresholdMs = (nowMs - RECENTLY_ADDED_WINDOW_MS).coerceAtLeast(1L)
+
+    val matchingMovies =
+      sortedMovies.filter { movie ->
+        (!query.showUnmatchedOnly || movie.tmdbId == null) &&
+          matchesMovieQuickFilter(movie, progressFor(movie), query.quickFilter, recentThresholdMs) &&
+          (text.isEmpty() || text in movieText.getValue(movie))
+      }
+    // Hide Watched covers finished movies only: started movies stay, and TV shows are never affected.
+    val visibleMovies =
+      if (query.hideWatchedMovies) matchingMovies.filter { progressFor(it)?.watched != true } else matchingMovies
+    val visibleShows =
+      sortedShows.filter { (key, _, episodes) ->
+        matchesShowQuickFilter(episodes, ::progressFor, query.quickFilter, recentThresholdMs) &&
+          (text.isEmpty() || text in showText.getValue(key))
       }
 
-  // TV Shows are NEVER affected by hideWatchedMovies.
-  val filteredShows =
-    allIndexedShows.filter { (_, head, episodes) ->
-      val series = seriesById[head.seriesTmdbId]
-      if (!matchesShowQuickFilter(episodes, ::progressFor, quickFilter, recentThresholdMs)) return@filter false
-      if (normalizedQuery.isNotEmpty() && !matchesShowQuery(head, series, episodes, normalizedQuery)) return@filter false
-      true
-    }
-
-  val availableShowCriteria = computeAvailableShowCriteria(allIndexedShows, seriesById, ::progressFor)
-  val effectiveShowCriterion =
-    if (sortSpec.criterion in availableShowCriteria) sortSpec.criterion else LibrarySortCriterion.ADDED_DATE
-  val sortedShows =
-    sortShows(
-      shows = filteredShows,
-      criterion = effectiveShowCriterion,
-      ascending = sortSpec.ascending,
-      seriesById = seriesById,
-      progressFor = ::progressFor,
+    return LibraryContent(
+      movies = visibleMovies,
+      shows = visibleShows,
+      totalMoviesCount = movies.size,
+      totalShowsCount = shows.size,
+      hiddenWatchedMatches = matchingMovies.size - visibleMovies.size,
+      availableMovieCriteria = movieCriteria,
+      availableShowCriteria = showCriteria,
     )
+  }
 
-  return LibraryContent(
-    movies = sortedMovies,
-    shows = sortedShows,
-    totalMoviesCount = allIndexedMovies.size,
-    totalShowsCount = allIndexedShows.size,
-    availableMovieCriteria = availableMovieCriteria,
-    availableShowCriteria = availableShowCriteria,
-  )
+  private fun sort(spec: LibrarySortSpec) {
+    if (sortedBy == spec) return
+    fun available(criteria: List<LibrarySortCriterion>) =
+      if (spec.criterion in criteria) spec.criterion else LibrarySortCriterion.ADDED_DATE
+    sortedMovies = sortMovies(movies, available(movieCriteria), spec.ascending, ::progressFor)
+    sortedShows = sortShows(shows, available(showCriteria), spec.ascending, seriesById, ::progressFor)
+    sortedBy = spec
+  }
+
+  private fun searchText(media: LibraryMediaEntity): String =
+    "${media.title}\n${media.parsedTitle}\n${media.fileName}\n${media.genresCsv}".lowercase()
 }
 
 private fun matchesMovieQuickFilter(
@@ -181,26 +218,6 @@ private fun matchesShowQuickFilter(
         progress != null && ContinueWatchingEligibility.isUnfinished(progress)
       }
   }
-
-private fun matchesMediaQuery(
-  media: LibraryMediaEntity,
-  normalizedQuery: String,
-): Boolean =
-  media.title.lowercase().contains(normalizedQuery) ||
-    media.parsedTitle.lowercase().contains(normalizedQuery) ||
-    media.fileName.lowercase().contains(normalizedQuery) ||
-    media.genresCsv.lowercase().contains(normalizedQuery)
-
-private fun matchesShowQuery(
-  head: LibraryMediaEntity,
-  series: SeriesEntity?,
-  episodes: List<LibraryMediaEntity>,
-  normalizedQuery: String,
-): Boolean =
-  (series?.title?.lowercase()?.contains(normalizedQuery) == true) ||
-    (series?.genresCsv?.lowercase()?.contains(normalizedQuery) == true) ||
-    matchesMediaQuery(head, normalizedQuery) ||
-    episodes.any { it.episodeTitle?.lowercase()?.contains(normalizedQuery) == true }
 
 internal fun filterHistoryEntries(
   history: List<WatchProgressEntity>,
