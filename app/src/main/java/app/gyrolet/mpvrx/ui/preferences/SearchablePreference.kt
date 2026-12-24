@@ -810,14 +810,6 @@ object SearchablePreferences {
             screen = DecoderPreferencesScreen,
           ),
         )
-        add(
-          SearchablePreference(
-            titleRes = R.string.pref_decoder_vulkan_import_title,
-            keywords = listOf("vulkan", "aimagereader", "mediacodec", "import", "compute", "fragment", "direct"),
-            category = "Decoder",
-            screen = DecoderPreferencesScreen,
-          ),
-        )
       }
       add(
         SearchablePreference(
@@ -870,15 +862,6 @@ object SearchablePreferences {
           titleRes = R.string.player_sheets_sub_override_ass,
           summaryRes = R.string.player_sheets_sub_override_ass_subtitle,
           keywords = listOf("ass", "override", "subtitle", "ssa", "format", "style"),
-          category = "Subtitles",
-          screen = SubtitlesPreferencesScreen,
-        ),
-      )
-      add(
-        SearchablePreference(
-          titleRes = R.string.player_sheets_sub_scale_by_window,
-          summaryRes = R.string.player_sheets_sub_scale_by_window_summary,
-          keywords = listOf("scale", "window", "subtitle", "size", "resize", "fit"),
           category = "Subtitles",
           screen = SubtitlesPreferencesScreen,
         ),

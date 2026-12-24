@@ -12,17 +12,6 @@ package app.gyrolet.mpvrx.preferences
 import androidx.annotation.StringRes
 import app.gyrolet.mpvrx.R
 
-/** FongMi build: how MediaCodec frames reach Vulkan (`--android-vulkan-aimagereader-backend`). */
-enum class VulkanFrameImport(
-  @StringRes val titleRes: Int,
-  val mpvValue: String,
-) {
-  Auto(R.string.pref_decoder_vulkan_import_auto, "auto"),
-  Direct(R.string.pref_decoder_vulkan_import_direct, "direct"),
-  Compute(R.string.pref_decoder_vulkan_import_compute, "compute"),
-  Fragment(R.string.pref_decoder_vulkan_import_fragment, "fragment"),
-}
-
 /** FongMi build: Dolby Vision Profile 7 handling (`--demuxer-dovi-profile7`). */
 enum class DolbyVisionProfile7(
   @StringRes val titleRes: Int,

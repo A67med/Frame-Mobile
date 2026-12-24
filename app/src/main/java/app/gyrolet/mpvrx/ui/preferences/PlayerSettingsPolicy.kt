@@ -161,7 +161,6 @@ private val settingNativeOptions =
     R.string.pref_decoder_dolby_vision_direct_title to setOf("android-dolby-vision-output"),
     R.string.pref_decoder_gpu_next_title to setOf("gpu-api", "gpu-context"),
     R.string.pref_decoder_vulkan_experimental_title to setOf("gpu-api", "gpu-context"),
-    R.string.pref_decoder_vulkan_import_title to setOf("android-vulkan-aimagereader-backend"),
     R.string.pref_decoder_dovi_p7_title to setOf("demuxer-dovi-profile7"),
     R.string.pref_keep_video_frame_title to setOf("android-keep-video-frame"),
     R.string.pref_decoder_debanding_title to

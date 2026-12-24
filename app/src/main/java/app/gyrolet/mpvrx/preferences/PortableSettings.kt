@@ -156,6 +156,26 @@ internal val portableSettings = setOf(
   "frame_library_auto_match_tmdb", "frame_theme_corner_radius_dp", "frame_theme_spacing_scale",
   "frame_theme_heading_scale", "frame_theme_surface_style", "frame_theme_bg_dim",
   "frame_navigation_island", "frame_offline_mode",
+  "frame_nav_bar_style", "frame_nav_indicator_style", "frame_scroll_aware_navigation",
+  "frame_nav_show_music", "frame_nav_show_radar", "frame_music_dynamic_album_colors",
+  "frame_home_section_order", "frame_home_hidden_sections",
+  "frame_library_view_mode", "frame_library_sort_criterion", "frame_library_sort_ascending",
+  "frame_library_hide_watched_movies", "frame_library_quick_filter", "frame_library_unmatched_only",
+  // Player and music options added after the first version of this list
+  "motion_interpolation_enabled", "motion_interpolation_mode", "motion_interpolation_target_fps",
+  "dolby_vision_direct", "dovi_profile7", "show_seekbar_during_horizontal_seeking", "sub_line_spacing",
+  "watched_threshold", "autoplay_next_audio", "audio_player_orientation", "audio_player_background_playback",
+  "audio_immersive_artwork", "lyrics_auto_fetch_online", "music_enabled_lyrics_providers",
+  "music_crossfade_seconds", "music_gapless_playback", "music_metadata_enrichment", "music_cover_art_archive",
+  "music_notification_show_favorite", "music_widget_show_artwork", "enabled_music_tabs",
+  "music_view_mode", "music_sort_field", "music_sort_order", "minimum_audio_duration_seconds",
+)
+
+/** Frame's own keys that never leave the device and survive a reset: credentials, folders and history. */
+internal val privateFrameSettings = setOf(
+  "frame_tmdb_api_key", "frame_opensubtitles_api_key", "frame_opensubtitles_username",
+  "frame_opensubtitles_password", "frame_opensubtitles_jwt", "frame_library_excluded_folders",
+  "frame_home_recent_hero_ids",
 )
 
 internal val localResetSettings = setOf(

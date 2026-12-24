@@ -52,7 +52,6 @@ import app.gyrolet.mpvrx.preferences.DecoderPreferences
 import app.gyrolet.mpvrx.preferences.DolbyVisionProfile7
 import app.gyrolet.mpvrx.preferences.MpvConfigControlledFeatures
 import app.gyrolet.mpvrx.preferences.MpvConfigOverride
-import app.gyrolet.mpvrx.preferences.VulkanFrameImport
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
@@ -94,7 +93,6 @@ object DecoderPreferencesScreen : ScrollableSettingsScreen {
     val yuv420ConfigOwned = "vf" in configOwnedOptions
     val dolbyVisionConfigOwned = "android-dolby-vision-output" in configOwnedOptions
     val doviProfile7ConfigOwned = "demuxer-dovi-profile7" in configOwnedOptions
-    val vulkanFrameImportConfigOwned = "android-vulkan-aimagereader-backend" in configOwnedOptions
     // Its decoder and output are fixed, so mpv.conf owning either keeps it off.
     val mediaCodecEmbedConfigOwned = "vo" in configOwnedOptions || decoderConfigOwned
     val backstack = LocalBackStack.current

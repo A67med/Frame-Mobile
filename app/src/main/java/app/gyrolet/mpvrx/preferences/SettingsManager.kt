@@ -42,6 +42,11 @@ class SettingsManager(
   private val preferenceStore: PreferenceStore,
 ) {
   companion object {
+    /** Frame's backups, and those of the player it is based on. */
+    internal fun isSettingsBackupName(name: String): Boolean =
+      name.endsWith(".xml", ignoreCase = true) &&
+        listOf("frame_settings_", "mpvrx_settings_").any { name.startsWith(it, ignoreCase = true) }
+
     private const val TAG_ROOT = "mpvRxSettings"
     private const val TAG_PREFERENCES = "preferences"
     private const val TAG_PREFERENCE = "preference"
@@ -190,9 +195,7 @@ class SettingsManager(
           (root.listFiles().asSequence() + backupFolder?.listFiles().orEmpty().asSequence())
             .filter { file ->
               file.isFile &&
-                file.name?.let { name ->
-                  name.startsWith("mpvrx_settings_", ignoreCase = true) && name.endsWith(".xml", ignoreCase = true)
-                } == true
+                file.name?.let(::isSettingsBackupName) == true
             }.sortedWith(
               compareByDescending<DocumentFile>(::backupSortTime)
                 .thenByDescending { file -> file.name.orEmpty() },
