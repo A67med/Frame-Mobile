@@ -2493,9 +2493,15 @@
   <string name="update_approval_required">Android needs your approval to finish installing. Tap Confirm installation.</string>
   <string name="update_confirm_install">Confirm installation</string>
   <string name="update_install_complete">Update installed. Tap to open Frame.</string>
-  <string name="update_download_waiting">Waiting for the network or retrying the download…</string>
+  <string name="update_download_waiting">Waiting for a connection. The download resumes on its own.</string>
   <string name="update_checking_updates">Checking for updates…</string>
-  <string name="update_preparing">Preparing update…</string>
+  <string name="update_preparing">Applying patch…</string>
+  <string name="update_step_download">Download</string>
+  <string name="update_step_patch">Patch</string>
+  <string name="update_step_verify">Verify</string>
+  <string name="update_hide">Hide</string>
+  <string name="update_storage_full">Not enough free storage for this update. Free up some space, then tap Retry.</string>
+  <string name="update_verification_failed">The downloaded update failed its security check and was deleted. Tap Retry to download it again.</string>
   <string name="update_verifying">Verifying update…</string>
   <string name="update_later">Later</string>
   <string name="update_smart_update_badge">Smart Update</string>

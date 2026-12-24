@@ -8,7 +8,9 @@
 package app.gyrolet.mpvrx.ui.update
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -35,7 +37,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.domain.update.Asset
@@ -80,7 +85,7 @@ fun UpdateSheet(
 
   ResponsiveBottomSheet(
     onDismissRequest = onDismiss,
-    dismissEnabled = !busy,
+    dismissEnabled = state.canHide,
     title =
       stringResource(
         when {
@@ -267,6 +272,7 @@ fun UpdateSheet(
           modifier = Modifier.padding(bottom = 8.dp),
         )
       }
+      state.currentStep()?.let { current -> UpdateStepRow(steps = state.steps(), current = current) }
       if (state.queued) {
         Text(
           text = stringResource(R.string.update_download_waiting),
@@ -276,21 +282,28 @@ fun UpdateSheet(
         )
       }
       if (state.isDownloading) {
-        DownloadProgressSection(
+        StageProgress(
+          label = stringResource(R.string.ui_downloading),
           progress = if (state.queued) -1f else state.progress,
-          downloadedBytes = state.downloadedBytes,
+          doneBytes = state.downloadedBytes,
           totalBytes = state.totalBytes,
           unknownSize = unknownSize,
         )
       }
       if (state.isPreparing) {
-        StageProgressBanner(label = stringResource(R.string.update_preparing))
+        StageProgress(
+          label = stringResource(R.string.update_preparing),
+          progress = state.progress,
+          doneBytes = state.downloadedBytes,
+          totalBytes = state.totalBytes,
+          unknownSize = unknownSize,
+        )
       }
       if (state.isVerifying) {
-        StageProgressBanner(label = stringResource(R.string.update_verifying))
+        StageProgress(label = stringResource(R.string.update_verifying))
       }
       if (state.isInstalling) {
-        StageProgressBanner(label = stringResource(R.string.update_installing))
+        StageProgress(label = stringResource(R.string.update_installing))
       }
       if (state.selecting) {
         Text(
@@ -329,6 +342,9 @@ fun UpdateSheet(
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         if (state.isDownloading || state.isPreparing || state.isVerifying) {
+          FrameGhostButton(onClick = onDismiss, contentColor = frameColors.textSecondary) {
+            Text(stringResource(R.string.update_hide), fontWeight = FontWeight.Medium)
+          }
           FrameSecondaryButton(onClick = onCancelDownload) {
             Text(stringResource(R.string.generic_cancel), fontWeight = FontWeight.Medium)
           }
@@ -472,48 +488,74 @@ private fun UpdateSummaryCard(
   }
 }
 
+/** Where the update stands: finished stages, the one under way, and what is left. */
 @Composable
-private fun StageProgressBanner(label: String) {
+private fun UpdateStepRow(
+  steps: List<UpdateStep>,
+  current: UpdateStep,
+) {
   val frameColors = FrameTheme.colors
+  Row(
+    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    steps.forEach { step ->
+      val reached = step <= current
+      Column(
+        modifier = Modifier.weight(1f).semantics { selected = step == current },
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        Box(
+          Modifier
+            .fillMaxWidth()
+            .height(3.dp)
+            .clip(CircleShape)
+            .background(if (reached) frameColors.progressActive else frameColors.progressTrack),
+        )
+        Text(
+          text =
+            stringResource(
+              when (step) {
+                UpdateStep.DOWNLOAD -> R.string.update_step_download
+                UpdateStep.PATCH -> R.string.update_step_patch
+                UpdateStep.VERIFY -> R.string.update_step_verify
+                UpdateStep.INSTALL -> R.string.ui_install
+              },
+            ),
+          style = MaterialTheme.typography.labelSmall,
+          fontWeight = if (step == current) FontWeight.SemiBold else FontWeight.Normal,
+          color = if (step == current) frameColors.textPrimary else frameColors.textSecondary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+    }
+  }
+}
+
+/** One stage's own progress, or a moving bar while its length is unknown ([progress] below zero). */
+@Composable
+private fun StageProgress(
+  label: String,
+  progress: Float = -1f,
+  doneBytes: Long = 0L,
+  totalBytes: Long = -1L,
+  unknownSize: String = "",
+) {
+  val frameColors = FrameTheme.colors
+  val barModifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp))
   Column(
     modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
     verticalArrangement = Arrangement.spacedBy(6.dp),
   ) {
-    Text(
-      text = label,
-      style = MaterialTheme.typography.bodySmall,
-      color = frameColors.textSecondary,
-    )
-    LinearProgressIndicator(
-      modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
-      color = frameColors.progressActive,
-      trackColor = frameColors.progressTrack,
-    )
-  }
-}
-
-@Composable
-private fun DownloadProgressSection(
-  progress: Float,
-  downloadedBytes: Long,
-  totalBytes: Long,
-  unknownSize: String,
-) {
-  val frameColors = FrameTheme.colors
-  Column(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      val sizeLabel =
-        if (totalBytes > 0L) {
-          "${formatFileSize(downloadedBytes.coerceAtLeast(0L), "0 B")} / ${formatFileSize(totalBytes, unknownSize)}"
-        } else {
-          stringResource(R.string.ui_downloading)
-        }
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
       Text(
-        text = sizeLabel,
+        text =
+          if (progress >= 0f && totalBytes > 0L) {
+            "$label ${formatFileSize(doneBytes.coerceAtLeast(0L), "0 B")} / ${formatFileSize(totalBytes, unknownSize)}"
+          } else {
+            label
+          },
         style = MaterialTheme.typography.bodySmall,
         color = frameColors.textSecondary,
       )
@@ -526,17 +568,16 @@ private fun DownloadProgressSection(
         )
       }
     }
-    Spacer(modifier = Modifier.height(6.dp))
     if (progress < 0f) {
       LinearProgressIndicator(
-        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+        modifier = barModifier,
         color = frameColors.progressActive,
         trackColor = frameColors.progressTrack,
       )
     } else {
       LinearProgressIndicator(
         progress = { (progress / 100f).coerceIn(0f, 1f) },
-        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+        modifier = barModifier,
         color = frameColors.progressActive,
         trackColor = frameColors.progressTrack,
       )

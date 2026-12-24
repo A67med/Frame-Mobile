@@ -24,7 +24,6 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -36,6 +35,12 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipFile
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Signals that the resuming attempt must be abandoned and retried without a Range header. */
 private object RetryWithoutRangeSignal : IOException("Stored partial is not resumable")
@@ -64,6 +69,8 @@ class UpdateManager(
   private val trustConfig: UpdateTrustConfig = UpdateTrustConfig(),
   private val failedPatchStore: () -> Set<String> = { UpdateWork.failedPatchShas(context) },
   private val patchEngineAvailable: () -> Boolean = { NativePatchEngine.isAvailable() },
+  private val installedApp: (() -> InstalledAppIdentity)? = null,
+  private val usableSpace: (File) -> Long = { it.usableSpace },
 ) {
   private val client: OkHttpClient =
     if (client.followSslRedirects) {
@@ -311,11 +318,15 @@ class UpdateManager(
       selectUpdateAsset(release)
         ?: throw Exception("No compatible APK asset found")
 
-    return downloadAssetWithResume(
-      asset = asset,
-      destination = localApkFile(asset),
-      expectedSha256Override = asset.expectedSha256,
-    ).map { it.progressPercent }
+    return flow {
+      downloadAssetWithResume(
+        asset = asset,
+        destination = localApkFile(asset),
+        expectedSha256Override = asset.expectedSha256,
+      ).collect { if (it.stage == UpdateStage.DOWNLOADING) emit(it.progressPercent.coerceAtMost(99f)) }
+      // Only a verified file counts as complete.
+      emit(100f)
+    }
   }
 
   /**
@@ -358,7 +369,7 @@ class UpdateManager(
       if (plan.isSmartUpdate) {
         val patchAsset = requireNotNull(plan.patchAsset)
         val patchSpec = requireNotNull(plan.patchSpec)
-        val installed = inspectInstalledApp()
+        val installed = installedApp?.invoke() ?: inspectInstalledApp()
         val baseApk = installed.baseApkFile
 
         if (installed.isSplitInstall ||
@@ -388,6 +399,8 @@ class UpdateManager(
             ),
           )
         } catch (error: IOException) {
+          // Cancelling closes the connection, which can surface as an ordinary read error.
+          currentCoroutineContext().ensureActive()
           // Network drops remain retryable; corrupt/mismatched patches trigger explicit fallback.
           if (error is PatchVerificationException || patchRetriesExhausted) {
             deleteWithPartials(patchFile)
@@ -403,7 +416,7 @@ class UpdateManager(
         }
 
         val updatesDir = updatesDirectory().apply { mkdirs() }
-        val usable = runCatching { updatesDir.usableSpace }.getOrDefault(-1L)
+        val usable = runCatching { usableSpace(updatesDir) }.getOrDefault(-1L)
         val requiredAfterDownload = plan.fullAsset.size + SmartUpdateSelector.TEMP_STORAGE_HEADROOM_BYTES
         if (usable < requiredAfterDownload) {
           deleteWithPartials(patchFile)
@@ -418,20 +431,36 @@ class UpdateManager(
         val reconstructTmp = File(updatesDir, "${finalApk.name}$RECONSTRUCT_TMP_SUFFIX")
         reconstructTmp.delete()
 
-        emit(DownloadProgress(UpdateStage.PREPARING, patchAsset.size, patchAsset.size, 100f))
+        val targetSize = patchSpec.targetSize
+        emit(DownloadProgress(UpdateStage.PREPARING, 0L, targetSize, 0f))
         try {
           currentCoroutineContext().ensureActive()
-          NativePatchEngine.applyPatch(
-            sourceApkFile = baseApk,
-            patchFile = patchFile,
-            outputFile = reconstructTmp,
-            expectedOldSize = patchSpec.sourceSize,
-            expectedNewSize = patchSpec.targetSize,
-            maxStepMemBytes = patchSpec.maxMemoryBytes.coerceAtMost(NativePatchEngine.MAX_STEP_MEM_BYTES),
-          )
+          // The patcher writes the new APK front to back, so the file's length is its real progress.
+          // coroutineScope also waits for the native call after a cancellation, so the cleanup below
+          // never deletes a file that is still being written.
+          coroutineScope {
+            val patching =
+              async {
+                runCatching {
+                  NativePatchEngine.applyPatch(
+                    sourceApkFile = baseApk,
+                    patchFile = patchFile,
+                    outputFile = reconstructTmp,
+                    expectedOldSize = patchSpec.sourceSize,
+                    expectedNewSize = targetSize,
+                    maxStepMemBytes = patchSpec.maxMemoryBytes.coerceAtMost(NativePatchEngine.MAX_STEP_MEM_BYTES),
+                  )
+                }
+              }
+            while (withTimeoutOrNull(PATCH_PROGRESS_INTERVAL_MS) { patching.join() } == null) {
+              val written = reconstructTmp.length().coerceAtMost(targetSize)
+              emit(DownloadProgress(UpdateStage.PREPARING, written, targetSize, progressOf(written, targetSize)))
+            }
+            patching.await().getOrThrow()
+          }
 
-          emit(DownloadProgress(UpdateStage.VERIFYING, plan.fullAsset.size, plan.fullAsset.size, 100f))
           currentCoroutineContext().ensureActive()
+          emit(DownloadProgress(UpdateStage.VERIFYING, 0L, targetSize, -1f))
 
           if (!reconstructTmp.isFile || reconstructTmp.length() != plan.fullAsset.size) {
             throw IOException("Reconstructed APK size mismatch: ${reconstructTmp.length()} != ${plan.fullAsset.size}")
@@ -469,12 +498,13 @@ class UpdateManager(
             patchSha256 = patchSpec.patchSha256,
             message = error.message ?: "Differential reconstruction verification failed",
             cause = error,
-            deterministicFailure = true,
+            // Running out of memory or storage says nothing about the patch itself: allow it again later.
+            deterministicFailure = (error as? PatchEngineException)?.blamesPatch ?: true,
           )
         }
       } else {
         val updatesDir = updatesDirectory().apply { mkdirs() }
-        val usable = runCatching { updatesDir.usableSpace }.getOrDefault(-1L)
+        val usable = runCatching { usableSpace(updatesDir) }.getOrDefault(-1L)
         val existingPartialBytes =
           File(finalApk.absolutePath + PART_SUFFIX)
             .takeIf { it.isFile && it.length() in 1L..plan.fullAsset.size }
@@ -491,7 +521,7 @@ class UpdateManager(
             expectedSha256Override = effectiveFullSha256,
           ),
         )
-        emit(DownloadProgress(UpdateStage.VERIFYING, plan.fullAsset.size, plan.fullAsset.size, 100f))
+        emit(DownloadProgress(UpdateStage.VERIFYING, 0L, plan.fullAsset.size, -1f))
         if (verifyPackageSignature) {
           try {
             UpdateInstaller.validatePackage(
@@ -501,6 +531,7 @@ class UpdateManager(
               expectedVersionCode = plan.targetVersionCode,
             )
           } catch (error: Exception) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
             finalApk.delete()
             throw PackageVerificationException("Downloaded APK failed package verification: ${error.message}", error)
           }
@@ -609,9 +640,15 @@ class UpdateManager(
       }
 
       val activeCall = client.newCall(requestBuilder.build())
-      val cancelHandle =
-        currentCoroutineContext()[kotlinx.coroutines.Job]?.invokeOnCompletion { cause ->
-          if (cause != null) activeCall.cancel()
+      coroutineScope {
+      // A read blocked on a silent server does not notice cancellation: closing the call ends it at once.
+      val aborter =
+        launch(start = CoroutineStart.UNDISPATCHED) {
+          try {
+            awaitCancellation()
+          } finally {
+            activeCall.cancel()
+          }
         }
       try {
         activeCall.awaitResponse().use { response ->
@@ -701,16 +738,23 @@ class UpdateManager(
           if (totalBytes != null && totalBytesRead < totalBytes) {
             throw IOException("Incomplete download: $totalBytesRead of $totalBytes bytes")
           }
+          if (destination.name.endsWith(".apk")) {
+            // Hashing a full APK takes a moment: say so instead of resting at 99% downloaded.
+            emit(DownloadProgress(UpdateStage.VERIFYING, 0L, totalBytesRead, -1f))
+          }
           verifyDownloadedFile(partial, asset, expectedSha256, resumed = appending)
           promotePartial(partial, metaFile, destination)
-          emit(DownloadProgress(UpdateStage.DOWNLOADING, totalBytesRead, totalBytes ?: totalBytesRead, 100f))
+          if (!destination.name.endsWith(".apk")) {
+            emit(DownloadProgress(UpdateStage.DOWNLOADING, totalBytesRead, totalBytes ?: totalBytesRead, 100f))
+          }
         } finally {
           runCatching { inputStream.close() }
           runCatching { outputStream.close() }
         }
         }
       } finally {
-        cancelHandle?.dispose()
+        aborter.cancel()
+      }
       }
     }
 
@@ -844,6 +888,7 @@ class UpdateManager(
     private const val PART_META_SUFFIX = ".part.meta"
     private const val RECONSTRUCT_TMP_SUFFIX = ".reconstruct.tmp"
     private const val LOCAL_HASH_LENGTH = 12
+    private const val PATCH_PROGRESS_INTERVAL_MS = 250L
     private const val HTTP_PARTIAL_CONTENT = 206
     private const val HTTP_RANGE_NOT_SATISFIABLE = 416
     private const val FULL_DOWNLOAD_HEADROOM_BYTES = 16L * 1024L * 1024L

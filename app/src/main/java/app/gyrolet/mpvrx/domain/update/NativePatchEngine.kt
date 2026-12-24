@@ -54,7 +54,7 @@ object NativePatchEngine {
       )
     if (code != 0) {
       outputFile.delete()
-      throw IOException("Differential patch reconstruction failed (${describeError(code)}, code=$code)")
+      throw PatchEngineException(code, "Differential patch reconstruction failed (${describeError(code)}, code=$code)")
     }
   }
 
@@ -86,4 +86,12 @@ object NativePatchEngine {
     maxStepMemBytes: Long,
     cacheBytes: Long,
   ): Int
+}
+
+/** [blamesPatch] is false when the device, not the patch, was the problem (file access, memory, storage). */
+internal class PatchEngineException(
+  val code: Int,
+  message: String,
+) : IOException(message) {
+  val blamesPatch: Boolean get() = code !in setOf(-2, -3, -4, -10, -13)
 }

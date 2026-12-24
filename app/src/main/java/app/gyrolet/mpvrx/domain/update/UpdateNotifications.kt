@@ -62,7 +62,7 @@ object UpdateNotifications {
         UpdateStage.VERIFYING -> R.string.update_verifying
         else -> R.string.update_background_downloading
       }
-    val indeterminate = stage != UpdateStage.DOWNLOADING || progress < 0f
+    val indeterminate = progress < 0f
     return builder(context)
       .setSmallIcon(android.R.drawable.stat_sys_download)
       .setContentText(context.getString(labelRes))

@@ -65,7 +65,26 @@ data class UpdateUiState(
   val fallbackMessage: String? = null,
 ) {
   val busy: Boolean get() = isDownloading || isPreparing || isVerifying || isInstalling
+
+  /** Downloading, patching and verifying carry on in the background, so the sheet may be put away. */
+  val canHide: Boolean get() = !isInstalling
 }
+
+/** The stages an update goes through, in order. A full download has nothing to patch. */
+internal enum class UpdateStep { DOWNLOAD, PATCH, VERIFY, INSTALL }
+
+internal fun UpdateUiState.steps(): List<UpdateStep> =
+  UpdateStep.entries.filter { it != UpdateStep.PATCH || plan?.isSmartUpdate == true || isPreparing }
+
+/** The stage in progress (or next, once ready to install); null while nothing is under way. */
+internal fun UpdateUiState.currentStep(): UpdateStep? =
+  when {
+    isInstalling || readyToInstall || awaitingApproval -> UpdateStep.INSTALL
+    isVerifying -> UpdateStep.VERIFY
+    isPreparing -> UpdateStep.PATCH
+    isDownloading -> UpdateStep.DOWNLOAD
+    else -> null
+  }
 
 class UpdateViewModel(
   application: Application,
@@ -75,6 +94,7 @@ class UpdateViewModel(
   val uiState = _uiState.asStateFlow()
   private var checkJob: Job? = null
   private var selectionJob: Job? = null
+  private var hiddenRequestId: String? = null
 
   init {
     if (BuildConfig.ENABLE_UPDATE_FEATURE) {
@@ -93,6 +113,7 @@ class UpdateViewModel(
   fun retryCheck() = checkForUpdate(manual = true)
 
   fun showPendingUpdate() {
+    hiddenRequestId = null
     applyTask(UpdateWork.state(getApplication()).value)
     if (_uiState.value.release != null) {
       _uiState.update { it.copy(visible = true) }
@@ -104,7 +125,10 @@ class UpdateViewModel(
   fun checkForUpdate(manual: Boolean = false) {
     if (!BuildConfig.ENABLE_UPDATE_FEATURE) return
     if (busy() || _uiState.value.awaitingApproval || _uiState.value.selecting) {
-      if (manual) _uiState.update { it.copy(visible = true) }
+      if (manual) {
+        hiddenRequestId = null
+        _uiState.update { it.copy(visible = true) }
+      }
       return
     }
     if (!manual && _uiState.value.visible) return
@@ -286,7 +310,13 @@ class UpdateViewModel(
   }
 
   fun dismiss() {
-    if (busy()) return
+    if (busy()) {
+      if (_uiState.value.canHide) {
+        hiddenRequestId = UpdateWork.state(getApplication()).value.requestId
+        _uiState.update { it.copy(visible = false) }
+      }
+      return
+    }
     val current = _uiState.value
     val app = getApplication<Application>()
     if (current.release != null && !current.readyToInstall && !current.awaitingApproval) {
@@ -321,8 +351,12 @@ class UpdateViewModel(
     }
     val release = task.release ?: return
     val resolvedAsset = task.plan?.fullAsset ?: updateManager.selectUpdateAsset(release)
+    val working =
+      task.stage in setOf(UpdateStage.QUEUED, UpdateStage.DOWNLOADING, UpdateStage.PREPARING, UpdateStage.VERIFYING)
+    // Put away while it works, the sheet comes back only once it needs an answer or is done.
     val shouldAutoShow =
       !task.automatic &&
+        !(working && task.requestId == hiddenRequestId) &&
         task.stage in
         setOf(
           UpdateStage.QUEUED,
@@ -334,7 +368,8 @@ class UpdateViewModel(
           UpdateStage.READY,
           UpdateStage.PERMISSION,
           UpdateStage.FALLBACK_REQUIRED,
-        )
+        ) ||
+        (task.stage == UpdateStage.FAILED && task.requestId.isNotEmpty() && task.requestId == hiddenRequestId)
     _uiState.update { current ->
       current.copy(
         visible = current.visible || shouldAutoShow,

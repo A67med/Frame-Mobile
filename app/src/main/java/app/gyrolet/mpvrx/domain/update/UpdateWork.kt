@@ -14,6 +14,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import app.gyrolet.mpvrx.BuildConfig
+import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.utils.logging.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -242,8 +243,9 @@ object UpdateWork {
             .setConstraints(
               Constraints
                 .Builder()
+                // Low storage is checked before downloading and reported; as a constraint here it
+                // would only leave the update waiting without saying why.
                 .setRequiredNetworkType(NetworkType.CONNECTED)
-                .setRequiresStorageNotLow(true)
                 .build(),
             ).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
@@ -325,6 +327,14 @@ class UpdateDownloadWorker(
   context: Context,
   params: WorkerParameters,
 ) : CoroutineWorker(context, params) {
+  /** Changes the shared state only while it still belongs to this download and nobody cancelled it. */
+  private fun updateOwnState(
+    persist: Boolean = true,
+    transform: (UpdateTaskState) -> UpdateTaskState,
+  ) = UpdateWork.update(applicationContext, persist) {
+    if (it.requestId == id.toString() && it.stage != UpdateStage.CANCELLED) transform(it) else it
+  }
+
   override suspend fun doWork(): Result =
     withContext(Dispatchers.IO) {
       UpdateWork.downloadMutex.withLock {
@@ -334,7 +344,13 @@ class UpdateDownloadWorker(
         val release = initial.release ?: return@withContext Result.failure()
         if (initial.requestId != id.toString()) return@withContext Result.success()
         if (initial.stage in
-          setOf(UpdateStage.INSTALLING, UpdateStage.APPROVAL, UpdateStage.COMPLETE, UpdateStage.FALLBACK_REQUIRED)
+          setOf(
+            UpdateStage.INSTALLING,
+            UpdateStage.APPROVAL,
+            UpdateStage.COMPLETE,
+            UpdateStage.FALLBACK_REQUIRED,
+            UpdateStage.CANCELLED,
+          )
         ) {
           return@withContext Result.success()
         }
@@ -343,7 +359,7 @@ class UpdateDownloadWorker(
         val plan = initial.plan ?: runCatching { manager.evaluateUpdatePlan(release) }.getOrNull() ?: return@withContext Result.failure()
         try {
           if (manager.getApkFile(plan) == null) {
-            UpdateWork.update(context) {
+            updateOwnState {
               it.copy(
                 plan = plan,
                 stage = UpdateStage.DOWNLOADING,
@@ -364,7 +380,8 @@ class UpdateDownloadWorker(
             }
             var lastProgressTime = 0L
             manager.downloadAndPrepareUpdate(plan, patchRetriesExhausted = runAttemptCount >= MAX_DOWNLOAD_RETRIES).collect { updateProgress ->
-              UpdateWork.update(context, persist = updateProgress.stage != UpdateStage.DOWNLOADING) {
+              val stageChanged = UpdateWork.state(context).value.stage != updateProgress.stage
+              updateOwnState(persist = stageChanged) {
                 it.copy(
                   stage = updateProgress.stage,
                   progress = updateProgress.progressPercent,
@@ -373,7 +390,7 @@ class UpdateDownloadWorker(
                 )
               }
               val now = SystemClock.elapsedRealtime()
-              if (now - lastProgressTime >= 750 || updateProgress.stage != UpdateStage.DOWNLOADING || updateProgress.progressPercent >= 100f) {
+              if (now - lastProgressTime >= 750 || stageChanged) {
                 lastProgressTime = now
                 setProgress(workDataOf("progress" to updateProgress.progressPercent))
                 UpdateNotifications.progress(
@@ -399,15 +416,12 @@ class UpdateDownloadWorker(
           UpdateInstaller.install(context, release)
           Result.success()
         } catch (cancelled: CancellationException) {
-          UpdateWork.update(context) {
-            if (it.requestId == id.toString() && it.busy) {
-              it.copy(stage = UpdateStage.CANCELLED, downloadError = false)
-            } else {
-              it
-            }
-          }
+          // Android also stops this worker when the network drops, and runs it again later. A cancellation
+          // by the user is recorded by cancelDownload() or, from the notification, by monitor().
+          updateOwnState { if (it.busy) it.copy(stage = UpdateStage.QUEUED, downloadError = false) else it }
           throw cancelled
         } catch (fallback: SmartPatchFallbackException) {
+          currentCoroutineContext().ensureActive()
           // Never loop on a broken patch or silently download a much larger full APK without consent.
           if (fallback.deterministicFailure) {
             UpdateWork.recordFailedPatch(context, fallback.patchSha256)
@@ -422,7 +436,7 @@ class UpdateDownloadWorker(
               installedSha256 = plan.installedSha256,
               fallbackReason = fallback.reason,
             )
-          UpdateWork.update(context) {
+          updateOwnState {
             it.copy(
               plan = fullFallbackPlan,
               stage = UpdateStage.FALLBACK_REQUIRED,
@@ -437,22 +451,24 @@ class UpdateDownloadWorker(
           UpdateNotifications.status(context, UpdateStage.FALLBACK_REQUIRED)
           Result.failure()
         } catch (verificationError: PackageVerificationException) {
-          UpdateWork.update(context) {
+          Log.w("UpdateWork", "Downloaded update failed verification", verificationError)
+          updateOwnState {
             it.copy(
               stage = UpdateStage.FAILED,
               downloadError = true,
-              fallbackMessage = verificationError.message,
+              fallbackMessage = context.getString(R.string.update_verification_failed),
             )
           }
           UpdateNotifications.status(context, UpdateStage.FAILED)
           Result.failure()
         } catch (storageError: InsufficientStorageException) {
-          UpdateWork.update(context) {
+          Log.w("UpdateWork", "Not enough storage for the update", storageError)
+          updateOwnState {
             it.copy(
               stage = UpdateStage.FAILED,
               downloadError = true,
               fallbackReason = FallbackReason.INSUFFICIENT_STORAGE,
-              fallbackMessage = storageError.message ?: FallbackReason.INSUFFICIENT_STORAGE.userMessage,
+              fallbackMessage = context.getString(R.string.update_storage_full),
             )
           }
           UpdateNotifications.status(context, UpdateStage.FAILED)
@@ -460,10 +476,10 @@ class UpdateDownloadWorker(
         } catch (_: Exception) {
           currentCoroutineContext().ensureActive()
           if (runAttemptCount < MAX_DOWNLOAD_RETRIES) {
-            UpdateWork.update(context) { it.copy(stage = UpdateStage.QUEUED) }
+            updateOwnState { it.copy(stage = UpdateStage.QUEUED) }
             Result.retry()
           } else {
-            UpdateWork.update(context) { it.copy(stage = UpdateStage.FAILED, downloadError = true) }
+            updateOwnState { it.copy(stage = UpdateStage.FAILED, downloadError = true) }
             UpdateNotifications.status(context, UpdateStage.FAILED)
             Result.failure()
           }

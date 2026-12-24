@@ -211,7 +211,8 @@ Java_app_gyrolet_mpvrx_domain_update_NativePatchEngine_nativeApplyPatch(
       result = FRAME_PATCH_ERR_UNSUPPORTED_COMPRESS;
       goto cleanup;
     }
-  } else if (diffInfo.compressType[0] != '\0') {
+  } else if (diffInfo.compressType[0] != '\0' && !zlibDecompressPlugin.is_can_open(diffInfo.compressType)) {
+    // hdiffz still names zlib when it stored the data as it was because compressing did not help.
     result = FRAME_PATCH_ERR_UNSUPPORTED_COMPRESS;
     goto cleanup;
   }
