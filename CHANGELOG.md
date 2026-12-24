@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.1.1
 
-Changes on `main` since v1.1.0. They are not in a published release yet.
+Frame Mobile v1.1.1 makes the Library, Settings, updates and the player more dependable. It adds no new screens and keeps your library, history and settings.
 
 ### Library
 - Scrolling down now slides the top row away smoothly and leaves the filter chips under the status bar. Scrolling up brings it back. Short lists stay still, and the blank band above the list is gone.
@@ -14,7 +14,7 @@ Changes on `main` since v1.1.0. They are not in a published release yet.
 - Restore recognizes Frame's own `frame_settings_*` backup files.
 - Removed a Vulkan import option that no longer did anything and two search results that led nowhere.
 
-### Smart Updates
+### Updating Frame
 - The update sheet shows Download, Patch, Verify and Install as separate steps with real patching progress, and can be hidden while the work continues.
 - Losing the network no longer shows as a cancelled download, and low storage is reported instead of leaving the update waiting.
 - Cancelling now stops a download at once even when the server has stopped responding. Before, it waited for the network timeout.
