@@ -7,651 +7,324 @@
 package com.a67med.frame.ui
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
-import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.theme.AppMotion
-import app.gyrolet.mpvrx.ui.theme.appPressFeedback
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.navigateTo
-import app.gyrolet.mpvrx.ui.utils.rememberAppHaptics
-import com.a67med.frame.core.FrameAsyncImage
 import com.a67med.frame.core.FramePreferences
 import com.a67med.frame.core.FrameTmdbClient
-import com.a67med.frame.discovery.RadarRepository
+import com.a67med.frame.data.LibraryMediaEntity
 import com.a67med.frame.discovery.RadarTitleItem
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
+import com.a67med.frame.library.FrameLibraryStore
+import com.a67med.frame.library.LibrarySnapshot
+import com.a67med.frame.theme.FrameChip
+import com.a67med.frame.theme.FrameDropdownMenu
+import com.a67med.frame.theme.FrameDropdownMenuItem
+import com.a67med.frame.theme.FrameErrorState
+import com.a67med.frame.theme.FrameLoadingState
+import com.a67med.frame.theme.FrameSizes
+import com.a67med.frame.theme.FrameStatusLabel
+import com.a67med.frame.theme.FrameTheme
+import com.a67med.frame.theme.FrameToolButton
+import com.a67med.frame.theme.FrameTone
+import com.a67med.frame.theme.PosterBadges
+import com.a67med.frame.theme.frameItemMotion
+import com.a67med.frame.theme.frameMotion
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import org.koin.compose.koinInject
-import kotlin.math.abs
+import java.util.Locale
 
-private enum class RadarCategory(val label: String) {
-  TRENDING("Trending"),
-  DIGITAL("Digital"),
-  UPCOMING("Upcoming"),
-}
+private val PageMargin = 16.dp
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FrameRadarTab(
   onOpenMetadataSettings: () -> Unit,
   bottomContentPadding: Dp,
 ) {
   val backStack = LocalBackStack.current
-  val radar = koinInject<RadarRepository>()
-  val prefs = koinInject<FramePreferences>()
-  val haptics = rememberAppHaptics()
-  val reduceMotion = AppMotion.shouldReduceMotion()
-  val tmdbKey by prefs.tmdbApiKey.collectAsState()
-  val offline by prefs.offlineModeOnly.collectAsState()
-  var category by rememberSaveable { mutableStateOf(RadarCategory.TRENDING) }
-  var mediaFilter by rememberSaveable { mutableStateOf("all") }
-  var digitalUpcoming by rememberSaveable { mutableStateOf(false) }
-  var filterOpen by remember { mutableStateOf(false) }
+  val feed = koinInject<FrameRadarFeed>()
+  val preferences = koinInject<FramePreferences>()
+  val state by feed.state.collectAsState()
+  val library by koinInject<FrameLibraryStore>().snapshot.collectAsState()
+  val key by preferences.tmdbApiKey.collectAsState()
+  val offline by preferences.offlineModeOnly.collectAsState()
+  val snackbar = remember { SnackbarHostState() }
+  val actions = rememberFrameMediaActions(snackbar)
+  val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+  val query = state.query
+  val gridState = rememberLazyGridState()
+  var shownQuery by remember { mutableStateOf(query) }
 
-  val query = Triple(category, mediaFilter.takeUnless { category == RadarCategory.DIGITAL }, digitalUpcoming)
-  var titles by remember(query, tmdbKey, offline) { mutableStateOf<List<RadarTitleItem>>(emptyList()) }
-  var page by remember(query, tmdbKey, offline) { mutableIntStateOf(1) }
-  var totalPages by remember(query, tmdbKey, offline) { mutableIntStateOf(1) }
-  var retry by remember(query, tmdbKey, offline) { mutableIntStateOf(0) }
-  var loading by remember(query, tmdbKey, offline) { mutableStateOf(true) }
-  var isStaleFallback by remember(query, tmdbKey, offline) { mutableStateOf(false) }
-  var error by remember(query, tmdbKey, offline) { mutableStateOf<String?>(null) }
-
-  LaunchedEffect(query, tmdbKey, offline, page, retry) {
-    loading = true
-    error = null
-    val result =
-      when (category) {
-        RadarCategory.TRENDING -> radar.fetchTrending(mediaFilter, page, forceRefresh = retry > 0)
-        RadarCategory.DIGITAL -> radar.fetchGlobalDigitalReleases(upcoming = digitalUpcoming, page = page, forceRefresh = retry > 0)
-        RadarCategory.UPCOMING -> radar.fetchUpcoming(mediaFilter = mediaFilter, page = page, forceRefresh = retry > 0)
-      }
-    currentCoroutineContext().ensureActive()
-    result
-      .onSuccess {
-        titles = (if (page > 1) titles + it.items else it.items).distinctBy(RadarTitleItem::uniqueKey)
-        totalPages = it.totalPages
-        isStaleFallback = it.isStaleFallback
-      }.onFailure { error = it.message ?: "Couldn’t load titles" }
-    loading = false
+  LaunchedEffect(feed) { feed.onShown() }
+  LaunchedEffect(query) {
+    if (shownQuery != query) gridState.scrollToItem(0)
+    shownQuery = query
+  }
+  LaunchedEffect(gridState, feed) {
+    snapshotFlow { gridState.layoutInfo.let { it.totalItemsCount > 0 && (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - 9 } }
+      .distinctUntilChanged()
+      .filter { it }
+      .collect { feed.loadMore() }
+  }
+  // A page that adds nothing new leaves the end in view, so the next one has to be asked for here.
+  LaunchedEffect(state.page) {
+    if ((gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= gridState.layoutInfo.totalItemsCount - 9 && state.page in 1..8) feed.loadMore()
   }
 
-  val featuredItems =
-    remember(titles) {
-      val withBackdrops = titles.filter { !it.backdropPath.isNullOrBlank() }
-      (if (withBackdrops.isNotEmpty()) withBackdrops else titles).take(6)
-    }
-  val featuredKeys = remember(featuredItems) { featuredItems.map { it.uniqueKey }.toSet() }
-  val gridItems = remember(titles, featuredKeys) { titles.filterNot { it.uniqueKey in featuredKeys } }
-  val hasHeroBackdrop = featuredItems.isNotEmpty()
-  val hasCustomFilter =
-    (category == RadarCategory.DIGITAL && digitalUpcoming) ||
-      (category != RadarCategory.DIGITAL && mediaFilter != "all")
+  fun open(item: RadarTitleItem) {
+    backStack.navigateTo(if (item.mediaType == "tv") FrameSeriesDetailScreen(seriesTmdbId = item.tmdbId) else FrameMovieDetailScreen(tmdbId = item.tmdbId))
+  }
 
-  val sectionHeading =
-    when (category) {
-      RadarCategory.TRENDING -> "Trending Now"
-      RadarCategory.DIGITAL -> if (digitalUpcoming) "Upcoming Digital Releases" else "New Digital Releases"
-      RadarCategory.UPCOMING -> "Coming Soon"
-    }
+  val featured = remember(state.titles) { state.titles.filter { !it.backdropPath.isNullOrBlank() }.take(6) }
+  val rest = remember(state.titles, featured) { state.titles.filterNot { it in featured } }
 
-  val statusTopInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
-
-  Scaffold(
-    containerColor = Color.Transparent,
-    contentWindowInsets = WindowInsets(0),
-  ) { padding ->
-    Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-      if (loading && titles.isEmpty()) {
-        Box(
-          modifier = Modifier.fillMaxSize(),
-          contentAlignment = Alignment.Center,
-        ) {
-          CircularProgressIndicator()
+  Box(Modifier.fillMaxSize().background(FrameTheme.colors.background)) {
+    when {
+      state.titles.isEmpty() ->
+        Box(Modifier.fillMaxSize().padding(top = topInset + FrameSizes.TopBarHeight, bottom = bottomContentPadding), contentAlignment = Alignment.Center) {
+          when {
+            state.isLoading -> FrameLoadingState()
+            key.isBlank() ->
+              FrameEmptyState(
+                icon = Icons.RoundedFilled.Explore,
+                title = "See what’s new",
+                message = "Radar lists trending films and shows, new digital releases and what is coming. It needs a free TMDB key.",
+                primaryActionLabel = "Set up TMDB",
+                onPrimaryAction = onOpenMetadataSettings,
+              )
+            state.error != null -> FrameErrorState("Radar couldn’t refresh", state.error.orEmpty(), onRetry = feed::retry)
+            else -> FrameEmptyState(icon = Icons.RoundedFilled.Explore, title = "Nothing here right now", message = "TMDB lists no titles for this view. Try another one.")
+          }
         }
-      } else if (tmdbKey.isBlank() && titles.isEmpty()) {
-        Box(
-          modifier =
-            Modifier
-              .fillMaxSize()
-              .windowInsetsPadding(statusTopInsets)
-              .padding(top = 64.dp),
+      else -> {
+        val pull = rememberPullToRefreshState()
+        PullToRefreshBox(
+          isRefreshing = state.isLoading && state.page > 0 && !gridState.canScrollBackward,
+          onRefresh = feed::refresh,
+          state = pull,
+          indicator = {
+            PullToRefreshDefaults.Indicator(
+              state = pull,
+              isRefreshing = state.isLoading && state.page > 0 && !gridState.canScrollBackward,
+              containerColor = FrameTheme.colors.surfaceElevated,
+              color = FrameTheme.colors.accent,
+              modifier = Modifier.align(Alignment.TopCenter).padding(top = topInset + FrameSizes.TopBarHeight),
+            )
+          },
         ) {
-          FrameEmptyState(
-            icon = Icons.RoundedFilled.Explore,
-            title = "Explore Radar",
-            message = "Connect TMDB to discover trending films, global digital releases, and upcoming premieres.",
-            primaryActionLabel = "Connect TMDB",
-            onPrimaryAction = onOpenMetadataSettings,
+          RadarGrid(
+            state = state,
+            featured = featured,
+            rest = rest,
+            library = library,
+            gridState = gridState,
+            isOffline = offline,
+            topInset = topInset,
+            bottomPadding = bottomContentPadding,
+            onOpen = ::open,
+            onPlay = { actions.play(it) },
+            onRetry = feed::retry,
           )
-        }
-      } else if (titles.isEmpty()) {
-        Box(
-          modifier =
-            Modifier
-              .fillMaxSize()
-              .windowInsetsPadding(statusTopInsets)
-              .padding(top = 64.dp),
-        ) {
-          FrameEmptyState(
-            icon = if (error != null) Icons.RoundedFilled.Warning else Icons.RoundedFilled.Explore,
-            title = if (error != null) "Radar couldn’t refresh" else "No titles in this view",
-            message = error ?: "Try a different filter or check again later.",
-            primaryActionLabel = "Refresh",
-            onPrimaryAction = { retry++ },
-          )
-        }
-      } else {
-        LazyVerticalGrid(
-          columns = GridCells.Adaptive(106.dp),
-          verticalArrangement = Arrangement.spacedBy(16.dp),
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
-          contentPadding = PaddingValues(bottom = bottomContentPadding + 22.dp),
-          modifier = Modifier.fillMaxSize(),
-        ) {
-          // Edge-to-edge swipeable Featured Movie Carousel extending behind status bar
-          item(key = "featured_carousel", span = { GridItemSpan(maxLineSpan) }) {
-            RadarFeaturedCarousel(
-              items = featuredItems,
-              category = category,
-              onOpenDetails = { item ->
-                backStack.navigateTo(
-                  if (item.mediaType == "tv") {
-                    FrameSeriesDetailScreen(seriesTmdbId = item.tmdbId)
-                  } else {
-                    FrameMovieDetailScreen(tmdbId = item.tmdbId)
-                  },
-                )
-              },
-            )
-          }
-
-          // Contextual section heading + subtle offline/stale chip ONLY when offline or stale fallback
-          item(key = "section_header", span = { GridItemSpan(maxLineSpan) }) {
-            Row(
-              modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-              Text(
-                text = sectionHeading,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.weight(1f).semantics { heading() },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-              if (offline || isStaleFallback) {
-                Surface(
-                  shape = CircleShape,
-                  color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ) {
-                  Text(
-                    text = if (offline) "Offline" else "Saved copy",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                  )
-                }
-              }
-            }
-          }
-
-          items(
-            items = if (gridItems.isNotEmpty()) gridItems else titles,
-            key = RadarTitleItem::uniqueKey,
-          ) { title ->
-            Box(modifier = Modifier.padding(horizontal = 0.dp)) {
-              // Grid padding applied cleanly per item via horizontal margins is avoided by wrapping in outer row?
-              // Use direct padding only on outer edges? No: LazyVerticalGrid has horizontal spacing, so add horizontal padding
-              // cleanly on the card container!
-              FramePosterCard(
-                title = title.title,
-                subtitle =
-                  if (category == RadarCategory.TRENDING) {
-                    title.releaseDateIso?.take(4).orEmpty()
-                  } else {
-                    title.displayDate.ifBlank { title.releaseDateIso.orEmpty() }
-                  },
-                posterUrl = FrameTmdbClient.posterUrl(title.posterPath, "w342"),
-                rating = title.voteAverage.takeIf { it > 0.1 },
-                sharedElementKey = "poster-${title.mediaType}-${title.tmdbId}",
-                onClick = {
-                  backStack.navigateTo(
-                    if (title.mediaType == "tv") {
-                      FrameSeriesDetailScreen(seriesTmdbId = title.tmdbId)
-                    } else {
-                      FrameMovieDetailScreen(tmdbId = title.tmdbId)
-                    },
-                  )
-                },
-                modifier = Modifier.padding(horizontal = 6.dp),
-              )
-            }
-          }
-
-          if (error != null || page < totalPages || loading) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-              Box(
-                Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-              ) {
-                if (loading) {
-                  CircularProgressIndicator(modifier = Modifier.size(28.dp))
-                } else {
-                  TextButton(onClick = { if (error == null) page++ else retry++ }) {
-                    Text(if (error == null) "Load more" else "Retry")
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-
-      // Floating Adaptive Glass category pills + circular glass Filters button overlaid at top
-      Row(
-        modifier =
-          Modifier
-            .align(Alignment.TopCenter)
-            .fillMaxWidth()
-            .windowInsetsPadding(statusTopInsets)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        Row(
-          modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()).selectableGroup(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          RadarCategory.entries.forEach { cat ->
-            val selected = category == cat
-            val pillBg by animateColorAsState(
-              targetValue =
-                when {
-                  selected -> MaterialTheme.colorScheme.primary
-                  hasHeroBackdrop -> Color.Black.copy(alpha = 0.42f)
-                  else -> MaterialTheme.colorScheme.surfaceContainerHigh
-                },
-              animationSpec = tween(if (reduceMotion) 0 else 180),
-              label = "radar_pill_bg",
-            )
-            val pillFg by animateColorAsState(
-              targetValue =
-                when {
-                  selected -> MaterialTheme.colorScheme.onPrimary
-                  hasHeroBackdrop -> Color.White
-                  else -> MaterialTheme.colorScheme.onSurface
-                },
-              animationSpec = tween(if (reduceMotion) 0 else 180),
-              label = "radar_pill_fg",
-            )
-            FrameAdaptiveGlassSurface(
-              shape = CircleShape,
-              containerColor = pillBg,
-              onDarkBackdrop = !selected && hasHeroBackdrop,
-              borderColor = if (selected) Color.Transparent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-              modifier =
-                Modifier.selectable(
-                  selected = selected,
-                  role = Role.Tab,
-                  onClick = {
-                    if (!selected) haptics.selection(true)
-                    category = cat
-                  },
-                ),
-            ) {
-              Text(
-                text = cat.label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = pillFg,
-                maxLines = 1,
-                modifier = Modifier.padding(horizontal = 15.dp, vertical = 9.dp),
-              )
-            }
-          }
-        }
-
-        // Circular Adaptive Glass Filters button
-        Box {
-          val filterInteraction = remember { MutableInteractionSource() }
-          Box(
-            modifier =
-              Modifier
-                .size(44.dp)
-                .appPressFeedback(filterInteraction, enabled = true, pressedScale = 0.92f, reduceMotion = reduceMotion),
-            contentAlignment = Alignment.Center,
-          ) {
-            FrameAdaptiveGlassSurface(
-              shape = CircleShape,
-              containerColor =
-                if (hasCustomFilter) {
-                  MaterialTheme.colorScheme.primary
-                } else {
-                  MaterialTheme.colorScheme.surfaceContainerHigh
-                },
-              onDarkBackdrop = !hasCustomFilter && hasHeroBackdrop,
-              modifier =
-                Modifier
-                  .size(40.dp)
-                  .clickable(
-                    interactionSource = filterInteraction,
-                    indication = null,
-                    onClick = {
-                      haptics.tick()
-                      filterOpen = true
-                    },
-                  ),
-            ) {
-              Icon(
-                imageVector = Icons.RoundedFilled.Tune,
-                contentDescription = "Filter Radar",
-                tint =
-                  when {
-                    hasCustomFilter -> MaterialTheme.colorScheme.onPrimary
-                    hasHeroBackdrop -> Color.White
-                    else -> MaterialTheme.colorScheme.onSurface
-                  },
-                modifier = Modifier.size(20.dp),
-              )
-            }
-          }
-
-          DropdownMenu(expanded = filterOpen, onDismissRequest = { filterOpen = false }) {
-            if (category == RadarCategory.DIGITAL) {
-              for ((upcoming, label) in listOf(false to "Recent digital dates", true to "Upcoming digital dates")) {
-                DropdownMenuItem(
-                  text = {
-                    Text(
-                      label,
-                      color = if (upcoming == digitalUpcoming) MaterialTheme.colorScheme.primary else Color.Unspecified,
-                      fontWeight = if (upcoming == digitalUpcoming) FontWeight.SemiBold else FontWeight.Normal,
-                    )
-                  },
-                  onClick = {
-                    digitalUpcoming = upcoming
-                    filterOpen = false
-                  },
-                )
-              }
-            } else {
-              for ((type, label) in listOf("all" to "All titles", "movie" to "Movies", "tv" to "TV shows")) {
-                DropdownMenuItem(
-                  text = {
-                    Text(
-                      label,
-                      color = if (mediaFilter == type) MaterialTheme.colorScheme.primary else Color.Unspecified,
-                      fontWeight = if (mediaFilter == type) FontWeight.SemiBold else FontWeight.Normal,
-                    )
-                  },
-                  onClick = {
-                    mediaFilter = type
-                    filterOpen = false
-                  },
-                )
-              }
-            }
-          }
         }
       }
     }
+    RadarBar(query, gridState, hasHero = featured.isNotEmpty(), onSelect = feed::select)
+    SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = bottomContentPadding))
   }
 }
 
 @Composable
-private fun RadarFeaturedCarousel(
-  items: List<RadarTitleItem>,
-  category: RadarCategory,
-  onOpenDetails: (RadarTitleItem) -> Unit,
+private fun RadarGrid(
+  state: RadarPage,
+  featured: List<RadarTitleItem>,
+  rest: List<RadarTitleItem>,
+  library: LibrarySnapshot,
+  gridState: LazyGridState,
+  isOffline: Boolean,
+  topInset: Dp,
+  bottomPadding: Dp,
+  onOpen: (RadarTitleItem) -> Unit,
+  onPlay: (LibraryMediaEntity) -> Unit,
+  onRetry: () -> Unit,
 ) {
-  if (items.isEmpty()) return
-  val pagerState = rememberPagerState(initialPage = 0) { items.size }
-  val colors = MaterialTheme.colorScheme
-  val reduceMotion = AppMotion.shouldReduceMotion()
-  val heroHeight = 420.dp
-
-  Column(modifier = Modifier.fillMaxWidth()) {
-    Box(modifier = Modifier.fillMaxWidth().height(heroHeight)) {
-      HorizontalPager(
-        state = pagerState,
-        beyondViewportPageCount = 1,
-        userScrollEnabled = items.size > 1,
-        key = { index -> items[index].uniqueKey },
-        modifier = Modifier.fillMaxSize(),
-      ) { index ->
-        val item = items[index]
-        val imageUrl =
-          FrameTmdbClient.backdropUrl(item.backdropPath, "w1280")
-            ?: FrameTmdbClient.posterUrl(item.posterPath, "w780")
-        val date = item.displayDate.ifBlank { item.releaseDateIso.orEmpty() }
-        val meta =
-          remember(item, category) {
-            listOfNotNull(
-              item.releaseKindLabel.takeIf { it.isNotBlank() } ?: category.label,
-              date.takeIf { it.isNotBlank() },
-              item.voteAverage.takeIf { it > 0.1 }?.let { "★ ${String.format(java.util.Locale.US, "%.1f", it)}" },
-            ).joinToString(" · ")
-          }
-
-        Box(
-          modifier =
-            Modifier
-              .fillMaxSize()
-              .clickable { onOpenDetails(item) },
-        ) {
-          FrameAsyncImage(
-            url = imageUrl,
-            contentDescription = item.title,
-            placeholderColor = colors.surfaceContainerHigh,
-            modifier =
-              Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                  if (!reduceMotion) {
-                    val pageOffset = abs((pagerState.currentPage - index) + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f)
-                    alpha = 1f - pageOffset * 0.35f
-                  }
-                },
-          )
-
-          // Top contrast scrim so floating Adaptive Glass pills remain crisp on bright scenes
-          Box(
-            modifier =
-              Modifier
-                .fillMaxWidth()
-                .height(140.dp)
-                .align(Alignment.TopCenter)
-                .background(
-                  Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = 0.56f),
-                    0.55f to Color.Black.copy(alpha = 0.24f),
-                    1f to Color.Transparent,
-                  ),
-                ),
-          )
-
-          // Bottom editorial gradient smoothly melting into page background
-          Box(
-            modifier =
-              Modifier
-                .fillMaxSize()
-                .background(
-                  Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    0.38f to Color.Transparent,
-                    0.70f to colors.background.copy(alpha = 0.78f),
-                    0.90f to colors.background.copy(alpha = 0.96f),
-                    1f to colors.background,
-                  ),
-                ),
-          )
-
-          Column(
-            modifier =
-              Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .padding(start = 18.dp, end = 18.dp, bottom = 22.dp)
-                .graphicsLayer {
-                  if (!reduceMotion) {
-                    val pageOffset = abs((pagerState.currentPage - index) + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f)
-                    alpha = 1f - pageOffset * 0.65f
-                  }
-                },
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-          ) {
-            if (meta.isNotBlank()) {
-              Text(
-                text = meta,
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.primary,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-            }
-            Text(
-              text = item.title,
-              style = MaterialTheme.typography.headlineLarge,
-              fontFamily = app.gyrolet.mpvrx.ui.theme.fontFamilyForText(item.title),
-              fontWeight = FontWeight.Medium,
-              color = colors.onBackground,
-              maxLines = 2,
-              overflow = TextOverflow.Ellipsis,
-            )
-            if (item.overview.isNotBlank()) {
-              Text(
-                text = item.overview,
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.onBackground.copy(alpha = 0.82f),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-              )
-            }
-            Spacer(Modifier.height(4.dp))
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.SpaceBetween,
-              modifier = Modifier.fillMaxWidth(),
+  LazyVerticalGrid(
+    columns = GridCells.Adaptive(106.dp),
+    state = gridState,
+    verticalArrangement = Arrangement.spacedBy(16.dp),
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    contentPadding = PaddingValues(start = PageMargin, end = PageMargin, bottom = bottomPadding + 24.dp),
+    modifier = Modifier.fillMaxSize(),
+  ) {
+    item(key = "hero", span = { GridItemSpan(maxLineSpan) }, contentType = "hero") {
+      if (featured.isEmpty()) {
+        Box(Modifier.padding(top = topInset + FrameSizes.TopBarHeight))
+      } else {
+        Box(Modifier.reachEdges(PageMargin)) {
+          HeroPager(featured, { it.uniqueKey }, topInset) { item, offset ->
+            val local = if (item.mediaType == "movie") library.movieByTmdbId(item.tmdbId) else null
+            HeroStage(
+              imageUrl = FrameTmdbClient.backdropUrl(item.backdropPath, "w1280") ?: FrameTmdbClient.posterUrl(item.posterPath, "w780"),
+              reason = if (item.isIn(library)) "In your library" else state.query.heading,
+              title = item.title,
+              facts = listOfNotNull(if (item.mediaType == "tv") "TV show" else "Movie", item.dateLine(state.query), item.ratingLine()).joinToString(" · "),
+              overview = item.overview,
+              offset = offset,
+              scrolled = { if (gridState.firstVisibleItemIndex == 0) gridState.firstVisibleItemScrollOffset else 0 },
+              topInset = topInset,
+              onClick = { onOpen(item) },
             ) {
-              Button(
-                onClick = { onOpenDetails(item) },
-                shape = CircleShape,
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 9.dp),
-                colors =
-                  ButtonDefaults.buttonColors(
-                    containerColor = colors.primary,
-                    contentColor = colors.onPrimary,
-                  ),
-              ) {
-                Text(
-                  text = if (item.mediaType == "tv") "Explore Series" else "Explore Film",
-                  style = MaterialTheme.typography.labelLarge,
-                  fontWeight = FontWeight.SemiBold,
-                )
-              }
+              if (local != null) HeroPlayButton("Play") { onPlay(local) }
+              HeroDetailsButton { onOpen(item) }
             }
           }
         }
       }
+    }
+    item(key = "heading", span = { GridItemSpan(maxLineSpan) }, contentType = "heading") {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { FrameSectionHeader(state.query.heading, horizontalPadding = 0.dp) }
+        if (isOffline || state.isSavedCopy) FrameStatusLabel(if (isOffline) "Offline" else "Saved copy", FrameTone.NEUTRAL)
+      }
+    }
+    items(rest, key = RadarTitleItem::uniqueKey, contentType = { "title" }) { item ->
+      FramePosterCard(
+        title = item.title,
+        subtitle = listOfNotNull(item.dateLine(state.query), item.ratingLine()).joinToString(" · "),
+        posterUrl = FrameTmdbClient.posterUrl(item.posterPath, "w342"),
+        badges = if (item.isIn(library)) PosterBadges(PosterBadges.State.Owned) else PosterBadges.None,
+        sharedElementKey = "poster-${item.mediaType}-${item.tmdbId}",
+        onClick = { onOpen(item) },
+        modifier = frameItemMotion(),
+      )
+    }
+    if (state.isLoading || state.error != null) {
+      item(key = "more", span = { GridItemSpan(maxLineSpan) }, contentType = "more") {
+        if (state.isLoading) {
+          FrameLoadingState()
+        } else {
+          FrameErrorState("Couldn’t load more", state.error.orEmpty(), onRetry = onRetry)
+        }
+      }
+    }
+  }
+}
 
-      if (items.size > 1) {
-        Row(
-          modifier =
-            Modifier
-              .align(Alignment.BottomEnd)
-              .padding(end = 18.dp, bottom = 36.dp),
-          horizontalArrangement = Arrangement.spacedBy(5.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          repeat(items.size) { dotIndex ->
-            val active = pagerState.currentPage == dotIndex
-            val dotWidth by animateDpAsState(
-              targetValue = if (active) 18.dp else 6.dp,
-              animationSpec = tween(if (reduceMotion) 0 else 200),
-              label = "carousel_dot_w",
-            )
-            Box(
-              modifier =
-                Modifier
-                  .height(6.dp)
-                  .width(dotWidth)
-                  .clip(CircleShape)
-                  .background(
-                    if (active) colors.primary else colors.onBackground.copy(alpha = 0.28f),
-                  ),
-            )
+private fun RadarTitleItem.isIn(library: LibrarySnapshot): Boolean =
+  if (mediaType == "tv") library.shows.containsKey("tmdb:$tmdbId") else library.movieByTmdbId(tmdbId) != null
+
+private fun RadarTitleItem.ratingLine(): String? = voteAverage.takeIf { it > 0.1 }?.let { "★ " + String.format(Locale.US, "%.1f", it) }
+
+/** A year is enough for what is out already; a release still to come needs its day. */
+private fun RadarTitleItem.dateLine(query: RadarQuery): String? =
+  (if (query.category == RadarCategory.TRENDING) releaseDateIso?.take(4) else displayDate.ifBlank { releaseDateIso })?.ifBlank { null }
+
+@Composable
+private fun RadarBar(
+  query: RadarQuery,
+  gridState: LazyGridState,
+  hasHero: Boolean,
+  onSelect: (RadarQuery) -> Unit,
+) {
+  val colors = FrameTheme.colors
+  val solidAfter = with(LocalDensity.current) { 150.dp.toPx() }
+  val solid by remember(gridState, solidAfter) { derivedStateOf { gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > solidAfter } }
+  val ground by animateColorAsState(if (solid || !hasHero) colors.surfaceSecondary else colors.surfaceSecondary.copy(alpha = 0f), frameMotion().fade(), label = "radarBar")
+  var choosing by remember { mutableStateOf(false) }
+  val onArtwork = hasHero && !solid
+  Row(
+    Modifier
+      .fillMaxWidth()
+      .background(ground)
+      .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+      .heightIn(min = FrameSizes.TopBarHeight)
+      .padding(start = PageMargin, end = 14.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      for (category in RadarCategory.entries) {
+        FrameChip(category.label, query.category == category, { onSelect(query.copy(category = category)) }, onArtwork = onArtwork)
+      }
+    }
+    Box {
+      FrameToolButton(
+        Icons.RoundedFilled.FilterList,
+        "Filter Radar",
+        { choosing = true },
+        activeCount = if (query.isNarrowed) 1 else 0,
+        containerColor = if (onArtwork) colors.background.copy(alpha = 0.62f) else Color.Transparent,
+      )
+      FrameDropdownMenu(choosing, { choosing = false }) {
+        fun choose(next: RadarQuery) {
+          choosing = false
+          onSelect(next)
+        }
+        if (query.category == RadarCategory.DIGITAL) {
+          FrameDropdownMenuItem("Out now", { choose(query.copy(isUpcoming = false)) }, icon = if (!query.isUpcoming) Icons.RoundedFilled.Check else null)
+          FrameDropdownMenuItem("Still to come", { choose(query.copy(isUpcoming = true)) }, icon = if (query.isUpcoming) Icons.RoundedFilled.Check else null)
+        } else {
+          for (media in RadarMedia.entries) {
+            FrameDropdownMenuItem(media.label, { choose(query.copy(media = media)) }, icon = if (query.media == media) Icons.RoundedFilled.Check else null)
           }
         }
       }
     }
   }
 }
+
+/** Lets one item of a padded grid reach the edges of the screen. */
+private fun Modifier.reachEdges(margin: Dp) =
+  layout { measurable, constraints ->
+    val extra = margin.roundToPx()
+    val placeable = measurable.measure(constraints.copy(minWidth = constraints.maxWidth + extra * 2, maxWidth = constraints.maxWidth + extra * 2))
+    layout(constraints.maxWidth, placeable.height) { placeable.place(-extra, 0) }
+  }
