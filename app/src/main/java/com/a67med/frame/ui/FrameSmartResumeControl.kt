@@ -73,9 +73,10 @@ import app.gyrolet.mpvrx.ui.theme.AppMotion
 import app.gyrolet.mpvrx.ui.theme.appPressFeedback
 import com.a67med.frame.core.FrameAsyncImage
 import com.a67med.frame.core.FrameTmdbClient
-import com.a67med.frame.library.ResumableCandidate
+import com.a67med.frame.library.ContinueItem
+import com.a67med.frame.library.episodeCode
+import com.a67med.frame.library.formatTimeLeft
 import com.a67med.frame.theme.FrameTheme
-import com.a67med.frame.widget.FrameVideoWidgetSelector
 import kotlin.math.roundToInt
 
 /**
@@ -89,12 +90,12 @@ import kotlin.math.roundToInt
 @Composable
 internal fun FrameSmartResumeOverlay(
   visible: Boolean,
-  candidates: List<ResumableCandidate>,
+  candidates: List<ContinueItem>,
   expanded: Boolean,
   buttonExtended: Boolean,
   onResumeButtonClick: () -> Unit,
   onDismissMenu: () -> Unit,
-  onSelectCandidate: (ResumableCandidate) -> Unit,
+  onSelectCandidate: (ContinueItem) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val reduceMotion = AppMotion.shouldReduceMotion()
@@ -202,7 +203,7 @@ internal fun FrameSmartResumeOverlay(
 
 @Composable
 private fun SmartResumeMorphingSurface(
-  candidates: List<ResumableCandidate>,
+  candidates: List<ContinueItem>,
   totalResumableCount: Int,
   isMenuOpen: Boolean,
   morphProgress: Float,
@@ -212,7 +213,7 @@ private fun SmartResumeMorphingSurface(
   reduceMotion: Boolean,
   onResumeButtonClick: () -> Unit,
   onDismissMenu: () -> Unit,
-  onSelectCandidate: (ResumableCandidate) -> Unit,
+  onSelectCandidate: (ContinueItem) -> Unit,
 ) {
   val frameColors = FrameTheme.colors
   val density = LocalDensity.current
@@ -229,7 +230,7 @@ private fun SmartResumeMorphingSurface(
   val buttonHeightPx = with(density) { FrameFloatingButtonDefaults.Height.roundToPx() }
   val buttonAccessibilityLabel =
     if (totalResumableCount > 1) {
-      "Resume, $totalResumableCount unfinished movies"
+      "Resume, $totalResumableCount unfinished videos"
     } else {
       "Resume"
     }
@@ -362,7 +363,7 @@ private fun SmartResumeMorphingSurface(
               contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
               verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-              items(candidates, key = { it.progress.mediaKey }) { candidate ->
+              items(candidates, key = { it.key }) { candidate ->
                 SmartResumeCandidateRow(
                   candidate = candidate,
                   enabled = isMenuOpen,
@@ -430,24 +431,18 @@ private fun SmartResumeMorphingSurface(
 
 @Composable
 private fun SmartResumeCandidateRow(
-  candidate: ResumableCandidate,
+  candidate: ContinueItem,
   enabled: Boolean,
   onClick: () -> Unit,
 ) {
   val frameColors = FrameTheme.colors
-  val entry = candidate.progress
-  val media = candidate.media
-  val title = media?.title?.takeIf(String::isNotBlank) ?: entry.title
-  val posterPath = media?.posterPath ?: entry.posterPath
-  val progress = entry.posterProgress()
-  val remainingText = FrameVideoWidgetSelector.formatRemainingTime(entry.positionMs, entry.durationMs)
-  val progressPercent = FrameVideoWidgetSelector.computeProgressPercent(entry.positionMs, entry.durationMs)
+  val title = candidate.title
+  val progress = candidate.fraction.takeIf { it > 0f }
   val subtitle =
-    when {
-      remainingText.isNotBlank() -> remainingText
-      progressPercent > 0 -> "$progressPercent% watched"
-      else -> "In progress"
-    }
+    listOfNotNull(
+      episodeCode(candidate.season, candidate.episode),
+      candidate.remainingMs?.let(::formatTimeLeft) ?: if (candidate.isNextEpisode) "Next episode" else "In progress",
+    ).joinToString(" · ")
 
   Surface(
     onClick = onClick,
@@ -463,8 +458,8 @@ private fun SmartResumeCandidateRow(
       horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       FrameAsyncImage(
-        url = FrameTmdbClient.posterUrl(posterPath, "w154") ?: FrameTmdbClient.backdropUrl(entry.backdropPath, "w300"),
-        localUri = candidate.resolvedUri,
+        url = FrameTmdbClient.posterUrl(candidate.posterPath, "w154") ?: FrameTmdbClient.backdropUrl(candidate.backdropPath, "w300"),
+        localUri = candidate.uri,
         contentDescription = title,
         modifier = Modifier.width(38.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(7.dp)),
         placeholderContent = { FrameMark(Modifier.size(18.dp)) },
@@ -488,7 +483,7 @@ private fun SmartResumeCandidateRow(
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
-        if (progress != null && progress > 0f) {
+        if (progress != null) {
           LinearProgressIndicator(
             progress = { progress },
             modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape),

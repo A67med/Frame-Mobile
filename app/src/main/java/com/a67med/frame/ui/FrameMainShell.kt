@@ -57,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -173,6 +174,7 @@ fun FrameMainShell() {
   val safePage = pager.currentPage.coerceIn(0, (visibleDestinations.lastIndex).coerceAtLeast(0))
   val destination = visibleDestinations.getOrElse(safePage) { FrameDestination.HOME }
 
+  var librarySection by rememberSaveable { mutableIntStateOf(0) }
   var scrollHidden by remember { mutableStateOf(false) }
   var scrollDeltaAccum by remember { mutableFloatStateOf(0f) }
 
@@ -188,6 +190,19 @@ fun FrameMainShell() {
     snapshotFlow { pager.settledPage }.collect { page ->
       visibleDestinations.getOrNull(page)?.let { lastActiveDestination = it }
     }
+  }
+
+  val tabs = koinInject<FrameTabRequests>()
+  val request by tabs.request.collectAsState()
+  LaunchedEffect(request, visibleDestinations) {
+    val wanted = request ?: return@LaunchedEffect
+    wanted.librarySection?.let { librarySection = it }
+    val index = visibleDestinations.indexOf(wanted.destination)
+    if (index >= 0) {
+      lastActiveDestination = wanted.destination
+      pager.scrollToPage(index)
+    }
+    tabs.done(wanted)
   }
 
   fun navigateToDestination(target: FrameDestination) {
@@ -225,7 +240,6 @@ fun FrameMainShell() {
       }
     }
 
-  var librarySection by rememberSaveable { mutableIntStateOf(0) }
   val shellDensity = LocalDensity.current
   val imeInsets = WindowInsets.ime
   val isImeOpen by remember(shellDensity, imeInsets) { derivedStateOf { imeInsets.getBottom(shellDensity) > 0 } }
@@ -291,15 +305,7 @@ fun FrameMainShell() {
               librarySection = it
               navigateToDestination(FrameDestination.LIBRARY)
             },
-            onNavigateToRadar = {
-              if (showRadarTab) {
-                navigateToDestination(FrameDestination.RADAR)
-              } else {
-                navigateToDestination(FrameDestination.SETTINGS)
-              }
-            },
             bottomContentPadding = tabBottomPadding,
-            showRadarTab = showRadarTab,
           )
           FrameDestination.MUSIC -> CompositionLocalProvider(LocalNavigationBarHeight provides tabBottomPadding) {
             Box(

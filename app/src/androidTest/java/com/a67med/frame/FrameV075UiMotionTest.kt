@@ -30,7 +30,7 @@ import app.gyrolet.mpvrx.ui.theme.LocalMotionPolicy
 import app.gyrolet.mpvrx.ui.theme.MotionPolicy
 import app.gyrolet.mpvrx.ui.theme.MpvrxTheme
 import com.a67med.frame.data.WatchProgressEntity
-import com.a67med.frame.library.ResumableCandidate
+import com.a67med.frame.library.ContinueItem
 import com.a67med.frame.theme.FrameNavBarStyle
 import com.a67med.frame.theme.FrameNavIndicatorStyle
 import com.a67med.frame.ui.FrameBottomNavigation
@@ -111,7 +111,9 @@ class FrameV075UiMotionTest {
 
     val singleCandidate =
       listOf(
-        ResumableCandidate(
+        ContinueItem(
+          key = "movie-1",
+          uri = "content://frame/movie-1",
           progress =
             WatchProgressEntity(
               mediaKey = "movie-1",
@@ -121,8 +123,9 @@ class FrameV075UiMotionTest {
               durationMs = 7_200_000L,
             ),
           media = null,
-          resolvedUri = "content://frame/movie-1",
-          isMovie = true,
+          series = null,
+          showKey = null,
+          lastActivityAt = 1L,
         ),
       )
 
@@ -191,7 +194,9 @@ class FrameV075UiMotionTest {
 
     val candidates =
       listOf(
-        ResumableCandidate(
+        ContinueItem(
+          key = "m1",
+          uri = "content://m1",
           progress =
             WatchProgressEntity(
               mediaKey = "m1",
@@ -201,10 +206,13 @@ class FrameV075UiMotionTest {
               durationMs = 5_000_000L,
             ),
           media = null,
-          resolvedUri = "content://m1",
-          isMovie = true,
+          series = null,
+          showKey = null,
+          lastActivityAt = 1L,
         ),
-        ResumableCandidate(
+        ContinueItem(
+          key = "m2",
+          uri = "content://m2",
           progress =
             WatchProgressEntity(
               mediaKey = "m2",
@@ -214,8 +222,9 @@ class FrameV075UiMotionTest {
               durationMs = 6_000_000L,
             ),
           media = null,
-          resolvedUri = "content://m2",
-          isMovie = true,
+          series = null,
+          showKey = null,
+          lastActivityAt = 1L,
         ),
       )
 
@@ -233,14 +242,14 @@ class FrameV075UiMotionTest {
             onResumeButtonClick = { expanded = true },
             onDismissMenu = { expanded = false },
             onSelectCandidate = {
-              selectedTitle = it.progress.title
+              selectedTitle = it.title
               expanded = false
             },
           )
         }
       },
     ) {
-      compose.onNodeWithContentDescription("Resume, 2 unfinished movies").performClick()
+      compose.onNodeWithContentDescription("Resume, 2 unfinished videos").performClick()
       compose.waitForIdle()
       compose.onNodeWithText("Blade Runner 2049").assertIsDisplayed()
       compose.onNodeWithText("Dune: Part Two").assertIsDisplayed()
@@ -248,10 +257,10 @@ class FrameV075UiMotionTest {
       // Dismiss via Close button
       compose.onNodeWithContentDescription("Close resume list").performClick()
       compose.waitForIdle()
-      compose.onNodeWithContentDescription("Resume, 2 unfinished movies").assertIsDisplayed()
+      compose.onNodeWithContentDescription("Resume, 2 unfinished videos").assertIsDisplayed()
 
       // Re-open and select an item
-      compose.onNodeWithContentDescription("Resume, 2 unfinished movies").performClick()
+      compose.onNodeWithContentDescription("Resume, 2 unfinished videos").performClick()
       compose.waitForIdle()
       compose.onNodeWithText("Dune: Part Two").performClick()
       compose.waitForIdle()

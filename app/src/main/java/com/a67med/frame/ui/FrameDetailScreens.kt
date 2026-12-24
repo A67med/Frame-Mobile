@@ -6,7 +6,10 @@
 
 package com.a67med.frame.ui
 
-import androidx.compose.foundation.BorderStroke
+import android.text.format.Formatter
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,85 +18,79 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import app.gyrolet.mpvrx.ui.icons.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.animation.EnterExitState
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
-import androidx.navigation3.ui.LocalNavAnimatedContentScope
-import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.presentation.Screen
+import app.gyrolet.mpvrx.ui.icons.AppIcon
+import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.theme.AppMotion
 import app.gyrolet.mpvrx.ui.theme.appPressFeedback
+import app.gyrolet.mpvrx.ui.theme.fontFamilyForText
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.navigateTo
 import app.gyrolet.mpvrx.ui.utils.popSafely
 import com.a67med.frame.core.CairoTime
 import com.a67med.frame.core.FrameAsyncImage
-import com.a67med.frame.core.FramePreferences
 import com.a67med.frame.core.FrameTmdbClient
 import com.a67med.frame.core.TmdbCastMember
 import com.a67med.frame.core.TmdbMediaSummary
@@ -103,20 +100,48 @@ import com.a67med.frame.core.TmdbTvDetail
 import com.a67med.frame.data.LibraryDao
 import com.a67med.frame.data.LibraryMediaEntity
 import com.a67med.frame.data.LocalMediaKind
-import com.a67med.frame.data.WatchHistoryDao
+import com.a67med.frame.discovery.RadarAggregator
+import com.a67med.frame.library.CinemaCollectionRepository
+import com.a67med.frame.library.ContinueWatchingEligibility
+import com.a67med.frame.library.FrameLibraryStore
+import com.a67med.frame.library.LibrarySnapshot
 import com.a67med.frame.library.LocalCastSummary
 import com.a67med.frame.library.SmartLibraryManager
-import com.a67med.frame.library.localShowGroups
+import com.a67med.frame.library.VersionTraits
+import com.a67med.frame.library.countOf
+import com.a67med.frame.library.episodeCode
+import com.a67med.frame.library.formatRating
+import com.a67med.frame.library.formatRuntime
+import com.a67med.frame.library.formatTimeLeft
+import com.a67med.frame.library.genres
 import com.a67med.frame.library.localShowNameKey
-import kotlinx.coroutines.launch
+import com.a67med.frame.theme.FrameActionRow
+import com.a67med.frame.theme.FrameButton
+import com.a67med.frame.theme.FrameChip
+import com.a67med.frame.theme.FrameErrorState
+import com.a67med.frame.theme.FrameGhostButton
+import com.a67med.frame.theme.FrameIconButton
+import com.a67med.frame.theme.FrameLoadingState
+import com.a67med.frame.theme.FramePanel
+import com.a67med.frame.theme.FrameProgressLine
+import com.a67med.frame.theme.FrameRadius
+import com.a67med.frame.theme.FrameScreen
+import com.a67med.frame.theme.FrameSizes
+import com.a67med.frame.theme.FrameStatusLabel
+import com.a67med.frame.theme.FrameTheme
+import com.a67med.frame.theme.FrameTone
+import com.a67med.frame.theme.PosterBadges
+import com.a67med.frame.theme.frameListPadding
+import com.a67med.frame.theme.frameMotion
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.koin.compose.koinInject
-import java.util.Locale
 
-private val castJson = Json { ignoreUnknownKeys = true }
+private val detailJson = Json { ignoreUnknownKeys = true }
 
+private val ImdbId = Regex("tt[0-9]{7,12}")
 
+/** What a details page is about, whether or not a file of it is on this device. */
 @Serializable
 data class FrameMovieDetailScreen(
   val tmdbId: Int? = null,
@@ -125,399 +150,321 @@ data class FrameMovieDetailScreen(
   @Composable
   override fun Content() {
     val backStack = LocalBackStack.current
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val libraryDao = koinInject<LibraryDao>()
-    val watchHistoryDao = koinInject<WatchHistoryDao>()
-    val tmdbClient = koinInject<FrameTmdbClient>()
-    val libraryManager = koinInject<SmartLibraryManager>()
-    val prefs = koinInject<FramePreferences>()
+    val store = koinInject<FrameLibraryStore>()
+    val tmdb = koinInject<FrameTmdbClient>()
+    val collectionRepository = koinInject<CinemaCollectionRepository>()
+    val library by store.snapshot.collectAsState()
+    val collections by collectionRepository.collections.collectAsState()
+    val snackbar = remember { SnackbarHostState() }
+    val actions = rememberFrameMediaActions(snackbar)
 
-    val watchHistory by remember(watchHistoryDao) { watchHistoryDao.observeHistory() }.collectAsState(initial = emptyList())
-    var localMedia by remember { mutableStateOf<LibraryMediaEntity?>(null) }
-    var tmdbDetail by remember { mutableStateOf<TmdbMovieDetail?>(null) }
-    var isLoading by remember { mutableStateOf(true) }
-    var loadError by remember { mutableStateOf<String?>(null) }
-    var reloadKey by remember { mutableIntStateOf(0) }
-    var isRefreshing by remember { mutableStateOf(false) }
-    var showMatchDialog by remember { mutableStateOf(false) }
-
-    val resolvedTmdbId = tmdbId ?: localMedia?.tmdbId
-
-    LaunchedEffect(tmdbId, localMediaId, reloadKey) {
+    val local = localMediaId?.let(library::mediaById) ?: tmdbId?.let(library::movieByTmdbId)
+    // A corrected match wins over the number this page was opened with.
+    val movieId = if (local != null && localMediaId != null) local.tmdbId else local?.tmdbId ?: tmdbId
+    var detail by remember(movieId) { mutableStateOf<TmdbMovieDetail?>(null) }
+    var error by remember(movieId) { mutableStateOf<String?>(null) }
+    var attempt by remember { mutableIntStateOf(0) }
+    var isLoading by remember(movieId) { mutableStateOf(movieId != null) }
+    LaunchedEffect(movieId, attempt) {
+      if (movieId == null) return@LaunchedEffect
       isLoading = true
-      loadError = null
-      localMedia =
-        when {
-          localMediaId != null -> libraryDao.getMediaById(localMediaId)
-          tmdbId != null -> libraryDao.getMovieByTmdbId(tmdbId)
-          else -> null
-        }
-      val idToLoad = tmdbId ?: localMedia?.tmdbId
-      if (idToLoad != null) {
-        tmdbClient
-          .getMovieDetails(idToLoad)
-          .onSuccess { detail ->
-            tmdbDetail = detail
-            val currentLocal = localMedia
-            if (currentLocal != null && currentLocal.popularity <= 0.0 && detail.popularity > 0.0) {
-              val enriched = currentLocal.copy(popularity = detail.popularity)
-              localMedia = enriched
-              runCatching { libraryDao.updateMedia(enriched) }
-            }
-          }
-          .onFailure { err -> if (localMedia == null) loadError = err.message ?: "Unable to load movie details" }
-      }
+      error = null
+      tmdb
+        .getMovieDetails(movieId)
+        .onSuccess { detail = it }
+        .onFailure { error = it.message ?: "TMDB didn’t answer" }
       isLoading = false
     }
-
-
-    val imdb = (tmdbDetail?.externalIds?.imdbId ?: localMedia?.imdbId)?.takeIf { it.matches(Regex("tt[0-9]{7,12}")) }
-    val wikidata = tmdbDetail?.externalIds?.wikidataId
-    var tomatoes by remember(resolvedTmdbId, wikidata) { mutableStateOf<String?>(null) }
-    LaunchedEffect(resolvedTmdbId, wikidata) {
-      if (resolvedTmdbId != null && wikidata != null) tomatoes = tmdbClient.rottenTomatoesMovie(resolvedTmdbId, wikidata)
+    LaunchedEffect(detail, local?.id) {
+      val popularity = detail?.popularity ?: return@LaunchedEffect
+      if (local != null && local.popularity <= 0.0 && popularity > 0.0) libraryDao.setPopularity(local.id, popularity)
     }
 
-    val title = tmdbDetail?.title?.ifBlank { null } ?: localMedia?.title ?: "Movie"
-    val overview = tmdbDetail?.overview?.ifBlank { null } ?: localMedia?.overview.orEmpty()
-    val posterPath = tmdbDetail?.posterPath ?: localMedia?.posterPath
-    val backdropPath = tmdbDetail?.backdropPath ?: localMedia?.backdropPath
-    val releaseDate = tmdbDetail?.releaseDate ?: localMedia?.releaseDate
-    val parsedDate = remember(releaseDate) { CairoTime.parseReleaseDate(releaseDate) }
-    val runtime = tmdbDetail?.runtime ?: localMedia?.runtimeMinutes
-    val rating = tmdbDetail?.voteAverage?.takeIf { it > 0 } ?: localMedia?.voteAverage ?: 0.0
-    val genres =
-      remember(tmdbDetail, localMedia?.genresCsv) {
-        tmdbDetail?.genres?.map { it.name }
-          ?: localMedia?.genresCsv?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
-      }
-    val progress =
-      remember(watchHistory, localMedia?.documentUri) {
-        val uri = localMedia?.documentUri ?: return@remember null
-        watchHistory.firstOrNull { it.documentUri == uri }
-      }
-    val cast = remember(tmdbDetail, localMedia?.castJson) {
-      tmdbDetail?.credits?.cast?.take(15)
-        ?: localMedia?.castJson?.let { raw ->
-          runCatching { castJson.decodeFromString<List<LocalCastSummary>>(raw) }
-            .getOrNull()
-            ?.map { TmdbCastMember(it.id, it.name, it.character, it.profilePath) }
-        }.orEmpty()
+    val wikidata = detail?.externalIds?.wikidataId
+    var tomatoes by remember(movieId, wikidata) { mutableStateOf<String?>(null) }
+    LaunchedEffect(movieId, wikidata) {
+      if (movieId != null && wikidata != null) tomatoes = tmdb.rottenTomatoesMovie(movieId, wikidata)
     }
 
-    val digitalDates =
-      remember(tmdbDetail) {
-        tmdbDetail?.releaseDates?.results
-          .orEmpty()
-          .flatMap { c -> c.releaseDates.filter { it.type == 4 }.map { c.countryCode to it } }
-          .mapNotNull { (cc, entry) -> CairoTime.parseReleaseDate(entry.releaseDate)?.let { Triple(cc, it, entry.note) } }
-          .sortedBy { it.second.calendarDate }
+    val shown = detail
+    val isWaiting = !library.isLoaded || isLoading
+    if (local == null && shown == null) {
+      DetailPlaceholder(
+        isWaiting = isWaiting,
+        title = "Movie details unavailable",
+        message = if (movieId == null) "This movie is no longer in your library." else error ?: "Check your connection or TMDB settings and try again.",
+        onRetry = if (movieId != null) ({ attempt++ }) else null,
+        onBack = { backStack.popSafely() },
+      )
+      return
+    }
+
+    val title = local?.title?.takeIf(String::isNotBlank) ?: shown?.title?.takeIf(String::isNotBlank) ?: "Movie"
+    val posterPath = shown?.posterPath ?: local?.posterPath
+    val backdropPath = shown?.backdropPath ?: local?.backdropPath
+    val overview = shown?.overview?.takeIf(String::isNotBlank) ?: local?.overview.orEmpty()
+    val genres = shown?.genres?.map { it.name }?.takeIf { it.isNotEmpty() } ?: local?.genres.orEmpty()
+    val rating = local?.imdbRating?.takeIf { it > 0 } ?: shown?.voteAverage?.takeIf { it > 0 } ?: local?.voteAverage ?: 0.0
+    val runtime = shown?.runtime?.takeIf { it > 0 } ?: local?.runtimeMinutes?.takeIf { it > 0 }
+    val released = remember(shown?.releaseDate, local?.releaseDate) { CairoTime.parseReleaseDate(shown?.releaseDate ?: local?.releaseDate) }
+    val facts =
+      listOfNotNull(
+        released?.formatDisplay() ?: local?.parsedYear?.toString(),
+        runtime?.let(::formatRuntime),
+        formatRating(rating)?.let { "★ $it" },
+      )
+    val cast =
+      remember(shown, local?.castJson) {
+        shown?.credits?.cast?.take(15) ?: local?.castJson?.let(::decodeCast).orEmpty()
+      }
+    val collection =
+      remember(collections, local, movieId) {
+        collections?.firstOrNull { group ->
+          !group.hidden && group.entries.any { entry -> if (local != null) entry.media?.id == local.id else entry.tmdbId == movieId }
+        }
       }
 
-    Scaffold(
-      topBar = {
-        TopAppBar(
-          title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-          navigationIcon = {
-            IconButton(onClick = { backStack.popSafely() }) {
-              Icon(Icons.RoundedFilled.ArrowBack, contentDescription = "Back")
-            }
-          },
-          colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-        )
+    DetailFrame(
+      title = title,
+      onBack = { backStack.popSafely() },
+      imageUrl = FrameTmdbClient.backdropUrl(backdropPath, "w1280") ?: FrameTmdbClient.posterUrl(posterPath, "w500"),
+      localUri = local?.documentUri,
+      snackbar = snackbar,
+      actions = {
+        if (local != null) DetailTopButton(Icons.RoundedFilled.MoreVert, "More actions") { actions.show(local) }
       },
-    ) { padding ->
-      when {
-        isLoading && localMedia == null && tmdbDetail == null -> {
-          Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
-          }
+      heading = {
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+          FrameAsyncImage(
+            url = FrameTmdbClient.posterUrl(posterPath, "w342"),
+            localUri = local?.documentUri,
+            contentDescription = null,
+            modifier =
+              Modifier
+                .width(96.dp)
+                .aspectRatio(2f / 3f)
+                .posterSharedElement(local?.posterKey ?: movieId?.let { "poster-movie-$it" })
+                .clip(FrameRadius.PosterShape),
+          )
+          DetailHeading(title, facts.joinToString(" · "), genres.take(3).joinToString(" · "), Modifier.weight(1f))
         }
-        !isLoading && localMedia == null && tmdbDetail == null -> {
-          Column(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-          ) {
-            FrameEmptyState(
-              title = "Movie details unavailable",
-              message = loadError ?: "Check your connection or TMDB settings and try again.",
-            )
-            OutlinedButton(onClick = { reloadKey++ }) { Text("Retry") }
-          }
-        }
-        else -> {
-      LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(padding),
-        contentPadding = PaddingValues(bottom = 40.dp),
-      ) {
-        item(key = "movie_hero", contentType = "hero") {
-          Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
-            FrameAsyncImage(
-              url = FrameTmdbClient.backdropUrl(backdropPath, "w780") ?: FrameTmdbClient.posterUrl(posterPath, "w500"),
-              contentDescription = title,
-              localUri = localMedia?.documentUri,
-              modifier = Modifier.fillMaxSize(),
-            )
-            Box(
-              modifier =
-                Modifier
-                  .fillMaxSize()
-                  .background(
-                    Brush.verticalGradient(
-                      listOf(Color.Transparent, MaterialTheme.colorScheme.background),
-                    ),
-                  ),
-            )
-            Row(
-              modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
-              verticalAlignment = Alignment.Bottom,
-              horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-              val posterTransitionKey =
-                (resolvedTmdbId?.takeIf { it > 0 } ?: localMediaId)?.let { "poster-movie-$it" }
-              FrameAsyncImage(
-                url = FrameTmdbClient.posterUrl(posterPath, "w342"),
-                localUri = localMedia?.documentUri,
-                contentDescription = title,
-                modifier =
-                  Modifier
-                    .width(88.dp)
-                    .aspectRatio(2f / 3f)
-                    .posterSharedElement(posterTransitionKey)
-                    .clip(RoundedCornerShape(10.dp)),
-              )
-              Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.headlineMedium, fontFamily = app.gyrolet.mpvrx.ui.theme.fontFamilyForText(title), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                val metaParts =
-                  buildList {
-                    parsedDate?.let { add(it.formatDisplay()) }
-                    if (runtime != null && runtime > 0) add("${runtime}m")
-                    if (rating > 0.1) add("★ ${String.format(Locale.US, "%.1f", rating)}")
-                  }
-                if (metaParts.isNotEmpty()) {
-                  Text(
-                    metaParts.joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  )
-                }
-                if (genres.isNotEmpty()) {
-                  Text(
-                    genres.take(3).joinToString(" · "),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                  )
-                }
-              }
-            }
-          }
-        }
-
-        item(key = "movie_body", contentType = "body") {
-          Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            val playable = localMedia
-            if (playable != null) {
-              val hasResume = progress?.posterProgress() != null
-              Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(
-                  onClick = {
-                    scope.launch {
-                      if (hasResume && progress != null) {
-                        libraryManager.launchHistory(context, progress)
-                      } else {
-                        libraryManager.launchPlayback(context, playable)
-                      }
-                    }
-                  },
-                  enabled = playable.available,
-                  modifier = Modifier.weight(1f),
-                ) {
-                  Icon(Icons.RoundedFilled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-                  Spacer(Modifier.width(6.dp))
-                  Text(if (!playable.available) "Unavailable" else if (hasResume) "Resume" else "Play")
-                }
-                FilledTonalButton(onClick = { showMatchDialog = true }) {
-                  Text("Match")
-                }
-              }
-              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                  onClick = {
-                    scope.launch {
-                      if (progress != null) libraryManager.setWatched(progress, !progress.watched) else libraryManager.markWatched(playable)
-                    }
-                  },
-                ) {
-                  Text(if (progress?.watched == true) "Mark unwatched" else "Mark watched")
-                }
-                OutlinedButton(
-                  enabled = !isRefreshing,
-                  onClick = {
-                    scope.launch {
-                      isRefreshing = true
-                      libraryManager
-                        .refreshMetadata(playable.id)
-                        .onSuccess {
-                          localMedia = it
-                          reloadKey++
-                        }.onFailure { err ->
-                          android.widget.Toast
-                            .makeText(context, err.message ?: "Could not refresh metadata", android.widget.Toast.LENGTH_SHORT)
-                            .show()
-                        }
-                      isRefreshing = false
-                    }
-                  },
-                ) {
-                  Text(if (isRefreshing) "Refreshing…" else "Refresh")
-                }
-              }
-            }
-
-            if (isLoading) {
-              Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(modifier = Modifier.size(24.dp))
-              }
-            }
-
-            if (overview.isNotBlank()) {
-              Text("Overview", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-              Text(overview, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-
-            val siteLinks =
-              buildList {
-                imdb?.let { add(Triple("IMDb", app.gyrolet.mpvrx.R.drawable.ic_site_imdb, "https://www.imdb.com/title/$it/")) }
-                resolvedTmdbId?.takeIf { it > 0 }?.let {
-                  add(Triple("Letterboxd", app.gyrolet.mpvrx.R.drawable.ic_site_letterboxd, "https://letterboxd.com/tmdb/$it/"))
-                }
-                tomatoes?.takeIf { it.isNotBlank() }?.let {
-                  add(Triple("Rotten Tomatoes", app.gyrolet.mpvrx.R.drawable.ic_site_rottentomatoes, it))
-                }
-              }
-            if (siteLinks.isNotEmpty()) {
-              Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(top = 4.dp),
-              ) {
-                siteLinks.forEach { (name, logo, url) ->
-                  MovieSiteLink(name = name, logo = logo, url = url)
-                }
-              }
-            }
-
-            if (digitalDates.isNotEmpty()) {
-              Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-              ) {
-                Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                  Text("Global Digital Release", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                  val first = digitalDates.first()
-                  val markets = digitalDates.map { it.first }.distinct().size
-                  Text(
-                    "${first.second.formatDisplay()} · Reported across $markets market${if (markets == 1) "" else "s"}",
-                    style = MaterialTheme.typography.bodyMedium,
-                  )
-                  val notes = digitalDates.mapNotNull { it.third?.takeIf { n -> n.isNotBlank() } }.distinct().take(3)
-                  if (notes.isNotEmpty()) {
-                    Text(notes.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                  }
-                }
-              }
-            }
-          }
-        }
-
-        if (cast.isNotEmpty()) {
-          item {
-            FrameSectionHeader(title = "Cast")
-            LazyRow(
-              contentPadding = PaddingValues(horizontal = 16.dp),
-              horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-              itemsIndexed(cast, key = { index, member -> "${member.id}_${member.character}_$index" }) { _, member ->
-                Column(
-                  horizontalAlignment = Alignment.CenterHorizontally,
-                  modifier =
-                    Modifier
-                      .width(84.dp)
-                      .clip(RoundedCornerShape(10.dp))
-                      .clickable { backStack.navigateTo(FramePersonDetailScreen(member.id)) }
-                      .padding(4.dp),
-                ) {
-                  FrameAsyncImage(
-                    url = FrameTmdbClient.profileUrl(member.profilePath, "w185"),
-                    contentDescription = member.name,
-                    modifier = Modifier.size(64.dp).clip(CircleShape),
-                  )
-                  Spacer(Modifier.height(6.dp))
-                  Text(member.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                  if (!member.character.isNullOrBlank()) {
-                    Text(member.character, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                  }
-                }
-              }
-            }
-          }
-        }
-
-        val recs = tmdbDetail?.recommendations?.results.orEmpty().distinctBy { it.id }.take(12)
-        if (recs.isNotEmpty()) {
-          item {
-            Spacer(Modifier.height(12.dp))
-            FrameSectionHeader(title = "More like this")
-            LazyRow(
-              contentPadding = PaddingValues(horizontal = 16.dp),
-              horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-              items(recs, key = { it.id }) { rec ->
-                FramePosterCard(
-                  title = rec.displayTitle,
-                  subtitle = rec.displayDate?.take(4).orEmpty(),
-                  posterUrl = FrameTmdbClient.posterUrl(rec.posterPath),
-                  rating = rec.voteAverage,
-                  onClick = { backStack.navigateTo(FrameMovieDetailScreen(tmdbId = rec.id)) },
-                  modifier = Modifier.width(124.dp),
-                )
-              }
-            }
+      },
+    ) {
+      item(key = "actions", contentType = "actions") {
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+          if (local != null) {
+            MovieActions(library, local, actions)
+          } else {
+            FrameStatusLabel("Not on this device", FrameTone.NEUTRAL)
           }
         }
       }
+      if (overview.isNotBlank()) item(key = "overview", contentType = "text") { DetailText(overview, Modifier.padding(20.dp, 18.dp, 20.dp, 0.dp)) }
+      if (collection != null) {
+        item(key = "collection", contentType = "panel") {
+          FramePanel(Modifier.padding(20.dp, 18.dp, 20.dp, 0.dp)) {
+            FrameActionRow(
+              title = collection.name,
+              subtitle = "${countOf(collection.local.size, "movie")} in your library · ${collection.watchedCount} watched",
+              icon = Icons.RoundedFilled.Collections,
+              onClick = { backStack.navigateTo(FrameCollectionScreen(collection.id)) },
+              trailing = { Icon(Icons.RoundedFilled.ChevronRight, null, Modifier.size(20.dp), FrameTheme.colors.textSecondary) },
+            )
+          }
+        }
+      }
+      if (cast.isNotEmpty()) castRow("Cast", cast) { backStack.navigateTo(FramePersonDetailScreen(it)) }
+      if (local != null) item(key = "files", contentType = "panel") { FilesPanel(library, local, actions) }
+      item(key = "about", contentType = "about") {
+        val imdb = (shown?.externalIds?.imdbId ?: local?.imdbId)?.takeIf(ImdbId::matches)
+        MovieLinks(imdb, movieId, tomatoes)
+        DigitalRelease(shown)
+      }
+      val similar = shown?.recommendations?.results.orEmpty().distinctBy { it.id }.take(12)
+      if (similar.isNotEmpty()) {
+        item(key = "similar", contentType = "posters") {
+          SimilarTitles(similar, library) { backStack.navigateTo(FrameMovieDetailScreen(tmdbId = it.id)) }
         }
       }
     }
+  }
+}
 
-    val mediaToMatch = localMedia
-    if (showMatchDialog && mediaToMatch != null) {
-      FrameManualMatchDialog(
-        media = mediaToMatch,
-        onDismiss = { showMatchDialog = false },
-        onMatchSelected = { kind, id, s, e ->
-          scope.launch {
-            libraryManager.manualMatchMedia(mediaToMatch.id, kind, id, s, e).onSuccess { updated ->
-              localMedia = updated
-              if (updated.tmdbId != null && kind == LocalMediaKind.MOVIE) {
-                tmdbDetail = tmdbClient.getMovieDetails(updated.tmdbId).getOrNull()
-              }
-            }
-          }
-        },
-        onClearMatch = {
-          scope.launch {
-            libraryManager.manualMatchMedia(mediaToMatch.id, LocalMediaKind.UNMATCHED, 0).onSuccess {
-              localMedia = it
-            }
-          }
-        },
+@Composable
+private fun ColumnScope.MovieActions(
+  library: LibrarySnapshot,
+  movie: LibraryMediaEntity,
+  actions: FrameMediaActions,
+) {
+  val progress = library.progressOf(movie)
+  val unfinished = progress?.takeIf(ContinueWatchingEligibility::isUnfinished)
+  val versions = library.versions.of(movie)
+  PlayButton(
+    label = if (unfinished != null) "Resume" else if (progress?.watched == true) "Watch again" else "Play",
+    timeLeft = unfinished?.takeIf { it.durationMs > 0 }?.let { formatTimeLeft(it.durationMs - it.positionMs) },
+    fraction = unfinished?.takeIf { it.durationMs > 0 }?.let { it.positionMs.toFloat() / it.durationMs },
+    onClick = { actions.play(movie) },
+  )
+  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val watched = progress?.watched == true
+    QuickAction(
+      icon = if (watched) Icons.RoundedFilled.CheckCircle else Icons.RoundedFilled.Check,
+      label = if (watched) "Watched" else "Mark watched",
+      isOn = watched,
+      onClick = { actions.setWatched(listOf(movie), !watched) },
+    )
+    if (versions.size > 1) QuickAction(Icons.RoundedFilled.Layers, "Versions", onClick = { actions.chooseVersion(movie) })
+    QuickAction(Icons.RoundedFilled.Collections, "Collection", onClick = { actions.collect(listOf(movie)) })
+    QuickAction(
+      icon = Icons.RoundedFilled.Edit,
+      label = if (movie.tmdbId == null) "Find details" else "Match",
+      onClick = { actions.match(movie) },
+    )
+  }
+}
+
+/** The main button of a page. What is left to watch belongs to it, so it carries the progress too. */
+@Composable
+private fun PlayButton(
+  label: String,
+  timeLeft: String?,
+  fraction: Float?,
+  onClick: () -> Unit,
+) {
+  Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    FrameButton(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
+      Icon(Icons.RoundedFilled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+      Spacer(Modifier.width(9.dp))
+      Text(
+        listOfNotNull(label, timeLeft).joinToString(" · "),
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
       )
     }
+    if (fraction != null && fraction > 0f) FrameProgressLine(fraction, Modifier.fillMaxWidth(), onArtwork = false)
+  }
+}
 
+@Composable
+private fun RowScope.QuickAction(
+  icon: AppIcon,
+  label: String,
+  isOn: Boolean = false,
+  onClick: () -> Unit,
+) {
+  val colors = FrameTheme.colors
+  val motion = frameMotion()
+  val interaction = remember { MutableInteractionSource() }
+  val tint by animateColorAsState(if (isOn) colors.accent else colors.textPrimary, motion.fade(), label = "quickAction")
+  Column(
+    Modifier
+      .weight(1f)
+      .appPressFeedback(interaction, pressedScale = 0.95f, reduceMotion = motion.reduced)
+      .clip(FrameRadius.CardShape)
+      .background(colors.surfacePanel)
+      .border(1.dp, colors.borderSubtle, FrameRadius.CardShape)
+      .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
+      .heightIn(min = 60.dp)
+      .padding(horizontal = 6.dp, vertical = 10.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
+  ) {
+    Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+    Text(label, style = MaterialTheme.typography.labelSmall, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+  }
+}
+
+@Composable
+private fun FilesPanel(
+  library: LibrarySnapshot,
+  movie: LibraryMediaEntity,
+  actions: FrameMediaActions,
+) {
+  val context = LocalContext.current
+  val versions = library.versions.of(movie)
+  FramePanel(Modifier.padding(20.dp, 22.dp, 20.dp, 0.dp), title = if (versions.size > 1) "Files" else "File") {
+    for (file in versions) {
+      FrameActionRow(
+        title = file.fileName,
+        subtitle =
+          (VersionTraits.of(file.fileName).labels + Formatter.formatShortFileSize(context, file.fileSize)).joinToString(" · "),
+        icon = if (versions.size > 1 && file.id == versions.first().id) Icons.RoundedFilled.CheckCircle else Icons.RoundedFilled.Movie,
+        onClick = if (versions.size > 1) ({ actions.chooseVersion(movie) }) else null,
+      )
+    }
+  }
+}
+
+@Composable
+private fun MovieLinks(
+  imdb: String?,
+  tmdbId: Int?,
+  tomatoes: String?,
+) {
+  val links =
+    buildList {
+      if (imdb != null) add(Triple("IMDb", app.gyrolet.mpvrx.R.drawable.ic_site_imdb, "https://www.imdb.com/title/$imdb/"))
+      if (tmdbId != null && tmdbId > 0) {
+        add(Triple("Letterboxd", app.gyrolet.mpvrx.R.drawable.ic_site_letterboxd, "https://letterboxd.com/tmdb/$tmdbId/"))
+      }
+      if (!tomatoes.isNullOrBlank()) add(Triple("Rotten Tomatoes", app.gyrolet.mpvrx.R.drawable.ic_site_rottentomatoes, tomatoes))
+    }
+  if (links.isEmpty()) return
+  Row(Modifier.padding(20.dp, 18.dp, 20.dp, 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    links.forEach { (name, logo, url) -> MovieSiteLink(name, logo, url) }
+  }
+}
+
+@Composable
+private fun DigitalRelease(detail: TmdbMovieDetail?) {
+  val dates =
+    remember(detail) {
+      detail
+        ?.releaseDates
+        ?.results
+        .orEmpty()
+        .flatMap { country -> country.releaseDates.filter { it.type == 4 }.map { country.countryCode to it } }
+        .mapNotNull { (country, entry) -> CairoTime.parseReleaseDate(entry.releaseDate)?.let { Triple(country, it, entry.note) } }
+        .sortedBy { it.second.calendarDate }
+    }
+  val first = dates.firstOrNull() ?: return
+  val markets = dates.map { it.first }.distinct().size
+  val notes = dates.mapNotNull { it.third?.takeIf(String::isNotBlank) }.distinct().take(3)
+  FramePanel(Modifier.padding(20.dp, 18.dp, 20.dp, 0.dp)) {
+    FrameActionRow(
+      title = "Digital release ${first.second.formatDisplay()}",
+      subtitle = (listOf("Reported in ${countOf(markets, "market")}") + notes).joinToString(" · "),
+      icon = Icons.RoundedFilled.CalendarToday,
+      onClick = null,
+    )
+  }
+}
+
+/** TMDB's suggestions. The ones on this device say so; the others can only be read about. */
+@Composable
+private fun SimilarTitles(
+  titles: List<TmdbMediaSummary>,
+  library: LibrarySnapshot,
+  onOpen: (TmdbMediaSummary) -> Unit,
+) {
+  Column(Modifier.padding(top = 12.dp)) {
+    FrameSectionHeader(title = "More like this")
+    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      items(titles, key = { it.id }) { hit ->
+        val local = library.movieByTmdbId(hit.id)
+        FramePosterCard(
+          title = hit.displayTitle,
+          subtitle = if (local != null) "In your library" else hit.displayDate?.take(4).orEmpty(),
+          posterUrl = FrameTmdbClient.posterUrl(hit.posterPath),
+          badges = if (local != null && library.isWatched(local)) PosterBadges(PosterBadges.State.Watched) else PosterBadges.None,
+          onClick = { onOpen(hit) },
+          modifier = Modifier.width(118.dp),
+        )
+      }
+    }
   }
 }
 
@@ -530,293 +477,227 @@ data class FrameSeriesDetailScreen(
   @Composable
   override fun Content() {
     val backStack = LocalBackStack.current
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val libraryDao = koinInject<LibraryDao>()
-    val tmdbClient = koinInject<FrameTmdbClient>()
-    val libraryManager = koinInject<SmartLibraryManager>()
-    val localMedia by remember(libraryDao) { libraryDao.observeAvailableMedia() }.collectAsState(initial = emptyList())
-    val historyDao = koinInject<WatchHistoryDao>()
-    val progress by remember(historyDao) { historyDao.observeHistory() }.collectAsState(initial = emptyList())
-    val byUri = remember(progress) { progress.associateBy { it.documentUri } }
-    val cachedSeries by remember(libraryDao) { libraryDao.observeAllSeries() }.collectAsState(initial = emptyList())
-    val filteredLocal = remember(localMedia, seriesTmdbId, localSeriesKey, localSeriesTitle) {
-      val groups = localShowGroups(localMedia)
-      val key = localSeriesKey ?: seriesTmdbId?.let { "tmdb:$it" }
-      key?.let(groups::get) ?: groups.values.firstOrNull { episodes ->
-        episodes.any { episode ->
-          key == "local:${episode.localShowNameKey()}" ||
-            (key == null && episode.title.equals(localSeriesTitle, ignoreCase = true))
-        }
-      }.orEmpty()
-    }
-    val offlineSeries = cachedSeries.firstOrNull { it.tmdbId == seriesTmdbId }
-    var tvDetail by remember { mutableStateOf<TmdbTvDetail?>(null) }
-    var isLoading by remember { mutableStateOf(seriesTmdbId != null) }
-    var loadError by remember { mutableStateOf<String?>(null) }
-    var reloadKey by remember { mutableIntStateOf(0) }
-    var matchTarget by remember { mutableStateOf<LibraryMediaEntity?>(null) }
+    val store = koinInject<FrameLibraryStore>()
+    val manager = koinInject<SmartLibraryManager>()
+    val tmdb = koinInject<FrameTmdbClient>()
+    val library by store.snapshot.collectAsState()
+    val continueItems by manager.continueWatching.collectAsState()
+    val snackbar = remember { SnackbarHostState() }
+    val actions = rememberFrameMediaActions(snackbar)
 
-    LaunchedEffect(seriesTmdbId, reloadKey) {
-      if (seriesTmdbId != null) {
-        isLoading = true
-        loadError = null
-        tmdbClient
-          .getTvDetails(seriesTmdbId)
-          .onSuccess { tvDetail = it }
-          .onFailure { err -> if (filteredLocal.isEmpty() && offlineSeries == null) loadError = err.message ?: "Unable to load series details" }
-        isLoading = false
-      } else {
-        isLoading = false
+    // Matching a show gives it another key, so the page holds on to one of its episodes as well.
+    var anchor by rememberSaveable { mutableLongStateOf(0L) }
+    val showKey = remember(library, anchor) { resolveShowKey(library, anchor) }
+    val episodes = showKey?.let { library.shows[it] }.orEmpty()
+    LaunchedEffect(showKey) { episodes.firstOrNull()?.let { anchor = it.id } }
+
+    val seriesId = episodes.firstNotNullOfOrNull { it.seriesTmdbId } ?: seriesTmdbId.takeIf { episodes.isEmpty() || localSeriesKey == null }
+    var detail by remember(seriesId) { mutableStateOf<TmdbTvDetail?>(null) }
+    var error by remember(seriesId) { mutableStateOf<String?>(null) }
+    var attempt by remember { mutableIntStateOf(0) }
+    var isLoading by remember(seriesId) { mutableStateOf(seriesId != null) }
+    LaunchedEffect(seriesId, attempt) {
+      if (seriesId == null) return@LaunchedEffect
+      isLoading = true
+      error = null
+      tmdb
+        .getTvDetails(seriesId)
+        .onSuccess { detail = it }
+        .onFailure { error = it.message ?: "TMDB didn’t answer" }
+      isLoading = false
+    }
+
+    val stored = seriesId?.let(library.seriesById::get)
+    val shown = detail
+    if (episodes.isEmpty() && shown == null && stored == null) {
+      DetailPlaceholder(
+        isWaiting = !library.isLoaded || isLoading,
+        title = "Show details unavailable",
+        message = if (seriesId == null) "This show is no longer in your library." else error ?: "Check your connection or TMDB settings and try again.",
+        onRetry = if (seriesId != null) ({ attempt++ }) else null,
+        onBack = { backStack.popSafely() },
+      )
+      return
+    }
+
+    val title = stored?.title?.takeIf(String::isNotBlank) ?: shown?.name?.takeIf(String::isNotBlank) ?: episodes.firstOrNull()?.title ?: localSeriesTitle ?: "TV show"
+    val overview = shown?.overview?.takeIf(String::isNotBlank) ?: stored?.overview.orEmpty()
+    val rating = stored?.imdbRating?.takeIf { it > 0 } ?: shown?.voteAverage?.takeIf { it > 0 } ?: stored?.voteAverage ?: 0.0
+    val genres = shown?.genres?.map { it.name }?.takeIf { it.isNotEmpty() } ?: stored?.genresCsv?.split(',')?.map(String::trim)?.filter(String::isNotEmpty).orEmpty()
+    val seasonLengths =
+      remember(shown, stored?.seasonEpisodeCountsJson) {
+        shown?.seasons?.associate { it.seasonNumber to it.episodeCount }?.takeIf { it.isNotEmpty() }
+          ?: runCatching { detailJson.decodeFromString<Map<Int, Int>>(stored?.seasonEpisodeCountsJson ?: "{}") }.getOrDefault(emptyMap())
       }
-    }
-
-    val title = tvDetail?.name?.ifBlank { null } ?: offlineSeries?.title ?: localSeriesTitle ?: filteredLocal.firstOrNull()?.title ?: "TV Series"
     val seasons =
-      remember(filteredLocal) {
-        filteredLocal
-          .groupBy { it.seasonNumber }
-          .entries
-          .sortedBy { (season, _) ->
-            when {
-              season == null -> Int.MAX_VALUE
-              season == 0 -> Int.MAX_VALUE - 1
-              else -> season
-            }
+      remember(episodes) {
+        episodes.groupBy { it.seasonNumber }.toList().sortedBy { (season, _) ->
+          when (season) {
+            null -> Int.MAX_VALUE
+            0 -> Int.MAX_VALUE - 1
+            else -> season
           }
+        }
       }
-    val orderedAvailable =
-      remember(seasons) {
-        seasons.flatMap { (_, eps) -> eps.filter { it.available } }
-      }
-    val primaryEpisode =
-      remember(orderedAvailable, byUri) {
-        orderedAvailable
-          .filter { byUri[it.documentUri]?.posterProgress() != null }
-          .maxByOrNull { byUri[it.documentUri]?.lastWatchedAt ?: 0L }
-          ?: orderedAvailable.firstOrNull { byUri[it.documentUri]?.watched != true }
-          ?: orderedAvailable.firstOrNull()
-      }
-    val primaryEpisodeProgress = primaryEpisode?.let { byUri[it.documentUri] }
+    val next =
+      continueItems?.firstOrNull { it.showKey == showKey && it.media != null }?.media
+        ?: episodes.filter { library.isInProgress(it) }.maxByOrNull { library.progressOf(it)?.lastWatchedAt ?: 0L }
+        ?: episodes.firstOrNull { !library.isWatched(it) }
+        ?: episodes.firstOrNull()
+    var chosenSeason by rememberSaveable(showKey) { mutableStateOf<String?>(null) }
+    val season = seasons.firstOrNull { it.first.toString() == chosenSeason } ?: seasons.firstOrNull { it.first == next?.seasonNumber } ?: seasons.firstOrNull()
 
-    Scaffold(
-      topBar = {
-        TopAppBar(
-          title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-          navigationIcon = {
-            IconButton(onClick = { backStack.popSafely() }) {
-              Icon(Icons.RoundedFilled.ArrowBack, contentDescription = "Back")
-            }
-          },
-          colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+    DetailFrame(
+      title = title,
+      onBack = { backStack.popSafely() },
+      imageUrl =
+        FrameTmdbClient.backdropUrl(shown?.backdropPath ?: stored?.backdropPath ?: episodes.firstOrNull()?.backdropPath, "w1280")
+          ?: FrameTmdbClient.posterUrl(stored?.posterPath ?: shown?.posterPath, "w500"),
+      localUri = episodes.firstOrNull()?.documentUri,
+      snackbar = snackbar,
+      actions = {
+        if (showKey != null) DetailTopButton(Icons.RoundedFilled.MoreVert, "More actions") { actions.showSeries(showKey) }
+      },
+      heading = {
+        DetailHeading(
+          title = title,
+          facts =
+            listOfNotNull(
+              (shown?.firstAirDate ?: stored?.firstAirDate)?.take(4)?.takeIf(String::isNotBlank),
+              if (episodes.isNotEmpty()) "${countOf(episodes.size, "episode")} here" else null,
+              formatRating(rating)?.let { "★ $it" },
+            ).joinToString(" · "),
+          genres = genres.take(3).joinToString(" · "),
         )
       },
-    ) { padding ->
-      when {
-        isLoading && filteredLocal.isEmpty() && offlineSeries == null && tvDetail == null -> {
-          Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
-          }
-        }
-        !isLoading && filteredLocal.isEmpty() && offlineSeries == null && tvDetail == null -> {
-          Column(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-          ) {
-            FrameEmptyState(
-              title = "Series details unavailable",
-              message = loadError ?: "Check your connection or TMDB settings and try again.",
+    ) {
+      item(key = "actions", contentType = "actions") {
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+          if (next == null) {
+            FrameStatusLabel("Not on this device", FrameTone.NEUTRAL)
+          } else {
+            val progress = library.progressOf(next)
+            val unfinished = progress?.takeIf(ContinueWatchingEligibility::isUnfinished)
+            val verb = if (unfinished != null) "Resume" else if (progress?.watched == true) "Watch again" else "Play"
+            PlayButton(
+              label = listOfNotNull(verb, next.episodeCode()).joinToString(" "),
+              timeLeft = unfinished?.takeIf { it.durationMs > 0 }?.let { formatTimeLeft(it.durationMs - it.positionMs) },
+              fraction = unfinished?.takeIf { it.durationMs > 0 }?.let { it.positionMs.toFloat() / it.durationMs },
+              onClick = { actions.play(next) },
             )
-            if (seriesTmdbId != null) {
-              OutlinedButton(onClick = { reloadKey++ }) { Text("Retry") }
-            }
-          }
-        }
-        else -> {
-      LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(padding),
-        contentPadding = PaddingValues(bottom = 40.dp),
-      ) {
-        item(key = "series_hero", contentType = "hero") {
-          Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
-            FrameAsyncImage(
-              localUri = filteredLocal.firstOrNull()?.documentUri,
-              url = FrameTmdbClient.backdropUrl(tvDetail?.backdropPath ?: offlineSeries?.backdropPath ?: filteredLocal.firstOrNull()?.backdropPath),
-              contentDescription = title,
-              modifier = Modifier.fillMaxSize(),
-            )
-            Box(
-              modifier =
-                Modifier
-                  .fillMaxSize()
-                  .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))),
-            )
-            Column(modifier = Modifier.align(Alignment.BottomStart).padding(16.dp)) {
-              Text(
-                title,
-                style = MaterialTheme.typography.headlineMedium,
-                fontFamily = app.gyrolet.mpvrx.ui.theme.fontFamilyForText(title),
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-              )
-              val meta =
-                buildList {
-                  (tvDetail?.firstAirDate ?: offlineSeries?.firstAirDate)?.take(4)?.let { add(it) }
-                  val vote = tvDetail?.voteAverage?.takeIf { it > 0.1 }
-                  if (vote != null) add("★ ${String.format(Locale.US, "%.1f", vote)}")
-                  if (filteredLocal.isNotEmpty()) add("${filteredLocal.count { it.available }} local")
-                }
-              if (meta.isNotEmpty()) {
-                Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-              }
-            }
-          }
-        }
-
-        item(key = "series_body", contentType = "body") {
-          Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-              if (primaryEpisode != null) {
-                val resumingPrimary = primaryEpisodeProgress?.posterProgress() != null
-                Button(
-                  onClick = {
-                    scope.launch {
-                      if (resumingPrimary && primaryEpisodeProgress != null) {
-                        libraryManager.launchHistory(context, primaryEpisodeProgress)
-                      } else {
-                        libraryManager.launchPlayback(context, primaryEpisode)
-                      }
-                    }
-                  },
-                ) {
-                  Icon(Icons.RoundedFilled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-                  Spacer(Modifier.width(6.dp))
-                  val verb = if (resumingPrimary) "Resume" else "Play"
-                  Text("$verb S%02dE%02d".format(primaryEpisode.seasonNumber ?: 1, primaryEpisode.episodeNumber ?: 1))
-                }
-              }
-            }
-
-            val overview = tvDetail?.overview?.ifBlank { null } ?: offlineSeries?.overview.orEmpty()
-            if (overview.isNotBlank()) {
-              Text(overview, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-          }
-        }
-
-        if (filteredLocal.isEmpty()) {
-          item(key = "series_no_local", contentType = "empty") {
-            Text(
-              "No local episodes in your library",
-              style = MaterialTheme.typography.bodyMedium,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            )
-          }
-        }
-        for ((season, episodes) in seasons) {
-          item(key = "season:$season", contentType = "season_header") {
-            val label = when (season) {
-              null -> "Episodes"
-              0 -> "Specials"
-              else -> "Season $season"
-            }
-            Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(16.dp))
-          }
-          items(episodes, key = { it.id }, contentType = { "episode" }) { ep ->
-            val saved = byUri[ep.documentUri]
-            Surface(
-              shape = RoundedCornerShape(12.dp),
-              color = MaterialTheme.colorScheme.surfaceContainerLow,
-              modifier =
-                Modifier
-                  .fillMaxWidth()
-                  .padding(horizontal = 16.dp, vertical = 5.dp)
-                  .clip(RoundedCornerShape(12.dp))
-                  .clickable {
-                    scope.launch {
-                      if (saved?.posterProgress() != null) {
-                        libraryManager.launchHistory(context, saved)
-                      } else {
-                        libraryManager.launchPlayback(context, ep)
-                      }
-                    }
-                  },
-            ) {
-              Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                  Text(
-                    "S%02dE%02d%s".format(ep.seasonNumber ?: 1, ep.episodeNumber ?: 0, ep.episodeTitle?.let { " · $it" }.orEmpty()),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                  )
-                  saved?.posterProgress()?.let { fraction ->
-                    androidx.compose.material3.LinearProgressIndicator(
-                      progress = { fraction },
-                      modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape),
-                      color = com.a67med.frame.theme.FrameTheme.colors.progressActive,
-                      trackColor = com.a67med.frame.theme.FrameTheme.colors.progressTrack,
-                    )
-                  }
-                  Text(if (saved?.watched == true) "Watched · " + ep.fileName else ep.fileName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                TextButton(onClick = { matchTarget = ep }) { Text("Match") }
-              }
-            }
-          }
-        }
-
-        val cast = tvDetail?.credits?.cast.orEmpty().take(12)
-        if (cast.isNotEmpty()) {
-          item(key = "series_cast", contentType = "cast") {
-            Spacer(Modifier.height(12.dp))
-            FrameSectionHeader(title = "Series Cast")
-            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-              itemsIndexed(cast, key = { index, member -> "${member.id}_${member.character}_$index" }) { _, member ->
-                Column(
-                  horizontalAlignment = Alignment.CenterHorizontally,
-                  modifier =
-                    Modifier
-                      .width(84.dp)
-                      .clip(RoundedCornerShape(10.dp))
-                      .clickable { backStack.navigateTo(FramePersonDetailScreen(member.id)) }
-                      .padding(4.dp),
-                ) {
-                  FrameAsyncImage(
-                    url = FrameTmdbClient.profileUrl(member.profilePath, "w185"),
-                    contentDescription = member.name,
-                    modifier = Modifier.size(64.dp).clip(CircleShape),
-                  )
-                  Spacer(Modifier.height(6.dp))
-                  Text(member.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-              }
-            }
           }
         }
       }
+      if (overview.isNotBlank()) item(key = "overview", contentType = "text") { DetailText(overview, Modifier.padding(20.dp, 18.dp, 20.dp, 0.dp)) }
+      if (season != null) {
+        item(key = "seasons", contentType = "seasons") {
+          SeasonHeader(
+            seasons = seasons.map { it.first },
+            selected = season.first,
+            onSelect = { chosenSeason = it.toString() },
+            episodes = season.second,
+            watched = season.second.count(library::isWatched),
+            aired = season.first?.let(seasonLengths::get),
+            onSetWatched = { actions.setWatched(season.second, it) },
+          )
+        }
+        items(season.second, key = { "episode-${it.id}" }, contentType = { "episode" }) { episode ->
+          EpisodeRow(library, episode, actions, Modifier.padding(horizontal = 16.dp, vertical = 5.dp))
         }
       }
-    }
-
-    val editing = matchTarget
-    if (editing != null) {
-      FrameManualMatchDialog(
-        media = editing,
-        onDismiss = { matchTarget = null },
-        onMatchSelected = { kind, id, s, e ->
-          scope.launch { libraryManager.manualMatchMedia(editing.id, kind, id, s, e) }
-        },
-        onClearMatch = {
-          scope.launch { libraryManager.manualMatchMedia(editing.id, LocalMediaKind.UNMATCHED, 0) }
-        },
-      )
+      val cast = shown?.credits?.cast?.take(15) ?: stored?.castJson?.let(::decodeCast).orEmpty()
+      if (cast.isNotEmpty()) castRow("Cast", cast) { backStack.navigateTo(FramePersonDetailScreen(it)) }
     }
   }
+
+  private fun resolveShowKey(
+    library: LibrarySnapshot,
+    anchor: Long,
+  ): String? {
+    val key = localSeriesKey ?: seriesTmdbId?.let { "tmdb:$it" }
+    if (key != null && key in library.shows) return key
+    library.mediaById(anchor)?.let(library::showKeyOf)?.let { return it }
+    return library.shows.entries
+      .firstOrNull { (_, episodes) ->
+        episodes.any { key == "local:${it.localShowNameKey()}" || key == null && it.title.equals(localSeriesTitle, ignoreCase = true) }
+      }?.key
+  }
+}
+
+@Composable
+private fun SeasonHeader(
+  seasons: List<Int?>,
+  selected: Int?,
+  onSelect: (Int?) -> Unit,
+  episodes: List<LibraryMediaEntity>,
+  watched: Int,
+  aired: Int?,
+  onSetWatched: (Boolean) -> Unit,
+) {
+  Column(Modifier.padding(top = 22.dp, bottom = 4.dp)) {
+    if (seasons.size > 1) {
+      LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(seasons) { season -> FrameChip(seasonName(season), season == selected, { onSelect(season) }) }
+      }
+    }
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+      Column(Modifier.weight(1f)) {
+        if (seasons.size <= 1) {
+          Text(
+            seasonName(selected),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = FrameTheme.colors.textPrimary,
+            modifier = Modifier.semantics { heading() },
+          )
+        }
+        val here = if (aired != null && aired > episodes.size) "${episodes.size} of $aired episodes here" else countOf(episodes.size, "episode")
+        Text("$here · $watched watched", style = MaterialTheme.typography.bodySmall, color = FrameTheme.colors.textSecondary)
+      }
+      val allWatched = watched >= episodes.size
+      FrameGhostButton(onClick = { onSetWatched(!allWatched) }) {
+        Text(if (allWatched) "Mark not watched" else "Mark watched", style = MaterialTheme.typography.labelLarge)
+      }
+    }
+  }
+}
+
+private fun seasonName(season: Int?): String =
+  when (season) {
+    null -> "Episodes"
+    0 -> "Specials"
+    else -> "Season $season"
+  }
+
+@Composable
+private fun EpisodeRow(
+  library: LibrarySnapshot,
+  episode: LibraryMediaEntity,
+  actions: FrameMediaActions,
+  modifier: Modifier,
+) {
+  val progress = library.progressOf(episode)
+  val unfinished = progress?.takeIf(ContinueWatchingEligibility::isUnfinished)
+  FrameMediaRow(
+    title = listOfNotNull(episode.episodeNumber?.toString(), episode.episodeTitle?.takeIf(String::isNotBlank) ?: "Episode".takeIf { episode.episodeNumber != null } ?: episode.fileName).joinToString(" · "),
+    subtitle =
+      unfinished?.takeIf { it.durationMs > 0 }?.let { formatTimeLeft(it.durationMs - it.positionMs) }
+        ?: episode.runtimeMinutes?.takeIf { it > 0 }?.let(::formatRuntime)
+        ?: progress?.durationMs?.takeIf { it > 0 }?.let { formatRuntime((it / 60_000).toInt().coerceAtLeast(1)) },
+    supporting = episode.overview.ifBlank { episode.fileName },
+    imageUrl = FrameTmdbClient.stillUrl(episode.stillPath),
+    localUri = episode.documentUri,
+    artwork = RowArtwork.STILL,
+    watched = progress?.watched == true,
+    progress = unfinished?.takeIf { it.durationMs > 0 }?.let { it.positionMs.toFloat() / it.durationMs },
+    onClick = { actions.play(episode) },
+    onClickLabel = if (unfinished != null) "Resume" else "Play",
+    onLongClick = { actions.show(episode) },
+    modifier = modifier,
+    trailing = {
+      FrameIconButton({ actions.show(episode) }, Icons.RoundedFilled.MoreVert, "Actions for ${episode.episodeCode() ?: "this episode"}", containerColor = Color.Transparent, tint = FrameTheme.colors.textSecondary)
+    },
+  )
 }
 
 @Serializable
@@ -826,347 +707,308 @@ data class FramePersonDetailScreen(
   @Composable
   override fun Content() {
     val backStack = LocalBackStack.current
-    val scope = rememberCoroutineScope()
-    val tmdbClient = koinInject<FrameTmdbClient>()
-    val prefs = koinInject<FramePreferences>()
-
+    val tmdb = koinInject<FrameTmdbClient>()
+    val store = koinInject<FrameLibraryStore>()
+    val library by store.snapshot.collectAsState()
     var person by remember { mutableStateOf<TmdbPersonDetail?>(null) }
     var isLoading by remember { mutableStateOf(true) }
-    var errorText by remember { mutableStateOf<String?>(null) }
-    var roleFilter by remember { mutableStateOf("any") }
-    var reloadKey by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(personId, reloadKey) {
+    var error by remember { mutableStateOf<String?>(null) }
+    var role by rememberSaveable { mutableStateOf("any") }
+    var attempt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(personId, attempt) {
       isLoading = true
-      errorText = null
-      tmdbClient
+      error = null
+      tmdb
         .getPersonDetails(personId)
         .onSuccess { person = it }
-        .onFailure { errorText = it.message }
+        .onFailure { error = it.message }
       isLoading = false
     }
-
-    val credits =
-      remember(person, roleFilter) {
-        val p = person ?: return@remember emptyList()
-        val combined =
-          com.a67med.frame.discovery.RadarAggregator.filterFilmography(
-            cast = p.combinedCredits?.cast.orEmpty(),
-            crew = p.combinedCredits?.crew.orEmpty(),
-            roleFilter = roleFilter,
-          )
-        combined
-          .distinctBy { "${it.first.mediaType}:${it.first.id}" }
-          .sortedByDescending { it.first.displayDate ?: "0000-00-00" }
-      }
-
-    Scaffold(
-      topBar = {
-        TopAppBar(
-          title = { Text(person?.name ?: "Person", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-          navigationIcon = {
-            IconButton(onClick = { backStack.popSafely() }) {
-              Icon(Icons.RoundedFilled.ArrowBack, contentDescription = "Back")
-            }
-          },
-          colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-        )
-      },
-    ) { padding ->
-      if (isLoading) {
-        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-          CircularProgressIndicator()
-        }
-      } else if (person == null) {
-        FrameEmptyState(
-          title = "Unable to load person",
-          message = errorText ?: "Configure your TMDB key in Settings > Metadata Services to view filmographies.",
-          primaryActionLabel = "Retry",
-          onPrimaryAction = { reloadKey++ },
-          modifier = Modifier.padding(padding),
-        )
-      } else {
-        val p = person!!
-        LazyColumn(
-          modifier = Modifier.fillMaxSize().padding(padding),
-          contentPadding = PaddingValues(bottom = 40.dp),
-        ) {
-          item {
-            Row(
-              modifier = Modifier.fillMaxWidth().padding(16.dp),
-              horizontalArrangement = Arrangement.spacedBy(16.dp),
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              FrameAsyncImage(
-                url = FrameTmdbClient.profileUrl(p.profilePath, "w342"),
-                contentDescription = p.name,
-                modifier = Modifier.size(96.dp).clip(CircleShape),
-              )
-              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(p.name, style = MaterialTheme.typography.headlineMedium, fontFamily = app.gyrolet.mpvrx.ui.theme.fontFamilyForText(p.name), fontWeight = FontWeight.SemiBold)
-                if (!p.knownForDepartment.isNullOrBlank()) {
-                  Text(p.knownForDepartment, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                }
-              }
-            }
-          }
-
-          if (!p.biography.isNullOrBlank()) {
-            item {
-              Text(
-                text = p.biography,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 6,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-              )
-            }
-          }
-
-          item {
-            FrameFilterChipsRow(
-              options = listOf("any" to "All Credits", "acting" to "Acting", "directing" to "Directing"),
-              selected = roleFilter,
-              onSelected = { newRole ->
-                roleFilter = newRole
-              },
-            )
-            FrameSectionHeader(title = "Filmography (${credits.size})", eyebrow = "Credits")
-          }
-
-          items(credits, key = { "${it.first.mediaType}:${it.first.id}" }) { (credit, roleLabel) ->
-            Surface(
-              shape = RoundedCornerShape(12.dp),
-              color = MaterialTheme.colorScheme.surfaceContainerLow,
-              modifier =
-                Modifier
-                  .fillMaxWidth()
-                  .padding(horizontal = 16.dp, vertical = 5.dp)
-                  .clip(RoundedCornerShape(12.dp))
-                  .clickable {
-                    if (credit.mediaType == "tv") {
-                      backStack.navigateTo(FrameSeriesDetailScreen(seriesTmdbId = credit.id))
-                    } else {
-                      backStack.navigateTo(FrameMovieDetailScreen(tmdbId = credit.id))
-                    }
-                  },
-            ) {
-              Row(modifier = Modifier.padding(10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                FrameAsyncImage(
-                  url = FrameTmdbClient.posterUrl(credit.posterPath, "w154"),
-                  contentDescription = credit.displayTitle,
-                  modifier = Modifier.width(46.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)),
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                  Text(credit.displayTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                  Text(roleLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                  val dateStr = CairoTime.parseReleaseDate(credit.displayDate)?.formatDisplay() ?: "TBA"
-                  Text("${credit.mediaType.uppercase(Locale.US)} · $dateStr", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-              }
-            }
+    val listState = rememberLazyListState()
+    val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 8 } }
+    FrameScreen(person?.name ?: "Person", { backStack.popSafely() }, isScrolled = scrolled) { bars ->
+      val shown = person
+      if (shown == null) {
+        Box(Modifier.fillMaxSize().padding(bars), contentAlignment = Alignment.Center) {
+          if (isLoading) {
+            FrameLoadingState()
+          } else {
+            FrameErrorState("Couldn’t load this person", error ?: "Add your TMDB key in Settings to see filmographies.", onRetry = { attempt++ })
           }
         }
+        return@FrameScreen
       }
-    }
-  }
-}
-
-@Serializable
-object FrameSearchScreen : Screen {
-  @Composable
-  override fun Content() {
-    val backStack = LocalBackStack.current
-    val focus = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    val transition = LocalNavAnimatedContentScope.current.transition
-    var requestedFocus by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(transition) {
-      if (!requestedFocus) {
-        snapshotFlow { transition.currentState }.first { it == EnterExitState.Visible }
-        focus.requestFocus()
-        requestedFocus = true
-      }
-    }
-    val libraryDao = koinInject<LibraryDao>()
-    val tmdbClient = koinInject<FrameTmdbClient>()
-
-    var query by rememberSaveable { mutableStateOf("") }
-    var localHits by remember { mutableStateOf<List<LibraryMediaEntity>>(emptyList()) }
-    var onlineHits by remember { mutableStateOf<List<TmdbMediaSummary>>(emptyList()) }
-    var searchFailed by remember { mutableStateOf(false) }
-    var isSearching by remember { mutableStateOf(false) }
-
-    LaunchedEffect(query.trim()) {
-      searchFailed = false
-      val trimmed = query.trim()
-      if (trimmed.length < 2) {
-        isSearching = false
-        localHits = emptyList()
-        onlineHits = emptyList()
-        return@LaunchedEffect
-      }
-      isSearching = true
-      onlineHits = emptyList()
-      localHits = emptyList()
-      kotlinx.coroutines.delay(100)
-      localHits = libraryDao.searchLocalMedia(trimmed)
-      if (tmdbClient.hasApiKey()) {
-        kotlinx.coroutines.delay(200)
-        onlineHits = tmdbClient.searchMulti(trimmed).onFailure { searchFailed = true }.getOrNull()
-          ?.results.orEmpty().distinctBy { it.mediaType to it.id }.take(24)
-      }
-      isSearching = false
-    }
-
-    Scaffold(
-      topBar = {
-        Row(Modifier.fillMaxWidth()
-          .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-          .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-          IconButton(onClick = { backStack.popSafely() }) { Icon(Icons.RoundedFilled.ArrowBack, "Back") }
-          val colors = MaterialTheme.colorScheme
-          Surface(Modifier.weight(1f).searchSurfaceTransition(), shape = CircleShape, color = colors.surfaceContainerHigh) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-              verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-              Icon(Icons.RoundedFilled.Search, null, Modifier.size(20.dp))
-              BasicTextField(query, { query = it }, Modifier.weight(1f).focusRequester(focus)
-                .semantics { contentDescription = "Search library and TMDB" },
-                singleLine = true, cursorBrush = SolidColor(colors.primary),
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-                decorationBox = { inner ->
-                  Box {
-                    if (query.isEmpty()) Text("Search films and shows", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
-                    inner()
-                  }
-                })
-              if (query.isNotEmpty()) {
-                com.a67med.frame.theme.FrameIconButton(
-                  onClick = { query = "" },
-                  icon = Icons.RoundedFilled.Close,
-                  contentDescription = "Clear search",
-                  size = 34.dp,
-                  iconSize = 18.dp,
-                  tint = colors.onSurfaceVariant,
-                )
-              }
-            }
-          }
+      val credits =
+        remember(shown, role) {
+          RadarAggregator
+            .filterFilmography(shown.combinedCredits?.cast.orEmpty(), shown.combinedCredits?.crew.orEmpty(), role)
+            .distinctBy { "${it.first.mediaType}:${it.first.id}" }
+            .sortedByDescending { it.first.displayDate ?: "0000-00-00" }
         }
-      },
-    ) { padding ->
       LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(padding),
-        contentPadding = PaddingValues(bottom = 32.dp),
+        state = listState,
+        contentPadding = frameListPadding(bars),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxSize(),
       ) {
-        if (searchFailed) {
-          item {
+        item(key = "person", contentType = "person") {
+          Row(Modifier.padding(4.dp, 6.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            FrameAsyncImage(FrameTmdbClient.profileUrl(shown.profilePath, "w342"), null, Modifier.size(92.dp).clip(CircleShape))
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              Text(
+                shown.name,
+                style = MaterialTheme.typography.headlineSmall,
+                fontFamily = fontFamilyForText(shown.name),
+                fontWeight = FontWeight.SemiBold,
+                color = FrameTheme.colors.textPrimary,
+              )
+              val department = shown.knownForDepartment
+              if (!department.isNullOrBlank()) Text(department, style = MaterialTheme.typography.bodyMedium, color = FrameTheme.colors.textSecondary)
+            }
+          }
+        }
+        val biography = shown.biography
+        if (!biography.isNullOrBlank()) item(key = "biography", contentType = "text") { DetailText(biography, Modifier.padding(horizontal = 4.dp)) }
+        item(key = "roles", contentType = "roles") {
+          LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(listOf("any" to "All credits", "acting" to "Acting", "directing" to "Directing")) { (value, label) ->
+              FrameChip(label, role == value, { role = value }, count = credits.size.takeIf { role == value })
+            }
+          }
+        }
+        items(credits, key = { "${it.first.mediaType}:${it.first.id}" }, contentType = { "credit" }) { (credit, part) ->
+          val isShow = credit.mediaType == "tv"
+          val isLocal = if (isShow) "tmdb:${credit.id}" in library.shows else library.movieByTmdbId(credit.id) != null
+          FrameMediaRow(
+            title = credit.displayTitle,
+            subtitle = listOf(CairoTime.parseReleaseDate(credit.displayDate)?.formatDisplay() ?: "No date yet", if (isShow) "TV show" else "Movie").joinToString(" · "),
+            supporting = part,
+            supportingLines = 1,
+            imageUrl = FrameTmdbClient.posterUrl(credit.posterPath, "w185"),
+            status = if (isLocal) "In your library" to FrameTone.GOOD else null,
+            onClick = { backStack.navigateTo(if (isShow) FrameSeriesDetailScreen(seriesTmdbId = credit.id) else FrameMovieDetailScreen(tmdbId = credit.id)) },
+            modifier = Modifier,
+          )
+        }
+      }
+    }
+  }
+}
+
+/** The page frame of a title: artwork up to the status bar, which moves slower than the text over it. */
+@Composable
+internal fun DetailFrame(
+  title: String,
+  onBack: () -> Unit,
+  imageUrl: String?,
+  localUri: String?,
+  snackbar: SnackbarHostState,
+  listState: LazyListState = rememberLazyListState(),
+  actions: @Composable RowScope.() -> Unit = {},
+  heading: @Composable ColumnScope.() -> Unit,
+  content: LazyListScope.() -> Unit,
+) {
+  val colors = FrameTheme.colors
+  val motion = frameMotion()
+  val density = LocalDensity.current
+  val window = LocalWindowInfo.current.containerSize
+  val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+  val heroHeight =
+    with(density) {
+      val width = window.width.toDp()
+      val height = window.height.toDp()
+      minOf(width * 0.82f, height * 0.62f, 440.dp).coerceAtLeast(220.dp) + statusBar
+    }
+  val barSolid by remember {
+    derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > with(density) { (heroHeight - 120.dp).toPx() } }
+  }
+  Box(Modifier.fillMaxSize().background(colors.background)) {
+    LazyColumn(
+      state = listState,
+      modifier = Modifier.fillMaxSize(),
+      contentPadding = PaddingValues(bottom = 36.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
+    ) {
+      item(key = "hero", contentType = "hero") {
+        Box(Modifier.fillMaxWidth().height(heroHeight)) {
+          FrameAsyncImage(
+            url = imageUrl,
+            localUri = localUri,
+            contentDescription = null,
+            modifier =
+              Modifier.fillMaxSize().graphicsLayer {
+                if (!motion.reduced && listState.firstVisibleItemIndex == 0) translationY = listState.firstVisibleItemScrollOffset * 0.35f
+              },
+          )
+          Box(
+            Modifier.fillMaxSize().background(
+              Brush.verticalGradient(
+                0f to colors.background.copy(alpha = 0.46f),
+                0.28f to Color.Transparent,
+                0.52f to colors.background.copy(alpha = 0.22f),
+                1f to colors.background,
+              ),
+            ),
+          )
+          Column(
+            Modifier.align(Alignment.BottomStart).padding(horizontal = 20.dp).padding(top = statusBar + 60.dp),
+            verticalArrangement = Arrangement.Bottom,
+            content = heading,
+          )
+        }
+      }
+      content()
+    }
+    val ground by animateColorAsState(if (barSolid) colors.surfaceSecondary else colors.surfaceSecondary.copy(alpha = 0f), motion.fade(), label = "detailBar")
+    Row(
+      Modifier
+        .fillMaxWidth()
+        .background(ground)
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+        .heightIn(min = FrameSizes.TopBarHeight)
+        .padding(horizontal = 12.dp, vertical = 6.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      DetailTopButton(Icons.RoundedFilled.ArrowBack, "Back", onBack)
+      Box(Modifier.weight(1f)) {
+        androidx.compose.animation.AnimatedVisibility(barSolid, enter = motion.rise(), exit = motion.sink()) {
+          Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+      }
+      actions()
+    }
+    SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+  }
+}
+
+@Composable
+internal fun DetailTopButton(
+  icon: AppIcon,
+  description: String,
+  onClick: () -> Unit,
+) {
+  FrameIconButton(onClick, icon, description, containerColor = FrameTheme.colors.background.copy(alpha = 0.58f), tint = FrameTheme.colors.textPrimary)
+}
+
+@Composable
+internal fun DetailHeading(
+  title: String,
+  facts: String,
+  genres: String,
+  modifier: Modifier = Modifier,
+) {
+  val colors = FrameTheme.colors
+  Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Text(
+      title,
+      style = MaterialTheme.typography.headlineMedium,
+      fontFamily = fontFamilyForText(title),
+      fontWeight = FontWeight.SemiBold,
+      color = colors.textPrimary,
+      maxLines = 3,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.semantics { heading() },
+    )
+    if (facts.isNotBlank()) Text(facts, style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary.copy(alpha = 0.86f))
+    if (genres.isNotBlank()) Text(genres, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+  }
+}
+
+/** A long text that opens in place when it does not fit. */
+@Composable
+internal fun DetailText(
+  text: String,
+  modifier: Modifier = Modifier,
+) {
+  val colors = FrameTheme.colors
+  val motion = frameMotion()
+  var expanded by rememberSaveable(text) { mutableStateOf(false) }
+  var overflows by remember(text) { mutableStateOf(false) }
+  Column(
+    modifier
+      .fillMaxWidth()
+      .animateContentSize(motion.settle())
+      .then(
+        if (overflows || expanded) {
+          Modifier.clickable(
+            remember { MutableInteractionSource() },
+            indication = null,
+            role = Role.Button,
+            onClickLabel = if (expanded) "Show less" else "Read more",
+          ) { expanded = !expanded }
+        } else {
+          Modifier
+        },
+      ),
+    verticalArrangement = Arrangement.spacedBy(4.dp),
+  ) {
+    Text(
+      text,
+      style = MaterialTheme.typography.bodyMedium,
+      color = colors.textSecondary,
+      maxLines = if (expanded) Int.MAX_VALUE else 4,
+      overflow = TextOverflow.Ellipsis,
+      onTextLayout = { if (!expanded) overflows = it.hasVisualOverflow },
+    )
+    if (overflows || expanded) {
+      Text(if (expanded) "Show less" else "Read more", style = MaterialTheme.typography.labelLarge, color = colors.accent)
+    }
+  }
+}
+
+@Composable
+private fun DetailPlaceholder(
+  isWaiting: Boolean,
+  title: String,
+  message: String,
+  onRetry: (() -> Unit)?,
+  onBack: () -> Unit,
+) {
+  FrameScreen("", onBack) { bars ->
+    Box(Modifier.fillMaxSize().padding(bars), contentAlignment = Alignment.Center) {
+      if (isWaiting) FrameLoadingState() else FrameErrorState(title, message, onRetry = onRetry)
+    }
+  }
+}
+
+private fun LazyListScope.castRow(
+  title: String,
+  cast: List<TmdbCastMember>,
+  onOpen: (Int) -> Unit,
+) {
+  item(key = "cast", contentType = "cast") {
+    val colors = FrameTheme.colors
+    Column(Modifier.padding(top = 12.dp)) {
+      FrameSectionHeader(title = title)
+      LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        itemsIndexed(cast, key = { index, member -> "${member.id}_$index" }) { _, member ->
+          Column(
+            Modifier
+              .width(92.dp)
+              .clip(FrameRadius.CardShape)
+              .clickable(role = Role.Button) { onOpen(member.id) }
+              .padding(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+          ) {
+            FrameAsyncImage(
+              FrameTmdbClient.profileUrl(member.profilePath, "w185"),
+              null,
+              Modifier.size(68.dp).clip(CircleShape),
+              placeholderContent = { Icon(Icons.RoundedFilled.Person, null, Modifier.size(26.dp), colors.textTertiary) },
+            )
             Text(
-              "Online search unavailable",
-              Modifier.padding(20.dp),
-              color = MaterialTheme.colorScheme.error,
-              style = MaterialTheme.typography.bodyMedium,
+              member.name,
+              style = MaterialTheme.typography.labelMedium,
+              color = colors.textPrimary,
+              textAlign = TextAlign.Center,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.padding(top = 4.dp),
             )
-          }
-        }
-        if (query.trim().length >= 2 && !searchFailed && !isSearching && localHits.isEmpty() && onlineHits.isEmpty()) {
-          item {
-            FrameEmptyState(
-              icon = Icons.RoundedFilled.Search,
-              title = "No matching titles",
-              message = "Nothing matched \"${query.trim()}\" in your library or on TMDB.",
-              primaryActionLabel = "Clear search",
-              onPrimaryAction = { query = "" },
-            )
-          }
-        }
-        if (isSearching) {
-          item {
-            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-              CircularProgressIndicator(modifier = Modifier.size(24.dp))
-            }
-          }
-        }
-        if (localHits.isNotEmpty()) {
-          item { FrameSectionHeader(title = "In Your Library", eyebrow = "Local") }
-          items(localHits, key = { "local_${it.id}" }) { media ->
-            Surface(
-              shape = RoundedCornerShape(10.dp),
-              color = MaterialTheme.colorScheme.surfaceContainerLow,
-              modifier =
-                Modifier
-                  .fillMaxWidth()
-                  .padding(horizontal = 16.dp, vertical = 4.dp)
-                  .clip(RoundedCornerShape(10.dp))
-                  .clickable {
-                    if (media.mediaKind == LocalMediaKind.EPISODE.name) {
-                      backStack.navigateTo(FrameSeriesDetailScreen(seriesTmdbId = media.seriesTmdbId, localSeriesTitle = media.title, localSeriesKey = if (media.seriesTmdbId == null) "local:${media.localShowNameKey()}" else null))
-                    } else {
-                      backStack.navigateTo(FrameMovieDetailScreen(tmdbId = media.tmdbId, localMediaId = media.id))
-                    }
-                  },
-            ) {
-              Row(modifier = Modifier.padding(10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                FrameAsyncImage(
-                  localUri = media.documentUri,
-                  url = FrameTmdbClient.posterUrl(media.posterPath, "w154"),
-                  contentDescription = media.title,
-                  modifier = Modifier.width(42.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)),
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                  Text(media.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                  Text(media.fileName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-              }
-            }
-          }
-        }
-        if (onlineHits.isNotEmpty()) {
-          item { FrameSectionHeader(title = "TMDB results") }
-          items(onlineHits, key = { "${it.mediaType}_${it.id}" }) { hit ->
-            Surface(
-              shape = RoundedCornerShape(10.dp),
-              color = MaterialTheme.colorScheme.surfaceContainerLow,
-              modifier =
-                Modifier
-                  .fillMaxWidth()
-                  .padding(horizontal = 16.dp, vertical = 4.dp)
-                  .clip(RoundedCornerShape(10.dp))
-                  .clickable {
-                    when (hit.mediaType) {
-                      "person" -> backStack.navigateTo(FramePersonDetailScreen(hit.id))
-                      "tv" -> backStack.navigateTo(FrameSeriesDetailScreen(seriesTmdbId = hit.id))
-                      else -> backStack.navigateTo(FrameMovieDetailScreen(tmdbId = hit.id))
-                    }
-                  },
-            ) {
-              Row(modifier = Modifier.padding(10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                val img =
-                  if (hit.mediaType == "person") {
-                    FrameTmdbClient.profileUrl(hit.profilePath, "w185")
-                  } else {
-                    FrameTmdbClient.posterUrl(hit.posterPath, "w154")
-                  }
-                FrameAsyncImage(
-                  url = img,
-                  contentDescription = hit.displayTitle,
-                  modifier = Modifier.width(42.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)),
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                  Text(hit.displayTitle, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                  val label =
-                    when (hit.mediaType) {
-                      "person" -> hit.knownForDepartment ?: "Person"
-                      "tv" -> "TV Series · ${hit.displayDate?.take(4) ?: ""}"
-                      else -> "Movie · ${hit.displayDate?.take(4) ?: ""}"
-                    }
-                  Text(label.trimEnd(' ', '·'), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-              }
+            val character = member.character
+            if (!character.isNullOrBlank()) {
+              Text(character, style = MaterialTheme.typography.labelSmall, color = colors.textSecondary, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
           }
         }
@@ -1175,6 +1017,10 @@ object FrameSearchScreen : Screen {
   }
 }
 
+private fun decodeCast(stored: String): List<TmdbCastMember> =
+  runCatching { detailJson.decodeFromString<List<LocalCastSummary>>(stored) }
+    .getOrDefault(emptyList())
+    .map { TmdbCastMember(it.id, it.name, it.character, it.profilePath) }
 
 @Composable
 private fun MovieSiteLink(
@@ -1183,36 +1029,29 @@ private fun MovieSiteLink(
   url: String,
 ) {
   val context = LocalContext.current
-  val interactionSource = remember { MutableInteractionSource() }
-  val reduceMotion = AppMotion.shouldReduceMotion()
+  val interaction = remember { MutableInteractionSource() }
   Box(
-    modifier =
-      Modifier
-        .size(48.dp)
-        .appPressFeedback(interactionSource, enabled = true, pressedScale = 0.92f, reduceMotion = reduceMotion)
-        .clip(CircleShape)
-        .clickable(
-          interactionSource = interactionSource,
-          indication = androidx.compose.material3.ripple(bounded = true, radius = 24.dp),
-          onClickLabel = "Open on $name",
-          onClick = { context.openFrameLink(url) },
-        ),
+    Modifier
+      .size(48.dp)
+      .appPressFeedback(interaction, pressedScale = 0.92f, reduceMotion = frameMotion().reduced)
+      .clip(CircleShape)
+      .background(FrameTheme.colors.surfacePanel)
+      .border(1.dp, FrameTheme.colors.borderSubtle, CircleShape)
+      .clickable(interaction, indication = null, role = Role.Button, onClickLabel = "Open") { context.openFrameLink(url) },
     contentAlignment = Alignment.Center,
   ) {
-    Box(
-      modifier =
-        Modifier
-          .size(44.dp)
-          .clip(CircleShape)
-          .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-          .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), CircleShape),
-      contentAlignment = Alignment.Center,
-    ) {
-      Image(
-        painter = androidx.compose.ui.res.painterResource(logo),
-        contentDescription = "Open on $name",
-        modifier = Modifier.size(26.dp),
-      )
-    }
+    Image(
+      painter = androidx.compose.ui.res.painterResource(logo),
+      contentDescription = "Open on $name",
+      modifier = Modifier.size(26.dp),
+    )
   }
 }
+
+/** The details page of anything in the library. */
+internal fun LibraryMediaEntity.detailsScreen(): Screen =
+  if (mediaKind == LocalMediaKind.EPISODE.name) {
+    FrameSeriesDetailScreen(seriesTmdbId = seriesTmdbId, localSeriesTitle = title, localSeriesKey = if (seriesTmdbId != null) null else "local:${localShowNameKey()}")
+  } else {
+    FrameMovieDetailScreen(tmdbId = tmdbId, localMediaId = id)
+  }
