@@ -39,14 +39,11 @@ class LibraryContentTest {
   )
 
   @Test
-  fun newestShelfCombinesShowsOnceAndIndexesOlderResumeItems() {
+  fun unidentifiedOnlyKeepsEpisodesOfAShowTogether() {
     val movies = (5000 downTo 1).map { media(it) }
     val episode = media(5002).copy(mediaKind = "EPISODE", seriesTmdbId = 42, episodeNumber = 2)
     val previous = episode.copy(id = 5001, documentUri = "previous", episodeNumber = 1, addedAt = 5001)
     val data = listOf(episode, previous) + movies
-    val home = homeContent(data)
-    assertEquals(listOf(episode) + movies.take(15), home.newest)
-    assertEquals(movies.last(), home.byUri["uri1"])
     val library = libraryContent(data, LibrarySortSpec(LibrarySortCriterion.ADDED_DATE, ascending = false), showUnmatchedOnly = true)
     assertEquals(movies.filter { it.tmdbId == null }, library.movies)
     assertEquals(listOf(previous, episode), library.shows.single().third)

@@ -6,6 +6,7 @@ import com.a67med.frame.data.LocalMediaKind
 import com.a67med.frame.data.SeriesEntity
 import com.a67med.frame.data.WatchProgressEntity
 import com.a67med.frame.library.ContinueWatchingEligibility
+import com.a67med.frame.library.LibrarySnapshot
 import com.a67med.frame.library.SmartLibraryManager
 import com.a67med.frame.library.localShowGroups
 import java.util.IdentityHashMap
@@ -24,8 +25,8 @@ enum class LibraryViewMode {
 enum class LibraryQuickFilter(val label: String) {
   ALL("All"),
   UNWATCHED("Unwatched"),
-  RECENTLY_ADDED("Recently Added"),
-  CONTINUE_WATCHING("Continue Watching"),
+  RECENTLY_ADDED("Recently added"),
+  CONTINUE_WATCHING("Started"),
   ;
 
   companion object {
@@ -39,15 +40,15 @@ enum class LibrarySortCriterion(
   val ascendingHint: String,
   val descendingHint: String,
 ) {
-  ADDED_DATE("Added Date", false, "Oldest added", "Recently added"),
+  ADDED_DATE("Date added", false, "Oldest first", "Newest first"),
   TITLE("Title", true, "A–Z", "Z–A"),
-  RELEASE_DATE("Release Date", false, "Oldest first", "Newest first"),
+  RELEASE_DATE("Release date", false, "Oldest first", "Newest first"),
   DURATION("Duration", false, "Shortest first", "Longest first"),
-  IMDB_RATING("IMDb Rating", false, "Lowest first", "Highest first"),
-  POPULARITY("Popularity", false, "Lowest first", "Most popular"),
-  LAST_PLAYED("Last Played", false, "Oldest played", "Recently played"),
-  WATCH_PROGRESS("Watch Progress", false, "Least watched", "Most watched"),
-  FILE_SIZE("File Size", false, "Smallest first", "Largest first"),
+  IMDB_RATING("Rating", false, "Lowest first", "Highest first"),
+  POPULARITY("Popularity", false, "Least popular first", "Most popular first"),
+  LAST_PLAYED("Last played", false, "Longest ago first", "Latest first"),
+  WATCH_PROGRESS("Watch progress", false, "Least watched first", "Most watched first"),
+  FILE_SIZE("File size", false, "Smallest first", "Largest first"),
   ;
 
   fun directionLabel(ascending: Boolean): String = if (ascending) ascendingHint else descendingHint
@@ -72,6 +73,7 @@ internal data class LibraryQuery(
   val hideWatchedMovies: Boolean = false,
   val quickFilter: LibraryQuickFilter = LibraryQuickFilter.ALL,
   val searchQuery: String = "",
+  val filters: LibraryFilters = LibraryFilters.None,
 )
 
 internal data class LibraryContent(
@@ -83,6 +85,8 @@ internal data class LibraryContent(
   val hiddenWatchedMatches: Int = 0,
   val availableMovieCriteria: List<LibrarySortCriterion> = listOf(LibrarySortCriterion.ADDED_DATE, LibrarySortCriterion.TITLE),
   val availableShowCriteria: List<LibrarySortCriterion> = listOf(LibrarySortCriterion.ADDED_DATE, LibrarySortCriterion.TITLE),
+  val movieChoices: FilterChoices = FilterChoices(),
+  val showChoices: FilterChoices = FilterChoices(),
 )
 
 internal fun libraryContent(
@@ -107,11 +111,21 @@ internal fun libraryContent(
  * Not thread-safe: one collector asks for content at a time.
  */
 internal class LibraryIndex(
+  /** One row per title. */
   allMedia: List<LibraryMediaEntity>,
   private val seriesById: Map<Int, SeriesEntity>,
-  progressByUri: Map<String, WatchProgressEntity>,
-  progressByKey: Map<String, WatchProgressEntity>,
+  progressOf: (LibraryMediaEntity) -> WatchProgressEntity?,
+  versionsOf: (LibraryMediaEntity) -> List<LibraryMediaEntity> = { listOf(it) },
 ) {
+  constructor(
+    allMedia: List<LibraryMediaEntity>,
+    seriesById: Map<Int, SeriesEntity>,
+    progressByUri: Map<String, WatchProgressEntity>,
+    progressByKey: Map<String, WatchProgressEntity>,
+  ) : this(allMedia, seriesById, { progressByUri[it.documentUri] ?: progressByKey[SmartLibraryManager.mediaKeyFor(it)] })
+
+  constructor(library: LibrarySnapshot) : this(library.titles, library.seriesById, library::progressOf, library.versions::of)
+
   private val progress = IdentityHashMap<LibraryMediaEntity, WatchProgressEntity>()
   private val movies =
     allMedia.filter { it.mediaKind == LocalMediaKind.MOVIE.name || it.mediaKind == LocalMediaKind.UNMATCHED.name }
@@ -121,10 +135,13 @@ internal class LibraryIndex(
     }
 
   init {
-    for (media in allMedia) {
-      (progressByUri[media.documentUri] ?: progressByKey[SmartLibraryManager.mediaKeyFor(media)])?.let { progress[media] = it }
-    }
+    for (media in allMedia) progressOf(media)?.let { progress[media] = it }
   }
+
+  private val movieFacts = movies.associateWithTo(IdentityHashMap()) { movieFilterFacts(it, progress[it], versionsOf(it)) }
+  private val showFacts = shows.associate { (key, head, episodes) -> key to showFilterFacts(episodes, seriesById[head.seriesTmdbId], progress::get) }
+  private val movieChoices = FilterChoices.of(movieFacts.values)
+  private val showChoices = FilterChoices.of(showFacts.values)
 
   private val movieCriteria = computeAvailableMovieCriteria(movies, ::progressFor)
   private val showCriteria = computeAvailableShowCriteria(shows, seriesById, ::progressFor)
@@ -149,11 +166,14 @@ internal class LibraryIndex(
     sort(query.sortSpec)
     val text = query.searchQuery.trim().lowercase()
     val recentThresholdMs = (nowMs - RECENTLY_ADDED_WINDOW_MS).coerceAtLeast(1L)
+    val movieFilters = query.filters.takeUnless { it.isEmpty }
+    val showFilters = query.filters.forShows().takeUnless { it.isEmpty }
 
     val matchingMovies =
       sortedMovies.filter { movie ->
         (!query.showUnmatchedOnly || movie.tmdbId == null) &&
           matchesMovieQuickFilter(movie, progressFor(movie), query.quickFilter, recentThresholdMs) &&
+          (movieFilters == null || movieFilters.matches(movieFacts.getValue(movie), nowMs)) &&
           (text.isEmpty() || text in movieText.getValue(movie))
       }
     // Hide Watched covers finished movies only: started movies stay, and TV shows are never affected.
@@ -162,6 +182,7 @@ internal class LibraryIndex(
     val visibleShows =
       sortedShows.filter { (key, _, episodes) ->
         matchesShowQuickFilter(episodes, ::progressFor, query.quickFilter, recentThresholdMs) &&
+          (showFilters == null || showFilters.matches(showFacts.getValue(key), nowMs)) &&
           (text.isEmpty() || text in showText.getValue(key))
       }
 
@@ -173,6 +194,8 @@ internal class LibraryIndex(
       hiddenWatchedMatches = matchingMovies.size - visibleMovies.size,
       availableMovieCriteria = movieCriteria,
       availableShowCriteria = showCriteria,
+      movieChoices = movieChoices,
+      showChoices = showChoices,
     )
   }
 
