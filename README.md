@@ -87,7 +87,7 @@ Frame updates itself from this repository's GitHub releases. Open **Settings →
 | | Full APK | Smart Update |
 | --- | --- | --- |
 | What downloads | The complete signed APK | A small patch for your exact installed APK |
-| v1.1.1 size | 33.9 MB | 6.4 – 7.5 MB, depending on your version |
+| v1.1.1 size | 33.9 MB | 6.3 – 7.3 MB, depending on your version |
 | Works from | Any earlier version | For v1.1.1: v0.8.1, v0.8.5, v0.9.1, v1.0.0 and v1.1.0 |
 
 **When Frame offers a Smart Update.** Frame reads a release manifest and checks its signature against Frame's pinned release key. A patch is offered only when it was built for your exact installed APK — the same SHA-256 digest, size, version code, CPU architecture and build variant — and when it saves at least 30% compared with the full download. Frame also checks that there is enough free space before it starts.
