@@ -161,6 +161,7 @@ internal val portableSettings = setOf(
   "frame_home_section_order", "frame_home_hidden_sections",
   "frame_library_view_mode", "frame_library_sort_criterion", "frame_library_sort_ascending",
   "frame_library_hide_watched_movies", "frame_library_quick_filter", "frame_library_unmatched_only",
+  "frame_library_filters",
   // Player and music options added after the first version of this list
   "motion_interpolation_enabled", "motion_interpolation_mode", "motion_interpolation_target_fps",
   "dolby_vision_direct", "dovi_profile7", "show_seekbar_during_horizontal_seeking", "sub_line_spacing",
@@ -175,7 +176,7 @@ internal val portableSettings = setOf(
 internal val privateFrameSettings = setOf(
   "frame_tmdb_api_key", "frame_opensubtitles_api_key", "frame_opensubtitles_username",
   "frame_opensubtitles_password", "frame_opensubtitles_jwt", "frame_library_excluded_folders",
-  "frame_home_recent_hero_ids",
+  "frame_home_recent_hero_ids", "frame_library_last_scan_at", "frame_continue_dismissed",
 )
 
 internal val localResetSettings = setOf(

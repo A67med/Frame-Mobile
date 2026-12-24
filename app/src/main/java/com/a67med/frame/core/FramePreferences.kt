@@ -37,6 +37,9 @@ class FramePreferences(
   val autoScanOnLaunch = preferenceStore.getBoolean("frame_library_auto_scan", true)
   val autoMatchWithTmdb = preferenceStore.getBoolean("frame_library_auto_match_tmdb", true)
 
+  /** When a scan of every folder last finished. Describes this device, so backups leave it out. */
+  val libraryLastScanAt = preferenceStore.getLong("frame_library_last_scan_at", 0L)
+
   // Frame Design System & Navigation preferences
   val navBarStyle = preferenceStore.getEnum("frame_nav_bar_style", FrameNavBarStyle.STANDARD_BAR)
   val navIndicatorStyle = preferenceStore.getEnum("frame_nav_indicator_style", FrameNavIndicatorStyle.MOVING_CAPSULE)
@@ -61,6 +64,9 @@ class FramePreferences(
   val homeHiddenSections = preferenceStore.getStringSet("frame_home_hidden_sections", emptySet())
   val homeRecentHeroIds = preferenceStore.getString("frame_home_recent_hero_ids", "")
 
+  /** Continue Watching items the user removed. Each returns by itself once it is played again. */
+  val continueDismissed = preferenceStore.getStringSet("frame_continue_dismissed", emptySet())
+
   // Library presentation, filtering & sorting
   val libraryViewMode = preferenceStore.getString("frame_library_view_mode", "GRID")
   val librarySortCriterion = preferenceStore.getString("frame_library_sort_criterion", "ADDED_DATE")
@@ -68,6 +74,9 @@ class FramePreferences(
   val libraryHideWatchedMovies = preferenceStore.getBoolean("frame_library_hide_watched_movies", false)
   val libraryQuickFilter = preferenceStore.getString("frame_library_quick_filter", "ALL")
   val libraryUnmatchedOnly = preferenceStore.getBoolean("frame_library_unmatched_only", false)
+
+  /** The filters in use, as written by [com.a67med.frame.ui.LibraryFilters.encode]. */
+  val libraryFilters = preferenceStore.getString("frame_library_filters", "")
 
   // Privacy & network
   val offlineModeOnly = preferenceStore.getBoolean("frame_offline_mode", false)

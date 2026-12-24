@@ -7,6 +7,7 @@
 package com.a67med.frame.library
 
 import android.content.ContentResolver
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
@@ -44,11 +45,37 @@ internal data class LocalDocument(
   val relativePath: String,
   val size: Long,
   val modified: Long,
+  val mimeType: String = "",
 )
+
+private val readGrant = Intent.FLAG_GRANT_READ_URI_PERMISSION
+private val readWriteGrant = readGrant or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+
+/** Keeps access to a folder after a restart, with the right to delete files in it where the system gives that. */
+internal fun ContentResolver.keepFolderAccess(tree: Uri) {
+  val keptBoth = runCatching { takePersistableUriPermission(tree, readWriteGrant) }.isSuccess
+  if (!keptBoth) takePersistableUriPermission(tree, readGrant)
+}
+
+internal fun ContentResolver.dropFolderAccess(tree: Uri) {
+  runCatching { releasePersistableUriPermission(tree, readWriteGrant) }
+  runCatching { releasePersistableUriPermission(tree, readGrant) }
+}
+
+/** The folders the user has given access to that is still valid. */
+internal fun ContentResolver.readableFolders(): Set<Uri> =
+  persistedUriPermissions.filter { it.isReadPermission }.mapTo(hashSetOf()) { it.uri }
 
 internal suspend fun ContentResolver.readVideos(
   tree: Uri,
   exclusions: Set<String>,
+): Map<DocumentKey, LocalDocument> = readDocuments(tree, exclusions) { name, _ -> MediaFilenameParser.isSupportedVideoFile(name) }
+
+/** Every wanted file below a folder. Fails rather than returning a part, so nothing is taken for deleted. */
+internal suspend fun ContentResolver.readDocuments(
+  tree: Uri,
+  exclusions: Set<String>,
+  isWanted: (name: String, mimeType: String) -> Boolean,
 ): Map<DocumentKey, LocalDocument> {
   val context = currentCoroutineContext()
   val rootKey = requireNotNull(DocumentKey.from(tree))
@@ -102,13 +129,14 @@ internal suspend fun ContentResolver.readVideos(
         val name = cursor.getString(nameIdx)?.takeIf { it.isNotBlank() } ?: continue
         val key = DocumentKey(rootKey.authority, id)
         if (name.startsWith(".") || exclusionKeys.any(key::isIn)) continue
-        if (cursor.getString(mimeIdx) == Document.MIME_TYPE_DIR) {
+        val mimeType = cursor.getString(mimeIdx).orEmpty()
+        if (mimeType == Document.MIME_TYPE_DIR) {
           pending.add(id to if (path.isEmpty()) name else "$path/$name")
-        } else if (MediaFilenameParser.isSupportedVideoFile(name)) {
+        } else if (isWanted(name, mimeType)) {
           val uri = DocumentsContract.buildDocumentUriUsingTree(tree, id)
           val size = if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) cursor.getLong(sizeIdx) else 0L
           val modified = if (modifiedIdx >= 0 && !cursor.isNull(modifiedIdx)) cursor.getLong(modifiedIdx) else 0L
-          found[key] = LocalDocument(uri.toString(), name, path, size, modified)
+          found[key] = LocalDocument(uri.toString(), name, path, size, modified, mimeType)
         }
       }
     } ?: error("Folder listing is inaccessible")

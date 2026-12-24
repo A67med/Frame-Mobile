@@ -14,6 +14,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
 import app.gyrolet.mpvrx.domain.playbackstate.repository.PlaybackStateRepository
+import app.gyrolet.mpvrx.preferences.AudioPreferences
 import app.gyrolet.mpvrx.preferences.PlayerPreferences
 import app.gyrolet.mpvrx.ui.player.PlaybackIdentity
 import app.gyrolet.mpvrx.ui.player.PlaybackItem
@@ -23,8 +24,10 @@ import app.gyrolet.mpvrx.utils.media.MediaLibraryEvents
 import com.a67med.frame.core.FramePreferences
 import com.a67med.frame.core.FrameTmdbClient
 import com.a67med.frame.core.TmdbCastMember
+import com.a67med.frame.core.TmdbMovieDetail
 import com.a67med.frame.core.TmdbSeasonDetail
 import com.a67med.frame.core.TmdbTvDetail
+import com.a67med.frame.data.FolderAccess
 import com.a67med.frame.data.LibraryDao
 import com.a67med.frame.data.LibraryFolderEntity
 import com.a67med.frame.data.LibraryMediaEntity
@@ -33,29 +36,37 @@ import com.a67med.frame.data.SeriesEntity
 import com.a67med.frame.data.WatchHistoryDao
 import com.a67med.frame.data.WatchProgressEntity
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.util.concurrent.atomic.AtomicInteger
 
 @Serializable
 data class LocalCastSummary(
@@ -71,7 +82,14 @@ data class LibraryScanState(
   val scannedCount: Int = 0,
   val matchedCount: Int = 0,
   val lastError: String? = null,
-)
+  /** Files found so far. 0 while folders are still being listed. */
+  val totalCount: Int = 0,
+  val wasStopped: Boolean = false,
+) {
+  /** Null until every folder is listed, because the amount of work is not known before that. */
+  val progress: Float?
+    get() = if (isScanning && totalCount > 0) (scannedCount.toFloat() / totalCount).coerceIn(0f, 1f) else null
+}
 
 /**
  * Manages user-selected SAF folders, recursive incremental video scanning, TMDB metadata
@@ -86,7 +104,13 @@ class SmartLibraryManager(
   private val nativeHistory: PlaybackStateRepository,
   private val playerPreferences: PlayerPreferences,
   private val sync: FramePlaybackSync,
+  private val collections: CinemaCollectionRepository,
+  private val store: FrameLibraryStore,
+  private val audioPreferences: AudioPreferences,
 ) {
+  /** Scans belong to the app, not to the screen that asked for one, so leaving a screen keeps them going. */
+  private val scanScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+  private val sharingScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private val resumeMutex = Mutex()
   private var lastResumeLaunch = -2_000L
   private val deletingIdsLock = Any()
@@ -100,30 +124,22 @@ class SmartLibraryManager(
   private val _scanState = MutableStateFlow(LibraryScanState())
   val scanState: StateFlow<LibraryScanState> = _scanState.asStateFlow()
 
+  /** Continue Watching for every screen. Null until the library and its files were checked. */
+  val continueWatching: StateFlow<List<ContinueItem>?> by lazy {
+    observeContinueWatching().stateIn(sharingScope, SharingStarted.WhileSubscribed(15_000), null)
+  }
 
   private val matchMisses = java.util.concurrent.ConcurrentHashMap<ScanQuery, Long>()
   private var lastScanFinished = 0L
   private val resolver get() = context.contentResolver
   private val readGrant = Intent.FLAG_GRANT_READ_URI_PERMISSION
-  private val readWriteGrant = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-
-  private fun takeBestPersistableFolderGrant(treeUri: Uri) {
-    val persistedWrite =
-      runCatching {
-        resolver.takePersistableUriPermission(treeUri, readWriteGrant)
-        true
-      }.getOrDefault(false)
-    if (!persistedWrite) {
-      resolver.takePersistableUriPermission(treeUri, readGrant)
-    }
-  }
 
   suspend fun addSelectedFolder(treeUri: Uri): Result<LibraryFolderEntity> =
     withContext(Dispatchers.IO) {
       scanMutex.withLock {
         runCatching {
           val key = requireNotNull(DocumentKey.from(treeUri))
-          takeBestPersistableFolderGrant(treeUri)
+          resolver.keepFolderAccess(treeUri)
           val existing = libraryDao.getFolders().firstOrNull { DocumentKey.from(it.treeUri.toUri()) == key }
           if (existing != null) {
             val updated = existing.copy(treeUri = treeUri.toString(), enabled = true)
@@ -148,7 +164,7 @@ class SmartLibraryManager(
           if (expectedKey != null && grantedKey != expectedKey && !expectedKey.isIn(grantedKey)) {
             return@runCatching false
           }
-          takeBestPersistableFolderGrant(grantedTreeUri)
+          resolver.keepFolderAccess(grantedTreeUri)
           val hasWrite = resolver.persistedUriPermissions.any { it.uri == grantedTreeUri && it.isWritePermission }
           if (hasWrite) {
             val existing = libraryDao.getFolders().firstOrNull { DocumentKey.from(it.treeUri.toUri()) == grantedKey }
@@ -166,10 +182,9 @@ class SmartLibraryManager(
       scanMutex.withLock {
         val target = libraryDao.getFolders().firstOrNull { it.id == folderId } ?: return@withLock
         libraryDao.updateFolder(target.copy(enabled = false))
-        if (target.treeUri !in preferences.excludedFolders.get()) {
-          runCatching { resolver.releasePersistableUriPermission(target.treeUri.toUri(), readWriteGrant) }
-          runCatching { resolver.releasePersistableUriPermission(target.treeUri.toUri(), readGrant) }
-        }
+        // Music may read the same folder, and an exclusion needs it to recognise its subfolders.
+        val otherUses = preferences.excludedFolders.get() + audioPreferences.musicSourceFolders.get()
+        if (target.treeUri !in otherUses) resolver.dropFolderAccess(target.treeUri.toUri())
       }
     }
     scanAllFolders()
@@ -216,9 +231,37 @@ class SmartLibraryManager(
     }
   }
 
+  /** Scans and waits for the result. A scan the user stops returns normally with what it had done. */
   suspend fun scanAllFolders(
     forceRematchUnmatched: Boolean = false,
     automatic: Boolean = false,
+  ): LibraryScanState =
+    try {
+      startScan(forceRematchUnmatched, automatic).await()
+    } catch (e: CancellationException) {
+      currentCoroutineContext().ensureActive()
+      _scanState.value
+    }
+
+  /** Starts a scan of every enabled folder, or only of [folderIds]. Scans run one after another. */
+  fun startScan(
+    forceRematchUnmatched: Boolean = false,
+    automatic: Boolean = false,
+    folderIds: Set<Long>? = null,
+  ): Deferred<LibraryScanState> = scanScope.async { runScan(forceRematchUnmatched, automatic, folderIds) }
+
+  /**
+   * Stops the running scan and any that wait. Every finished batch is already saved, so the next
+   * scan skips those files, and nothing is marked missing by a scan that did not finish.
+   */
+  fun stopScan() {
+    scanScope.coroutineContext.cancelChildren()
+  }
+
+  private suspend fun runScan(
+    forceRematchUnmatched: Boolean,
+    automatic: Boolean,
+    folderIds: Set<Long>?,
   ): LibraryScanState =
     withContext(Dispatchers.IO) {
       if (automatic && lastScanFinished != 0L) {
@@ -226,12 +269,13 @@ class SmartLibraryManager(
         if (remainingCooldown > 0L) delay(remainingCooldown)
       }
       scanExecutionMutex.withLock {
-        val folders = scanMutex.withLock { libraryDao.getFolders().filter { it.enabled } }
+        val enabledFolders = scanMutex.withLock { libraryDao.getFolders().filter { it.enabled } }
+        val folders = if (folderIds == null) enabledFolders else enabledFolders.filter { it.id in folderIds }
         if (folders.isEmpty()) {
           com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
           return@withLock LibraryScanState(statusMessage = "No source folders").also { _scanState.value = it }
         }
-        _scanState.value = LibraryScanState(isScanning = true, statusMessage = "Checking source folders…")
+        _scanState.value = LibraryScanState(isScanning = true, statusMessage = "Looking through your folders")
         var matched = 0
         val failed = mutableListOf<String>()
         try {
@@ -239,47 +283,65 @@ class SmartLibraryManager(
             scanMutex.withLock {
               libraryDao.getAllMedia().groupBy { DocumentKey.from(it.documentUri.toUri()) }
             }
-          val index = ScanIndex(existing)
+          val index = ScanIndex(existing, enabledFolders.mapTo(hashSetOf()) { it.id })
           val discovered = index.discovered
           val exclusions = preferences.excludedFolders.get()
           val grants = resolver.persistedUriPermissions.filter { it.isReadPermission }.map { it.uri }.toSet()
 
-          for (folder in folders) {
-            currentCoroutineContext().ensureActive()
-            val uri = folder.treeUri.toUri()
-            val files = try {
-              check(uri in grants) { "Folder permission was revoked" }
-              resolver.readVideos(uri, exclusions)
-            } catch (e: CancellationException) {
-              throw e
-            } catch (_: Exception) {
-              failed.add(folder.displayName)
-              if (folder.isAvailable) {
-                scanMutex.withLock {
-                  libraryDao.getFolders().firstOrNull { it.id == folder.id && it.isAvailable }?.let {
-                    libraryDao.updateFolder(it.copy(isAvailable = false))
+          // Slow storage answers slowly, not with a busy processor, so a few folders are read at once.
+          val listers = Semaphore(FOLDERS_LISTED_AT_ONCE)
+          val listed = AtomicInteger()
+          val listings =
+            coroutineScope {
+              folders.map { folder ->
+                async {
+                  listers.withPermit {
+                    listFolder(folder, grants, exclusions).also {
+                      _scanState.value =
+                        LibraryScanState(true, "Checked ${listed.incrementAndGet()} of ${folders.size} folders")
+                    }
+                  }
+                }
+              }.awaitAll()
+            }
+          for ((folder, listing) in folders.zip(listings)) {
+            when (listing) {
+              is FolderListing.Failed -> {
+                failed.add(folder.displayName)
+                if (folder.isAvailable || folder.accessState != listing.access.name) {
+                  scanMutex.withLock {
+                    libraryDao.getFolders().firstOrNull { it.id == folder.id }?.let {
+                      libraryDao.updateFolder(it.copy(isAvailable = false, accessState = listing.access.name))
+                    }
                   }
                 }
               }
-              continue
-            }
-            index.include(folder, files)
-            if (!folder.isAvailable || folder.mediaCount != files.size || folder.lastScannedAt == 0L) {
-              scanMutex.withLock {
-                libraryDao.getFolders().firstOrNull { it.id == folder.id }?.let { currentFolder ->
-                  libraryDao.updateFolder(
-                    currentFolder.copy(
-                      isAvailable = true,
-                      lastScannedAt = System.currentTimeMillis(),
-                      mediaCount = files.size,
-                    ),
-                  )
+              is FolderListing.Read -> {
+                index.include(folder, listing.files)
+                if (!folder.isAvailable || folder.mediaCount != listing.files.size || folder.lastScannedAt == 0L) {
+                  scanMutex.withLock {
+                    libraryDao.getFolders().firstOrNull { it.id == folder.id }?.let { currentFolder ->
+                      libraryDao.updateFolder(
+                        currentFolder.copy(
+                          isAvailable = true,
+                          accessState = FolderAccess.AVAILABLE.name,
+                          lastScannedAt = System.currentTimeMillis(),
+                          mediaCount = listing.files.size,
+                        ),
+                      )
+                    }
+                  }
                 }
               }
             }
           }
+          if (folderIds != null) {
+            // Folders can overlap. A partial scan leaves files alone that another folder already holds.
+            val others = enabledFolders.filter { it.isAvailable && it.id !in folderIds }.mapTo(hashSetOf()) { it.id }
+            discovered.keys.removeAll { key -> existing[key]?.any { it.available && it.folderId in others } == true }
+          }
 
-          val renamed = index.renames()
+          val renamed = index.renames().let { it + index.moves(it) }
           val retained = renamed.values.mapTo(hashSetOf()) { it.id }
           val cache = ScanCache()
           val canMatch = preferences.autoMatchWithTmdb.get() && tmdbClient.hasApiKey() && !preferences.offlineModeOnly.get()
@@ -322,9 +384,10 @@ class SmartLibraryManager(
                         fileSize = item.fileSize,
                         lastModified = item.lastModified,
                         available = item.available,
+                        missingSince = item.missingSince,
                       )
                     } else {
-                      item.copy(hidden = live.hidden)
+                      item.keepUserChoicesFrom(live)
                     }
                   } else {
                     item
@@ -344,7 +407,14 @@ class SmartLibraryManager(
               }
             }
             processed += changes.size
-            _scanState.value = LibraryScanState(true, "Indexed $processed of ${discovered.size} videos", processed, matched)
+            _scanState.value =
+              LibraryScanState(
+                isScanning = true,
+                statusMessage = "$processed of ${countOf(discovered.size, "video")}",
+                scannedCount = processed,
+                matchedCount = matched,
+                totalCount = discovered.size,
+              )
           }
 
           scanMutex.withLock {
@@ -353,14 +423,21 @@ class SmartLibraryManager(
             }
           }
           lastScanFinished = SystemClock.elapsedRealtime()
+          if (folderIds == null && index.successful.isNotEmpty()) {
+            preferences.libraryLastScanAt.set(System.currentTimeMillis())
+          }
           _scanState.value = LibraryScanState(
             statusMessage = if (index.successful.isEmpty()) "No readable source folders" else "Indexed ${discovered.size} videos",
             scannedCount = discovered.size,
             matchedCount = matched,
             lastError = failed.takeIf { it.isNotEmpty() }?.joinToString(prefix = "Couldn’t read "),
+            totalCount = discovered.size,
           )
           com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
+          syncCollections()
         } catch (e: CancellationException) {
+          _scanState.value =
+            _scanState.value.copy(isScanning = false, statusMessage = "Scan stopped", wasStopped = true)
           throw e
         } catch (e: Exception) {
           Log.w("FrameLibrary", "Could not refresh the library", e)
@@ -371,6 +448,57 @@ class SmartLibraryManager(
         _scanState.value
       }
     }
+
+  private sealed interface FolderListing {
+    class Read(val files: Map<DocumentKey, LocalDocument>) : FolderListing
+
+    class Failed(val access: FolderAccess) : FolderListing
+  }
+
+  private suspend fun listFolder(
+    folder: LibraryFolderEntity,
+    grants: Set<Uri>,
+    exclusions: Set<String>,
+  ): FolderListing {
+    val uri = folder.treeUri.toUri()
+    if (uri !in grants) return FolderListing.Failed(FolderAccess.PERMISSION_LOST)
+    return try {
+      FolderListing.Read(resolver.readVideos(uri, exclusions))
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: SecurityException) {
+      FolderListing.Failed(FolderAccess.PERMISSION_LOST)
+    } catch (_: Exception) {
+      FolderListing.Failed(FolderAccess.UNREACHABLE)
+    }
+  }
+
+  /** Looks up franchises after a scan. It has its own job, so a slow network never holds up the library. */
+  private fun syncCollections() {
+    scanScope.launch { collections.sync() }
+  }
+
+  /**
+   * Drops records of files that are gone. Watch history is kept, and the files themselves were
+   * already missing, so nothing on the device changes.
+   */
+  suspend fun forgetMissing(mediaIds: Collection<Long>) {
+    withContext(Dispatchers.IO) {
+      scanMutex.withLock { mediaIds.toList().chunked(500).forEach { libraryDao.forgetMissing(it) } }
+    }
+    com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
+  }
+
+  /** Remembers which copy of a title to play when several files hold it. */
+  suspend fun setPreferredVersion(
+    preferredId: Long,
+    versionIds: List<Long>,
+  ) {
+    withContext(Dispatchers.IO) {
+      scanMutex.withLock { libraryDao.setPreferredVersion(preferredId, versionIds) }
+    }
+    com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
+  }
 
   /**
    * Manually matches or re-matches a local video file to a chosen TMDB Movie or TV Episode.
@@ -410,7 +538,8 @@ class SmartLibraryManager(
                   episodeTitle = null,
                   matchedManually = true,
                   updatedAt = System.currentTimeMillis(),
-                )
+                  preferredVersion = current.preferredVersion && current.tmdbId == detail.id,
+                ).withCollection(detail)
               }
               LocalMediaKind.EPISODE -> {
                 val sNum = seasonNumber ?: current.seasonNumber ?: 1
@@ -440,7 +569,8 @@ class SmartLibraryManager(
                   episodeNumber = eNum,
                   matchedManually = true,
                   updatedAt = System.currentTimeMillis(),
-                )
+                  preferredVersion = false,
+                ).withoutCollection()
               }
               LocalMediaKind.UNMATCHED -> {
                 current.copy(
@@ -465,15 +595,36 @@ class SmartLibraryManager(
                   episodeTitle = null,
                   matchedManually = true,
                   updatedAt = System.currentTimeMillis(),
-                )
+                  preferredVersion = false,
+                ).withoutCollection()
               }
             }
           libraryDao.updateMedia(updated)
           com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
+          if (updated.collectionTmdbId != null) syncCollections()
           updated
         }.onFailure { if (it is CancellationException) throw it }
       }
     }
+
+  /**
+   * Matches every given episode file to one show, each to the episode its name says. Returns how many
+   * could be matched; the others keep what they had.
+   */
+  suspend fun matchEpisodes(
+    episodes: List<LibraryMediaEntity>,
+    seriesTmdbId: Int,
+    onProgress: (Int) -> Unit = {},
+  ): Int {
+    var matched = 0
+    episodes.forEachIndexed { index, episode ->
+      if (episode.seasonNumber != null && episode.episodeNumber != null) {
+        if (manualMatchMedia(episode.id, LocalMediaKind.EPISODE, seriesTmdbId, episode.seasonNumber, episode.episodeNumber).isSuccess) matched++
+      }
+      onProgress(index + 1)
+    }
+    return matched
+  }
 
   suspend fun refreshMetadata(mediaId: Long): Result<LibraryMediaEntity> {
     val item = libraryDao.getMediaById(mediaId) ?: return Result.failure(IllegalArgumentException("Not found"))
@@ -502,9 +653,24 @@ class SmartLibraryManager(
   private suspend fun progressFor(media: LibraryMediaEntity): WatchProgressEntity? =
     watchHistoryDao.getProgressByDocumentUri(media.documentUri) ?: watchHistoryDao.getProgress(mediaKeyFor(media))
 
-  suspend fun markWatched(media: LibraryMediaEntity) {
-    val record = progressFor(media) ?: media.watchRecord()
-    setWatched(record, true)
+  /** Marks whole titles, whichever of their files was played, in the order given. */
+  suspend fun setWatched(
+    titles: List<LibraryMediaEntity>,
+    watched: Boolean,
+  ) {
+    withContext(Dispatchers.IO) {
+      val library = store.current()
+      for (title in titles) {
+        for (file in library.versions.of(title)) {
+          val record = progressFor(file)
+          if (watched && record?.watched != true && (record != null || file.id == title.id)) {
+            sync.setWatched(record ?: file.watchRecord(), true)
+          } else if (!watched && record?.watched == true) {
+            sync.setWatched(record, false)
+          }
+        }
+      }
+    }
   }
 
   suspend fun setWatched(record: WatchProgressEntity, watched: Boolean) = sync.setWatched(record, watched)
@@ -593,65 +759,58 @@ class SmartLibraryManager(
     com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
   }
 
-  fun observeContinueWatching() = combine(
-    watchHistoryDao.observeContinueWatching(),
-    libraryDao.observeAvailableMedia(),
-    libraryDao.observeHiddenDocumentUris(),
-    accessibilityChange,
-  ) { history, media, hiddenUris, _ ->
-    ContinueWatchingEligibility
-      .resolveCandidates(
-        history = history,
-        media = media,
-        hiddenUris = hiddenUris.toSet(),
-        limit = 25,
-        moviesOnly = false,
-        canRead = ::canRead,
-      ).map { it.progress }
-  }.flowOn(Dispatchers.IO)
+  fun observeContinueWatching(): Flow<List<ContinueItem>> =
+    combine(store.changes, preferences.continueDismissed.changes(), accessibilityChange) { library, dismissed, _ ->
+      buildContinueWatching(library, dismissed, canRead = ::canRead)
+    }.flowOn(Dispatchers.IO)
 
-  fun observeResumableMovies() = combine(
-    watchHistoryDao.observeContinueWatching(),
-    libraryDao.observeAvailableMedia(),
-    libraryDao.observeHiddenDocumentUris(),
-    accessibilityChange,
-  ) { history, media, hiddenUris, _ ->
-    ContinueWatchingEligibility.resolveCandidates(
-      history = history,
-      media = media,
-      hiddenUris = hiddenUris.toSet(),
-      limit = 25,
-      moviesOnly = true,
-      canRead = ::canRead,
-    )
-  }.flowOn(Dispatchers.IO)
+  /** Takes an item off Continue Watching until it is played again. Its history stays. */
+  fun dismissFromContinueWatching(item: ContinueItem) {
+    val kept = preferences.continueDismissed.get().filterNot { it.substringBeforeLast('@') == item.key }
+    preferences.continueDismissed.set(kept.takeLast(MAX_DISMISSED - 1).toSet() + item.dismissalToken)
+  }
 
-  suspend fun resumeMovie(
+  fun undoDismissal(item: ContinueItem) {
+    preferences.continueDismissed.set(preferences.continueDismissed.get() - item.dismissalToken)
+  }
+
+  /** Opens [item] where it was left, or a next episode from its start. */
+  suspend fun resume(
     activityContext: Context,
-    candidate: ResumableCandidate,
+    item: ContinueItem,
   ): Boolean {
     if (!resumeMutex.tryLock()) return false
     try {
       if (SystemClock.elapsedRealtime() - lastResumeLaunch < 1_000) return false
-      if (launchRecord(activityContext, candidate.progress, unfinishedOnly = true)) {
+      if (launchItem(activityContext, item)) {
         lastResumeLaunch = SystemClock.elapsedRealtime()
         return true
       }
       accessibilityChange.value++
-      Toast.makeText(activityContext, "This movie is no longer accessible", Toast.LENGTH_SHORT).show()
+      Toast.makeText(activityContext, "This video is no longer accessible", Toast.LENGTH_SHORT).show()
       return false
     } finally {
       resumeMutex.unlock()
     }
   }
 
+  private suspend fun launchItem(
+    context: Context,
+    item: ContinueItem,
+  ): Boolean =
+    if (item.progress != null) {
+      launchRecord(context, item.progress, unfinishedOnly = true)
+    } else {
+      item.media != null && launchPlayback(context, item.media, reportMissing = false)
+    }
+
   suspend fun quickResume(activityContext: Context): Boolean {
     if (!resumeMutex.tryLock()) return false
     try {
       if (SystemClock.elapsedRealtime() - lastResumeLaunch < 1_000) return false
       val candidates = observeContinueWatching().first()
-      for (record in candidates) {
-        if (launchRecord(activityContext, record, unfinishedOnly = true)) {
+      for (item in candidates) {
+        if (launchItem(activityContext, item)) {
           lastResumeLaunch = SystemClock.elapsedRealtime()
           return true
         }
@@ -705,7 +864,9 @@ class SmartLibraryManager(
     }
     val lineup = withContext(Dispatchers.IO) {
       if (media.mediaKind != LocalMediaKind.EPISODE.name) return@withContext listOf(media)
-      val episodes = localShowGroups(libraryDao.getAvailableMedia()).values.firstOrNull { entries -> entries.any { it.id == media.id } }.orEmpty()
+      val versions = MediaVersions.resolve(libraryDao.getAvailableMedia())
+      val main = versions.mainOf(media)
+      val episodes = localShowGroups(versions.titles).values.firstOrNull { entries -> entries.any { it.id == main.id } }.orEmpty()
       val series = media.seriesTmdbId?.let { libraryDao.getSeries(it) }
       val lengths = runCatching { json.decodeFromString<Map<Int, Int>>(series?.seasonEpisodeCountsJson ?: "{}") }.getOrDefault(emptyMap())
       buildList {
@@ -877,7 +1038,7 @@ class SmartLibraryManager(
         genresCsv = detail.genres.joinToString(", ") { it.name },
         castJson = encodeCast(detail.credits?.cast.orEmpty()),
         updatedAt = System.currentTimeMillis(),
-      )
+      ).withCollection(detail)
     }
   }
 
@@ -917,6 +1078,8 @@ class SmartLibraryManager(
 
   companion object {
     private const val FOREGROUND_RESUME_COOLDOWN_MS = 60_000L
+    private const val FOLDERS_LISTED_AT_ONCE = 3
+    private const val MAX_DISMISSED = 60
 
     // TMDB describes a work, not a particular copy. Existing history keeps its original
     // key and is resolved by document URI. New records follow the stable Room row.
@@ -925,16 +1088,26 @@ class SmartLibraryManager(
   }
 }
 
-internal fun playableHistory(
-  history: List<WatchProgressEntity>,
-  media: List<LibraryMediaEntity>,
-  canRead: (String) -> Boolean,
-): List<WatchProgressEntity> =
-  ContinueWatchingEligibility
-    .resolveCandidates(
-      history = history,
-      media = media,
-      limit = 25,
-      moviesOnly = false,
-      canRead = canRead,
-    ).map { it.progress }
+private fun LibraryMediaEntity.withCollection(detail: TmdbMovieDetail): LibraryMediaEntity =
+  copy(
+    collectionTmdbId = detail.collection?.id,
+    collectionName = detail.collection?.name?.takeIf(String::isNotBlank),
+    collectionCheckedAt = if (detail.knowsCollection) System.currentTimeMillis() else 0L,
+  )
+
+private fun LibraryMediaEntity.withoutCollection(): LibraryMediaEntity =
+  copy(collectionTmdbId = null, collectionName = null, collectionCheckedAt = 0L)
+
+/** A scan works on a snapshot, so what changed in the row meanwhile wins over the snapshot. */
+internal fun LibraryMediaEntity.keepUserChoicesFrom(live: LibraryMediaEntity): LibraryMediaEntity {
+  val kept = copy(hidden = live.hidden, preferredVersion = live.preferredVersion)
+  return if (kept.tmdbId == live.tmdbId) {
+    kept.copy(
+      collectionTmdbId = live.collectionTmdbId,
+      collectionName = live.collectionName,
+      collectionCheckedAt = live.collectionCheckedAt,
+    )
+  } else {
+    kept
+  }
+}

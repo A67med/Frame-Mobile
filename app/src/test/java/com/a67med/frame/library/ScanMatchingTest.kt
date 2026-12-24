@@ -142,4 +142,44 @@ class ScanMatchingTest {
     unrelated.include(folder, mapOf(newKey to file.copy(name = "Dune 1984.mkv")))
     assertEquals(emptyMap<DocumentKey, LibraryMediaEntity>(), unrelated.renames())
   }
+
+  @Test
+  fun aFileMovedToAnotherFolderKeepsItsEntryOnlyWhenThereIsOneOfEach() {
+    val movies = LibraryFolderEntity(1, "tree1", "Movies")
+    val archive = LibraryFolderEntity(2, "tree2", "Archive")
+    val old = LibraryMediaEntity(6, 1, "uri", "Dune.mkv", "", 70_000, 125, parsedTitle = "Dune", title = "My match", tmdbId = 8)
+    val oldKey = DocumentKey("provider", "old")
+    val newKey = DocumentKey("provider", "new")
+    val moved = LocalDocument("new", "Dune.mkv", "Sci-fi", 70_000, 125)
+
+    val index = ScanIndex(mapOf(oldKey to listOf(old)))
+    index.include(movies, emptyMap())
+    index.include(archive, mapOf(newKey to moved))
+    assertEquals(mapOf(newKey to old), index.moves())
+    assertEquals(emptyMap<DocumentKey, LibraryMediaEntity>(), index.moves(mapOf(DocumentKey("provider", "renamed") to old)))
+
+    // The first folder could not be read, so nothing proves that the file left it.
+    val unread = ScanIndex(mapOf(oldKey to listOf(old)))
+    unread.include(archive, mapOf(newKey to moved))
+    assertEquals(emptyMap<DocumentKey, LibraryMediaEntity>(), unread.moves())
+
+    val twoCopies = ScanIndex(mapOf(oldKey to listOf(old)))
+    twoCopies.include(movies, emptyMap())
+    twoCopies.include(archive, mapOf(newKey to moved, DocumentKey("provider", "second") to moved.copy(uri = "second")))
+    assertEquals(emptyMap<DocumentKey, LibraryMediaEntity>(), twoCopies.moves())
+
+    val edited = ScanIndex(mapOf(oldKey to listOf(old)))
+    edited.include(movies, emptyMap())
+    edited.include(archive, mapOf(newKey to moved.copy(modified = 126)))
+    assertEquals(emptyMap<DocumentKey, LibraryMediaEntity>(), edited.moves())
+  }
+
+  @Test
+  fun choicesMadeWhileAScanRunsAreKept() {
+    val scanned = LibraryMediaEntity(6, 1, "uri", "Dune.mkv", "", parsedTitle = "Dune", title = "Dune", tmdbId = 8)
+    val live = scanned.copy(title = "Old title", hidden = true, preferredVersion = true, collectionTmdbId = 726871, collectionName = "Dune", collectionCheckedAt = 5)
+    assertEquals(live.copy(title = "Dune"), scanned.keepUserChoicesFrom(live))
+    // The franchise of another movie says nothing about this one.
+    assertEquals(scanned.copy(hidden = true, preferredVersion = true), scanned.keepUserChoicesFrom(live.copy(tmdbId = 9)))
+  }
 }

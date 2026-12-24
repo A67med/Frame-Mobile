@@ -66,7 +66,7 @@ class FramePlaybackSync(
   }
 
   internal data class Removal(
-    val entry: WatchProgressEntity,
+    val entries: List<WatchProgressEntity>,
     val states: List<PlaybackStateEntity>,
     val revision: Long,
   )
@@ -90,12 +90,13 @@ class FramePlaybackSync(
     entry.documentUri.toUri().resolveLocalPath(context)?.let { add(PlaybackIdentity.forLocalPath(it)) }
   }
 
+  /** Null [keys] clear everything, which cannot be undone. */
   internal suspend fun remove(keys: Set<String>?): Removal? = withContext(Dispatchers.IO) {
     mutex.withLock {
       val records = history.allHistory().filter { keys == null || it.mediaKey in keys }
       val ids = records.flatMap(::identities).distinct()
-      val single = records.singleOrNull()?.takeIf { keys?.size == 1 }
-      val states = if (single != null) ids.mapNotNull { native.getVideoDataByTitle(it) } else emptyList()
+      val canUndo = keys != null && records.isNotEmpty()
+      val states = if (canUndo) ids.mapNotNull { native.getVideoDataByTitle(it) } else emptyList()
       withContext(NonCancellable) {
         db.withTransaction {
           history.enqueueResets(ids.map(::PendingPlaybackReset))
@@ -109,16 +110,16 @@ class FramePlaybackSync(
         ids.forEach(PlaybackStateEvents::notifyChanged)
         com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
       }
-      single?.let { Removal(it, states, revision) }
+      if (canUndo) Removal(records, states, revision) else null
     }
   }
 
   internal suspend fun undo(removal: Removal): Boolean = mutex.withLock {
-    if (revision != removal.revision || history.getProgress(removal.entry.mediaKey) != null) return@withLock false
+    if (revision != removal.revision || removal.entries.any { history.getProgress(it.mediaKey) != null }) return@withLock false
     withContext(NonCancellable) {
       native.applyPendingResets()
       removal.states.forEach { native.upsert(it) }
-      history.upsertProgress(removal.entry)
+      db.withTransaction { removal.entries.forEach { history.upsertProgress(it) } }
       revision++
       com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
     }

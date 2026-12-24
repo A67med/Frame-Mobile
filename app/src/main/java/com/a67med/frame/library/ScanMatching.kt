@@ -101,6 +101,8 @@ internal class ScanPacer {
 
 internal class ScanIndex(
   val existing: Map<DocumentKey?, List<LibraryMediaEntity>>,
+  /** Folders still in the library. Null treats every row as part of one. */
+  private val activeFolders: Set<Long>? = null,
 ) {
   val discovered = linkedMapOf<DocumentKey, Pair<LibraryFolderEntity, LocalDocument>>()
   val successful = mutableSetOf<Long>()
@@ -154,6 +156,38 @@ internal class ScanIndex(
         ) {
           put(key, previous)
         }
+      }
+    }
+  }
+
+  private data class MovedFile(
+    val name: String,
+    val bytes: Long,
+    val modified: Long,
+  )
+
+  /**
+   * A file moved to another folder keeps its name, size and time. It counts as the same file, with its
+   * match and history, only when one file went away and one appeared with all three the same.
+   */
+  fun moves(alreadyFound: Map<DocumentKey, LibraryMediaEntity> = emptyMap()): Map<DocumentKey, LibraryMediaEntity> {
+    val appeared = discovered.filterKeys { it !in existing && it !in alreadyFound }
+    if (appeared.isEmpty()) return emptyMap()
+    val claimed = alreadyFound.values.mapTo(hashSetOf()) { it.id }
+    val gone = missing().mapTo(hashSetOf()) { it.id }
+    val old =
+      existing
+        .filterKeys { it !in discovered }
+        .values
+        .flatten()
+        .filter { row ->
+          row.id !in claimed && row.fileSize > 0 && row.lastModified > 0 &&
+            (row.id in gone || !row.available || activeFolders != null && row.folderId !in activeFolders)
+        }.groupBy { MovedFile(it.fileName, it.fileSize, it.lastModified) }
+    return buildMap {
+      for ((file, keys) in appeared.entries.groupBy({ (_, source) -> source.second.let { MovedFile(it.name, it.size, it.modified) } }) { it.key }) {
+        val key = keys.singleOrNull() ?: continue
+        put(key, old[file]?.singleOrNull() ?: continue)
       }
     }
   }
@@ -220,6 +254,7 @@ internal fun prepareScanItem(
       fileSize = file.size,
       lastModified = file.modified,
       available = true,
+      missingSince = null,
       hidden = candidates.any { it.hidden },
       addedAt = previous?.addedAt ?: System.currentTimeMillis(),
     )

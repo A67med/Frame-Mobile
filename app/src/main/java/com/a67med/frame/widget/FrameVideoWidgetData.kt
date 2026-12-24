@@ -271,15 +271,7 @@ object FrameVideoWidgetSelector {
     durationMs: Long,
   ): String {
     if (durationMs <= 0L || positionMs < 0L) return ""
-    val remainingMs = (durationMs - positionMs).coerceAtLeast(0L)
-    val totalMinutes = ((remainingMs + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
-    return if (totalMinutes >= 60) {
-      val h = totalMinutes / 60
-      val m = totalMinutes % 60
-      if (m == 0) "${h}h left" else "${h}h ${m}m left"
-    } else {
-      "$totalMinutes min left"
-    }
+    return com.a67med.frame.library.formatTimeLeft(durationMs - positionMs)
   }
 
   fun computeProgressPercent(

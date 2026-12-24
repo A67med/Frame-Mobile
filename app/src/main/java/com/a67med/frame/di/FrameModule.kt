@@ -10,8 +10,15 @@ import com.a67med.frame.core.FramePreferences
 import com.a67med.frame.core.FrameTmdbClient
 import com.a67med.frame.data.FrameDatabase
 import com.a67med.frame.discovery.RadarRepository
+import com.a67med.frame.library.CinemaCollectionRepository
+import com.a67med.frame.library.FrameLibraryHealth
+import com.a67med.frame.library.FrameLibraryStore
 import com.a67med.frame.library.FramePlaybackSync
 import com.a67med.frame.library.SmartLibraryManager
+import com.a67med.frame.ui.FrameHomeFeed
+import com.a67med.frame.ui.FrameLibraryFeed
+import com.a67med.frame.ui.FrameRadarFeed
+import com.a67med.frame.ui.FrameTabRequests
 import com.a67med.frame.music.CoverArtArchiveRepository
 import com.a67med.frame.music.MusicBrainzClient
 import com.a67med.frame.music.MusicCrossfadeController
@@ -26,9 +33,17 @@ val FrameModule =
     single { get<FrameDatabase>().libraryDao() }
     single { get<FrameDatabase>().watchHistoryDao() }
     single { get<FrameDatabase>().radarCacheDao() }
+    single { get<FrameDatabase>().cinemaCollectionDao() }
 
     single { FrameTmdbClient(get(), get(), get()) }
-    single { SmartLibraryManager(androidContext(), get(), get(), get(), get(), get(), get(), get()) }
+    single { FrameLibraryStore(get(), get()) }
+    single { CinemaCollectionRepository(get(), get(), get(), get(), get()) }
+    single { SmartLibraryManager(androidContext(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    single { FrameLibraryHealth(get(), get()) }
+    single { FrameHomeFeed(get(), get(), get(), get()) }
+    single { FrameLibraryFeed(get(), get()) }
+    single { FrameRadarFeed(get(), get()) }
+    single { FrameTabRequests(get()) }
     single { FramePlaybackSync(androidContext(), get(), get(), get(), get()) }
     single { RadarRepository(get(), get()) }
     single { OpenSubtitlesRepository(get(), get(), get(), get()) }

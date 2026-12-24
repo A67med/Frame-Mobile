@@ -44,6 +44,12 @@ class PlaybackHistoryTest {
     directory.deleteRecursively()
   }
 
+  private fun manager(): SmartLibraryManager {
+    val koin = GlobalContext.get()
+    return SmartLibraryManager(context, library, history, koin.get(), koin.get(), native, koin.get(), sync, koin.get(),
+      FrameLibraryStore(library, history), koin.get())
+  }
+
   private suspend fun episode(number: Int, readable: Boolean = true): LibraryMediaEntity {
     val file = File(directory, "Series S01E0$number.mp4")
     if (readable) file.writeText("test media")
@@ -103,6 +109,17 @@ class PlaybackHistoryTest {
     assertEquals(2, library.getAvailableMedia().size)
   }
 
+  @Test fun undoingARemovalOfSeveralTitlesRestoresEveryOne() = runBlocking {
+    val episodes = (1..3).map { episode(it) }
+    episodes.forEachIndexed { index, media -> save(media, position = 20 + index) }
+    val before = history.allHistory().associate { it.mediaKey to it.positionMs }
+    val undo = sync.remove(before.keys)!!
+    assertTrue(history.allHistory().isEmpty())
+    assertTrue(sync.undo(undo))
+    assertEquals(before, history.allHistory().associate { it.mediaKey to it.positionMs })
+    assertEquals(listOf(20, 21, 22), history.allHistory().map { native.getVideoDataByTitle(it.nativeIdentity!!)!!.lastPosition }.sorted())
+  }
+
   @Test fun bulkAndClearPreserveMediaAndRecoverPendingNativeResetOnFirstRead() = runBlocking {
     (1..3).forEach { save(episode(it)) }
     sync.remove(history.allHistory().take(2).map { it.mediaKey }.toSet())
@@ -125,11 +142,10 @@ class PlaybackHistoryTest {
     val second = episode(2)
     save(first)
     save(episode(4, false))
-    val koin = GlobalContext.get()
-    val manager = SmartLibraryManager(context, library, history, koin.get(), koin.get(), native, koin.get(), sync)
+    val manager = manager()
     val launches = mutableListOf<Intent>()
     val capture = object : ContextWrapper(context) { override fun startActivity(intent: Intent) { launches.add(intent) } }
-    assertEquals(listOf(first.documentUri), manager.observeContinueWatching().first().map { it.documentUri })
+    assertEquals(listOf(first.documentUri), manager.observeContinueWatching().first().map { it.uri })
     assertTrue(manager.quickResume(capture))
     assertFalse(manager.quickResume(capture))
     val intent = launches.single()
@@ -187,13 +203,12 @@ class PlaybackHistoryTest {
       ).let { it.copy(id = library.upsertMedia(it)) }
     save(movie, position = 45)
 
-    val koin = GlobalContext.get()
-    val manager = SmartLibraryManager(context, library, history, koin.get(), koin.get(), native, koin.get(), sync)
+    val manager = manager()
 
     // Hide removes from active library and resumable movies without deleting file or watch progress.
     assertTrue(manager.hideMovie(movie.id))
     assertTrue(library.observeAvailableMedia().first().none { it.id == movie.id })
-    assertTrue(manager.observeResumableMovies().first().isEmpty())
+    assertTrue(manager.observeContinueWatching().first().isEmpty())
     assertEquals(listOf(movie.id), library.observeHiddenMovies().first().map { it.id })
     assertTrue(movieFile.exists())
     assertEquals(45_000L, history.getProgressByDocumentUri(movie.documentUri)!!.positionMs)
@@ -201,7 +216,7 @@ class PlaybackHistoryTest {
     // Unhide restores to Library with progress intact.
     assertTrue(manager.unhideMovie(movie.id))
     assertEquals(listOf(movie.id), library.observeAvailableMedia().first().map { it.id })
-    assertEquals(listOf(movie.id), manager.observeResumableMovies().first().mapNotNull { it.media?.id })
+    assertEquals(listOf(movie.id), manager.observeContinueWatching().first().mapNotNull { it.media?.id })
     assertEquals(45_000L, history.getProgressByDocumentUri(movie.documentUri)!!.positionMs)
 
     // Delete from device removes only the target movie file and its Library row, keeping subtitles, siblings, and watch history.
@@ -210,7 +225,7 @@ class PlaybackHistoryTest {
     assertTrue(subtitleFile.exists())
     assertTrue(otherFile.exists())
     assertNull(library.getMediaById(movie.id))
-    assertTrue(manager.observeResumableMovies().first().isEmpty())
+    assertTrue(manager.observeContinueWatching().first().isEmpty())
     assertEquals(45_000L, history.getProgressByDocumentUri(movie.documentUri)!!.positionMs)
   }
 }
