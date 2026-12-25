@@ -9,7 +9,7 @@
 Frame turns the folders you choose into a personal media library, with a libmpv video player,<br>
 a full music player and signed, verified updates.
 
-[![Release v1.1.1](https://img.shields.io/badge/release-v1.1.1-f3ae69?style=flat-square)][release]
+[![Release v1.2.0](https://img.shields.io/badge/release-v1.2.0-f3ae69?style=flat-square)][release]
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3a4a55?style=flat-square)](#install)
 [![ARM64](https://img.shields.io/badge/ABI-arm64--v8a-3a4a55?style=flat-square)](#install)
 [![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-3a4a55?style=flat-square)](LICENSE)
@@ -21,9 +21,9 @@ a full music player and signed, verified updates.
 
 <br>
 
-![Frame Mobile on Android: TV shows, the movie grid, Home, the music player and the album library](docs/assets/showcase/hero.webp)
+![Frame Mobile on Android: library insights, the movie grid, Home, the music player and albums](docs/assets/showcase/hero.webp)
 
-<p align="center"><sub>Real captures of Frame on an isolated Android emulator with a demonstration library. Frame is a player for media you already have; it does not stream, host or include any of the titles shown.</sub></p>
+<p align="center"><sub>Real captures of Frame on an Android emulator. Every film, show, person, artist and song in them is invented. Frame is a player for media you already have; it does not stream, host or include any titles.</sub></p>
 
 ---
 
@@ -33,54 +33,61 @@ a full music player and signed, verified updates.
 
 ## Movies & TV
 
-![Movie grid, TV shows, the Severance season view and Dune: Part Two details](docs/assets/showcase/movies-tv.webp)
+![The movie grid, a show with its episodes, a movie collection and library insights](docs/assets/showcase/movies-tv.webp)
 
 Point Frame at your video folders and it builds a library you can browse by poster.
 
-- **Movies, TV shows and history** in one Library, with search, a grid or list view and a directional **Sort by** menu (date added, title, release date, duration, rating, last played, progress and file size).
-- **Series and seasons** grouped automatically from file names, with episode lists, per-episode progress and **Play / Resume** for the next local episode.
-- **Artwork and metadata** — posters, backdrops, overviews, cast and ratings — from TMDB when you add a key, cached so it stays available offline. Fix a wrong title with **Match**.
-- **Home** puts a featured title, **Continue watching**, **Recently added**, **Your next watch**, library stats and **Surprise Me** on one screen. **Customize Home** reorders or hides sections.
+- **Home** opens with what fits best right now: the film you stopped halfway, the next episode, or something you have not seen. **Continue Watching**, **Recently added**, **Your next watch** and more follow, and **Home sections** reorders or hides them.
+- **Movies, TV shows and history** in one Library, in a grid or a list. Filter by genre, year, rating, length, dates, watch state, folder and quality, and combine filters with search and sorting.
+- **Series and seasons** are grouped from file names, with episode lists, per-episode progress and **Play / Resume** for the next local episode.
+- **Collections** group the films of a series, show which ones you are missing, and can be made by hand.
+- **Library care**: pages for titles that were not identified, for duplicates and for missing files. With several copies of a film, you choose the one to play. Frame never deletes anything on its own.
+- **Insights** show what your library holds, how much space it takes and what you watched, worked out on your device.
+- **Artwork and details** from TMDB when you add a key, saved so they stay available offline. Fix a wrong title with **Match**.
 - **Radar** shows trending, digital and upcoming releases from TMDB, separately from your own library.
+- **One search** for movies, shows, episodes, people, music and settings. “show s2e5” finds that episode.
 
 ## Video player
 
-![Frame's landscape video player with transport controls over Dune: Part Two](docs/assets/showcase/player.webp)
+![Frame's landscape video player with the subtitle panel open](docs/assets/showcase/player.webp)
 
 Playback runs on **libmpv**, so Frame handles the formats mpv handles, with hardware decoding where the device supports it.
 
-- **Audio and subtitles** — switch tracks, load external subtitle files (including sidecar files next to the video), search online subtitles, and show two subtitle tracks at once.
+- **Audio and subtitles** — switch tracks, load external subtitle files (including those next to the video), and show two subtitle tracks at once. Frame remembers your choice for every video.
+- **Find subtitles** online and see at a glance which result was made for your file, a similar release, or something else.
 - **Subtitle styling** — font (including bundled Arabic typefaces), size, position, timing and line spacing, adjusted live.
-- **AI subtitle translation** from the Subtitles panel: pick a source track and target language, and reuse cached translations. It sends subtitle text to the AI provider you configure.
+- **AI subtitle translation** from the Subtitles panel: pick a source and a language, stop and continue whenever you like, and keep the result with the video. It sends the subtitle text to the AI provider you configure.
 - **Playback settings** for gestures, speed, aspect and zoom, HDR and shaders, and **picture-in-picture** on supported devices.
 - Panels open from the side in landscape and as bottom sheets in portrait, and never pause playback on their own.
 
 ## Music
 
-![Songs, albums, the full-screen player for Tame Impala's Currents and the playing queue](docs/assets/showcase/music.webp)
+![Songs, an album, the full-screen player and the queue](docs/assets/showcase/music.webp)
 
 A complete local music player lives beside your films.
 
-- **Songs, albums, artists, folders and playlists**, with favorites and multi-select.
+- **Songs, albums, artists, folders and playlists**, with album artists, discs and compilations, favorites, filters and multi-select.
+- **Smart playlists** that collect songs by your rules, such as genre, year, length or when they were last played.
 - **Full-screen player and mini-player** with shuffle, repeat, gapless playback, crossfade and an equalizer.
-- **Queue** you can reorder by dragging.
+- **Queue** you can see, reorder, undo and save as a playlist. Frame keeps it, and your place in it, after a restart.
 - **Lyrics**, synchronized or plain, from sidecar `.lrc` files or key-less online lyrics providers you can switch on or off.
 - **Metadata and artwork** from your tags first, with optional MusicBrainz and Cover Art Archive lookups to fill gaps.
 - Starting a video pauses music; Frame resumes the same track, queue and position afterwards.
 
 ## Personalization
 
-![The Appearance settings in Frame, Frame Black and Material You, and the Settings screen](docs/assets/showcase/personalize.webp)
+![Appearance settings in Frame, Frame Black and Material You, and the widget gallery](docs/assets/showcase/personalize.webp)
 
 - **Three themes** — **Frame** (cinematic slate and amber, the default), **Frame Black** (pure AMOLED black) and **Material You** (your wallpaper's accent colors).
 - **Navigation Bar or Navigation Island**, an optional scroll-aware mode, and switches to hide the **Music** or **Radar** tab.
-- **Interface scale** and per-section **Reset to default** that keeps your library, history and credentials.
-- **Six home-screen widgets**: Continue Watching, Continue Watching Collection, Next Episode, Surprise Me, and two music players (standard and compact pill). They follow your chosen theme.
-- **Settings search** jumps straight to the control you need.
+- **Interface scale**, and a reset for each page that keeps your library, history and credentials.
+- **Six home-screen widgets**: Continue Watching, Continue Watching Collection, Next Episode, Surprise Me, and two music players (standard and compact pill). They follow your theme, fit every size and resume a title with one tap. **Settings → Home screen widgets** shows and adds them.
+- **Storage** shows what Frame keeps besides your library, and clears each part separately.
+- **Settings search** leads straight to the control you need.
 
 ## Smart Updates
 
-Frame updates itself from this repository's GitHub releases. Open **Settings → About Frame → Check for Updates Now**.
+Frame updates itself from this repository's GitHub releases. Open **Settings → Software updates**.
 
 **Two ways to update**
 
@@ -107,7 +114,7 @@ The [release workflow](.github/workflows/release.yml) builds and signs the APK, 
 
 ## Privacy and local-first design
 
-Frame is a player for files on your device and folders you choose. It is not a streaming service and does not distribute movies, shows or music. The titles in the screenshots are a demonstration library.
+Frame is a player for files on your device and folders you choose. It is not a streaming service and does not distribute movies, shows or music.
 
 There is no Frame account to sign in to, and the app includes no analytics, advertising or crash-reporting SDKs. Settings, watch history, playlists and the API keys you enter are stored on the device. Exported backups leave out credentials and device-specific settings.
 
@@ -123,7 +130,7 @@ There is no Frame account to sign in to, and the app includes no analytics, adve
 | Music tags and cover art | MusicBrainz, Cover Art Archive | No |
 | Online lyrics | Key-less lyrics providers, each can be turned off | No |
 | Update checks and downloads | GitHub Releases | No |
-| **Stream URL** on Home | The link you enter | — |
+| **Play link** on Home | The link you enter | — |
 
 Those requests go directly from your device to that service and follow its own privacy policy.
 
@@ -133,7 +140,7 @@ Those requests go directly from your device to that service and follow its own p
 
 1. Download **[`Frame-v1.1.1-arm64-v8a.apk`][apk]** (33.9 MB) from the [v1.1.1 release][release].
 2. Open the file. If Android asks, allow your browser or file manager to install unknown apps, then tap **Install**.
-3. Open Frame and choose **Skip setup** or **Continue**. Add a video folder under **Settings → Library → Video source folders**, and a music folder under **Settings → Library → Music library & player**.
+3. Open Frame and choose the folders with your videos and your music, or skip that and add them later under **Settings → Library**.
 4. Optional: add a TMDB key under **Settings → Library**, and OpenSubtitles or AI translation keys under **Settings → Subtitles**. Local playback works without any.
 
 Frame asks for access to the folders you pick (Android's folder picker), media and notification permissions, and permission to install updates when you use the updater.
@@ -190,8 +197,8 @@ Maintainers: release and Smart Update procedures are documented in [`AGENTS.md`]
 Kotlin · Jetpack Compose and Material 3 · Navigation 3 · Room · WorkManager · Koin · OkHttp · kotlinx.serialization · libmpv and FFmpeg (via mpvlib Android) · HDiffPatch (C, via JNI) · Inter and Lucide icons
 
 ```text
-app/src/main/java/com/a67med/frame/   Frame screens, library, widgets and theme
-app/src/main/java/app/gyrolet/mpvrx/  Player, music, settings and updater (from mpvRx)
+app/src/main/java/com/a67med/frame/   Frame screens, library, music, subtitles, widgets and theme
+app/src/main/java/app/gyrolet/mpvrx/  Player, player settings and updater (from mpvRx)
 app/src/main/cpp/                     HDiffPatch and the JNI patch bridge
 app/schemas/                          Room schema history for migrations
 scripts/                              Release packaging and manifest signing
@@ -201,23 +208,29 @@ docs/assets/                          README images and branding
 
 ## Screenshots
 
-All captures come from Frame running on an isolated Android emulator with a demonstration library. Appearance screenshots are from v1.0.0; the rest were captured on v0.8.0, whose library, player and music screens v1.0.0 keeps.
+All captures come from Frame v1.2.0 on an Android emulator with a demonstration library.
 
 <table>
   <tr>
     <td align="center" width="25%"><img src="docs/assets/screenshots/movies/home.webp" alt="Home"><br><sub>Home</sub></td>
-    <td align="center" width="25%"><img src="docs/assets/screenshots/movies/movies.webp" alt="Movie library"><br><sub>Movies</sub></td>
+    <td align="center" width="25%"><img src="docs/assets/screenshots/movies/movies.webp" alt="Movie library as a grid of posters"><br><sub>Movies</sub></td>
     <td align="center" width="25%"><img src="docs/assets/screenshots/movies/shows.webp" alt="TV shows"><br><sub>TV shows</sub></td>
-    <td align="center" width="25%"><img src="docs/assets/screenshots/movies/episodes.webp" alt="Episode list for Severance"><br><sub>Episodes</sub></td>
+    <td align="center" width="25%"><img src="docs/assets/screenshots/movies/episodes.webp" alt="A show with its seasons and episodes"><br><sub>Episodes</sub></td>
   </tr>
   <tr>
     <td align="center"><img src="docs/assets/screenshots/movies/movie-details.webp" alt="Movie details"><br><sub>Movie details</sub></td>
-    <td align="center"><img src="docs/assets/screenshots/music/songs.webp" alt="Songs and the mini-player"><br><sub>Songs and mini-player</sub></td>
-    <td align="center"><img src="docs/assets/screenshots/music/albums.webp" alt="Albums"><br><sub>Albums</sub></td>
-    <td align="center"><img src="docs/assets/screenshots/music/now-playing.webp" alt="Music player"><br><sub>Now playing</sub></td>
+    <td align="center"><img src="docs/assets/screenshots/movies/collection.webp" alt="A collection with its movies in order"><br><sub>Collections</sub></td>
+    <td align="center"><img src="docs/assets/screenshots/movies/insights.webp" alt="Library insights"><br><sub>Insights</sub></td>
+    <td align="center"><img src="docs/assets/screenshots/app/search.webp" alt="Search results from the whole app"><br><sub>Search</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/assets/screenshots/music/queue.webp" alt="Playing queue"><br><sub>Queue</sub></td>
+    <td align="center"><img src="docs/assets/screenshots/music/songs.webp" alt="Songs and the mini-player"><br><sub>Songs and mini-player</sub></td>
+    <td align="center"><img src="docs/assets/screenshots/music/album.webp" alt="An album with its songs"><br><sub>Albums</sub></td>
+    <td align="center"><img src="docs/assets/screenshots/music/now-playing.webp" alt="Music player"><br><sub>Now playing</sub></td>
+    <td align="center"><img src="docs/assets/screenshots/music/queue.webp" alt="The queue in the music player"><br><sub>Queue</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/assets/screenshots/app/widgets.webp" alt="The widget gallery in Settings"><br><sub>Widgets</sub></td>
     <td align="center"><img src="docs/assets/screenshots/app/appearance-frame.webp" alt="Appearance settings in the Frame theme"><br><sub>Frame theme</sub></td>
     <td align="center"><img src="docs/assets/screenshots/app/appearance-frame-black.webp" alt="Appearance settings in Frame Black"><br><sub>Frame Black</sub></td>
     <td align="center"><img src="docs/assets/screenshots/app/appearance-material-you.webp" alt="Appearance settings in Material You"><br><sub>Material You</sub></td>
@@ -232,7 +245,7 @@ Frame is a modified version of [mpvRx](https://github.com/Riteshp2001/mpvRx) by 
 
 **TMDB.** This product uses the TMDB API but is not endorsed or certified by TMDB. Movie and TV metadata and images shown in Frame come from [The Movie Database](https://www.themoviedb.org) when you add your own API key.
 
-**Demonstration content.** Movie posters, show artwork, album covers and the names of films, series, artists and songs in the screenshots belong to their respective rights holders and appear only to show how Frame displays a user's own library. Demonstration artwork and metadata came from Cinemeta, MetaHub, [TVmaze](https://www.tvmaze.com) and Deezer; playback scenes use a locally generated still-image clip and silent audio. Frame does not include, host or stream any of this media.
+**Pictures in this README.** The films, shows, people, artists, songs, posters and covers in the screenshots were made up for them.
 
 Contributions are welcome. Please open an issue before large changes, and follow the [Code of Conduct](CODE_OF_CONDUCT.md). By contributing you agree that your work is licensed under AGPL-3.0-or-later.
 
