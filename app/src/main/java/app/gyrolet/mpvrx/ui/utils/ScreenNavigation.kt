@@ -162,6 +162,9 @@ internal fun ScreenNavDisplay(
   fun opaqueToOpaque(targetIndex: Int): Boolean =
     opaqueBackground || (settledTopOpaque && opaqueFromIndex >= 0 && targetIndex >= opaqueFromIndex)
 
+  // An open page is not composed again when only this value changes, so it reads it live.
+  val overlayClearance by rememberUpdatedState(bottomOverlayClearance)
+
   NavDisplay(
     backStack = backStack,
     modifier = modifier.clipToBounds().background(backgroundColor),
@@ -210,7 +213,7 @@ internal fun ScreenNavDisplay(
           route is ScrollableSettingsScreen ||
             route is app.gyrolet.mpvrx.ui.preferences.LuaScriptEditorScreen
         val insetByHost =
-          bottomOverlayClearance > 0.dp &&
+          overlayClearance > 0.dp &&
             route !in bottomOverlayExempt &&
             !NavigationBarState.isInSelectionMode &&
             !scrollHandlesOverlay
@@ -227,7 +230,7 @@ internal fun ScreenNavDisplay(
             Box(
               Modifier
                 .fillMaxSize()
-                .padding(bottom = if (insetByHost) bottomOverlayClearance else 0.dp),
+                .padding(bottom = if (insetByHost) overlayClearance else 0.dp),
             ) {
               Surface(Modifier.fillMaxSize(), color = entryColor) {
                 content(route)

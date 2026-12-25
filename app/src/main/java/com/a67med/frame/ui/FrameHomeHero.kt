@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -51,6 +52,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -75,7 +77,8 @@ internal fun heroHeight(topInset: Dp): Dp {
     val width = window.width.toDp()
     val height = window.height.toDp()
     val ideal = if (width >= 600.dp) minOf(height * 0.66f, 380.dp) else minOf(height * 0.56f, width * 1.16f)
-    ideal.coerceIn(280.dp, 500.dp) + topInset
+    // Large text needs more room for the same words.
+    ideal.coerceIn(280.dp * fontScale.coerceIn(1f, 1.5f), 500.dp) + topInset
   }
 }
 
@@ -205,8 +208,8 @@ internal fun HeroStage(
         Brush.verticalGradient(
           0f to colors.background.copy(alpha = 0.52f),
           0.24f to Color.Transparent,
-          0.5f to colors.background.copy(alpha = 0.18f),
-          0.78f to colors.background.copy(alpha = 0.82f),
+          0.5f to colors.background.copy(alpha = 0.46f),
+          0.78f to colors.background.copy(alpha = 0.86f),
           1f to colors.background,
         ),
       ),
@@ -220,7 +223,8 @@ internal fun HeroStage(
       verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       if (reason != null) {
-        Text(reason, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = colors.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // Not in the accent color, which can vanish on a picture of the same color.
+        Text(reason, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
       Text(
         title,
@@ -236,13 +240,28 @@ internal fun HeroStage(
         Text(facts, style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary.copy(alpha = 0.86f), maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
       if (overview.isNotBlank()) {
-        Text(overview, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(
+          overview,
+          style = MaterialTheme.typography.bodyMedium,
+          color = colors.textSecondary,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+          // Measured last, with what the other lines and the buttons leave over.
+          modifier = Modifier.weight(1f, fill = false).goneUnlessItFits(),
+        )
       }
       if (progress > 0f) FrameProgressLine(progress, Modifier.fillMaxWidth().padding(top = 6.dp))
       Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically, content = buttons)
     }
   }
 }
+
+/** Takes no room at all when there is too little of it, instead of showing a cut line of text. */
+private fun Modifier.goneUnlessItFits(): Modifier =
+  layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+    if (placeable.height > constraints.maxHeight) layout(0, 0) {} else layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+  }
 
 @Composable
 private fun HeroDots(
