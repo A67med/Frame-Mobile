@@ -110,7 +110,7 @@ internal val rulesJson = Json { ignoreUnknownKeys = true }
 
 /** What rules ask about a song that its file does not say. */
 @Immutable
-class SongHistory(
+data class SongHistory(
   /** The addresses of the favorites. */
   val favorites: Set<String> = emptySet(),
   /** When a song was last played, by address. */

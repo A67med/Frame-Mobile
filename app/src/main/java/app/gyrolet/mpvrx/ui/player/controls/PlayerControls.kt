@@ -176,6 +176,7 @@ import app.gyrolet.mpvrx.ui.player.controls.components.rememberBufferingState
 import app.gyrolet.mpvrx.ui.player.controls.components.sheets.toFixed
 import app.gyrolet.mpvrx.ui.player.declaredMediaKind
 import app.gyrolet.mpvrx.ui.player.shouldUseTextureRendering
+import app.gyrolet.mpvrx.ui.theme.AppMotion
 import app.gyrolet.mpvrx.ui.theme.playerRippleConfiguration
 import app.gyrolet.mpvrx.ui.theme.spacing
 import app.gyrolet.mpvrx.utils.logging.Log
@@ -213,7 +214,7 @@ internal fun AudioPlayerScreen(
   titleForControls: () -> String? = { null },
   inAppSheet: InAppMusicSheetState? = null,
 ) {
-  com.a67med.frame.music.MusicAppearanceTheme {
+  CompositionLocalProvider(com.a67med.frame.theme.LocalLessMotion provides AppMotion.playerReducedMotion()) {
     val playerPreferences = koinInject<PlayerPreferences>()
     val appearancePreferences = koinInject<AppearancePreferences>()
     val enableLiquidGlass by appearancePreferences.liquidGlassEnabled.collectAsState()
@@ -318,7 +319,6 @@ internal fun AudioPlayerScreen(
             }
           },
           modifier = Modifier.fillMaxSize(),
-          sheetBackdrop = audioBackdrop.takeIf { captureAudioSheetBackdrop },
           inAppSheet = inAppSheet,
         )
       }

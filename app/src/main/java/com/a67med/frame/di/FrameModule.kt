@@ -17,12 +17,15 @@ import com.a67med.frame.library.FramePlaybackSync
 import com.a67med.frame.library.SmartLibraryManager
 import com.a67med.frame.ui.FrameHomeFeed
 import com.a67med.frame.ui.FrameLibraryFeed
+import com.a67med.frame.ui.FrameMusicFeed
 import com.a67med.frame.ui.FrameRadarFeed
 import com.a67med.frame.ui.FrameTabRequests
 import com.a67med.frame.music.CoverArtArchiveRepository
 import com.a67med.frame.music.MusicBrainzClient
+import com.a67med.frame.music.MusicCovers
 import com.a67med.frame.music.MusicCrossfadeController
 import com.a67med.frame.music.MusicLibraryStore
+import com.a67med.frame.music.MusicPlayback
 import com.a67med.frame.subtitles.OpenSubtitlesRepository
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
@@ -52,4 +55,7 @@ val FrameModule =
     single { CoverArtArchiveRepository(androidContext(), get(), get(), get(), get()) }
     single { MusicCrossfadeController(get()) }
     single { MusicLibraryStore(androidContext(), get(), get(), get(), get(), get(), get(), get()) }
+    single { MusicPlayback(androidContext(), get(), get()) }
+    single { MusicCovers(androidContext(), get(), get()) }
+    single { FrameMusicFeed(get(), get(), get(), get(), get()) }
   }

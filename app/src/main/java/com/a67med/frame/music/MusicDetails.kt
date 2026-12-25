@@ -83,7 +83,8 @@ internal class SongFinder(
     val fileName = decoded(path).substringAfterLast('/').lowercase(Locale.ROOT)
     byFileName[fileName]?.let { return it.singleOrNull()?.path }
     byFileName[name.lowercase(Locale.ROOT)]?.let { return it.singleOrNull()?.path }
-    return byTitle[musicKey(name.substringBeforeLast('.'))]?.singleOrNull()?.path
+    val sameTitle = byTitle[musicKey(name)] ?: byTitle[musicKey(name.substringBeforeLast('.'))]
+    return sameTitle?.singleOrNull()?.path
   }
 
   private fun documentOf(path: String): String = decoded(path.substringAfter("/document/", path))

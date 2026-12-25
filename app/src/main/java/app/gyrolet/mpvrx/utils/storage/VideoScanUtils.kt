@@ -665,18 +665,15 @@ object FileTypeUtils {
       path.startsWith("rtmp://", ignoreCase = true) ||
       path.startsWith("rtsp://", ignoreCase = true)
 
+  private val PLAYLIST_EXTENSIONS = setOf("m3u", "m3u8", "pls", "strm", "cue")
+
+  /** Only known extensions go: “St.Anger” and “Symphony No.40” are whole titles. */
   fun stripExtension(title: String): String {
     val dotIndex = title.lastIndexOf('.')
     if (dotIndex <= 0) return title
-    val ext = title.substring(dotIndex + 1).lowercase(Locale.getDefault())
-    return if (ext in AUDIO_EXTENSIONS ||
-      ext in VIDEO_EXTENSIONS ||
-      (ext.length in 2..5 && ext.none { it.isWhitespace() })
-    ) {
-      title.substring(0, dotIndex)
-    } else {
-      title
-    }
+    val extension = title.substring(dotIndex + 1).lowercase(Locale.ROOT)
+    val isKnown = extension in AUDIO_EXTENSIONS || extension in VIDEO_EXTENSIONS || extension in PLAYLIST_EXTENSIONS
+    return if (isKnown) title.substring(0, dotIndex) else title
   }
 
   fun isSupportedMediaFile(

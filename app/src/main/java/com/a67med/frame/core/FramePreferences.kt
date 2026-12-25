@@ -78,6 +78,17 @@ class FramePreferences(
   /** The filters in use, as written by [com.a67med.frame.ui.LibraryFilters.encode]. */
   val libraryFilters = preferenceStore.getString("frame_library_filters", "")
 
+  // Music
+  /** The order of each section, as written by [com.a67med.frame.music.MusicSorts.encode]. */
+  val musicSorts = preferenceStore.getString("frame_music_sorts", "")
+
+  /** The filters of the Songs section, as written by [com.a67med.frame.music.SongRules.encode]. */
+  val songRules = preferenceStore.getString("frame_music_song_rules", "")
+
+  /** The smart playlists the user made, as written by [com.a67med.frame.music.SmartPlaylists.encode]. */
+  val smartPlaylists = preferenceStore.getString("frame_music_smart_playlists", "")
+  val hiddenSmartPlaylists = preferenceStore.getStringSet("frame_music_hidden_smart_playlists", emptySet())
+
   // Privacy & network
   val offlineModeOnly = preferenceStore.getBoolean("frame_offline_mode", false)
 }

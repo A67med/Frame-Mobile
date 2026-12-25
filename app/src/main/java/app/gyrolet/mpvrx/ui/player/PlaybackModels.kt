@@ -171,6 +171,7 @@ internal object PlaybackQueueReducer {
     requestedIndex: Int,
     isExplicitQueue: Boolean,
     isM3u: Boolean,
+    shuffleOrder: List<Int> = emptyList(),
   ): PlaybackQueueState {
     if (items.isEmpty()) {
       return previous.copy(
@@ -184,14 +185,17 @@ internal object PlaybackQueueReducer {
     }
 
     val index = requestedIndex.coerceIn(items.indices)
-    return rebuildShuffle(
+    val replaced =
       previous.copy(
         items = items.toList(),
         currentIndex = index,
         isExplicitQueue = isExplicitQueue,
         isM3u = isM3u,
-      ),
-    )
+      )
+    if (shuffleOrder.size == items.size && shuffleOrder.toSet() == items.indices.toSet()) {
+      return replaced.copy(shuffleEnabled = true, shuffleOrder = shuffleOrder, shufflePosition = shuffleOrder.indexOf(index))
+    }
+    return rebuildShuffle(replaced)
   }
 
   fun select(
@@ -210,10 +214,16 @@ internal object PlaybackQueueReducer {
     }
   }
 
-  data class QueueRemovalResult(
+  /** An entry that was taken out of the queue, with the places it had in the list and in the shuffle order. */
+  data class RemovedEntry(
+    val item: PlaybackItem,
+    val index: Int,
+    val shufflePosition: Int,
+  )
+
+  data class QueueRemoval(
     val state: PlaybackQueueState,
-    val removedItem: PlaybackItem,
-    val removedIndex: Int,
+    val removed: List<RemovedEntry>,
   )
 
   fun move(
@@ -269,131 +279,106 @@ internal object PlaybackQueueReducer {
     return move(previous, from, toIndex.coerceIn(previous.items.indices))
   }
 
-  /**
-   * Removes a single queue entry by its stable [queueEntryId] without ever removing or
-   * interrupting the currently playing entry. Preserves shuffle order surgically.
-   */
-  fun removeByEntryId(
+  /** The entries in the order they play. */
+  fun inPlayOrder(state: PlaybackQueueState): List<PlaybackItem> = state.shuffledItems() ?: state.items
+
+  /** Moves an entry to another place in the order of play. A shuffled queue keeps its own order beneath. */
+  fun moveInPlayOrder(
     previous: PlaybackQueueState,
-    queueEntryId: Long,
-  ): QueueRemovalResult? {
-    val index = previous.items.indexOfFirst { it.queueEntryId == queueEntryId }
-    if (index < 0 || index == previous.currentIndex) return null
-
-    val removedItem = previous.items[index]
-    val remaining = ArrayList<PlaybackItem>(previous.items.size - 1)
-    for (i in previous.items.indices) {
-      if (i != index) remaining.add(previous.items[i])
-    }
-    val newCurrentIndex =
-      if (index < previous.currentIndex) previous.currentIndex - 1 else previous.currentIndex
-
-    val updated =
-      if (previous.shuffleEnabled) {
-        if (previous.shuffleOrder.size == previous.items.size) {
-          var removedShufflePos = -1
-          val newShuffleOrder = ArrayList<Int>(previous.shuffleOrder.size - 1)
-          for (pos in previous.shuffleOrder.indices) {
-            val mapped = previous.shuffleOrder[pos]
-            if (mapped == index) {
-              removedShufflePos = pos
-            } else {
-              newShuffleOrder.add(if (mapped > index) mapped - 1 else mapped)
-            }
-          }
-          val newShufflePos =
-            if (removedShufflePos in 0 until previous.shufflePosition) {
-              previous.shufflePosition - 1
-            } else {
-              previous.shufflePosition.coerceIn(0, (newShuffleOrder.lastIndex).coerceAtLeast(0))
-            }
-          previous.copy(
-            items = remaining,
-            currentIndex = newCurrentIndex,
-            isExplicitQueue = true,
-            shuffleOrder = newShuffleOrder,
-            shufflePosition = if (newShuffleOrder.isEmpty()) -1 else newShufflePos,
-          )
-        } else {
-          rebuildShuffle(
-            previous.copy(
-              items = remaining,
-              currentIndex = newCurrentIndex,
-              isExplicitQueue = true,
-            ),
-          )
-        }
-      } else {
-        previous.copy(
-          items = remaining,
-          currentIndex = newCurrentIndex,
-          isExplicitQueue = true,
-        )
-      }
-
-    return QueueRemovalResult(
-      state = updated,
-      removedItem = removedItem,
-      removedIndex = index,
-    )
+    entryId: Long,
+    toPosition: Int,
+  ): PlaybackQueueState? {
+    val order = previous.shuffledItems() ?: return moveByEntryId(previous, entryId, toPosition)
+    val from = order.indexOfFirst { it.queueEntryId == entryId }
+    if (from < 0) return null
+    val moved = order.toMutableList()
+    moved.add(toPosition.coerceIn(order.indices), moved.removeAt(from))
+    return previous.arranged(previous.items, moved)
   }
 
-  /**
-   * Restores a previously removed [PlaybackItem] back into the queue at [targetIndex] without
-   * interrupting the active track or duplicating an already-present entry.
-   */
-  fun restoreItem(
+  /** Takes entries out of the queue. The one that plays stays, so playback is never interrupted. */
+  fun removeEntries(
     previous: PlaybackQueueState,
-    item: PlaybackItem,
-    targetIndex: Int,
-  ): PlaybackQueueState? {
-    if (previous.items.any { it.queueEntryId == item.queueEntryId }) return null
-    val insertIndex = targetIndex.coerceIn(0, previous.items.size)
-    val updatedItems = ArrayList<PlaybackItem>(previous.items.size + 1)
-    updatedItems.addAll(previous.items)
-    updatedItems.add(insertIndex, item)
-    val newCurrentIndex =
-      if (previous.currentIndex >= 0 && insertIndex <= previous.currentIndex) {
-        previous.currentIndex + 1
-      } else {
-        previous.currentIndex
+    entryIds: Set<Long>,
+  ): QueueRemoval? {
+    val shufflePositions = previous.shuffleOrder.withIndex().associate { (position, index) -> index to position }
+    val removed =
+      previous.items.mapIndexedNotNull { index, item ->
+        if (index == previous.currentIndex || item.queueEntryId !in entryIds) null else RemovedEntry(item, index, shufflePositions[index] ?: -1)
       }
-
-    return if (previous.shuffleEnabled) {
-      if (previous.shuffleOrder.size == previous.items.size) {
-        val shiftedOrder =
-          previous.shuffleOrder.mapTo(ArrayList(previous.shuffleOrder.size + 1)) { idx ->
-            if (idx >= insertIndex) idx + 1 else idx
-          }
-        val shuffleInsertPos =
-          if (previous.shufflePosition >= 0) {
-            (previous.shufflePosition + 1).coerceIn(0, shiftedOrder.size)
-          } else {
-            shiftedOrder.size
-          }
-        shiftedOrder.add(shuffleInsertPos, insertIndex)
-        previous.copy(
-          items = updatedItems,
-          currentIndex = newCurrentIndex,
-          isExplicitQueue = true,
-          shuffleOrder = shiftedOrder,
-        )
-      } else {
-        rebuildShuffle(
-          previous.copy(
-            items = updatedItems,
-            currentIndex = newCurrentIndex,
-            isExplicitQueue = true,
-          ),
-        )
-      }
-    } else {
-      previous.copy(
-        items = updatedItems,
-        currentIndex = newCurrentIndex,
-        isExplicitQueue = true,
+    if (removed.isEmpty()) return null
+    val gone = removed.mapTo(hashSetOf()) { it.item.queueEntryId }
+    val state =
+      previous.arranged(
+        items = previous.items.filterNot { it.queueEntryId in gone },
+        order = previous.shuffledItems()?.filterNot { it.queueEntryId in gone },
       )
+    return QueueRemoval(state, removed)
+  }
+
+  /** Puts entries back where they were, however the rest of the queue has changed since. */
+  fun restoreEntries(
+    previous: PlaybackQueueState,
+    removed: List<RemovedEntry>,
+  ): PlaybackQueueState? {
+    val present = previous.items.mapTo(hashSetOf()) { it.queueEntryId }
+    val missing = removed.filterNot { it.item.queueEntryId in present }
+    if (missing.isEmpty()) return null
+    val items = previous.items.toMutableList()
+    missing.sortedBy { it.index }.forEach { items.add(it.index.coerceIn(0, items.size), it.item) }
+    val order = previous.shuffledItems()?.toMutableList()
+    order?.let {
+      missing.sortedBy { it.shufflePosition }.forEach { entry ->
+        order.add((if (entry.shufflePosition >= 0) entry.shufflePosition else order.size).coerceIn(0, order.size), entry.item)
+      }
     }
+    return previous.arranged(items, order)
+  }
+
+  /** Lets entries play right after the current one, in the order they already have among themselves. */
+  fun moveNext(
+    previous: PlaybackQueueState,
+    entryIds: Set<Long>,
+  ): PlaybackQueueState? {
+    val current = previous.currentItem ?: return null
+    val order = previous.shuffledItems()
+    val playing = order ?: previous.items
+    val (moving, rest) = playing.partition { it.queueEntryId in entryIds && it.queueEntryId != current.queueEntryId }
+    if (moving.isEmpty()) return null
+    val at = rest.indexOfFirst { it.queueEntryId == current.queueEntryId } + 1
+    val arranged = rest.subList(0, at) + moving + rest.subList(at, rest.size)
+    return if (order != null) previous.arranged(previous.items, arranged) else previous.arranged(arranged, null)
+  }
+
+  /** Later entries of something that is already in the queue. The current entry counts as the first one. */
+  fun repeatedEntries(state: PlaybackQueueState): Set<Long> {
+    val seen = hashSetOf<String>()
+    state.currentItem?.let { seen += it.stableId }
+    return state.items.filterIndexed { index, item -> index != state.currentIndex && !seen.add(item.stableId) }.mapTo(hashSetOf()) { it.queueEntryId }
+  }
+
+  /** Everything that would still play after the current entry. */
+  fun upcomingEntries(state: PlaybackQueueState): Set<Long> {
+    val shuffled = state.shuffledItems()
+    val position = if (shuffled != null) state.shufflePosition else state.currentIndex
+    return (shuffled ?: state.items).drop(position + 1).mapTo(linkedSetOf()) { it.queueEntryId }
+  }
+
+  /** The entries in the order they play, or null while the queue plays as listed. */
+  private fun PlaybackQueueState.shuffledItems(): List<PlaybackItem>? =
+    if (shuffleEnabled && shuffleOrder.size == items.size) shuffleOrder.map { items[it] } else null
+
+  /** The same queue with other places for its entries, still playing the same one. */
+  private fun PlaybackQueueState.arranged(
+    items: List<PlaybackItem>,
+    order: List<PlaybackItem>?,
+  ): PlaybackQueueState {
+    val playing = currentItem?.queueEntryId
+    val indexes = items.withIndex().associate { (index, item) -> item.queueEntryId to index }
+    val arranged = copy(items = items, currentIndex = indexes[playing] ?: -1, isExplicitQueue = true)
+    if (order == null) return rebuildShuffle(arranged)
+    val newOrder = order.map { indexes.getValue(it.queueEntryId) }
+    return arranged.copy(shuffleOrder = newOrder, shufflePosition = newOrder.indexOf(arranged.currentIndex))
   }
 
   fun insertNext(

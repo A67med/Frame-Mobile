@@ -71,7 +71,8 @@ import org.koin.compose.koinInject
 @Stable
 class FrameMediaActions internal constructor(
   private val context: Context,
-  private val scope: CoroutineScope,
+  /** Lives as long as the screen. A sheet's own scope ends when it closes, which would cut its work short. */
+  internal val scope: CoroutineScope,
   private val manager: SmartLibraryManager,
   private val snackbar: SnackbarHostState,
   private val navigate: (Screen) -> Unit,
@@ -496,7 +497,6 @@ private fun CollectSheet(
 ) {
   val repository = koinInject<CinemaCollectionRepository>()
   val collections by repository.collections.collectAsState()
-  val scope = rememberCoroutineScope()
   var name by rememberSaveable { mutableStateOf("") }
   FrameSheet(
     onDismiss = close,
@@ -509,7 +509,7 @@ private fun CollectSheet(
         enabled = name.isNotBlank(),
         onClick = {
           close()
-          scope.launch {
+          actions.scope.launch {
             repository.create(name, movies)
             actions.say("Created “${name.trim()}”")
           }
@@ -530,7 +530,7 @@ private fun CollectSheet(
             enabled = !holdsAll,
             onClick = {
               close()
-              scope.launch {
+              actions.scope.launch {
                 repository.add(collection, movies)
                 actions.say("Added to “${collection.name}”")
               }

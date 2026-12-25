@@ -166,10 +166,10 @@ class FrameV070CriticalBehaviorTest {
       )
 
     // Currently playing track cannot be removed.
-    assertNull(PlaybackQueueReducer.removeByEntryId(state, trackB.queueEntryId))
+    assertNull(PlaybackQueueReducer.removeEntries(state, setOf(trackB.queueEntryId)))
 
     // Removing the first duplicate Track A keeps the second duplicate and updates currentIndex cleanly.
-    val removed = PlaybackQueueReducer.removeByEntryId(state, trackA1.queueEntryId)
+    val removed = PlaybackQueueReducer.removeEntries(state, setOf(trackA1.queueEntryId))
     assertNotNull(removed)
     state = removed!!.state
     assertEquals(0, state.currentIndex)
@@ -177,7 +177,7 @@ class FrameV070CriticalBehaviorTest {
     assertEquals(listOf(trackB.queueEntryId, trackA2.queueEntryId, trackC.queueEntryId), state.items.map { it.queueEntryId })
 
     // Undo restores Track A1 at index 0 and shifts currentIndex back to 1 without changing currentItem.
-    val restored = PlaybackQueueReducer.restoreItem(state, removed.removedItem, removed.removedIndex)
+    val restored = PlaybackQueueReducer.restoreEntries(state, removed.removed)
     assertNotNull(restored)
     state = restored!!
     assertEquals(1, state.currentIndex)
@@ -185,11 +185,11 @@ class FrameV070CriticalBehaviorTest {
     assertEquals(4, state.items.size)
 
     // Double-undo is rejected cleanly.
-    assertNull(PlaybackQueueReducer.restoreItem(state, removed.removedItem, removed.removedIndex))
+    assertNull(PlaybackQueueReducer.restoreEntries(state, removed.removed))
 
     // Shuffle mode preserves current track and coherent shuffle indices across removal & restore.
     val shuffled = PlaybackQueueReducer.setShuffleEnabled(state, true)
-    val removedInShuffle = PlaybackQueueReducer.removeByEntryId(shuffled, trackC.queueEntryId)!!
+    val removedInShuffle = PlaybackQueueReducer.removeEntries(shuffled, setOf(trackC.queueEntryId))!!
     assertEquals(trackB.queueEntryId, removedInShuffle.state.currentItem?.queueEntryId)
     assertEquals(removedInShuffle.state.items.size, removedInShuffle.state.shuffleOrder.size)
     assertEquals(removedInShuffle.state.items.indices.toSet(), removedInShuffle.state.shuffleOrder.toSet())
@@ -198,12 +198,7 @@ class FrameV070CriticalBehaviorTest {
       removedInShuffle.state.shuffleOrder[removedInShuffle.state.shufflePosition],
     )
 
-    val restoredInShuffle =
-      PlaybackQueueReducer.restoreItem(
-        removedInShuffle.state,
-        removedInShuffle.removedItem,
-        removedInShuffle.removedIndex,
-      )!!
+    val restoredInShuffle = PlaybackQueueReducer.restoreEntries(removedInShuffle.state, removedInShuffle.removed)!!
     assertEquals(restoredInShuffle.items.size, restoredInShuffle.shuffleOrder.size)
     assertEquals(restoredInShuffle.items.indices.toSet(), restoredInShuffle.shuffleOrder.toSet())
     assertEquals(restoredInShuffle.currentIndex, restoredInShuffle.shuffleOrder[restoredInShuffle.shufflePosition])
@@ -212,7 +207,7 @@ class FrameV070CriticalBehaviorTest {
     val largeItems = List(10_000) { i -> PlaybackItem.fromUri("file:///music/t_$i.mp3", title = "Track $i") }
     val largeQueue = PlaybackQueueReducer.replace(PlaybackQueueState(), largeItems, requestedIndex = 5_000, isExplicitQueue = true, isM3u = false)
     val targetToRemove = largeItems[2_500]
-    val afterLargeRemove = PlaybackQueueReducer.removeByEntryId(largeQueue, targetToRemove.queueEntryId)!!
+    val afterLargeRemove = PlaybackQueueReducer.removeEntries(largeQueue, setOf(targetToRemove.queueEntryId))!!
     assertEquals(9_999, afterLargeRemove.state.items.size)
     assertEquals(4_999, afterLargeRemove.state.currentIndex)
     assertEquals(largeItems[5_000].queueEntryId, afterLargeRemove.state.currentItem?.queueEntryId)

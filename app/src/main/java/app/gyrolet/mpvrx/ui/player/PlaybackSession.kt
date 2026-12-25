@@ -1376,13 +1376,15 @@ object PlaybackSession : MPVLib.EventObserver {
     currentIndex: Int,
     isExplicitQueue: Boolean = false,
     isM3u: Boolean = false,
+    /** The order in which a shuffled queue goes on, when it is known from before. */
+    shuffleOrder: List<Int> = emptyList(),
   ) {
     nativeLock.withLock {
       if (items.isNotEmpty() && _state.value.phase == PlaybackPhase.STOPPING) {
         // A newly accepted launch supersedes the old Activity's pending clear-queue request.
         pendingStopClearQueue = false
       }
-      _queue.value = PlaybackQueueReducer.replace(_queue.value, items, currentIndex, isExplicitQueue, isM3u)
+      _queue.value = PlaybackQueueReducer.replace(_queue.value, items, currentIndex, isExplicitQueue, isM3u, shuffleOrder)
       updateState { it.copy(currentItem = _queue.value.currentItem) }
     }
   }
@@ -1402,31 +1404,38 @@ object PlaybackSession : MPVLib.EventObserver {
       true
     }
 
+  /** Moves an entry to a place in the order of play. */
   fun moveQueueEntry(
-    fromEntryId: Long,
-    toIndex: Int,
+    entryId: Long,
+    toPosition: Int,
   ): Boolean =
     nativeLock.withLock {
-      val next = PlaybackQueueReducer.moveByEntryId(_queue.value, fromEntryId, toIndex) ?: return@withLock false
+      val next = PlaybackQueueReducer.moveInPlayOrder(_queue.value, entryId, toPosition) ?: return@withLock false
       _queue.value = next
       updateState { it.copy(currentItem = next.currentItem) }
       true
     }
 
-  internal fun removeQueueEntry(queueEntryId: Long): PlaybackQueueReducer.QueueRemovalResult? =
+  /** Returns what was removed, for [restoreQueueEntries]. */
+  internal fun removeQueueEntries(entryIds: Set<Long>): List<PlaybackQueueReducer.RemovedEntry> =
     nativeLock.withLock {
-      val result = PlaybackQueueReducer.removeByEntryId(_queue.value, queueEntryId) ?: return@withLock null
+      val result = PlaybackQueueReducer.removeEntries(_queue.value, entryIds) ?: return@withLock emptyList()
       _queue.value = result.state
       updateState { it.copy(currentItem = result.state.currentItem) }
-      result
+      result.removed
     }
 
-  fun restoreQueueEntry(
-    item: PlaybackItem,
-    targetIndex: Int,
-  ): Boolean =
+  internal fun restoreQueueEntries(removed: List<PlaybackQueueReducer.RemovedEntry>): Boolean =
     nativeLock.withLock {
-      val next = PlaybackQueueReducer.restoreItem(_queue.value, item, targetIndex) ?: return@withLock false
+      val next = PlaybackQueueReducer.restoreEntries(_queue.value, removed) ?: return@withLock false
+      _queue.value = next
+      updateState { it.copy(currentItem = next.currentItem) }
+      true
+    }
+
+  fun playQueueEntriesNext(entryIds: Set<Long>): Boolean =
+    nativeLock.withLock {
+      val next = PlaybackQueueReducer.moveNext(_queue.value, entryIds) ?: return@withLock false
       _queue.value = next
       updateState { it.copy(currentItem = next.currentItem) }
       true

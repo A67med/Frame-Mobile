@@ -120,6 +120,8 @@ fun FrameActionRow(
   enabled: Boolean = true,
   /** Null for an action; true or false for a choice, which then shows a check mark when chosen. */
   isSelected: Boolean? = null,
+  /** A picture in place of the [icon]. */
+  leading: (@Composable () -> Unit)? = null,
   trailing: (@Composable () -> Unit)? = null,
 ) {
   val colors = FrameTheme.colors
@@ -140,7 +142,9 @@ fun FrameActionRow(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(14.dp),
   ) {
-    if (icon != null) {
+    if (leading != null) {
+      leading()
+    } else if (icon != null) {
       Icon(
         icon,
         contentDescription = null,

@@ -141,10 +141,11 @@ internal val MusicTab.availableSortFields: List<MusicSortField>
           MusicSortField.TITLE,
           MusicSortField.ARTIST,
           MusicSortField.TRACK_COUNT,
+          MusicSortField.DATE_ADDED,
           MusicSortField.YEAR,
         )
       MusicTab.ARTISTS -> listOf(MusicSortField.TITLE, MusicSortField.TRACK_COUNT)
-      MusicTab.PLAYLISTS, MusicTab.FOLDERS -> listOf(MusicSortField.TITLE)
+      MusicTab.PLAYLISTS, MusicTab.FOLDERS -> listOf(MusicSortField.TITLE, MusicSortField.TRACK_COUNT, MusicSortField.DATE_ADDED)
     }
 
 @Immutable

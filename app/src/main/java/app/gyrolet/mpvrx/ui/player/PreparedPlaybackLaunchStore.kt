@@ -17,6 +17,7 @@ internal data class PreparedPlaybackLaunch(
   val currentIndex: Int,
   val isExplicitQueue: Boolean,
   val isM3u: Boolean,
+  val shuffleOrder: List<Int> = emptyList(),
 )
 
 internal sealed interface PreparedPlaybackLaunchResult {
@@ -41,6 +42,7 @@ internal object PreparedPlaybackLaunchStore {
     currentIndex: Int,
     isExplicitQueue: Boolean = true,
     isM3u: Boolean = false,
+    shuffleOrder: List<Int> = emptyList(),
   ): Long {
     require(items.isNotEmpty()) { "A prepared playback launch requires at least one item" }
     synchronized(lock) {
@@ -52,6 +54,7 @@ internal object PreparedPlaybackLaunchStore {
           currentIndex = currentIndex.coerceIn(items.indices),
           isExplicitQueue = isExplicitQueue,
           isM3u = isM3u,
+          shuffleOrder = shuffleOrder,
         )
       return token
     }

@@ -3019,6 +3019,7 @@ class PlayerActivity :
       currentIndex = requestedIndex,
       isExplicitQueue = launch.isExplicitQueue,
       isM3u = launch.isM3u,
+      shuffleOrder = launch.shuffleOrder,
     )
 
     playlistId = null

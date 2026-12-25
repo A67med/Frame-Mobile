@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import app.gyrolet.mpvrx.ui.theme.AppMotion
@@ -120,9 +121,12 @@ class FrameMotion private constructor(
   }
 }
 
+/** True inside the players when their own setting asks for less motion. */
+val LocalLessMotion = staticCompositionLocalOf { false }
+
 /** Follows the system setting and the app's own motion setting. */
 @Composable
-fun frameMotion(): FrameMotion = FrameMotion.of(AppMotion.shouldReduceMotion())
+fun frameMotion(): FrameMotion = FrameMotion.of(LocalLessMotion.current || AppMotion.shouldReduceMotion())
 
 /** Items of a list glide to their new place when it is sorted, filtered or edited. */
 @Composable

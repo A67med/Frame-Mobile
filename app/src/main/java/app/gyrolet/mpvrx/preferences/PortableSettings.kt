@@ -162,6 +162,7 @@ internal val portableSettings = setOf(
   "frame_library_view_mode", "frame_library_sort_criterion", "frame_library_sort_ascending",
   "frame_library_hide_watched_movies", "frame_library_quick_filter", "frame_library_unmatched_only",
   "frame_library_filters",
+  "frame_music_sorts", "frame_music_song_rules", "frame_music_smart_playlists", "frame_music_hidden_smart_playlists",
   // Player and music options added after the first version of this list
   "motion_interpolation_enabled", "motion_interpolation_mode", "motion_interpolation_target_fps",
   "dolby_vision_direct", "dovi_profile7", "show_seekbar_during_horizontal_seeking", "sub_line_spacing",

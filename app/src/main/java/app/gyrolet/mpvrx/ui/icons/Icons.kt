@@ -119,6 +119,7 @@ import com.composables.icons.lucide.ListMusic
 import com.composables.icons.lucide.ListPlus
 import com.composables.icons.lucide.ListStart
 import com.composables.icons.lucide.ListVideo
+import com.composables.icons.lucide.ListX
 import com.composables.icons.lucide.Lock
 import com.composables.icons.lucide.LockOpen
 import com.composables.icons.lucide.LogOut
@@ -347,6 +348,7 @@ object Icons {
     val VisibilityOff by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.EyeOff) }
     val HelpOutline by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.CircleHelp) }
     val PlaylistAdd by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.ListPlus) }
+    val PlaylistRemove by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.ListX) }
     val PlaylistPlay by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.ListVideo) }
     val Subscriptions by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.SquarePlay) }
     val PushPin by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Pin) }
