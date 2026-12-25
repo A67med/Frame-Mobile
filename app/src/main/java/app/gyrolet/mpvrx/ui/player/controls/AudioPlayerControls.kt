@@ -56,6 +56,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -113,6 +114,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
@@ -136,6 +138,7 @@ import app.gyrolet.mpvrx.preferences.AudioPreferences
 import app.gyrolet.mpvrx.preferences.BrowserPreferences
 import app.gyrolet.mpvrx.preferences.PlayerPreferences
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
+import app.gyrolet.mpvrx.presentation.Screen
 import app.gyrolet.mpvrx.ui.icons.AnimatedIcon
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
@@ -172,9 +175,14 @@ import app.gyrolet.mpvrx.ui.utils.rememberAppHaptics
 import app.gyrolet.mpvrx.utils.media.HttpUtils
 import app.gyrolet.mpvrx.utils.storage.FileTypeUtils
 import com.a67med.frame.music.CoverArtArchiveRepository
+import com.a67med.frame.music.MusicLibraryStore
+import com.a67med.frame.theme.FrameRadius
 import com.a67med.frame.theme.FrameTheme
 import com.a67med.frame.theme.frameMotion
+import com.a67med.frame.ui.FrameAlbumScreen
+import com.a67med.frame.ui.FrameArtistScreen
 import com.a67med.frame.ui.FrameSegmentedTabsRow
+import com.a67med.frame.ui.FrameTabRequests
 import com.a67med.frame.ui.MusicQueueActions
 import com.a67med.frame.ui.MusicQueueHeader
 import com.a67med.frame.ui.MusicQueueHeaderHeight
@@ -713,6 +721,21 @@ fun AudioPlayerControls(
 
   val invertDuration by playerPreferences.invertDuration.collectAsState()
 
+  // The pages of its album and artist, when the song is from the library.
+  val tabRequests = koinInject<FrameTabRequests>()
+  val musicLibrary by koinInject<MusicLibraryStore>().library.collectAsState()
+  val (albumPage, artistPage) =
+    remember(musicLibrary, currentMediaSource) {
+      val song = currentMediaSource?.let { musicLibrary?.songAt(it) }
+      val album = song?.let { musicLibrary?.albumOf(it) }?.let { FrameAlbumScreen(it.id) }
+      val artist = song?.let { musicLibrary?.artistOf(it) }?.takeIf { it.id.isNotEmpty() }?.let { FrameArtistScreen(it.id) }
+      album to artist
+    }
+
+  fun openPage(page: Screen) {
+    if (viewModel.minimizeToMiniPlayer()) tabRequests.openPage(page)
+  }
+
   LaunchedEffect(currentItem?.stableId) {
     viewModel.refreshPlaylistItems(forceMetadata = true)
   }
@@ -1037,8 +1060,11 @@ fun AudioPlayerControls(
             modifier =
               Modifier
                 .align(Alignment.Center)
-                .padding(horizontal = audioHeaderSize + 8.dp),
+                .padding(horizontal = audioHeaderSize + 8.dp)
+                .opensPage(albumPage, "Go to album", ::openPage)
+                .heightIn(min = minOf(audioHeaderSize, 48.dp)),
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
           ) {
             Text(
               text = displayAlbum?.takeIf(String::isNotBlank) ?: stringResource(R.string.ui_now_playing),
@@ -1073,6 +1099,26 @@ fun AudioPlayerControls(
                   currentItem?.let { queueActions.collection = MusicQueueActions.Collection(listOf(it), isWholeQueue = false) }
                 },
               )
+              if (albumPage != null) {
+                com.a67med.frame.theme.FrameDropdownMenuItem(
+                  text = "Go to album",
+                  icon = Icons.RoundedFilled.Album,
+                  onClick = {
+                    overflowOpen = false
+                    openPage(albumPage)
+                  },
+                )
+              }
+              if (artistPage != null) {
+                com.a67med.frame.theme.FrameDropdownMenuItem(
+                  text = "Go to artist",
+                  icon = Icons.RoundedFilled.Artist,
+                  onClick = {
+                    overflowOpen = false
+                    openPage(artistPage)
+                  },
+                )
+              }
               com.a67med.frame.theme.FrameDropdownMenuItem(
                 text = "Playback speed ($speedText)",
                 icon = Icons.RoundedFilled.Speed,
@@ -1367,7 +1413,10 @@ fun AudioPlayerControls(
                 maxLines = 1,
                 minLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
+                modifier =
+                  Modifier
+                    .opensPage(artistPage, "Go to artist", ::openPage)
+                    .basicMarquee(iterations = Int.MAX_VALUE),
               )
             }
             ReactiveIconButton(
@@ -2390,6 +2439,13 @@ private fun ReactiveIconButton(
     }
   }
 }
+
+/** Makes a name in the player lead to its page. Nothing happens for a song outside the library. */
+private fun Modifier.opensPage(
+  page: Screen?,
+  label: String,
+  onOpen: (Screen) -> Unit,
+): Modifier = if (page == null) this else clip(FrameRadius.PosterShape).clickable(role = Role.Button, onClickLabel = label) { onOpen(page) }
 
 private const val UNKNOWN_ARTIST = "Unknown artist"
 

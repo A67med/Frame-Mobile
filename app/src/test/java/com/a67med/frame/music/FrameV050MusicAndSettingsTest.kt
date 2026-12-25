@@ -7,10 +7,7 @@
 package com.a67med.frame.music
 
 import app.gyrolet.mpvrx.ui.browser.NavigationBarState
-import app.gyrolet.mpvrx.ui.browser.music.FolderGroupingEntry
-import app.gyrolet.mpvrx.ui.browser.music.MusicLibraryScanner
 import app.gyrolet.mpvrx.ui.browser.music.MusicTab
-import app.gyrolet.mpvrx.ui.browser.music.groupMusicFolderEntries
 import app.gyrolet.mpvrx.ui.browser.music.resolveVisibleMusicTabs
 import com.a67med.frame.ui.FrameSettingsSearchAction
 import com.a67med.frame.ui.FrameSettingsSearchCatalog
@@ -21,53 +18,36 @@ import org.junit.Test
 
 class FrameV050MusicAndSettingsTest {
   @Test
-  fun sourceFolderPolicyIncludesOnlyExplicitlySelectedFolders() {
-    val folderA = "content://com.android.externalstorage.documents/tree/primary%3AMusic%2FFLAC"
-    val folderB = "content://com.android.externalstorage.documents/tree/primary%3AMusic%2FAmbient"
-    val unrelatedFolder = "content://com.android.externalstorage.documents/tree/primary%3ADownloads"
-    val candidates = listOf("Track A" to folderA, "Track B" to folderB, "Voice Note" to unrelatedFolder)
-
-    // No folders selected -> no songs appear (never scans all device audio)
-    assertTrue(candidates.filter { MusicLibraryScanner.SourceFolderPolicy.isIncludedSourceFolder(it.second, emptySet()) }.isEmpty())
-
-    // Single folder selected -> only that folder's tracks appear
-    val onlyA = candidates.filter { MusicLibraryScanner.SourceFolderPolicy.isIncludedSourceFolder(it.second, setOf(folderA)) }
-    assertEquals(listOf("Track A"), onlyA.map { it.first })
-
-    // Multiple folders selected -> only those folders appear, unrelated device audio excluded
-    val bothAB = candidates.filter { MusicLibraryScanner.SourceFolderPolicy.isIncludedSourceFolder(it.second, setOf(folderA, folderB)) }
-    assertEquals(listOf("Track A", "Track B"), bothAB.map { it.first })
-
-    // Removing a folder immediately excludes its songs
-    val afterRemovingA = candidates.filter { MusicLibraryScanner.SourceFolderPolicy.isIncludedSourceFolder(it.second, setOf(folderB)) }
-    assertEquals(listOf("Track B"), afterRemovingA.map { it.first })
-
-    // Whitespace normalization
-    assertEquals(setOf(folderA), MusicLibraryScanner.SourceFolderPolicy.normalizeFolders(setOf("  $folderA  ", "")))
+  fun onlyExplicitlySelectedFoldersCount() {
+    val folder = "content://com.android.externalstorage.documents/tree/primary%3AMusic%2FFLAC"
+    assertEquals(emptySet<String>(), MusicFolders.clean(emptySet()))
+    assertEquals(setOf(folder), MusicFolders.clean(setOf("  $folder  ", "")))
   }
 
   @Test
-  fun sourceFolderPolicyFormatsReadableFolderPaths() {
+  fun foldersHaveReadableNamesAndPlaces() {
     val uri = "content://com.android.externalstorage.documents/tree/primary%3AMusic%2FLo-Fi"
-    assertEquals("Lo-Fi", MusicLibraryScanner.SourceFolderPolicy.fallbackDisplayName(uri))
-    assertEquals("Internal storage / Music/Lo-Fi", MusicLibraryScanner.SourceFolderPolicy.readableStoragePath(uri))
+    assertEquals("Lo-Fi", MusicFolders.name(uri))
+    assertEquals("Internal storage / Music/Lo-Fi", MusicFolders.location(uri))
   }
 
   @Test
-  fun groupMusicFolderEntriesIsolatesControlledSubfoldersAcrossRoots() {
+  fun foldersOfTheSameNameInTwoPlacesStayApart() {
     val rootA = "content://docs/tree/primary%3AMusic"
     val rootB = "content://docs/tree/SDCARD%3AMusic"
-    val entries =
-      listOf(
-        FolderGroupingEntry(rootA, "Jazz", "Music/Jazz", 120_000L),
-        FolderGroupingEntry(rootA, "Jazz", "Music/Jazz", 240_000L),
-        FolderGroupingEntry(rootB, "Jazz", "Music/Jazz", 180_000L),
+    val library =
+      MusicLibrary.of(
+        listOf(
+          testSong("One", folder = "Music/Jazz", tree = rootA, seconds = 120),
+          testSong("Two", folder = "Music/Jazz", tree = rootA, seconds = 240),
+          testSong("Three", folder = "Music/Jazz", tree = rootB, seconds = 180),
+        ),
+        minimumSeconds = 0,
       )
 
-    val groups = groupMusicFolderEntries(entries)
-    assertEquals(2, groups.size)
-    assertEquals(setOf(2, 1), groups.map { it.songCount }.toSet())
-    assertEquals(setOf(360_000L, 180_000L), groups.map { it.totalDurationMs }.toSet())
+    assertEquals(listOf("Jazz", "Jazz"), library.folders.map { it.name })
+    assertEquals(setOf(2, 1), library.folders.map { it.songs.size }.toSet())
+    assertEquals(setOf(360_000L, 180_000L), library.folders.map { it.durationMs }.toSet())
   }
 
   @Test

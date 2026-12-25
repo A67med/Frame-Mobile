@@ -96,6 +96,7 @@ import app.gyrolet.mpvrx.ui.theme.AppWallpaperHost
 import app.gyrolet.mpvrx.ui.theme.DarkMode
 import app.gyrolet.mpvrx.ui.theme.MpvrxTheme
 import app.gyrolet.mpvrx.ui.theme.rememberThemeTransitionState
+import app.gyrolet.mpvrx.ui.utils.navigateTo
 import app.gyrolet.mpvrx.utils.device.startForResultOrToast
 import app.gyrolet.mpvrx.ui.update.UpdateSheet
 import app.gyrolet.mpvrx.ui.update.UpdateUiState
@@ -116,10 +117,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import com.a67med.frame.ui.FrameTabRequests
 import org.koin.android.ext.android.inject
 import app.gyrolet.mpvrx.presentation.components.AppAlertDialog as AlertDialog
 import app.gyrolet.mpvrx.presentation.components.AppDialogTextButton as TextButton
 import app.gyrolet.mpvrx.ui.components.AppToast as Toast
+import org.koin.compose.koinInject
 
 private const val RENDERER_NOTICE_PREFERENCES = "renderer_build_notice"
 private const val NON_VULKAN_NOTICE_SHOWN = "non_vulkan_notice_shown"
@@ -419,6 +422,15 @@ open class MainActivity : AppCompatActivity() {
             openSettingsDestination = null
           }
           else -> Unit
+        }
+      }
+
+      val tabRequests = koinInject<FrameTabRequests>()
+      val requestedPage by tabRequests.page.collectAsState()
+      LaunchedEffect(requestedPage) {
+        requestedPage?.let { page ->
+          typedBackstack.navigateTo(page)
+          tabRequests.opened(page)
         }
       }
 

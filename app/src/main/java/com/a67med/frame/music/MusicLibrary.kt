@@ -7,6 +7,7 @@
 package com.a67med.frame.music
 
 import androidx.compose.runtime.Immutable
+import com.a67med.frame.core.searchKey
 import java.text.Normalizer
 import java.util.Locale
 
@@ -124,7 +125,7 @@ class MusicLibrary private constructor(
     songs
       .asSequence()
       .filter { it.genre.isNotBlank() }
-      .groupBy { musicKey(it.genre) }
+      .groupBy { searchKey(it.genre) }
       .values
       .map { same -> commonest(same.map { it.genre }) to same.size }
       .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first.lowercase(Locale.ROOT) })
@@ -143,7 +144,7 @@ class MusicLibrary private constructor(
 
   fun albumOf(song: MusicSong): MusicAlbum? = albumOfSong[song.id]
 
-  fun artistOf(song: MusicSong): MusicArtist? = artistsById[musicKey(song.mainArtist)]
+  fun artistOf(song: MusicSong): MusicArtist? = artistsById[searchKey(song.mainArtist)]
 
   companion object {
     val Empty = MusicLibrary(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
@@ -172,20 +173,6 @@ class MusicLibrary private constructor(
   }
 }
 
-/** Two spellings of a name that mean the same: letter case, accents and spacing do not count. */
-internal fun musicKey(text: String): String {
-  val trimmed = text.trim()
-  val plain =
-    if (trimmed.all { it.code < 128 }) {
-      trimmed
-    } else {
-      Normalizer.normalize(trimmed, Normalizer.Form.NFD).replace(COMBINING_MARKS, "")
-    }
-  return plain.lowercase(Locale.ROOT).replace(SPACES, " ")
-}
-
-private val COMBINING_MARKS = Regex("\\p{Mn}+")
-private val SPACES = Regex("\\s+")
 private val GUESTS = Regex("""\s*[(\[]?\s*\b(?:feat|ft|featuring)\b\.?\s.*$""", RegexOption.IGNORE_CASE)
 private val DISC_IN_TITLE = Regex("""\s*[-–:,]?\s*[(\[]?\s*\b(?:cd|disc|disk)\s*#?0*(\d{1,2})\b[^)\]]*[)\]]?\s*$""", RegexOption.IGNORE_CASE)
 internal val DISC_FOLDER = Regex("""^(?:cd|disc|disk)\s*[-_#]?\s*0*(\d{1,2})\b.*$""", RegexOption.IGNORE_CASE)
@@ -217,20 +204,20 @@ private fun albumsOf(songs: List<MusicSong>): List<MusicAlbum> {
   for (song in songs) {
     if (song.album.isBlank()) continue
     when {
-      musicKey(song.albumArtist) in VARIOUS_KEYS -> owners[song.id] = VARIOUS_ARTISTS
+      searchKey(song.albumArtist) in VARIOUS_KEYS -> owners[song.id] = VARIOUS_ARTISTS
       song.albumArtist.isNotBlank() -> owners[song.id] = mainArtistOf(song.albumArtist)
       song.isCompilation -> owners[song.id] = VARIOUS_ARTISTS
       else -> unowned += song
     }
   }
   // Without an album artist, the artists of the songs next to each other tell whose album it is.
-  unowned.groupBy { listOf(musicKey(albumTitleOf(it)), it.sourceTreeUri, albumFolder(it)) }.values.forEach { together ->
+  unowned.groupBy { listOf(searchKey(albumTitleOf(it)), it.sourceTreeUri, albumFolder(it)) }.values.forEach { together ->
     val owner = ownerOf(together)
     together.forEach { owners[it.id] = owner ?: it.mainArtist }
   }
   return songs
     .filter { it.id in owners }
-    .groupBy { "${musicKey(albumTitleOf(it))}|${musicKey(owners.getValue(it.id))}" }
+    .groupBy { "${searchKey(albumTitleOf(it))}|${searchKey(owners.getValue(it.id))}" }
     .map { (id, tracks) ->
       MusicAlbum(
         id = id,
@@ -247,7 +234,7 @@ private fun albumFolder(song: MusicSong): String =
 
 /** Who an album without an album artist belongs to. Null when these are different albums with the same title. */
 private fun ownerOf(songs: List<MusicSong>): String? {
-  val byArtist = songs.groupBy { musicKey(it.mainArtist) }
+  val byArtist = songs.groupBy { searchKey(it.mainArtist) }
   if (byArtist.size == 1) return songs.first().mainArtist
   // “Santana”, “Santana & Rob Thomas”: the one that all others name is the owner.
   val shortest = byArtist.keys.filter { it.isNotEmpty() }.minByOrNull { it.length }
@@ -257,7 +244,7 @@ private fun ownerOf(songs: List<MusicSong>): String? {
   // Two “Greatest Hits” in one folder both have a first track; a compilation has only one.
   val numbered = songs.filter { it.track > 0 }
   val sharesNumbers =
-    numbered.groupBy { discOf(it) to it.track }.values.any { same -> same.mapTo(hashSetOf()) { musicKey(it.mainArtist) }.size > 1 }
+    numbered.groupBy { discOf(it) to it.track }.values.any { same -> same.mapTo(hashSetOf()) { searchKey(it.mainArtist) }.size > 1 }
   val looksLikeSeveral = sharesNumbers || (numbered.isEmpty() && byArtist.values.all { it.size > 2 })
   return if (looksLikeSeveral) null else VARIOUS_ARTISTS
 }
@@ -266,10 +253,10 @@ private fun artistsOf(
   songs: List<MusicSong>,
   albums: List<MusicAlbum>,
 ): List<MusicArtist> {
-  val own = albums.filterNot { it.isCompilation }.groupBy { musicKey(it.artist) }
+  val own = albums.filterNot { it.isCompilation }.groupBy { searchKey(it.artist) }
   val albumsOfSong = buildMap { albums.forEach { album -> album.songs.forEach { put(it.id, album) } } }
   return songs
-    .groupBy { musicKey(it.mainArtist) }
+    .groupBy { searchKey(it.mainArtist) }
     .map { (id, theirs) ->
       val ownAlbums = own[id].orEmpty().sortedWith(compareByDescending<MusicAlbum> { it.year }.thenBy { it.title.lowercase(Locale.ROOT) })
       val ownIds = ownAlbums.mapTo(hashSetOf()) { it.id }
@@ -313,7 +300,7 @@ private fun copiesOf(
   val recordings =
     songs
       .filter { it.artist.isNotBlank() && it.durationMs > 0L }
-      .groupBy { "${musicKey(it.title)}|${musicKey(it.mainArtist)}" }
+      .groupBy { "${searchKey(it.title)}|${searchKey(it.mainArtist)}" }
       .values
       .flatMap { sameName ->
         // A live or extended version has another length.
@@ -332,18 +319,15 @@ private const val SAME_RECORDING_MS = 2_000L
 /** Whether a song answers a search: every word has to be in its title, artist or album. */
 fun MusicSong.matches(words: List<String>): Boolean {
   if (words.isEmpty()) return true
-  val text = musicKey("$title $artist $album $albumArtist")
+  val text = searchKey("$title $artist $album $albumArtist")
   return words.all { it in text }
 }
 
-fun MusicAlbum.matches(words: List<String>): Boolean = musicKey("$title $artist").let { text -> words.all { it in text } }
+fun MusicAlbum.matches(words: List<String>): Boolean = searchKey("$title $artist").let { text -> words.all { it in text } }
 
-fun MusicArtist.matches(words: List<String>): Boolean = musicKey(name).let { text -> words.all { it in text } }
+fun MusicArtist.matches(words: List<String>): Boolean = searchKey(name).let { text -> words.all { it in text } }
 
-fun MusicFolder.matches(words: List<String>): Boolean = musicKey("$name $path").let { text -> words.all { it in text } }
-
-/** The words of a search as the functions above compare them. */
-fun musicSearchWords(query: String): List<String> = musicKey(query).split(' ').filter { it.isNotEmpty() }
+fun MusicFolder.matches(words: List<String>): Boolean = searchKey("$name $path").let { text -> words.all { it in text } }
 
 /** Deterministic, so that a song keeps its identity from one start of the app to the next. */
 internal fun stableMusicId(input: String): Long {

@@ -6,6 +6,7 @@
 
 package com.a67med.frame.ui
 
+import android.graphics.Bitmap
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -52,6 +53,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -62,17 +64,18 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.ui.icons.AppIcon
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.theme.appPressFeedback
 import app.gyrolet.mpvrx.ui.theme.fontFamilyForText
+import com.a67med.frame.core.searchKey
 import com.a67med.frame.music.CoverSize
 import com.a67med.frame.music.MusicCovers
 import com.a67med.frame.music.MusicSong
 import com.a67med.frame.music.hasArtwork
-import com.a67med.frame.music.musicKey
 import com.a67med.frame.theme.FrameRadius
 import com.a67med.frame.theme.FrameTheme
 import com.a67med.frame.theme.frameMotion
@@ -122,6 +125,57 @@ internal fun MusicCover(
   }
 }
 
+/** Only the colors of a cover, as the ground of a page. */
+@Composable
+internal fun SoftCover(
+  song: MusicSong?,
+  modifier: Modifier = Modifier,
+) {
+  val cover = rememberSongCover(song, CoverSize.ROW)
+  val soft = remember(cover) { cover?.let { softened(it.asAndroidBitmap()).asImageBitmap() } }
+  val shown by animateFloatAsState(if (soft != null) 1f else 0f, frameMotion().fade(), label = "softCover")
+  if (soft != null) {
+    Image(soft, contentDescription = null, contentScale = ContentScale.FillBounds, modifier = modifier.graphicsLayer { alpha = shown })
+  }
+}
+
+/** Blurs a few pixels instead of the whole picture. This works on every version of Android and costs next to nothing. */
+private fun softened(cover: Bitmap): Bitmap {
+  val side = 24
+  val small = Bitmap.createScaledBitmap(cover, side, side, true).copy(Bitmap.Config.ARGB_8888, true)
+  val pixels = IntArray(side * side)
+  small.getPixels(pixels, 0, side, 0, 0, side, side)
+  repeat(3) { softenPixels(pixels, side) }
+  small.setPixels(pixels, 0, side, 0, 0, side, side)
+  return small
+}
+
+/** Every pixel becomes the average of those around it. The edge repeats itself. */
+internal fun softenPixels(
+  pixels: IntArray,
+  side: Int,
+  reach: Int = 2,
+) {
+  val count = (2 * reach + 1) * (2 * reach + 1)
+  val source = pixels.copyOf()
+  for (y in 0 until side) {
+    for (x in 0 until side) {
+      var red = 0
+      var green = 0
+      var blue = 0
+      for (dy in -reach..reach) {
+        for (dx in -reach..reach) {
+          val pixel = source[(y + dy).coerceIn(0, side - 1) * side + (x + dx).coerceIn(0, side - 1)]
+          red += pixel shr 16 and 0xFF
+          green += pixel shr 8 and 0xFF
+          blue += pixel and 0xFF
+        }
+      }
+      pixels[y * side + x] = 0xFF shl 24 or (red / count shl 16) or (green / count shl 8) or (blue / count)
+    }
+  }
+}
+
 /** Four covers from [songs], or one when they do not have that many different ones. */
 @Composable
 internal fun MusicCollage(
@@ -143,7 +197,7 @@ internal fun MusicCollage(
         for (row in 0..1) {
           Row(Modifier.fillMaxWidth().weight(1f)) {
             for (column in 0..1) {
-              MusicCover(picks[row * 2 + column], CoverSize.ROW, Modifier.weight(1f).fillMaxSize(), shape = NoCorners)
+              MusicCover(picks[row * 2 + column], if (size == CoverSize.PAGE) CoverSize.CARD else CoverSize.ROW, Modifier.weight(1f).fillMaxSize(), shape = NoCorners)
             }
           }
         }
@@ -172,7 +226,7 @@ internal fun coversOf(songs: List<MusicSong>): List<MusicSong> =
   songs
     .asSequence()
     .filter { it.hasArtwork }
-    .distinctBy { if (it.album.isBlank()) it.path else musicKey(it.album) }
+    .distinctBy { if (it.album.isBlank()) it.path else searchKey(it.album) }
     .take(4)
     .toList()
 
@@ -255,6 +309,7 @@ internal fun FrameSongRow(
   dimmed: Boolean = false,
   /** The row is being moved, so nothing behind it may show through. */
   isLifted: Boolean = false,
+  coverSize: Dp = 50.dp,
   onLongClick: (() -> Unit)? = null,
   trailing: (@Composable RowScope.() -> Unit)? = null,
   cover: @Composable BoxScope.() -> Unit,
@@ -295,12 +350,12 @@ internal fun FrameSongRow(
       ).semantics {
         if (isSelected != null) selected = isSelected
         if (isPlaying != null) stateDescription = if (isPlaying) "Playing" else "Paused"
-      }.heightIn(min = 62.dp)
+      }.heightIn(min = maxOf(56.dp, coverSize + 12.dp))
       .padding(start = 8.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    Box(Modifier.size(50.dp).alpha(if (dimmed) 0.45f else 1f), contentAlignment = Alignment.Center, content = cover)
+    Box(Modifier.size(coverSize).alpha(if (dimmed) 0.45f else 1f), contentAlignment = Alignment.Center, content = cover)
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
       Text(
         title,

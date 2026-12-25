@@ -169,7 +169,7 @@ internal val portableSettings = setOf(
   "watched_threshold", "autoplay_next_audio", "audio_player_orientation", "audio_player_background_playback",
   "audio_immersive_artwork", "lyrics_auto_fetch_online", "music_enabled_lyrics_providers",
   "music_crossfade_seconds", "music_gapless_playback", "music_metadata_enrichment", "music_cover_art_archive",
-  "music_notification_show_favorite", "music_widget_show_artwork", "enabled_music_tabs",
+  "music_notification_show_favorite", "music_widget_show_artwork", "enabled_music_tabs", "music_tab_order",
   "music_view_mode", "music_sort_field", "music_sort_order", "minimum_audio_duration_seconds",
 )
 

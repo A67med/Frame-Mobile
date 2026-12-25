@@ -54,7 +54,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -87,9 +86,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
-import app.gyrolet.mpvrx.ui.browser.LocalNavigationBarHeight
 import app.gyrolet.mpvrx.ui.browser.NavigationBarState
-import app.gyrolet.mpvrx.ui.browser.music.MusicLibraryContent
 import app.gyrolet.mpvrx.ui.icons.AppIcon
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
@@ -307,16 +304,7 @@ fun FrameMainShell() {
             },
             bottomContentPadding = tabBottomPadding,
           )
-          FrameDestination.MUSIC -> CompositionLocalProvider(LocalNavigationBarHeight provides tabBottomPadding) {
-            Box(
-              modifier =
-                Modifier
-                  .fillMaxSize()
-                  .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
-            ) {
-              MusicLibraryContent(modifier = Modifier.fillMaxSize())
-            }
-          }
+          FrameDestination.MUSIC -> FrameMusicTab(bottomContentPadding = tabBottomPadding)
           FrameDestination.LIBRARY -> FrameLibraryTab(
             selectedSection = librarySection,
             onSectionSelected = { librarySection = it },

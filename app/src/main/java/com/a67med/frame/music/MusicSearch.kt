@@ -7,6 +7,10 @@
 package com.a67med.frame.music
 
 import androidx.compose.runtime.Immutable
+import com.a67med.frame.core.closestFirst
+import com.a67med.frame.core.distanceOf
+import com.a67med.frame.core.searchKey
+import com.a67med.frame.core.searchWords
 
 /** What a search finds in the music library, the closest first. */
 @Immutable
@@ -19,9 +23,22 @@ data class MusicResults(
   val smartPlaylists: List<SmartSongs> = emptyList(),
   val folders: List<MusicFolder> = emptyList(),
 ) {
-  val isEmpty: Boolean
-    get() = songs.isEmpty() && albums.isEmpty() && artists.isEmpty() && playlists.isEmpty() && smartPlaylists.isEmpty() && folders.isEmpty()
+  /** What was found, with the kind whose first result fits best at the front. */
+  val kinds: List<MusicResultKind> =
+    searchWords(query).joinToString(" ").let { text ->
+      listOf(
+        MusicResultKind.SONGS to songs.firstOrNull()?.title,
+        MusicResultKind.ARTISTS to artists.firstOrNull()?.name,
+        MusicResultKind.ALBUMS to albums.firstOrNull()?.title,
+        MusicResultKind.PLAYLISTS to (playlists.map { it.name } + smartPlaylists.map { it.playlist.name }).minByOrNull { distanceOf(it, text) },
+        MusicResultKind.FOLDERS to folders.firstOrNull()?.name,
+      ).filter { it.second != null }.sortedBy { distanceOf(it.second.orEmpty(), text) }.map { it.first }
+    }
+
+  val isEmpty: Boolean get() = kinds.isEmpty()
 }
+
+enum class MusicResultKind { SONGS, ARTISTS, ALBUMS, PLAYLISTS, FOLDERS }
 
 /** Searches titles, artists, albums and names. Every word of [query] has to be found; its order, accents and case do not matter. */
 fun searchMusic(
@@ -30,11 +47,11 @@ fun searchMusic(
   playlists: List<MusicPlaylist> = emptyList(),
   smartPlaylists: List<SmartSongs> = emptyList(),
 ): MusicResults {
-  val words = musicSearchWords(query)
+  val words = searchWords(query)
   if (words.isEmpty()) return MusicResults(query)
   val text = words.joinToString(" ")
 
-  fun String.matches() = musicKey(this).let { name -> words.all { it in name } }
+  fun String.matches() = searchKey(this).let { name -> words.all { it in name } }
   return MusicResults(
     query = query,
     songs = library.songs.filter { it.matches(words) }.closestFirst(text) { it.title },
@@ -45,21 +62,3 @@ fun searchMusic(
     folders = library.folders.filter { it.matches(words) }.closestFirst(text) { it.name },
   )
 }
-
-/** The name itself, then names that start with the search, then those with a word that does, then the rest. */
-internal fun <T> List<T>.closestFirst(
-  text: String,
-  name: (T) -> String,
-): List<T> =
-  map { item ->
-    val key = musicKey(name(item))
-    val distance =
-      when {
-        key == text -> 0
-        key.startsWith(text) -> 1
-        " $text" in key -> 2
-        text in key -> 3
-        else -> 4
-      }
-    distance to item
-  }.sortedBy { it.first }.map { it.second }

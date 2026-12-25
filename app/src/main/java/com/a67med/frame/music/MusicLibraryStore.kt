@@ -80,8 +80,8 @@ data class MusicSource(
 )
 
 data class MusicDeletion(
-  val deleted: Int,
-  val failed: Int,
+  val deleted: List<MusicSong>,
+  val failed: List<MusicSong>,
   /** Android lets Frame read these files but not delete them, until the folder is chosen again. */
   val needsAccess: Boolean,
 )
@@ -201,6 +201,12 @@ class MusicLibraryStore(
     scanJob = scope.launch { scanMutex.withLock { readFolders() } }
   }
 
+  /** Looks for changes and returns when that is done. */
+  suspend fun refresh() {
+    rescan()
+    scanJob?.join()
+  }
+
   /** What was read so far stays and is not read again. */
   @Synchronized
   fun stopScan() {
@@ -271,6 +277,13 @@ class MusicLibraryStore(
     return if (completed.isEmpty()) files else files.map { completed[it.id] ?: it }
   }
 
+  /** Forgets everything that was found online. It is looked up again the next time Music is opened. */
+  suspend fun forgetOnlineDetails() {
+    musicBrainz.clearCache()
+    coverArt.clearCache()
+    foundOnline.update { it + 1 }
+  }
+
   /** Returns false when the service cannot be reached, so that the rest is worth another try. */
   private suspend fun findDetails(withArtwork: Boolean): Boolean {
     if (framePreferences.offlineModeOnly.get()) return true
@@ -332,7 +345,18 @@ class MusicLibraryStore(
     }
   }
 
-  /** Deletes the files of these songs from the device. */
+  /** Lets Frame delete files in the folder of [song]. False when the user chose another folder than that. */
+  fun allowDeleting(
+    tree: Uri,
+    song: MusicSong,
+  ): Boolean {
+    val chosen = DocumentKey.from(tree) ?: return false
+    val wanted = DocumentKey.from(Uri.parse(song.sourceTreeUri))
+    if (chosen != wanted) return false
+    return addFolder(tree).isSuccess && context.contentResolver.persistedUriPermissions.any { it.uri == tree && it.isWritePermission }
+  }
+
+  /** Deletes the files of these songs from the device, and takes them out of the playlists. */
   suspend fun delete(unwanted: Collection<MusicSong>): MusicDeletion =
     withContext(Dispatchers.IO) {
       val gone = HashSet<String>()
@@ -355,8 +379,12 @@ class MusicLibraryStore(
           RecentlyPlayedOps.onVideoDeleted(song.path)
         }
       }
-      if (gone.isNotEmpty()) forget(gone)
-      MusicDeletion(gone.size, unwanted.size - gone.size, needsAccess)
+      if (gone.isNotEmpty()) {
+        forget(gone)
+        playlists.removeAudioItems(gone)
+      }
+      val (deleted, failed) = unwanted.partition { it.path in gone }
+      MusicDeletion(deleted, failed, needsAccess)
     }
 
   @Synchronized

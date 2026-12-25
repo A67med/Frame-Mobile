@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -43,11 +42,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -68,13 +65,11 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.ui.utils.LocalNavigationPageActive
 import app.gyrolet.mpvrx.ui.icons.AppIcon
-import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.navigateTo
@@ -96,14 +91,11 @@ import com.a67med.frame.library.genres
 import com.a67med.frame.library.posterProgress
 import com.a67med.frame.library.year
 import com.a67med.frame.theme.FrameChip
-import com.a67med.frame.theme.FrameGhostButton
 import com.a67med.frame.theme.FrameIconButton
-import com.a67med.frame.theme.FrameRemovableChip
 import com.a67med.frame.theme.FrameSearchField
 import com.a67med.frame.theme.FrameSelection
 import com.a67med.frame.theme.FrameSelectionTools
 import com.a67med.frame.theme.FrameSizes
-import com.a67med.frame.theme.FrameTheme
 import com.a67med.frame.theme.FrameTone
 import com.a67med.frame.theme.FrameToolButton
 import com.a67med.frame.theme.PosterBadges
@@ -393,11 +385,11 @@ fun FrameLibraryTab(
                 }
               }
             }
-            ActiveFilters(
-              filters = active,
-              unidentifiedOnly = showsUnidentifiedOnly,
-              onRemove = { setFilters(it.removed) },
-              onRemoveUnidentified = { preferences.libraryUnmatchedOnly.set(false) },
+            FrameActiveFilters(
+              filters = listOfNotNull(if (showsUnidentifiedOnly) ShownFilter(UNIDENTIFIED, "Not identified") else null) + active.map { ShownFilter(it.key, it.label) },
+              onRemove = { key ->
+                if (key == UNIDENTIFIED) preferences.libraryUnmatchedOnly.set(false) else active.firstOrNull { it.key == key }?.let { setFilters(it.removed) }
+              },
               onClear = ::clearFilters,
             )
           }
@@ -415,7 +407,7 @@ fun FrameLibraryTab(
             if (shownSection != LIBRARY_HISTORY) {
               val criteria = if (shownSection == LIBRARY_MOVIES) content.availableMovieCriteria else content.availableShowCriteria
               val sort = page?.query?.sortSpec ?: LibrarySortSpec()
-              ListTools(
+              FrameListTools(
                 text =
                   if (shownSection == LIBRARY_MOVIES) {
                     listOfNotNull(
@@ -425,9 +417,9 @@ fun FrameLibraryTab(
                   } else {
                     countOf(content.shows.size, "show")
                   },
-                criterion = sort.criterion.takeIf { it in criteria } ?: LibrarySortCriterion.ADDED_DATE,
+                sortLabel = (sort.criterion.takeIf { it in criteria } ?: LibrarySortCriterion.ADDED_DATE).label,
                 isAscending = sort.ascending,
-                viewMode = viewMode,
+                isGrid = viewMode == LibraryViewMode.GRID,
                 onSort = { sheet = SHEET_SORT },
                 onSwitchView = {
                   haptics.tick()
@@ -563,6 +555,7 @@ fun FrameLibraryTab(
 private const val SHEET_SORT = "sort"
 private const val SHEET_FILTERS = "filters"
 private const val SHEET_MANAGE = "manage"
+private const val UNIDENTIFIED = "unidentified"
 
 private fun LibraryPage.visibleKeys(section: Int): Set<String> =
   when (section) {
@@ -637,81 +630,6 @@ private fun SelectionBar(
   }
 }
 
-/** The filters in use. Each one says what it does and can be taken away on its own. */
-@Composable
-private fun ActiveFilters(
-  filters: List<ActiveFilter>,
-  unidentifiedOnly: Boolean,
-  onRemove: (ActiveFilter) -> Unit,
-  onRemoveUnidentified: () -> Unit,
-  onClear: () -> Unit,
-) {
-  val motion = frameMotion()
-  val isVisible = filters.isNotEmpty() || unidentifiedOnly
-  // The last ones stay in place while the row closes.
-  val kept = remember { arrayOf(filters to unidentifiedOnly) }
-  if (isVisible) kept[0] = filters to unidentifiedOnly
-  val (shown, showsUnidentified) = kept[0]
-  AnimatedVisibility(isVisible, enter = motion.expand(), exit = motion.collapse()) {
-    LazyRow(
-      contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      if (showsUnidentified) {
-        item(key = "unidentified") { FrameRemovableChip("Not identified", onRemoveUnidentified, frameItemMotion()) }
-      }
-      items(shown, key = { it.key }) { FrameRemovableChip(it.label, { onRemove(it) }, frameItemMotion()) }
-      if (shown.size + (if (showsUnidentified) 1 else 0) > 1) {
-        item(key = "clear") {
-          FrameGhostButton(onClick = onClear, modifier = frameItemMotion()) { Text("Clear all", style = MaterialTheme.typography.labelLarge) }
-        }
-      }
-    }
-  }
-}
-
-/** How much there is, in which order, and in which view. */
-@Composable
-private fun ListTools(
-  text: String,
-  criterion: LibrarySortCriterion,
-  isAscending: Boolean,
-  viewMode: LibraryViewMode,
-  onSort: () -> Unit,
-  onSwitchView: () -> Unit,
-) {
-  val colors = FrameTheme.colors
-  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-    Text(
-      text,
-      style = MaterialTheme.typography.bodyMedium,
-      color = colors.textSecondary,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-      modifier = Modifier.weight(1f).padding(end = 8.dp),
-    )
-    FrameGhostButton(onClick = onSort) {
-      Icon(
-        if (isAscending) Icons.RoundedFilled.ArrowUp else Icons.RoundedFilled.ArrowDown,
-        contentDescription = "Sorted by",
-        modifier = Modifier.size(15.dp),
-      )
-      Spacer(Modifier.width(6.dp))
-      Text(criterion.label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-    }
-    FrameIconButton(
-      onClick = onSwitchView,
-      icon = if (viewMode == LibraryViewMode.GRID) Icons.RoundedFilled.ViewList else Icons.RoundedFilled.GridView,
-      contentDescription = if (viewMode == LibraryViewMode.GRID) "Show as a list" else "Show as a grid",
-      containerColor = Color.Transparent,
-      iconSize = 19.dp,
-    )
-  }
-}
-
-private fun gridPadding(bottom: Dp) = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = bottom)
-
 @Composable
 private fun MovieGrid(
   movies: List<LibraryMediaEntity>,
@@ -730,7 +648,7 @@ private fun MovieGrid(
   LazyVerticalGrid(
     state = state,
     columns = GridCells.Adaptive(minSize = 104.dp),
-    contentPadding = gridPadding(bottomPadding),
+    contentPadding = frameGridPadding(bottomPadding),
     horizontalArrangement = Arrangement.spacedBy(12.dp),
     verticalArrangement = Arrangement.spacedBy(16.dp),
     modifier = Modifier.fillMaxSize(),
@@ -768,32 +686,50 @@ private fun MovieList(
   bottomPadding: Dp,
   header: @Composable () -> Unit,
 ) {
-  val context = LocalContext.current
   PrefetchPosters(movies.size, { FrameTmdbClient.posterUrl(movies[it].posterPath, "w185") }, movies) { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
-  LazyColumn(state = state, contentPadding = gridPadding(bottomPadding), verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
+  LazyColumn(state = state, contentPadding = frameGridPadding(bottomPadding), verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
     item(key = "tools") { header() }
     items(movies, key = { it.selectionKey }, contentType = { "row" }) { movie ->
-      val progress = library.progressOf(movie)
       val key = movie.selectionKey
-      val left = progress?.takeIf { library.isInProgress(movie) && it.durationMs > 0 }?.let { formatTimeLeft(it.durationMs - it.positionMs) }
-      FrameMediaRow(
-        title = movie.title,
-        subtitle = movie.movieFacts(withGenre = true).ifBlank { movie.fileName },
-        supporting = movie.overview.ifBlank { null },
-        imageUrl = FrameTmdbClient.posterUrl(movie.posterPath, "w185"),
-        localUri = movie.documentUri,
-        watched = progress?.watched == true,
-        progress = progress?.posterProgress(),
-        status = (left ?: movie.sortedFact(sort?.criterion, progress) { Formatter.formatShortFileSize(context, it) })?.let { it to if (left != null) FrameTone.ACCENT else FrameTone.NEUTRAL },
-        sharedElementKey = movie.posterKey,
-        isSelected = if (selected.isEmpty()) null else key in selected,
-        onClick = { if (selected.isEmpty()) actions.open(movie) else onToggle(key) },
-        onLongClick = { if (selected.isEmpty()) actions.show(movie) else onToggle(key) },
-        trailing = if (selected.isEmpty()) ({ FramePlayDot({ actions.play(movie) }, "Play ${movie.title}") }) else null,
-        modifier = frameItemMotion(),
-      )
+      MovieRow(movie, library, actions, frameItemMotion(), sort, isSelected = if (selected.isEmpty()) null else key in selected, onToggle = { onToggle(key) })
     }
   }
+}
+
+/** A movie of the library as a row: in its list view and in search results. */
+@Composable
+internal fun MovieRow(
+  movie: LibraryMediaEntity,
+  library: LibrarySnapshot,
+  actions: FrameMediaActions,
+  modifier: Modifier = Modifier,
+  sort: LibrarySortSpec? = null,
+  /** Null while nothing is being selected. */
+  isSelected: Boolean? = null,
+  onToggle: () -> Unit = {},
+  /** Shorter and without a ground of its own, for lists that hold several kinds of things. */
+  plain: Boolean = false,
+) {
+  val context = LocalContext.current
+  val progress = library.progressOf(movie)
+  val left = progress?.takeIf { library.isInProgress(movie) && it.durationMs > 0 }?.let { formatTimeLeft(it.durationMs - it.positionMs) }
+  FrameMediaRow(
+    title = movie.title,
+    subtitle = movie.movieFacts(withGenre = true).ifBlank { movie.fileName },
+    supporting = movie.overview.takeIf { !plain && it.isNotBlank() },
+    imageUrl = FrameTmdbClient.posterUrl(movie.posterPath, "w185"),
+    localUri = movie.documentUri,
+    watched = progress?.watched == true,
+    progress = progress?.posterProgress(),
+    status = (left ?: movie.sortedFact(sort?.criterion, progress) { Formatter.formatShortFileSize(context, it) })?.let { it to if (left != null) FrameTone.ACCENT else FrameTone.NEUTRAL },
+    sharedElementKey = movie.posterKey,
+    isSelected = isSelected,
+    plain = plain,
+    onClick = { if (isSelected == null) actions.open(movie) else onToggle() },
+    onLongClick = { if (isSelected == null) actions.show(movie) else onToggle() },
+    trailing = if (isSelected == null) ({ FramePlayDot({ actions.play(movie) }, "Play ${movie.title}") }) else null,
+    modifier = modifier,
+  )
 }
 
 @Composable
@@ -813,7 +749,7 @@ private fun ShowGrid(
   LazyVerticalGrid(
     state = state,
     columns = GridCells.Adaptive(minSize = 104.dp),
-    contentPadding = gridPadding(bottomPadding),
+    contentPadding = frameGridPadding(bottomPadding),
     horizontalArrangement = Arrangement.spacedBy(12.dp),
     verticalArrangement = Arrangement.spacedBy(16.dp),
     modifier = Modifier.fillMaxSize(),
@@ -850,41 +786,58 @@ private fun ShowList(
   header: @Composable () -> Unit,
 ) {
   PrefetchPosters(shows.size, { index -> FrameTmdbClient.posterUrl(library.posterOf(shows[index]), "w185") }, shows) { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
-  LazyColumn(state = state, contentPadding = gridPadding(bottomPadding), verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
+  LazyColumn(state = state, contentPadding = frameGridPadding(bottomPadding), verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
     item(key = "tools") { header() }
-    items(shows, key = { it.first }, contentType = { "row" }) { show ->
-      val (key, head, episodes) = show
-      val series = library.seriesOf(key)
-      val title = series?.title?.takeIf(String::isNotBlank) ?: head.title
-      val watched = episodes.count(library::isWatched)
-      val seasons = episodes.mapNotNull { it.seasonNumber }.filter { it > 0 }.distinct().size
-      FrameMediaRow(
-        title = title,
-        subtitle =
-          listOfNotNull(
-            if (seasons > 1) countOf(seasons, "season") else null,
-            countOf(episodes.size, "episode"),
-            formatRating(series?.imdbRating?.takeIf { it > 0 } ?: series?.voteAverage ?: 0.0)?.let { "★ $it" },
-            series?.genresCsv?.substringBefore(',')?.trim()?.takeIf(String::isNotEmpty) ?: head.genres.firstOrNull(),
-          ).joinToString(" · "),
-        supporting = series?.overview?.takeIf(String::isNotBlank),
-        imageUrl = FrameTmdbClient.posterUrl(library.posterOf(show), "w185"),
-        localUri = head.documentUri,
-        watched = watched == episodes.size,
-        progress = if (watched in 1 until episodes.size) watched.toFloat() / episodes.size else null,
-        status =
-          when {
-            watched in 1 until episodes.size -> "$watched of ${episodes.size} watched" to FrameTone.ACCENT
-            else -> showFact(sort?.criterion, library, key, head, episodes)?.let { it to FrameTone.NEUTRAL }
-          },
-        isSelected = if (selected.isEmpty()) null else key in selected,
-        onClick = { if (selected.isEmpty()) actions.openSeries(key, head) else onToggle(key) },
-        onLongClick = { if (selected.isEmpty()) actions.showSeries(key) else onToggle(key) },
-        trailing = if (selected.isEmpty()) ({ FramePlayDot({ actions.playShow(library, key) }, "Play $title") }) else null,
-        modifier = frameItemMotion(),
-      )
+    items(shows, key = { it.first }, contentType = { "row" }) { (key, head, episodes) ->
+      ShowRow(key, head, episodes, library, actions, frameItemMotion(), sort, isSelected = if (selected.isEmpty()) null else key in selected, onToggle = { onToggle(key) })
     }
   }
+}
+
+/** The same for a show. */
+@Composable
+internal fun ShowRow(
+  key: String,
+  head: LibraryMediaEntity,
+  episodes: List<LibraryMediaEntity>,
+  library: LibrarySnapshot,
+  actions: FrameMediaActions,
+  modifier: Modifier = Modifier,
+  sort: LibrarySortSpec? = null,
+  isSelected: Boolean? = null,
+  onToggle: () -> Unit = {},
+  plain: Boolean = false,
+) {
+  val series = library.seriesOf(key)
+  val title = series?.title?.takeIf(String::isNotBlank) ?: head.title
+  val watched = episodes.count(library::isWatched)
+  val seasons = episodes.mapNotNull { it.seasonNumber }.filter { it > 0 }.distinct().size
+  FrameMediaRow(
+    title = title,
+    subtitle =
+      listOfNotNull(
+        if (seasons > 1) countOf(seasons, "season") else null,
+        countOf(episodes.size, "episode"),
+        formatRating(series?.imdbRating?.takeIf { it > 0 } ?: series?.voteAverage ?: 0.0)?.let { "★ $it" },
+        series?.genresCsv?.substringBefore(',')?.trim()?.takeIf(String::isNotEmpty) ?: head.genres.firstOrNull(),
+      ).joinToString(" · "),
+    supporting = series?.overview?.takeIf { !plain && it.isNotBlank() },
+    imageUrl = FrameTmdbClient.posterUrl(series?.posterPath ?: head.posterPath, "w185"),
+    localUri = head.documentUri,
+    watched = watched == episodes.size,
+    progress = if (watched in 1 until episodes.size) watched.toFloat() / episodes.size else null,
+    status =
+      when {
+        watched in 1 until episodes.size -> "$watched of ${episodes.size} watched" to FrameTone.ACCENT
+        else -> showFact(sort?.criterion, library, key, head, episodes)?.let { it to FrameTone.NEUTRAL }
+      },
+    isSelected = isSelected,
+    plain = plain,
+    onClick = { if (isSelected == null) actions.openSeries(key, head) else onToggle() },
+    onLongClick = { if (isSelected == null) actions.showSeries(key) else onToggle() },
+    trailing = if (isSelected == null) ({ FramePlayDot({ actions.playShow(library, key) }, "Play $title") }) else null,
+    modifier = modifier,
+  )
 }
 
 private fun LibrarySnapshot.posterOf(show: Triple<String, LibraryMediaEntity, List<LibraryMediaEntity>>): String? =

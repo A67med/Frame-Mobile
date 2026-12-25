@@ -6,6 +6,7 @@
 
 package com.a67med.frame.ui
 
+import app.gyrolet.mpvrx.presentation.Screen
 import com.a67med.frame.core.FramePreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -46,5 +47,18 @@ class FrameTabRequests(
 
   internal fun done(request: Request) {
     _request.compareAndSet(request, null)
+  }
+
+  private val _page = MutableStateFlow<Screen?>(null)
+
+  /** A page for something that has no way there itself, such as the music player. */
+  internal val page: StateFlow<Screen?> = _page.asStateFlow()
+
+  internal fun openPage(screen: Screen) {
+    _page.value = screen
+  }
+
+  internal fun opened(screen: Screen) {
+    _page.compareAndSet(screen, null)
   }
 }

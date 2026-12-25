@@ -88,18 +88,18 @@ internal fun LibraryMediaEntity.fileLine(folderNames: Map<Long, String> = emptyM
 }
 
 @Composable
-private fun CareText(text: String) {
+internal fun CareText(text: String) {
   Text(text, style = MaterialTheme.typography.bodyMedium, color = FrameTheme.colors.textSecondary, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
 }
 
-private fun LazyListScope.careIntro(content: @Composable () -> Unit) {
+internal fun LazyListScope.careIntro(content: @Composable () -> Unit) {
   item(key = "intro", contentType = "intro") {
     Column(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
   }
 }
 
 @Composable
-private fun CareEmpty(
+internal fun CareEmpty(
   icon: AppIcon,
   title: String,
   message: String,
@@ -108,7 +108,7 @@ private fun CareEmpty(
 }
 
 @Composable
-private fun rememberIsScrolled(state: LazyListState): Boolean {
+internal fun rememberIsScrolled(state: LazyListState): Boolean {
   val scrolled by remember(state) { derivedStateOf { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 8 } }
   return scrolled
 }

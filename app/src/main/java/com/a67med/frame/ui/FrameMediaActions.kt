@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -96,6 +97,9 @@ class FrameMediaActions internal constructor(
 
   /** Set by screens whose titles can be selected together. Gets [selectionKey] or a show key. */
   internal var onSelect: ((String) -> Unit)? = null
+
+  /** Called when something is opened or played from this screen. */
+  internal var onOpened: () -> Unit = {}
   internal var deleting by mutableStateOf<LibraryMediaEntity?>(null)
   internal var isDeleting by mutableStateOf(false)
   internal var authorization: DeleteMovieResult.NeedsAuthorization? = null
@@ -136,10 +140,12 @@ class FrameMediaActions internal constructor(
     media: LibraryMediaEntity,
     fromStart: Boolean = false,
   ) {
+    onOpened()
     scope.launch { manager.launchPlayback(context, media, resumeMs = if (fromStart) 0L else null) }
   }
 
   fun resume(item: ContinueItem) {
+    onOpened()
     scope.launch { manager.resume(context, item) }
   }
 
@@ -149,11 +155,19 @@ class FrameMediaActions internal constructor(
     showKey: String,
   ) {
     val next = manager.continueWatching.value?.firstOrNull { it.showKey == showKey }
-    if (next != null) return resume(next)
+    if (next != null) resume(next) else nextEpisode(library, showKey)?.let(::play)
+  }
+
+  /** The episode [playShow] plays. */
+  fun nextEpisode(
+    library: LibrarySnapshot,
+    showKey: String,
+  ): LibraryMediaEntity? {
+    manager.continueWatching.value?.firstOrNull { it.showKey == showKey }?.media?.let { return it }
     val episodes = library.shows[showKey].orEmpty()
     // Specials are not where a show starts.
     val regular = episodes.filter { (it.seasonNumber ?: 1) > 0 }.ifEmpty { episodes }
-    (regular.firstOrNull { !library.isWatched(it) } ?: regular.firstOrNull())?.let(::play)
+    return regular.firstOrNull { !library.isWatched(it) } ?: regular.firstOrNull()
   }
 
   fun open(media: LibraryMediaEntity) = navigate(media.detailsScreen())
@@ -208,18 +222,24 @@ class FrameMediaActions internal constructor(
     action: String? = null,
     wait: Boolean = true,
   ): Boolean {
-    snackbar.currentSnackbarData?.dismiss()
-    if (!wait) {
-      scope.launch { snackbar.showSnackbar(message) }
-      return false
-    }
-    return snackbar.showSnackbar(
-      message,
-      actionLabel = action,
-      withDismissAction = action != null,
-      duration = if (action != null) SnackbarDuration.Long else SnackbarDuration.Short,
-    ) == SnackbarResult.ActionPerformed
+    if (wait) return snackbar.say(message, action)
+    scope.launch { snackbar.say(message) }
+    return false
   }
+}
+
+/** Shows a message in place of the one before it. True when the user chose its action. */
+internal suspend fun SnackbarHostState.say(
+  message: String,
+  action: String? = null,
+): Boolean {
+  currentSnackbarData?.dismiss()
+  return showSnackbar(
+    message,
+    actionLabel = action,
+    withDismissAction = action != null,
+    duration = if (action != null) SnackbarDuration.Long else SnackbarDuration.Short,
+  ) == SnackbarResult.ActionPerformed
 }
 
 internal val LibraryMediaEntity.selectionKey: String get() = "movie:$id"
@@ -229,16 +249,24 @@ internal val LibraryMediaEntity.selectionKey: String get() = "movie:$id"
 fun rememberFrameMediaActions(
   snackbar: SnackbarHostState,
   onSelect: ((String) -> Unit)? = null,
+  onOpened: () -> Unit = {},
 ): FrameMediaActions {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val manager = koinInject<SmartLibraryManager>()
   val backStack = LocalBackStack.current
+  val opened by rememberUpdatedState(onOpened)
   val actions =
     remember(context, scope, manager, snackbar, backStack) {
-      FrameMediaActions(context, scope, manager, snackbar) { backStack.navigateTo(it) }
+      FrameMediaActions(context, scope, manager, snackbar) {
+        opened()
+        backStack.navigateTo(it)
+      }
     }
-  SideEffect { actions.onSelect = onSelect }
+  SideEffect {
+    actions.onSelect = onSelect
+    actions.onOpened = onOpened
+  }
   val close = { actions.panel = null }
   when (val panel = actions.panel) {
     is FrameMediaActions.Panel.Title -> TitleSheet(actions, panel.media, panel.continueItem, close)
@@ -638,6 +666,11 @@ private fun DeleteFlow(
   )
 }
 
+private val STREAM_LINK = Regex("""(https?|rtsps?)://[^\s/?#]+\S*""", RegexOption.IGNORE_CASE)
+
+/** An address the player can open. */
+internal fun isStreamLink(text: String): Boolean = STREAM_LINK.matches(text.trim())
+
 /** Plays a video from the network without adding it to the library. */
 @Composable
 fun FrameDirectUrlDialog(
@@ -646,17 +679,12 @@ fun FrameDirectUrlDialog(
 ) {
   var url by rememberSaveable { mutableStateOf("") }
   var title by rememberSaveable { mutableStateOf("") }
-  val isValid =
-    remember(url) {
-      val parsed = android.net.Uri.parse(url.trim())
-      parsed.scheme?.lowercase() in setOf("http", "https", "rtsp", "rtsps") && !parsed.host.isNullOrBlank()
-    }
   FrameDialog(
     onDismissRequest = onDismiss,
     title = "Play from a link",
     subtitle = "HTTP, HTTPS or RTSP, including HLS and DASH streams.",
     confirmLabel = "Play",
-    confirmEnabled = isValid,
+    confirmEnabled = isStreamLink(url),
     onConfirm = {
       onPlayUrl(url.trim(), title.trim().ifEmpty { null })
       onDismiss()

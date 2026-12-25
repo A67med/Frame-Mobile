@@ -7,6 +7,7 @@
 package com.a67med.frame.music
 
 import androidx.compose.runtime.Immutable
+import com.a67med.frame.core.searchKey
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -127,18 +128,18 @@ fun SongRules.filter(
   now: Long,
 ): (MusicSong) -> Boolean {
   if (isEmpty) return { true }
-  val artistKeys = artists.mapTo(hashSetOf(), ::musicKey)
-  val albumKeys = albums.mapTo(hashSetOf(), ::musicKey)
-  val genreKeys = genres.mapTo(hashSetOf(), ::musicKey)
+  val artistKeys = artists.mapTo(hashSetOf(), ::searchKey)
+  val albumKeys = albums.mapTo(hashSetOf(), ::searchKey)
+  val genreKeys = genres.mapTo(hashSetOf(), ::searchKey)
   val from = yearFrom ?: 1
   val to = yearTo ?: Int.MAX_VALUE
   val hasYears = yearFrom != null || yearTo != null
   val addedSince = added?.let { now - it.days * DAY }
   val playedSince = now - RECENT_DAYS * DAY
   return { song ->
-    (artistKeys.isEmpty() || musicKey(song.mainArtist) in artistKeys || musicKey(song.albumArtist) in artistKeys) &&
-      (albumKeys.isEmpty() || musicKey(albumTitleOf(song)) in albumKeys) &&
-      (genreKeys.isEmpty() || musicKey(song.genre) in genreKeys) &&
+    (artistKeys.isEmpty() || searchKey(song.mainArtist) in artistKeys || searchKey(song.albumArtist) in artistKeys) &&
+      (albumKeys.isEmpty() || searchKey(albumTitleOf(song)) in albumKeys) &&
+      (genreKeys.isEmpty() || searchKey(song.genre) in genreKeys) &&
       (folders.isEmpty() || folders.any { song.folderPath == it || song.folderPath.startsWith("$it/") }) &&
       (formats.isEmpty() || song.format in formats) &&
       (!hasYears || song.year in from..to) &&

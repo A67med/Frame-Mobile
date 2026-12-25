@@ -6,11 +6,13 @@
 
 package com.a67med.frame.music
 
+import android.net.Uri
 import androidx.compose.runtime.Immutable
 import app.gyrolet.mpvrx.database.entities.PlaylistEntity
 import app.gyrolet.mpvrx.database.entities.PlaylistItemEntity
 import app.gyrolet.mpvrx.database.repository.PlaylistItemInput
 import app.gyrolet.mpvrx.database.repository.PlaylistRepository
+import app.gyrolet.mpvrx.ui.player.PlaybackItem
 
 /** One place in a playlist. [song] is null for what is not in the library, such as a web address. */
 @Immutable
@@ -69,6 +71,20 @@ data class SmartSongs(
   val playlist: SmartPlaylist,
   val songs: List<MusicSong>,
 )
+
+/** Favorites is found by its name, so no other playlist can have it. */
+internal fun canNamePlaylist(name: String): Boolean = name.isNotBlank() && !name.trim().equals(PlaylistRepository.FAVORITES_PLAYLIST_NAME, ignoreCase = true)
+
+/** What the player gets for an entry. Null when its file was not found. */
+internal fun PlaylistEntry.toPlaybackItem(): PlaybackItem? =
+  song?.toPlaybackItem() ?: if (isPlayable) PlaybackItem.fromUri(item.filePath, title = title, mimeType = "audio/*") else null
+
+/** What the player holds, in the form in which it is added to a playlist. */
+internal fun MusicLibrary?.playlistItems(items: List<PlaybackItem>): List<PlaylistItemInput> =
+  items.map { item ->
+    this?.songAt(item.originalUri)?.toPlaylistItem()
+      ?: PlaylistItemInput(filePath = item.originalUri, fileName = item.title?.ifBlank { null } ?: Uri.decode(item.originalUri).substringAfterLast('/'))
+  }
 
 /** The form in which songs are added to a playlist. The name finds the song again if its file moves. */
 internal fun MusicSong.toPlaylistItem() = PlaylistItemInput(filePath = path, fileName = fileName.ifBlank { title })

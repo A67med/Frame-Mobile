@@ -7,6 +7,7 @@
 package com.a67med.frame.music
 
 import androidx.compose.runtime.Immutable
+import com.a67med.frame.core.searchKey
 import kotlinx.serialization.Serializable
 import java.util.Locale
 
@@ -47,7 +48,7 @@ data class SmartPlaylist(
         SmartOrder.LAST_PLAYED -> fitting.sortedByDescending { history.playedAt[it.path] ?: 0L }
         SmartOrder.ARTIST ->
           fitting.sortedWith(
-            compareBy<MusicSong>({ it.artist.isBlank() }, { musicKey(it.mainArtist) }, { it.year }, { musicKey(it.album) }).then(albumOrder),
+            compareBy<MusicSong>({ it.artist.isBlank() }, { searchKey(it.mainArtist) }, { it.year }, { searchKey(it.album) }).then(albumOrder),
           )
         SmartOrder.TITLE -> fitting
         SmartOrder.MIXED -> {
@@ -90,7 +91,7 @@ object SmartPlaylists {
       )
     val genres =
       library.genres.filter { it.second in FEWEST_IN_MIX until library.songs.size }.map { (genre, count) ->
-        count to SmartPlaylist("${SmartPlaylist.BUILT_IN}genre:${musicKey(genre)}", "$genre mix", SongRules(genres = setOf(genre)), SmartOrder.MIXED, 100)
+        count to SmartPlaylist("${SmartPlaylist.BUILT_IN}genre:${searchKey(genre)}", "$genre mix", SongRules(genres = setOf(genre)), SmartOrder.MIXED, 100)
       }
     val decades =
       library.songs

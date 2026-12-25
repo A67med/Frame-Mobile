@@ -6,6 +6,7 @@
 
 package com.a67med.frame.music
 
+import com.a67med.frame.core.searchKey
 import java.net.URLDecoder
 import java.util.Locale
 
@@ -26,7 +27,7 @@ internal class MissingDetails(
     artworkUri: String?,
   ): List<MusicSong> {
     if (isAlbum) {
-      if (musicKey(found.album.orEmpty()) != musicKey(albumTitleOf(about))) return songs
+      if (searchKey(found.album.orEmpty()) != searchKey(albumTitleOf(about))) return songs
       return songs.map { it.copy(year = it.year.orIfMissing(found.year), artworkUri = it.artworkOr(artworkUri)) }
     }
     return songs.map { song ->
@@ -46,7 +47,7 @@ internal class MissingDetails(
       songs: List<MusicSong>,
       withArtwork: Boolean,
     ): List<MissingDetails> {
-      val groups = songs.groupBy { if (it.album.isBlank()) it.path else "${musicKey(albumTitleOf(it))}|${it.sourceTreeUri}|${it.folderPath}" }
+      val groups = songs.groupBy { if (it.album.isBlank()) it.path else "${searchKey(albumTitleOf(it))}|${it.sourceTreeUri}|${it.folderPath}" }
       return groups.values.mapNotNull { group ->
         val isIncomplete = group.any { it.album.isBlank() || it.artist.isBlank() || it.year == 0 || (withArtwork && !it.hasArtwork) }
         if (isIncomplete) MissingDetails(group.minBy { it.path }, group) else null
@@ -71,7 +72,7 @@ internal class SongFinder(
   private val paths = songs.mapTo(hashSetOf()) { it.path }
   private val byDocument = songs.associate { documentOf(it.path) to it.path }
   private val byFileName = songs.groupBy { it.fileName.lowercase(Locale.ROOT) }
-  private val byTitle = songs.groupBy { musicKey(it.title) }
+  private val byTitle = songs.groupBy { searchKey(it.title) }
 
   /** The new address, or null when the song is where it was or cannot be told for sure. */
   fun newPathOf(
@@ -83,7 +84,7 @@ internal class SongFinder(
     val fileName = decoded(path).substringAfterLast('/').lowercase(Locale.ROOT)
     byFileName[fileName]?.let { return it.singleOrNull()?.path }
     byFileName[name.lowercase(Locale.ROOT)]?.let { return it.singleOrNull()?.path }
-    val sameTitle = byTitle[musicKey(name)] ?: byTitle[musicKey(name.substringBeforeLast('.'))]
+    val sameTitle = byTitle[searchKey(name)] ?: byTitle[searchKey(name.substringBeforeLast('.'))]
     return sameTitle?.singleOrNull()?.path
   }
 

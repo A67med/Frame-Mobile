@@ -11,6 +11,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import app.gyrolet.mpvrx.utils.device.runAtLowThreadPriority
 import app.gyrolet.mpvrx.utils.storage.FileTypeUtils
+import com.a67med.frame.core.searchKey
 import com.a67med.frame.data.FolderAccess
 import com.a67med.frame.library.DocumentKey
 import com.a67med.frame.library.LocalDocument
@@ -245,7 +246,7 @@ internal fun songOf(
       when {
         title.isNotEmpty() -> title
         // “Artist - Title.mp3” with an artist tag still names the artist twice.
-        isTagged && fromName.artist.isNotEmpty() && musicKey(fromName.artist) != musicKey(artist) -> "${fromName.artist} - ${fromName.title}"
+        isTagged && fromName.artist.isNotEmpty() && searchKey(fromName.artist) != searchKey(artist) -> "${fromName.artist} - ${fromName.title}"
         else -> fromName.title
       },
     path = document.uri,

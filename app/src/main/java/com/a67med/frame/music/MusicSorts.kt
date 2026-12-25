@@ -9,6 +9,7 @@ package com.a67med.frame.music
 import app.gyrolet.mpvrx.ui.browser.music.MusicSortField
 import app.gyrolet.mpvrx.ui.browser.music.MusicTab
 import app.gyrolet.mpvrx.ui.browser.music.availableSortFields
+import com.a67med.frame.core.searchKey
 
 data class MusicSort(
   val field: MusicSortField = MusicSortField.TITLE,
@@ -86,14 +87,14 @@ private fun <T, K : Comparable<K>> List<T>.sortedByKey(
   return known.sortedWith(complete).map { it.second } + rest
 }
 
-private fun nameKey(text: String): String? = musicKey(text).ifEmpty { null }
+private fun nameKey(text: String): String? = searchKey(text).ifEmpty { null }
 
 /** The songs are given by title, so equal ones stay in that order. */
 fun List<MusicSong>.sortedSongs(sort: MusicSort): List<MusicSong> =
   when (sort.field) {
     MusicSortField.TITLE, MusicSortField.TRACK_COUNT -> sortedByKey(sort.isAscending) { nameKey(it.title) }
     MusicSortField.ARTIST ->
-      sortedByKey(sort.isAscending, compareBy<MusicSong> { musicKey(it.album) }.then(albumOrder)) { nameKey(it.mainArtist) }
+      sortedByKey(sort.isAscending, compareBy<MusicSong> { searchKey(it.album) }.then(albumOrder)) { nameKey(it.mainArtist) }
     MusicSortField.ALBUM -> sortedByKey(sort.isAscending, albumOrder) { nameKey(albumTitleOf(it)) }
     MusicSortField.DURATION -> sortedByKey(sort.isAscending) { song -> song.durationMs.takeIf { it > 0L } }
     MusicSortField.DATE_ADDED -> sortedByKey(sort.isAscending) { it.addedAt }
@@ -137,6 +138,6 @@ fun List<MusicPlaylist>.sortedPlaylists(sort: MusicSort): List<MusicPlaylist> {
 
 /** What the fast scroller shows while a list is dragged past this name. */
 internal fun initialOf(name: String): String {
-  val first = musicKey(name).firstOrNull(Char::isLetterOrDigit) ?: return "#"
+  val first = searchKey(name).firstOrNull(Char::isLetterOrDigit) ?: return "#"
   return if (first.isDigit()) "#" else first.uppercase()
 }

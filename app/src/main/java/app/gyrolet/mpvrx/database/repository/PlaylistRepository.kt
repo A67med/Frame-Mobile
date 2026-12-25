@@ -228,6 +228,28 @@ class PlaylistRepository(
     }
   }
 
+  /** Adds these to Favorites or takes them out. */
+  suspend fun setFavorites(
+    items: List<PlaylistItemInput>,
+    isFavorite: Boolean,
+    isAudio: Boolean = true,
+  ) {
+    if (items.isEmpty()) return
+    val favorites = getOrCreateFavoritesPlaylist(isAudio)
+    if (isFavorite) {
+      addItemsToPlaylist(favorites.id, items)
+      return
+    }
+    playlistWriteMutex.withLock {
+      val paths = items.mapTo(hashSetOf()) { playlistPathKey(it.filePath) }
+      val unwanted = playlistDao.getPlaylistItems(favorites.id).filter { playlistPathKey(it.filePath) in paths }
+      if (unwanted.isNotEmpty()) {
+        playlistDao.deletePlaylistItems(unwanted)
+        updatePlaylist(favorites)
+      }
+    }
+  }
+
   private fun normalizePlaylistPath(filePath: String): String =
     if (filePath.startsWith("file://", ignoreCase = true)) Uri.parse(filePath).path ?: filePath else filePath
 
@@ -792,6 +814,33 @@ class PlaylistRepository(
             playlistDao.replacePlaylistItems(playlist.copy(updatedAt = System.currentTimeMillis()), updated)
           }
         }
+      }
+    }
+
+  /** Takes songs whose files were deleted out of every audio playlist and Favorites. */
+  suspend fun removeAudioItems(paths: Set<String>) =
+    withContext(Dispatchers.IO) {
+      playlistWriteMutex.withLock {
+        for (playlist in playlistDao.getAllPlaylists().filter { it.isAudio && !it.isM3uPlaylist && !it.isZipPlaylist }) {
+          val gone = playlistDao.getPlaylistItems(playlist.id).filter { it.filePath in paths }
+          if (gone.isNotEmpty()) {
+            playlistDao.deletePlaylistItems(gone)
+            updatePlaylist(playlist)
+          }
+        }
+      }
+    }
+
+  /** Puts entries back that were taken out of a playlist, each to its old place. */
+  suspend fun restorePlaylistItems(items: List<PlaylistItemEntity>) =
+    withContext(Dispatchers.IO) {
+      playlistWriteMutex.withLock {
+        val playlist = items.firstOrNull()?.let { getPlaylistById(it.playlistId) } ?: return@withLock
+        val present = playlistDao.getPlaylistItems(playlist.id)
+        val ids = present.mapTo(hashSetOf()) { it.id }
+        // Entries that stayed keep their order; the others return before the entry they were in front of.
+        val restored = (present + items.filter { it.id !in ids }).sortedBy { it.position }
+        playlistDao.replacePlaylistItems(playlist.copy(updatedAt = System.currentTimeMillis()), restored)
       }
     }
 }

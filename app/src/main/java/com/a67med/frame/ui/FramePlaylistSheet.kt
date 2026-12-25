@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.database.repository.PlaylistItemInput
 import app.gyrolet.mpvrx.ui.icons.Icons
 import com.a67med.frame.music.CoverSize
+import com.a67med.frame.music.canNamePlaylist
 import com.a67med.frame.music.songCount
 import com.a67med.frame.theme.FrameButton
 import com.a67med.frame.theme.FrameActionRow
@@ -75,7 +76,7 @@ internal fun FramePlaylistSheet(
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
       FrameTextField(name, { name = it.take(80) }, placeholder = "New playlist", modifier = Modifier.weight(1f))
       FrameButton(
-        enabled = name.isNotBlank() && !isWorking,
+        enabled = canNamePlaylist(name) && !isWorking,
         onClick = {
           save {
             feed.createPlaylist(name, items)

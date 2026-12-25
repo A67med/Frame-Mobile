@@ -143,18 +143,18 @@ class MusicPlayback(
     )
   }
 
-  /** Plays [songs] from one of them on. */
+  /** Plays [items] from one of them on. */
   fun play(
     context: Context,
-    songs: List<MusicSong>,
+    items: List<PlaybackItem>,
     index: Int = 0,
     source: String = SOURCE_LIBRARY,
-  ) = launch(context, songs.map { it.toPlaybackItem() }, index, source)
+  ) = launch(context, items, index, source)
 
   fun shuffle(
     context: Context,
-    songs: List<MusicSong>,
-  ) = play(context, songs.shuffled(), source = "music_shuffle")
+    items: List<PlaybackItem>,
+  ) = play(context, items.shuffled(), source = "music_shuffle")
 
   /** Goes on where music stopped, in the same order. */
   fun resume(
@@ -174,27 +174,28 @@ class MusicPlayback(
   /** Returns false when nothing was playing, so that the songs start at once. */
   fun playNext(
     context: Context,
-    songs: List<MusicSong>,
-  ): Boolean = add(context, songs, PlaybackSession::insertQueueItemsNext)
+    items: List<PlaybackItem>,
+  ): Boolean = add(context, items, PlaybackSession::insertQueueItemsNext)
 
   fun addToQueue(
     context: Context,
-    songs: List<MusicSong>,
-  ): Boolean = add(context, songs, PlaybackSession::appendQueueItems)
+    items: List<PlaybackItem>,
+  ): Boolean = add(context, items, PlaybackSession::appendQueueItems)
 
   private fun add(
     context: Context,
-    songs: List<MusicSong>,
+    items: List<PlaybackItem>,
     insert: (List<PlaybackItem>) -> Boolean,
   ): Boolean {
-    if (songs.isEmpty()) return true
-    if (PlaybackSession.state.value.isMusic && insert(songs.map { it.toPlaybackItem() })) return true
-    play(context, songs)
+    if (items.isEmpty()) return true
+    if (PlaybackSession.state.value.isMusic && insert(items)) return true
+    play(context, items)
     return false
   }
 
   /** Deleted songs would only stop the queue. */
-  fun removeFromQueue(paths: Set<String>) {
+  fun removeFromQueue(songs: List<MusicSong>) {
+    val paths = songs.mapTo(hashSetOf()) { it.path }
     val entries = PlaybackSession.queue.value.items.filter { it.originalUri in paths }.mapTo(hashSetOf()) { it.queueEntryId }
     if (entries.isNotEmpty()) PlaybackSession.removeQueueEntries(entries)
   }

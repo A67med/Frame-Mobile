@@ -5,6 +5,7 @@ import app.gyrolet.mpvrx.database.entities.PlaylistEntity
 import app.gyrolet.mpvrx.database.entities.PlaylistItemEntity
 import app.gyrolet.mpvrx.ui.browser.music.MusicSortField
 import app.gyrolet.mpvrx.ui.browser.music.MusicTab
+import app.gyrolet.mpvrx.ui.browser.music.orderedMusicTabs
 import app.gyrolet.mpvrx.utils.storage.FileTypeUtils
 import com.a67med.frame.ui.coversOf
 import com.a67med.frame.ui.initialsOf
@@ -184,5 +185,46 @@ class MusicListsTest {
     assertEquals("TS", initialsOf("The Rolling Stones"))
     assertEquals("Q", initialsOf("Queen"))
     assertEquals("", initialsOf("…"))
+  }
+
+  @Test
+  fun theKindThatFitsBestIsListedFirst() {
+    val library = library(testSong("Fearless", "Taylor Swift", "Fearless"), testSong("Swift River", "Somebody", "Rivers"))
+    assertEquals(listOf(MusicResultKind.SONGS, MusicResultKind.ARTISTS, MusicResultKind.ALBUMS), searchMusic("swift", library).kinds)
+    assertEquals(MusicResultKind.ARTISTS, searchMusic("taylor swift", library).kinds.first())
+    assertEquals(listOf(MusicResultKind.SONGS, MusicResultKind.ALBUMS), searchMusic("fearless", library).kinds.take(2))
+    assertTrue(searchMusic("nobody here", library).isEmpty)
+  }
+
+  @Test
+  fun aFormatNamesOnlyWhatIsKnown() {
+    assertEquals("44.1 kHz · 16 bit · Stereo · 912 kbps", SongFormat(44_100, 16, 2, 911_800).facts)
+    assertEquals("48 kHz · Mono", SongFormat(sampleRate = 48_000, channels = 1).facts)
+    assertEquals("6 channels", SongFormat(channels = 6).facts)
+    assertEquals("", SongFormat().facts)
+  }
+
+  @Test
+  fun sectionsKeepTheOrderTheUserGaveThem() {
+    val all = MusicTab.entries.toList()
+    assertEquals(all, orderedMusicTabs(emptyList()))
+    val own = orderedMusicTabs(listOf("FOLDERS", "WRONG", "ALBUMS", "FOLDERS"))
+    assertEquals(listOf(MusicTab.FOLDERS, MusicTab.ALBUMS), own.take(2))
+    assertEquals(all.toSet(), own.toSet())
+    assertEquals(all.size, own.size)
+  }
+
+  @Test
+  fun aSoftenedPictureKeepsItsColour() {
+    val side = 6
+    val even = IntArray(side * side) { 0xFF336699.toInt() }
+    com.a67med.frame.ui.softenPixels(even, side)
+    assertTrue(even.all { it == 0xFF336699.toInt() })
+    val split = IntArray(side * side) { if (it % side < 3) 0xFF000000.toInt() else 0xFFFFFFFF.toInt() }
+    com.a67med.frame.ui.softenPixels(split, side)
+    val row = split.take(side).map { it and 0xFF }
+    // Dark flows into bright without a step back.
+    assertEquals(row.sorted(), row)
+    assertTrue(row.first() < row.last() && row[2] > 0 && row[3] < 255)
   }
 }

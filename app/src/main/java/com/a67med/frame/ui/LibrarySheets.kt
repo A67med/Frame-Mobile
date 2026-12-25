@@ -6,7 +6,6 @@
 
 package com.a67med.frame.ui
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -55,7 +54,6 @@ import com.a67med.frame.theme.FrameSheet
 import com.a67med.frame.theme.FrameStatusLabel
 import com.a67med.frame.theme.FrameTheme
 import com.a67med.frame.theme.FrameTone
-import com.a67med.frame.theme.frameMotion
 import kotlin.math.roundToInt
 
 @Composable
@@ -142,7 +140,7 @@ internal fun LibraryFilterSheet(
         if (rest > 0) FrameChip("$rest more", selected = false, onClick = { showsAll = true }, role = Role.Button)
       }
     }
-    choices.years?.let { years -> YearRange(years, filters, onChange) }
+    choices.years?.let { years -> YearRange(years, filters.yearFrom, filters.yearTo) { from, to -> onChange(filters.copy(yearFrom = from, yearTo = to)) } }
     if (choices.hasRatings) {
       FilterGroup("Rating") {
         listOf(0, 5, 6, 7, 8).forEach { rating ->
@@ -191,17 +189,17 @@ internal fun LibraryFilterSheet(
   }
 }
 
-private fun <T> Set<T>.toggled(value: T): Set<T> = if (value in this) this - value else this + value
+internal fun <T> Set<T>.toggled(value: T): Set<T> = if (value in this) this - value else this + value
 
 @Composable
-private fun Choice(
+internal fun Choice(
   label: String,
   isChosen: Boolean,
   onClick: () -> Unit,
 ) = FrameChip(label, isChosen, onClick, role = Role.Checkbox)
 
 @Composable
-private fun FilterGroup(
+internal fun FilterGroup(
   title: String,
   hint: String? = null,
   content: @Composable () -> Unit,
@@ -216,15 +214,17 @@ private fun FilterGroup(
   }
 }
 
+/** Null for either end means that it is open. */
 @Composable
-private fun YearRange(
+internal fun YearRange(
   years: IntRange,
-  filters: LibraryFilters,
-  onChange: (LibraryFilters) -> Unit,
+  yearFrom: Int?,
+  yearTo: Int?,
+  onChange: (from: Int?, to: Int?) -> Unit,
 ) {
   val colors = FrameTheme.colors
-  val stored = (filters.yearFrom ?: years.first).coerceIn(years).toFloat()..(filters.yearTo ?: years.last).coerceIn(years).toFloat()
-  // Follows the finger. The library is filtered when the finger is lifted.
+  val stored = (yearFrom ?: years.first).coerceIn(years).toFloat()..(yearTo ?: years.last).coerceIn(years).toFloat()
+  // Follows the finger. The list is filtered when the finger is lifted.
   var range by remember(stored.start, stored.endInclusive) { mutableStateOf(stored) }
   val from = range.start.roundToInt()
   val to = range.endInclusive.roundToInt()
@@ -248,9 +248,7 @@ private fun YearRange(
       onValueChange = { range = it },
       valueRange = years.first.toFloat()..years.last.toFloat(),
       steps = (years.last - years.first - 1).coerceAtLeast(0),
-      onValueChangeFinished = {
-        onChange(filters.copy(yearFrom = from.takeIf { it > years.first }, yearTo = to.takeIf { it < years.last }))
-      },
+      onValueChangeFinished = { onChange(from.takeIf { it > years.first }, to.takeIf { it < years.last }) },
       modifier = Modifier.semantics { contentDescription = "Years" },
     )
   }
@@ -300,7 +298,7 @@ internal fun LibraryManageSheet(
 }
 
 @Composable
-private fun CareRow(
+internal fun CareRow(
   title: String,
   subtitle: String,
   icon: app.gyrolet.mpvrx.ui.icons.AppIcon,
@@ -370,12 +368,21 @@ internal fun FrameScanStatus(
   scan: LibraryScanState,
   onStop: () -> Unit,
   modifier: Modifier = Modifier,
+) = FrameScanStatus(scan.statusMessage.ifBlank { "Scanning" }, scan.progress, onStop, modifier)
+
+@Composable
+internal fun FrameScanStatus(
+  message: String,
+  /** Null while it is not known how much there is to do. */
+  progress: Float?,
+  onStop: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   val colors = FrameTheme.colors
   Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Text(
-        scan.statusMessage.ifBlank { "Scanning" },
+        message,
         style = MaterialTheme.typography.bodyMedium,
         color = colors.textSecondary,
         maxLines = 1,
@@ -384,7 +391,6 @@ internal fun FrameScanStatus(
       )
       FrameGhostButton(onStop) { Text("Stop", style = MaterialTheme.typography.labelLarge) }
     }
-    val progress = scan.progress
     if (progress != null) {
       LinearProgressIndicator({ progress }, Modifier.fillMaxWidth().clip(CircleShape), colors.accent, colors.progressTrack)
     } else {

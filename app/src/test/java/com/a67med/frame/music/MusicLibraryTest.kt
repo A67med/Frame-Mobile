@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package com.a67med.frame.music
 
+import com.a67med.frame.core.searchKey
+import com.a67med.frame.core.searchWords
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -169,12 +171,12 @@ class MusicLibraryTest {
   @Test
   fun searchIgnoresAccentsAndTheOrderOfWords() {
     val song = testSong("Déjà Vu", "Beyoncé", "B'Day")
-    assertTrue(song.matches(musicSearchWords("beyonce deja")))
-    assertTrue(song.matches(musicSearchWords("  vu ")))
-    assertFalse(song.matches(musicSearchWords("deja jay")))
+    assertTrue(song.matches(searchWords("beyonce deja")))
+    assertTrue(song.matches(searchWords("  vu ")))
+    assertFalse(song.matches(searchWords("deja jay")))
     // The key is only compared, never shown: a hamza counts as little as an accent does.
-    assertEquals("ام كلثوم", musicKey(" أم  كلثوم "))
-    assertEquals(musicKey("ام كلثوم"), musicKey("أم كلثوم"))
+    assertEquals("ام كلثوم", searchKey(" أم  كلثوم "))
+    assertEquals(searchKey("ام كلثوم"), searchKey("أم كلثوم"))
   }
 
   @Test

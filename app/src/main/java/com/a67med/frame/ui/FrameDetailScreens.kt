@@ -39,7 +39,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -473,6 +472,8 @@ data class FrameSeriesDetailScreen(
   val seriesTmdbId: Int? = null,
   val localSeriesTitle: String? = null,
   val localSeriesKey: String? = null,
+  /** The season to show first. Without it, that of the next episode. */
+  val season: Int? = null,
 ) : Screen {
   @Composable
   override fun Content() {
@@ -544,7 +545,7 @@ data class FrameSeriesDetailScreen(
         ?: episodes.filter { library.isInProgress(it) }.maxByOrNull { library.progressOf(it)?.lastWatchedAt ?: 0L }
         ?: episodes.firstOrNull { !library.isWatched(it) }
         ?: episodes.firstOrNull()
-    var chosenSeason by rememberSaveable(showKey) { mutableStateOf<String?>(null) }
+    var chosenSeason by rememberSaveable(showKey) { mutableStateOf(this.season?.toString()) }
     val season = seasons.firstOrNull { it.first.toString() == chosenSeason } ?: seasons.firstOrNull { it.first == next?.seasonNumber } ?: seasons.firstOrNull()
 
     DetailFrame(
@@ -858,26 +859,55 @@ internal fun DetailFrame(
       }
       content()
     }
-    val ground by animateColorAsState(if (barSolid) colors.surfaceSecondary else colors.surfaceSecondary.copy(alpha = 0f), motion.fade(), label = "detailBar")
-    Row(
-      Modifier
-        .fillMaxWidth()
-        .background(ground)
-        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-        .heightIn(min = FrameSizes.TopBarHeight)
-        .padding(horizontal = 12.dp, vertical = 6.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    DetailBar(barSolid) {
       DetailTopButton(Icons.RoundedFilled.ArrowBack, "Back", onBack)
-      Box(Modifier.weight(1f)) {
-        androidx.compose.animation.AnimatedVisibility(barSolid, enter = motion.rise(), exit = motion.sink()) {
-          Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-      }
+      DetailBarTitle(title, barSolid)
       actions()
     }
     SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+  }
+}
+
+/** The bar over the artwork of a page. It gets a ground of its own once text scrolls under it. */
+@Composable
+internal fun DetailBar(
+  isSolid: Boolean,
+  content: @Composable RowScope.() -> Unit,
+) {
+  val colors = FrameTheme.colors
+  val ground by animateColorAsState(if (isSolid) colors.surfaceSecondary else colors.surfaceSecondary.copy(alpha = 0f), frameMotion().fade(), label = "detailBar")
+  Row(
+    Modifier
+      .fillMaxWidth()
+      .background(ground)
+      .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+      .heightIn(min = FrameSizes.TopBarHeight)
+      .padding(horizontal = 12.dp, vertical = 6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    content = content,
+  )
+}
+
+/** The title of the page, once the large one has left the screen. */
+@Composable
+internal fun RowScope.DetailBarTitle(
+  title: String,
+  isVisible: Boolean,
+) {
+  val motion = frameMotion()
+  Box(Modifier.weight(1f)) {
+    androidx.compose.animation.AnimatedVisibility(isVisible, enter = motion.rise(), exit = motion.sink()) {
+      Text(
+        title,
+        style = MaterialTheme.typography.titleMedium,
+        fontFamily = fontFamilyForText(title),
+        fontWeight = FontWeight.SemiBold,
+        color = FrameTheme.colors.textPrimary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
   }
 }
 
@@ -1051,7 +1081,7 @@ private fun MovieSiteLink(
 /** The details page of anything in the library. */
 internal fun LibraryMediaEntity.detailsScreen(): Screen =
   if (mediaKind == LocalMediaKind.EPISODE.name) {
-    FrameSeriesDetailScreen(seriesTmdbId = seriesTmdbId, localSeriesTitle = title, localSeriesKey = if (seriesTmdbId != null) null else "local:${localShowNameKey()}")
+    FrameSeriesDetailScreen(seriesTmdbId, title, if (seriesTmdbId != null) null else "local:${localShowNameKey()}", seasonNumber)
   } else {
     FrameMovieDetailScreen(tmdbId = tmdbId, localMediaId = id)
   }

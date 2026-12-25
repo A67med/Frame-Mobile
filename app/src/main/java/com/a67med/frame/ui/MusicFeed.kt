@@ -24,6 +24,7 @@ import com.a67med.frame.music.MusicResults
 import com.a67med.frame.music.MusicSong
 import com.a67med.frame.music.MusicSort
 import com.a67med.frame.music.MusicSorts
+import com.a67med.frame.music.PlaylistEntry
 import com.a67med.frame.music.SmartPlaylist
 import com.a67med.frame.music.SmartPlaylists
 import com.a67med.frame.music.SmartSongs
@@ -36,6 +37,7 @@ import com.a67med.frame.music.sortedArtists
 import com.a67med.frame.music.sortedFolders
 import com.a67med.frame.music.sortedPlaylists
 import com.a67med.frame.music.sortedSongs
+import com.a67med.frame.music.toPlaylistItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -170,7 +172,7 @@ class FrameMusicFeed(
 
   fun setRules(rules: SongRules) = preferences.songRules.set(rules.encode())
 
-  /** Puts songs into a new playlist. This is finished even if the screen that asked for it closes. */
+  /** Puts songs into a new playlist. */
   suspend fun createPlaylist(
     name: String,
     items: List<PlaylistItemInput> = emptyList(),
@@ -186,7 +188,33 @@ class FrameMusicFeed(
   suspend fun addToPlaylist(
     id: Int,
     items: List<PlaylistItemInput>,
-  ) = scope.async(Dispatchers.IO) { playlistRepository.addItemsToPlaylist(id, items) }.await()
+  ) = change { playlistRepository.addItemsToPlaylist(id, items) }
+
+  suspend fun rename(
+    playlist: MusicPlaylist,
+    name: String,
+  ) = change { playlistRepository.getPlaylistById(playlist.id)?.let { playlistRepository.updatePlaylist(it.copy(name = name.trim())) } }
+
+  /** Deletes the lists only. Their songs stay. */
+  suspend fun delete(playlists: List<MusicPlaylist>) =
+    change { playlists.forEach { playlist -> playlistRepository.getPlaylistById(playlist.id)?.let { playlistRepository.deletePlaylist(it) } } }
+
+  suspend fun removeEntries(entries: List<PlaylistEntry>) = change { playlistRepository.removeItemsFromPlaylist(entries.map { it.item }) }
+
+  suspend fun restoreEntries(entries: List<PlaylistEntry>) = change { playlistRepository.restorePlaylistItems(entries.map { it.item }) }
+
+  suspend fun reorder(
+    playlistId: Int,
+    entryIds: List<Int>,
+  ) = change { playlistRepository.reorderPlaylistItems(playlistId, entryIds) }
+
+  suspend fun setFavorite(
+    songs: List<MusicSong>,
+    isFavorite: Boolean,
+  ) = change { playlistRepository.setFavorites(songs.map { it.toPlaylistItem() }, isFavorite) }
+
+  /** Finishes what was started, even if the screen that asked for it closes. */
+  private suspend fun change(work: suspend () -> Unit) = scope.async(Dispatchers.IO) { work() }.await()
 
   /** Adds a smart playlist, or replaces the one with the same id. */
   @Synchronized
@@ -205,6 +233,9 @@ class FrameMusicFeed(
       preferences.smartPlaylists.set(SmartPlaylists.encode(SmartPlaylists.decode(preferences.smartPlaylists.get()).filterNot { it.id == playlist.id }))
     }
   }
+
+  @Synchronized
+  fun showAgain(playlist: SmartPlaylist) = preferences.hiddenSmartPlaylists.set(preferences.hiddenSmartPlaylists.get() - playlist.id)
 
   fun showHiddenSmartPlaylists() = preferences.hiddenSmartPlaylists.set(emptySet())
 

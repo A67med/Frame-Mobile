@@ -6,38 +6,27 @@
 
 package com.a67med.frame.ui
 
-import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,45 +35,62 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.documentfile.provider.DocumentFile
 import app.gyrolet.mpvrx.domain.lyrics.LyricsProvider
 import app.gyrolet.mpvrx.preferences.AudioPreferences
+import app.gyrolet.mpvrx.preferences.BrowserPreferences
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.presentation.Screen
-import app.gyrolet.mpvrx.ui.browser.music.MusicLibraryScanner
 import app.gyrolet.mpvrx.ui.browser.music.MusicTab
+import app.gyrolet.mpvrx.ui.browser.music.orderedMusicTabs
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.player.MediaPlayerWidget
 import app.gyrolet.mpvrx.ui.preferences.AudioPreferencesScreen
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
+import app.gyrolet.mpvrx.ui.utils.dragElevation
 import app.gyrolet.mpvrx.ui.utils.navigateTo
 import app.gyrolet.mpvrx.ui.utils.popSafely
-import app.gyrolet.mpvrx.utils.media.MediaLibraryEvents
+import app.gyrolet.mpvrx.ui.utils.rememberReorderFeedback
 import com.a67med.frame.core.FramePreferences
-import com.a67med.frame.music.CoverArtArchiveRepository
-import com.a67med.frame.music.MusicBrainzClient
-import com.a67med.frame.theme.FrameButton
+import com.a67med.frame.data.FolderAccess
+import com.a67med.frame.music.MusicLibraryStore
+import com.a67med.frame.music.MusicSource
+import com.a67med.frame.music.joinFacts
+import com.a67med.frame.music.songCount
+import com.a67med.frame.theme.FrameActionRow
 import com.a67med.frame.theme.FrameDialog
 import com.a67med.frame.theme.FrameDivider
+import com.a67med.frame.theme.FrameDragHandle
 import com.a67med.frame.theme.FrameIconButton
+import com.a67med.frame.theme.FramePanel
+import com.a67med.frame.theme.FramePanelTitle
 import com.a67med.frame.theme.FrameRadius
-import com.a67med.frame.theme.FrameSecondaryButton
-import com.a67med.frame.theme.FrameSlider
+import com.a67med.frame.theme.FrameScreen
+import com.a67med.frame.theme.FrameSliderRow
+import com.a67med.frame.theme.FrameStatusLabel
 import com.a67med.frame.theme.FrameSwitch
+import com.a67med.frame.theme.FrameSwitchRow
 import com.a67med.frame.theme.FrameTheme
-import kotlinx.coroutines.Dispatchers
+import com.a67med.frame.theme.FrameTone
+import com.a67med.frame.theme.frameListPadding
+import com.a67med.frame.theme.moved
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import org.koin.compose.koinInject
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 import kotlin.math.roundToInt
 
+/** Where the music is, how Music is laid out, and how songs are played and completed. */
 @Serializable
 object FrameMusicSettingsScreen : Screen {
   @Composable
@@ -93,460 +99,278 @@ object FrameMusicSettingsScreen : Screen {
     val backStack = LocalBackStack.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    val frameColors = FrameTheme.colors
+    val audio = koinInject<AudioPreferences>()
+    val browser = koinInject<BrowserPreferences>()
+    val frame = koinInject<FramePreferences>()
+    val store = koinInject<MusicLibraryStore>()
 
-    val audioPrefs = koinInject<AudioPreferences>()
-    val framePrefs = koinInject<FramePreferences>()
-    val musicBrainz = koinInject<MusicBrainzClient>()
-    val coverArtArchive = koinInject<CoverArtArchiveRepository>()
+    val sources by store.sources.collectAsState(null)
+    val scan by store.scan.collectAsState()
+    val storedOrder by audio.musicTabOrder.collectAsState()
+    val visible by audio.enabledMusicTabs.collectAsState()
+    val minimumSeconds by browser.minimumAudioDurationSeconds.collectAsState()
+    val gapless by audio.musicGaplessPlayback.collectAsState()
+    val crossfade by audio.musicCrossfadeSeconds.collectAsState()
+    val equalizer by audio.equalizerEnabled.collectAsState()
+    val details by audio.musicMetadataEnrichment.collectAsState()
+    val artwork by audio.musicCoverArtArchive.collectAsState()
+    val lyricsOnline by audio.lyricsAutoFetchOnline.collectAsState()
+    val lyricsProviders by audio.enabledLyricsProviders.collectAsState()
+    val albumColors by frame.musicDynamicAlbumColors.collectAsState()
+    val widgetArtwork by audio.musicWidgetShowArtwork.collectAsState()
+    val favoriteInNotification by audio.musicNotificationShowFavorite.collectAsState()
+    var removing by rememberSaveable { mutableStateOf<String?>(null) }
+    var isResetting by rememberSaveable { mutableStateOf(false) }
 
-    val musicFolders by audioPrefs.musicSourceFolders.collectAsState()
-    val enabledMusicTabs by audioPrefs.enabledMusicTabs.collectAsState()
-    val gaplessPlayback by audioPrefs.musicGaplessPlayback.collectAsState()
-    val crossfadeSeconds by audioPrefs.musicCrossfadeSeconds.collectAsState()
-    val equalizerEnabled by audioPrefs.equalizerEnabled.collectAsState()
-    val metadataEnrichment by audioPrefs.musicMetadataEnrichment.collectAsState()
-    val coverArtEnabled by audioPrefs.musicCoverArtArchive.collectAsState()
-    val lyricsAutoFetch by audioPrefs.lyricsAutoFetchOnline.collectAsState()
-    val enabledLyricsProviders by audioPrefs.enabledLyricsProviders.collectAsState()
-    val dynamicAlbumColors by framePrefs.musicDynamicAlbumColors.collectAsState()
-    val widgetShowArtwork by audioPrefs.musicWidgetShowArtwork.collectAsState()
-    val notificationShowFavorite by audioPrefs.musicNotificationShowFavorite.collectAsState()
+    fun say(message: String) {
+      scope.launch { snackbar.say(message) }
+    }
 
-    var showResetDialog by rememberSaveable { mutableStateOf(false) }
-
-    val persistedReadTrees =
-      remember(musicFolders) {
-        runCatching {
-          context.contentResolver.persistedUriPermissions
-            .filter { it.isReadPermission }
-            .map { it.uri.toString() }
-            .toSet()
-        }.getOrNull()
-      }
-
-    val addFolderLauncher =
+    val addFolder =
       rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) {
-          val granted =
-            runCatching {
-              context.contentResolver.takePersistableUriPermission(
-                uri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION,
-              )
-              true
-            }.getOrDefault(false)
-          val normalized = MusicLibraryScanner.SourceFolderPolicy.normalizeFolders(musicFolders + uri.toString())
-          audioPrefs.musicSourceFolders.set(normalized)
-          scope.launch {
-            snackbar.showSnackbar(
-              if (granted) "Music folder added — rescanning library" else "Folder added (temporary access)",
-            )
-          }
-        }
+        if (uri != null) store.addFolder(uri).onFailure { say("Couldn’t save access to that folder") }
       }
 
-    Scaffold(
-      containerColor = frameColors.background,
-      contentWindowInsets = WindowInsets(0),
-      snackbarHost = { SnackbarHost(snackbar, modifier = Modifier.navigationBarsPadding()) },
-      topBar = {
-        Row(
-          modifier =
-            Modifier
-              .fillMaxWidth()
-              .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-              .padding(horizontal = 12.dp, vertical = 10.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          FrameIconButton(
-            onClick = { backStack.popSafely() },
-            icon = Icons.RoundedFilled.ArrowBack,
-            contentDescription = "Back",
-          )
-          Text(
-            text = "Music",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = frameColors.textPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        }
-      },
-    ) { padding ->
-      LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(padding),
-        contentPadding =
-          PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = 4.dp,
-            bottom = 36.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
-          ),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-      ) {
-        // 1. Source Folders & Library Scanning
-        item(key = "sources") {
-          MusicSettingsSection("Source folders") {
-            Column(
-              modifier = Modifier.fillMaxWidth().padding(14.dp),
-              verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-              Text(
-                text = "Frame only scans and plays local music from the folders you choose here. Other device audio is never included.",
-                style = MaterialTheme.typography.bodySmall,
-                color = frameColors.textSecondary,
-              )
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                FrameButton(
-                  onClick = { addFolderLauncher.launch(null) },
-                  modifier = Modifier.weight(1f),
-                ) {
-                  Icon(Icons.RoundedFilled.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
-                  Text("Add folder", maxLines = 1)
-                }
-                FrameSecondaryButton(
-                  onClick = {
-                    MediaLibraryEvents.notifyChanged()
-                    scope.launch {
-                      snackbar.showSnackbar(
-                        if (musicFolders.isEmpty()) "Add a music folder first" else "Rescanning music folders",
-                      )
-                    }
-                  },
-                  enabled = musicFolders.isNotEmpty(),
-                ) {
-                  Icon(Icons.RoundedFilled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                  Text("Rescan")
-                }
-              }
+    var order by remember { mutableStateOf(orderedMusicTabs(storedOrder)) }
+    var isDragging by remember { mutableStateOf(false) }
+    LaunchedEffect(storedOrder) { if (!isDragging) order = orderedMusicTabs(storedOrder) }
 
-              if (musicFolders.isEmpty()) {
-                Surface(
-                  shape = RoundedCornerShape(10.dp),
-                  color = frameColors.surfaceSecondary,
-                  border = BorderStroke(1.dp, frameColors.borderSubtle),
-                ) {
-                  Text(
-                    text = "No music folders selected yet. Tap Add folder to include your local music collection.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = frameColors.textSecondary,
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                  )
-                }
-              } else {
-                musicFolders.sorted().forEachIndexed { index, uriStr ->
-                  if (index > 0) {
-                    FrameDivider()
-                  }
-                  val label =
-                    remember(uriStr) {
-                      runCatching {
-                        DocumentFile.fromTreeUri(context, Uri.parse(uriStr))?.name
-                      }.getOrNull()
-                        ?.takeIf { it.isNotBlank() }
-                        ?: MusicLibraryScanner.SourceFolderPolicy.fallbackDisplayName(uriStr)
-                    }
-                  val storagePath =
-                    remember(uriStr) {
-                      MusicLibraryScanner.SourceFolderPolicy.readableStoragePath(uriStr)
-                    }
-                  val accessLost = persistedReadTrees != null && uriStr !in persistedReadTrees
-                  Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                  ) {
-                    Icon(
-                      Icons.RoundedFilled.Folder,
-                      contentDescription = null,
-                      tint = if (accessLost) frameColors.error else frameColors.iconPrimary,
-                      modifier = Modifier.size(20.dp),
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                      Text(
-                        text = label,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = frameColors.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                      )
-                      Text(
-                        text = if (accessLost) "Folder access expired · remove and add again" else storagePath,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (accessLost) frameColors.error else frameColors.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                      )
-                    }
-                    FrameIconButton(
-                      onClick = {
-                        runCatching {
-                          context.contentResolver.releasePersistableUriPermission(
-                            Uri.parse(uriStr),
-                            Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                          )
-                        }
-                        audioPrefs.musicSourceFolders.set(musicFolders - uriStr)
-                        scope.launch { snackbar.showSnackbar("Removed $label") }
-                      },
-                      icon = Icons.RoundedFilled.Delete,
-                      contentDescription = "Remove $label",
-                      size = 38.dp,
-                      iconSize = 18.dp,
-                      tint = frameColors.textSecondary,
-                    )
-                  }
-                }
+    fun saveOrder() {
+      isDragging = false
+      audio.musicTabOrder.set(order.map { it.name })
+    }
+    val listState = rememberLazyListState()
+    val feedback = rememberReorderFeedback()
+    val reorder =
+      rememberReorderableLazyListState(listState) { from, to ->
+        val start = order.indexOfFirst { it.name == from.key }
+        val end = order.indexOfFirst { it.name == to.key }
+        // The other groups of this page do not take part.
+        if (start < 0 || end < 0) return@rememberReorderableLazyListState
+        isDragging = true
+        order = order.moved(start, end)
+        feedback.move(from.index, to.index)
+      }
+
+    FrameScreen(title = "Music", onBack = { backStack.popSafely() }, isScrolled = rememberIsScrolled(listState), snackbar = snackbar) { bars ->
+      LazyColumn(state = listState, contentPadding = frameListPadding(bars), verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
+        item(key = "foldersTitle") { FramePanelTitle("Folders") }
+        item(key = "folders") {
+          val known = sources.orEmpty()
+          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (known.isNotEmpty()) MusicScanCard(scan, songs = known.sumOf { it.songCount }, hasFolders = true, onScan = store::rescan, onStop = store::stopScan)
+            FramePanel {
+              known.forEach { source ->
+                SourceRow(source, onChooseAgain = { addFolder.launch(Uri.parse(source.uri)) }, onRemove = { removing = source.uri })
+                FrameDivider()
               }
+              FrameActionRow(
+                title = "Add a folder",
+                subtitle = if (sources?.isEmpty() == true) "Choose where your music is. Frame looks nowhere else." else null,
+                icon = Icons.RoundedFilled.Add,
+                onClick = { addFolder.launch(null) },
+              )
+              FrameDivider()
+              FrameSliderRow(
+                title = "Leave out short files",
+                valueText = if (minimumSeconds == 0) "Off" else "Under $minimumSeconds s",
+                subtitle = "Keeps ringtones and voice notes out of Music",
+                value = minimumSeconds.coerceIn(0, 60).toFloat(),
+                valueRange = 0f..60f,
+                steps = 11,
+                onValueChange = { browser.minimumAudioDurationSeconds.set((it / 5f).roundToInt() * 5) },
+              )
             }
           }
         }
 
-        // 2. Visible Music Sections
-        item(key = "sections") {
-          MusicSettingsSection("Visible sections") {
-            Text(
-              text = "Choose which tabs appear on the Music page. Hiding a section keeps all files and playlists intact.",
-              style = MaterialTheme.typography.bodySmall,
-              color = frameColors.textSecondary,
-              modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 6.dp),
-            )
-            val sectionSpecs =
-              listOf(
-                Triple(MusicTab.SONGS, "Songs", "All tracks from your selected music folders"),
-                Triple(MusicTab.ALBUMS, "Albums", "Tracks grouped by album artwork and tags"),
-                Triple(MusicTab.ARTISTS, "Artists", "Browse your music collection by artist"),
-                Triple(MusicTab.PLAYLISTS, "Playlists", "Favorites and custom audio playlists"),
-                Triple(MusicTab.FOLDERS, "Folders", "Browse subfolders inside your music sources"),
-              )
-            sectionSpecs.forEachIndexed { index, (tab, title, subtitle) ->
-              if (index > 0) FrameDivider()
-              val isEnabled = tab.name in enabledMusicTabs
-              MusicSwitchRow(
-                title = title,
-                subtitle = subtitle,
-                checked = isEnabled,
-                onCheckedChange = { checked ->
-                  val updated =
-                    if (checked) {
-                      enabledMusicTabs + tab.name
-                    } else {
-                      enabledMusicTabs - tab.name
-                    }
-                  if (updated.isEmpty()) {
-                    scope.launch { snackbar.showSnackbar("Keep at least one Music section visible") }
-                  } else {
-                    audioPrefs.enabledMusicTabs.set(updated)
-                  }
+        item(key = "sectionsTitle") {
+          Column(Modifier.padding(top = 12.dp)) {
+            FramePanelTitle("Sections")
+            CareText("Drag a grip to change the order. A hidden section keeps everything in it.")
+          }
+        }
+        items(order, key = { it.name }, contentType = { "section" }) { tab ->
+          ReorderableItem(reorder, key = tab.name) { dragging ->
+            val index = order.indexOf(tab)
+            SectionRow(
+              tab = tab,
+              isVisible = tab.name in visible,
+              onVisibleChange = { show ->
+                val next = if (show) visible + tab.name else visible - tab.name
+                if (next.isEmpty()) say("Music needs at least one section") else audio.enabledMusicTabs.set(next)
+              },
+              modifier = Modifier.shadow(dragElevation(dragging), FrameRadius.CardShape),
+            ) { name ->
+              FrameDragHandle(
+                label = name,
+                feedback = feedback,
+                canMoveUp = index > 0,
+                canMoveDown = index < order.lastIndex,
+                onMove = { up ->
+                  order = order.moved(index, if (up) index - 1 else index + 1)
+                  saveOrder()
                 },
+                onDropped = ::saveOrder,
               )
             }
           }
         }
 
-        // 3. Playback Behavior
         item(key = "playback") {
-          MusicSettingsSection("Playback") {
-            MusicSwitchRow(
+          FramePanel(Modifier.padding(top = 12.dp), title = "Playback") {
+            FrameSwitchRow(
               title = "Gapless playback",
-              subtitle =
-                if (crossfadeSeconds > 0) {
-                  "Paused automatically while Crossfade is active"
-                } else {
-                  "Eliminate silence between consecutive tracks"
-                },
-              checked = gaplessPlayback && crossfadeSeconds == 0,
-              onCheckedChange = { enabled ->
-                audioPrefs.musicGaplessPlayback.set(enabled)
-                if (enabled && crossfadeSeconds > 0) {
-                  audioPrefs.musicCrossfadeSeconds.set(0)
-                }
+              subtitle = if (crossfade > 0) "Not used while songs fade into each other" else "Songs follow each other without a pause",
+              checked = gapless && crossfade == 0,
+              onCheckedChange = {
+                audio.musicGaplessPlayback.set(it)
+                if (it) audio.musicCrossfadeSeconds.set(0)
               },
             )
             FrameDivider()
-            Column(
-              modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-              verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-              ) {
-                Text("Crossfade", style = MaterialTheme.typography.bodyLarge, color = frameColors.textPrimary)
-                Text(
-                  text = if (crossfadeSeconds == 0) "Off" else "${crossfadeSeconds}s",
-                  style = MaterialTheme.typography.labelLarge,
-                  color = frameColors.accent,
-                  fontWeight = FontWeight.SemiBold,
-                )
-              }
-              Text(
-                text = "Smoothly blend track transitions (disables gapless while active)",
-                style = MaterialTheme.typography.bodySmall,
-                color = frameColors.textSecondary,
-              )
-              FrameSlider(
-                value = crossfadeSeconds.toFloat(),
-                onValueChange = { raw ->
-                  val secs = raw.roundToInt().coerceIn(0, 12)
-                  audioPrefs.musicCrossfadeSeconds.set(secs)
-                },
-                valueRange = 0f..12f,
-                steps = 11,
-              )
-            }
+            FrameSliderRow(
+              title = "Crossfade",
+              valueText = if (crossfade == 0) "Off" else "$crossfade s",
+              subtitle = "How long one song fades into the next",
+              value = crossfade.toFloat(),
+              valueRange = 0f..12f,
+              steps = 11,
+              onValueChange = { audio.musicCrossfadeSeconds.set(it.roundToInt().coerceIn(0, 12)) },
+            )
             FrameDivider()
-            MusicActionRow(
-              title = "Equalizer & audio output",
-              subtitle = if (equalizerEnabled) "Equalizer active · Configure bands & output" else "Configure audio engine, output and equalizer",
+            FrameActionRow(
+              title = "Equalizer and audio output",
+              subtitle = if (equalizer) "The equalizer is on" else "Sound, output and equalizer",
               onClick = { backStack.navigateTo(AudioPreferencesScreen) },
+              trailing = { Icon(Icons.RoundedFilled.ChevronRight, contentDescription = null, tint = FrameTheme.colors.textTertiary) },
+            )
+            FrameDivider()
+            FrameSwitchRow(
+              title = "Album colors in the player",
+              subtitle = "Colors the full player like the cover of the song",
+              checked = albumColors,
+              onCheckedChange = frame.musicDynamicAlbumColors::set,
             )
           }
         }
 
-        // 4. Now Playing Appearance
-        item(key = "appearance") {
-          MusicSettingsSection("Now Playing") {
-            MusicSwitchRow(
-              title = "Dynamic album colors",
-              subtitle = "Tint full music player background with dark colors from album art (off uses AMOLED black)",
-              checked = dynamicAlbumColors,
-              onCheckedChange = { framePrefs.musicDynamicAlbumColors.set(it) },
-            )
-          }
-        }
-
-        // 5. Metadata & Artwork
-        item(key = "metadata") {
-          MusicSettingsSection("Metadata & artwork") {
-            MusicSwitchRow(
-              title = "MusicBrainz metadata enrichment",
-              subtitle = "Fill missing album, year and track tags locally without altering audio files",
-              checked = metadataEnrichment,
-              onCheckedChange = { audioPrefs.musicMetadataEnrichment.set(it) },
+        item(key = "details") {
+          FramePanel(Modifier.padding(top = 12.dp), title = "Missing details") {
+            FrameSwitchRow(
+              title = "Complete song details",
+              subtitle = "Looks up a missing album, year or track number at MusicBrainz. Your files are never changed.",
+              checked = details,
+              onCheckedChange = audio.musicMetadataEnrichment::set,
             )
             FrameDivider()
-            MusicSwitchRow(
-              title = "Cover Art Archive artwork",
-              subtitle = "Fetch missing album art when embedded artwork is unavailable",
-              checked = coverArtEnabled,
-              onCheckedChange = { audioPrefs.musicCoverArtArchive.set(it) },
+            FrameSwitchRow(
+              title = "Find missing covers",
+              subtitle = "From the Cover Art Archive, for songs without a picture",
+              checked = artwork && details,
+              enabled = details,
+              onCheckedChange = audio.musicCoverArtArchive::set,
             )
             FrameDivider()
-            MusicActionRow(
-              title = "Clear music metadata & artwork cache",
-              subtitle = "Remove cached MusicBrainz lookups and downloaded covers",
+            FrameActionRow(
+              title = "Clear what was found",
+              subtitle = "Forgets the details and covers from online",
               onClick = {
                 scope.launch {
-                  withContext(Dispatchers.IO) {
-                    musicBrainz.clearCache()
-                    coverArtArchive.clearCache()
-                  }
+                  store.forgetOnlineDetails()
                   MediaPlayerWidget.clearArtworkCache()
                   MediaPlayerWidget.requestUpdate(context)
-                  snackbar.showSnackbar("Cleared music metadata and artwork cache")
+                  snackbar.say("Cleared the details found online")
                 }
               },
             )
           }
         }
 
-        // 6. Lyrics Providers
         item(key = "lyrics") {
-          MusicSettingsSection("Lyrics providers") {
-            MusicSwitchRow(
-              title = "Auto-fetch online lyrics",
-              subtitle = "Search enabled providers when local or embedded lyrics are missing",
-              checked = lyricsAutoFetch,
-              onCheckedChange = { audioPrefs.lyricsAutoFetchOnline.set(it) },
+          FramePanel(Modifier.padding(top = 12.dp), title = "Lyrics") {
+            FrameSwitchRow(
+              title = "Find lyrics online",
+              subtitle = "When a song has none of its own",
+              checked = lyricsOnline,
+              onCheckedChange = audio.lyricsAutoFetchOnline::set,
             )
             LyricsProvider.entries.forEach { provider ->
               FrameDivider()
-              val isEnabled = provider.name in enabledLyricsProviders
-              MusicSwitchRow(
+              FrameSwitchRow(
                 title = provider.label,
                 subtitle = provider.detail,
-                checked = isEnabled,
-                onCheckedChange = { checked ->
-                  val updated =
-                    if (checked) {
-                      enabledLyricsProviders + provider.name
-                    } else {
-                      enabledLyricsProviders - provider.name
-                    }
-                  audioPrefs.enabledLyricsProviders.set(updated)
-                },
+                checked = lyricsOnline && provider.name in lyricsProviders,
+                enabled = lyricsOnline,
+                onCheckedChange = { use -> audio.enabledLyricsProviders.set(if (use) lyricsProviders + provider.name else lyricsProviders - provider.name) },
               )
             }
           }
         }
 
-        // 7. Widgets & Notifications
-        item(key = "widgets") {
-          MusicSettingsSection("Widgets & notifications") {
-            MusicSwitchRow(
-              title = "Show artwork on music widgets",
-              subtitle = "Display album artwork on home-screen music widgets",
-              checked = widgetShowArtwork,
-              onCheckedChange = { enabled ->
-                audioPrefs.musicWidgetShowArtwork.set(enabled)
+        item(key = "outside") {
+          FramePanel(Modifier.padding(top = 12.dp), title = "Outside the app") {
+            FrameSwitchRow(
+              title = "Covers on music widgets",
+              checked = widgetArtwork,
+              onCheckedChange = {
+                audio.musicWidgetShowArtwork.set(it)
                 MediaPlayerWidget.clearArtworkCache()
                 MediaPlayerWidget.requestUpdate(context)
               },
             )
             FrameDivider()
-            MusicSwitchRow(
-              title = "Favorite button in media notification",
-              subtitle = "Include a quick heart action on playback notifications",
-              checked = notificationShowFavorite,
-              onCheckedChange = { audioPrefs.musicNotificationShowFavorite.set(it) },
+            FrameSwitchRow(
+              title = "Favorite button in the notification",
+              checked = favoriteInNotification,
+              onCheckedChange = audio.musicNotificationShowFavorite::set,
             )
           }
         }
 
-        // 8. Section Reset
-        item(key = "music_reset") {
-          MusicSettingsSection("Defaults") {
-            MusicActionRow(
-              title = "Reset Music settings",
-              subtitle = "Restore playback, lyrics, and appearance defaults (keeps folders & playlists)",
-              onClick = { showResetDialog = true },
-            )
+        item(key = "reset") {
+          FramePanel(Modifier.padding(top = 12.dp)) {
+            FrameActionRow("Reset music settings", { isResetting = true }, subtitle = "Keeps folders, playlists and favorites", icon = Icons.RoundedFilled.Refresh)
           }
         }
       }
     }
 
-    if (showResetDialog) {
+    sources.orEmpty().firstOrNull { it.uri == removing }?.let { source ->
       FrameDialog(
-        onDismissRequest = { showResetDialog = false },
-        title = "Reset Music settings?",
-        subtitle =
-          "Resets Music tabs, gapless, crossfade, dynamic album colors, lyrics providers, and widget preferences to defaults. Your selected music folders, audio files, favorites, and playlists are kept.",
-        confirmLabel = "Reset",
-        dismissLabel = "Cancel",
+        onDismissRequest = { removing = null },
+        title = "Remove “${source.name}”?",
+        subtitle = "Its songs no longer appear in Music. The files stay on your device, and adding the folder again brings everything back.",
+        confirmLabel = "Remove",
+        confirmDestructive = true,
         onConfirm = {
-          showResetDialog = false
-          audioPrefs.enabledMusicTabs.set(MusicTab.entries.map { it.name }.toSet())
-          audioPrefs.musicGaplessPlayback.set(true)
-          audioPrefs.musicCrossfadeSeconds.set(0)
-          audioPrefs.musicMetadataEnrichment.set(true)
-          audioPrefs.musicCoverArtArchive.set(true)
-          audioPrefs.lyricsAutoFetchOnline.set(true)
-          audioPrefs.enabledLyricsProviders.set(LyricsProvider.entries.map { it.name }.toSet())
-          audioPrefs.musicWidgetShowArtwork.set(true)
-          audioPrefs.musicNotificationShowFavorite.set(true)
-          framePrefs.musicDynamicAlbumColors.set(false)
+          removing = null
+          scope.launch { store.removeFolder(source.uri) }
+        },
+      )
+    }
+    if (isResetting) {
+      FrameDialog(
+        onDismissRequest = { isResetting = false },
+        title = "Reset music settings?",
+        subtitle = "Sections, playback, lyrics and online details go back to how they came. Your folders, songs, favorites and playlists stay as they are.",
+        confirmLabel = "Reset",
+        onConfirm = {
+          isResetting = false
+          audio.enabledMusicTabs.set(MusicTab.entries.mapTo(linkedSetOf()) { it.name })
+          audio.musicTabOrder.set(MusicTab.entries.map { it.name })
+          browser.minimumAudioDurationSeconds.set(0)
+          audio.musicGaplessPlayback.set(true)
+          audio.musicCrossfadeSeconds.set(0)
+          audio.musicMetadataEnrichment.set(true)
+          audio.musicCoverArtArchive.set(true)
+          audio.lyricsAutoFetchOnline.set(true)
+          audio.enabledLyricsProviders.set(LyricsProvider.entries.mapTo(linkedSetOf()) { it.name })
+          audio.musicWidgetShowArtwork.set(true)
+          audio.musicNotificationShowFavorite.set(true)
+          frame.musicDynamicAlbumColors.set(false)
           MediaPlayerWidget.requestUpdate(context)
-          scope.launch { snackbar.showSnackbar("Music settings restored to defaults") }
+          say("Music settings are back to how they came")
         },
       )
     }
@@ -554,81 +378,58 @@ object FrameMusicSettingsScreen : Screen {
 }
 
 @Composable
-private fun MusicSettingsSection(
-  title: String,
-  content: @Composable () -> Unit,
+private fun SourceRow(
+  source: MusicSource,
+  onChooseAgain: () -> Unit,
+  onRemove: () -> Unit,
 ) {
-  val frameColors = FrameTheme.colors
-  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+  val isReadable = source.access == FolderAccess.AVAILABLE
+  Column {
+    FrameActionRow(
+      title = source.name,
+      subtitle = joinFacts(songCount(source.songCount).takeIf { isReadable }, source.location),
+      icon = if (isReadable) Icons.RoundedFilled.FolderOpen else Icons.RoundedFilled.FolderOff,
+      onClick = if (isReadable) null else onChooseAgain,
+      trailing = { FrameIconButton(onRemove, Icons.RoundedFilled.Delete, "Remove ${source.name}", containerColor = Color.Transparent, tint = FrameTheme.colors.textSecondary) },
+    )
+    if (!isReadable) {
+      FrameStatusLabel(
+        if (source.access == FolderAccess.PERMISSION_LOST) "Access was withdrawn. Tap to choose it again." else "Storage not connected",
+        FrameTone.WARNING,
+        Modifier.padding(start = 51.dp, end = 16.dp, bottom = 12.dp),
+      )
+    }
+  }
+}
+
+@Composable
+private fun SectionRow(
+  tab: MusicTab,
+  isVisible: Boolean,
+  onVisibleChange: (Boolean) -> Unit,
+  modifier: Modifier,
+  handle: @Composable (String) -> Unit,
+) {
+  val colors = FrameTheme.colors
+  val name = stringResource(tab.titleRes)
+  Row(
+    modifier
+      .fillMaxWidth()
+      .clip(FrameRadius.CardShape)
+      .background(colors.surfacePanel)
+      .border(1.dp, colors.borderSubtle, FrameRadius.CardShape)
+      .heightIn(min = 56.dp)
+      .padding(start = 4.dp, end = 14.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    handle(name)
     Text(
-      text = title,
-      modifier = Modifier.padding(start = 4.dp),
-      style = MaterialTheme.typography.labelLarge,
-      fontWeight = FontWeight.SemiBold,
-      color = frameColors.textSecondary,
+      name,
+      style = MaterialTheme.typography.bodyLarge,
+      fontWeight = FontWeight.Medium,
+      color = if (isVisible) colors.textPrimary else colors.textSecondary,
+      modifier = Modifier.weight(1f).padding(end = 10.dp),
     )
-    Surface(
-      shape = FrameRadius.CardShape,
-      color = frameColors.surfacePanel,
-      border = BorderStroke(1.dp, frameColors.borderSubtle),
-    ) {
-      Column(modifier = Modifier.fillMaxWidth()) {
-        content()
-      }
-    }
-  }
-}
-
-@Composable
-private fun MusicSwitchRow(
-  title: String,
-  subtitle: String,
-  checked: Boolean,
-  onCheckedChange: (Boolean) -> Unit,
-) {
-  val frameColors = FrameTheme.colors
-  Row(
-    modifier =
-      Modifier
-        .fillMaxWidth()
-        .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
-        .padding(horizontal = 14.dp, vertical = 13.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
-  ) {
-    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-      Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = frameColors.textPrimary)
-      Text(subtitle, style = MaterialTheme.typography.bodySmall, color = frameColors.textSecondary)
-    }
-    FrameSwitch(checked = checked, onCheckedChange = null)
-  }
-}
-
-@Composable
-private fun MusicActionRow(
-  title: String,
-  subtitle: String,
-  onClick: () -> Unit,
-) {
-  val frameColors = FrameTheme.colors
-  Row(
-    modifier =
-      Modifier
-        .fillMaxWidth()
-        .clickable(onClick = onClick)
-        .padding(horizontal = 14.dp, vertical = 13.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
-  ) {
-    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-      Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = frameColors.textPrimary)
-      Text(subtitle, style = MaterialTheme.typography.bodySmall, color = frameColors.textSecondary)
-    }
-    Icon(
-      Icons.RoundedFilled.ChevronRight,
-      contentDescription = null,
-      tint = frameColors.textSecondary,
-      modifier = Modifier.size(18.dp),
-    )
+    FrameSwitch(isVisible, onVisibleChange, Modifier.semantics { contentDescription = "Show $name" })
   }
 }
