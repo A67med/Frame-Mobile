@@ -381,7 +381,7 @@ fun FrameMusicTab(
             searching -> MusicResultsList(results, searchText.trim(), now, resultsState, actions, listBottom, onClear = ::clearSearch)
             current == null -> Spacer(Modifier.fillMaxSize())
             current.library.isEmpty ->
-              EmptyMusic(scan.isScanning, sources, lost, listBottom, onChooseFolder = { addFolder.launch(null) }, onScan = store::rescan)
+              EmptyMusic(scan.isScanning || !scan.hasLooked, sources, lost, listBottom, onChooseFolder = { addFolder.launch(null) }, onScan = store::rescan)
             else -> {
               val isRefreshing = remember { mutableStateOf(false) }
               PullRefreshBox(

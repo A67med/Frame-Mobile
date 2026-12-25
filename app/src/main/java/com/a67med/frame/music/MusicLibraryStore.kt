@@ -55,6 +55,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.FileNotFoundException
 
@@ -66,6 +67,8 @@ data class MusicScanState(
   /** New and changed files. 0 while the folders are still being listed. */
   val total: Int = 0,
   val wasStopped: Boolean = false,
+  /** Whether the folders were looked through since Frame started. Until then, no songs only means not yet. */
+  val hasLooked: Boolean = false,
 ) {
   val progress: Float? get() = if (isScanning && total > 0) read.toFloat() / total else null
 }
@@ -130,6 +133,8 @@ class MusicLibraryStore(
       val (readable, others) = index.songs.partition { Uri.parse(it.sourceTreeUri) in granted }
       unreadable.value = others.mapTo(hashSetOf()) { it.sourceTreeUri }.associateWith { FolderAccess.PERMISSION_LOST }
       songs.value = readable
+      // The first time, and after an update from a version that kept no list, everything has to be read.
+      if (index.songs.isEmpty() && audioPreferences.musicSourceFolders.get().isNotEmpty()) rescan()
     }
 
   /** Null until the library was read, which starts when the first screen or search asks for it. */
@@ -230,14 +235,16 @@ class MusicLibraryStore(
         )
       take(result, isLast = true)
       lastScan = SystemClock.elapsedRealtime()
-      _scan.value = MusicScanState()
+      // The list for the screens is made after this. Without waiting they would say for a moment that there are no songs.
+      if (result.songs.isNotEmpty()) withTimeoutOrNull(LIST_WAIT_MS) { library.first { it?.isEmpty == false } }
+      _scan.value = MusicScanState(hasLooked = true)
       if (result.index.songs.isNotEmpty()) playlists.relinkAudioItems(SongFinder(result.index.songs)::newPathOf)
     } catch (cancelled: CancellationException) {
-      _scan.value = MusicScanState(wasStopped = isStopping)
+      _scan.value = MusicScanState(wasStopped = isStopping, hasLooked = isStopping)
       throw cancelled
     } catch (error: Exception) {
       Log.w(TAG, "Could not check the music folders", error)
-      _scan.value = MusicScanState()
+      _scan.value = MusicScanState(hasLooked = true)
     }
   }
 
@@ -412,6 +419,7 @@ class MusicLibraryStore(
     const val LOOKUP_RETRY_MS = 5 * 60_000L
     const val MAX_FAILURES = 3
     const val NEWS_AT_ONCE = 5
+    const val LIST_WAIT_MS = 3_000L
 
     /** Tag caches of versions before 1.2.0. */
     val OLD_CACHES = listOf("music_saf_tags_v1.bin", "music_album_tags.bin")

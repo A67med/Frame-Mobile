@@ -154,7 +154,9 @@ private fun TracksPage(
   val shown = shownSubtitles()
   val (added, embedded) = remember(tracks, preferred) { tracks.byLanguage(preferred).partition { it.external == true } }
   // What is on screen should be in sight when the panel opens. The groups then stay where they are.
-  val startsWithAdded = rememberSaveable { added.any { it.id in shown } }
+  // The player says a moment later which subtitle that is.
+  val current by PlaybackSession.propString["sid"].collectAsState()
+  val startsWithAdded = rememberSaveable(tracks.isEmpty() || current == null) { added.any { it.id in shown } }
   var trackToDelete by rememberSaveable { mutableStateOf<Int?>(null) }
 
   LazyColumn(

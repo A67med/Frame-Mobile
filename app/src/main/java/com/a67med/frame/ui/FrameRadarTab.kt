@@ -282,8 +282,11 @@ private fun RadarBar(
 ) {
   val colors = FrameTheme.colors
   val solidAfter = with(LocalDensity.current) { 150.dp.toPx() }
-  val solid by remember(gridState, solidAfter) { derivedStateOf { gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > solidAfter } }
-  val ground by animateColorAsState(if (solid || !hasHero) colors.surfaceSecondary else colors.surfaceSecondary.copy(alpha = 0f), frameMotion().fade(), label = "radarBar")
+  // Over artwork the bar turns solid once that is out of the way, and otherwise as soon as titles run below it.
+  val solid by remember(gridState, solidAfter, hasHero) {
+    derivedStateOf { gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > (if (hasHero) solidAfter else 0f) }
+  }
+  val ground by animateColorAsState(if (solid) colors.surfaceSecondary else colors.surfaceSecondary.copy(alpha = 0f), frameMotion().fade(), label = "radarBar")
   var choosing by remember { mutableStateOf(false) }
   val onArtwork = hasHero && !solid
   Row(
