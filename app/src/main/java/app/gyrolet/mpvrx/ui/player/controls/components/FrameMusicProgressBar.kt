@@ -6,6 +6,7 @@
 
 package app.gyrolet.mpvrx.ui.player.controls.components
 
+import `is`.xyz.mpv.Utils
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -15,6 +16,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,8 +46,13 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -54,10 +61,9 @@ import androidx.lifecycle.repeatOnLifecycle
 import app.gyrolet.mpvrx.ui.theme.AppMotion
 import app.gyrolet.mpvrx.ui.utils.rememberAppHaptics
 import com.a67med.frame.theme.FrameTheme
-import `is`.xyz.mpv.Utils
-import kotlinx.coroutines.isActive
 import kotlin.math.PI
 import kotlin.math.sin
+import kotlinx.coroutines.isActive
 
 /**
  * Custom Frame music progress bar:
@@ -153,26 +159,43 @@ fun FrameMusicProgressBar(
           .height(36.dp)
           .semantics {
             stateDescription = "${Utils.prettyTime(displayedSeconds.toInt())} of ${Utils.prettyTime(safeDuration.toInt())}"
+            progressBarRangeInfo = ProgressBarRangeInfo(displayedSeconds, 0f..safeDuration)
+            setProgress { seconds ->
+              currentOnSeekFinished(seconds.coerceIn(0f, currentSafeDuration))
+              true
+            }
           }
           .pointerInput(Unit) {
             awaitEachGesture {
+              // The page scrolls behind this bar. Only a tap or a pull to the side is meant for it.
               val down = awaitFirstDown(requireUnconsumed = false)
               val width = size.width.toFloat().coerceAtLeast(1f)
-              isInteracting = true
-              scrubFraction = (down.position.x / width).coerceIn(0f, 1f)
-              haptics.tick()
-              currentOnScrub(scrubFraction * currentSafeDuration)
 
-              var lastFraction = scrubFraction
-              horizontalDrag(down.id) { change ->
+              fun scrub(change: PointerInputChange) {
                 change.consume()
-                val next = (change.position.x / width).coerceIn(0f, 1f)
-                scrubFraction = next
-                lastFraction = next
-                currentOnScrub(next * currentSafeDuration)
+                scrubFraction = (change.position.x / width).coerceIn(0f, 1f)
+                currentOnScrub(scrubFraction * currentSafeDuration)
               }
-              isInteracting = false
-              currentOnSeekFinished(lastFraction * currentSafeDuration)
+
+              val pulled =
+                awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
+                  isInteracting = true
+                  haptics.tick()
+                  scrub(change)
+                }
+              if (pulled != null) {
+                horizontalDrag(pulled.id, ::scrub)
+                isInteracting = false
+                currentOnSeekFinished(scrubFraction * currentSafeDuration)
+              } else {
+                val up = currentEvent.changes.firstOrNull { it.id == down.id }
+                if (up != null && up.changedToUp()) {
+                  up.consume()
+                  scrubFraction = (up.position.x / width).coerceIn(0f, 1f)
+                  haptics.tick()
+                  currentOnSeekFinished(scrubFraction * currentSafeDuration)
+                }
+              }
             }
           },
       contentAlignment = Alignment.Center,

@@ -17,28 +17,21 @@ import android.util.LruCache
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,10 +60,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -79,7 +70,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -94,36 +84,38 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
@@ -154,13 +146,9 @@ import app.gyrolet.mpvrx.ui.player.PlayerSheetDestination
 import app.gyrolet.mpvrx.ui.player.PlayerViewModel
 import app.gyrolet.mpvrx.ui.player.RepeatMode
 import app.gyrolet.mpvrx.ui.player.Sheets
-import app.gyrolet.mpvrx.ui.player.controls.components.SweepingLyricText
-import app.gyrolet.mpvrx.ui.player.controls.components.hasRtlDirection
-import app.gyrolet.mpvrx.ui.player.controls.components.lyricCharacterPosition
-import app.gyrolet.mpvrx.ui.player.controls.components.lyricSweepX
-import app.gyrolet.mpvrx.ui.player.controls.components.lyricWordEndTime
-import app.gyrolet.mpvrx.ui.player.controls.components.lyricWordSpans
-import app.gyrolet.mpvrx.ui.player.controls.components.rememberSmoothedPositionMs
+import app.gyrolet.mpvrx.ui.player.controls.components.LyricStrip
+import app.gyrolet.mpvrx.ui.player.controls.components.LyricsSourceLine
+import app.gyrolet.mpvrx.ui.player.controls.components.LyricsView
 import app.gyrolet.mpvrx.ui.player.declaredMediaKind
 import app.gyrolet.mpvrx.ui.player.inAppMusicSheetDrag
 import app.gyrolet.mpvrx.ui.player.playerSheetAnchor
@@ -197,7 +185,9 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -405,45 +395,6 @@ internal fun rememberAudioAlbumArt(
 ): Bitmap? = rememberAudioPresentationMetadata(pathOrUri, artworkUri)?.artwork
 
 @Composable
-private fun Modifier.audioPlaybackGestures(
-  viewModel: PlayerViewModel,
-  onTap: () -> Unit,
-  onHold: () -> Unit,
-  enablePlaybackDoubleTap: Boolean = true,
-): Modifier {
-  val tap by rememberUpdatedState(onTap)
-  val hold by rememberUpdatedState(onHold)
-  return this
-    .semantics {
-      onClick {
-        tap()
-        true
-      }
-      onLongClick {
-        hold()
-        true
-      }
-    }.pointerInput(viewModel, enablePlaybackDoubleTap) {
-      detectTapGestures(
-        onTap = { tap() },
-        onLongPress = { hold() },
-        onDoubleTap =
-          if (enablePlaybackDoubleTap) {
-            { position: Offset ->
-              when {
-                position.x < size.width / 3f -> viewModel.handleLeftTap()
-                position.x > size.width * 2f / 3f -> viewModel.handleRightTap()
-                else -> viewModel.handleCenterTap()
-              }
-            }
-          } else {
-            null
-          },
-      )
-    }
-}
-
-@Composable
 private fun CoverArtCardImage(
   bitmap: Bitmap?,
   artworkUrl: String? = null,
@@ -494,15 +445,16 @@ private fun CoverArtCardImage(
         modifier = Modifier.fillMaxSize(),
       )
     } else if (animatedDrawable == null) {
+      // The same quiet stand-in as on the pages of the music library.
       Box(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().background(FrameTheme.colors.surfaceElevated),
         contentAlignment = Alignment.Center,
       ) {
         Icon(
           imageVector = Icons.RoundedFilled.Audiotrack,
           contentDescription = null,
-          tint = MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.size(64.dp),
+          tint = FrameTheme.colors.textTertiary,
+          modifier = Modifier.fillMaxSize(0.3f),
         )
       }
     }
@@ -764,6 +716,7 @@ fun AudioPlayerControls(
   val reducedMotion = motion.reduced
   val queueHeaderPx = with(LocalDensity.current) { MusicQueueHeaderHeight.roundToPx() }
   val openPortraitQueue: () -> Unit = {
+    showInPlaceLyrics = false
     coroutineScope.launch { portraitQueue.showCurrent(PORTRAIT_ITEMS_BEFORE_QUEUE, queueHeaderPx, animate = !reducedMotion) }
   }
   val closePortraitQueue: () -> Unit = {
@@ -809,13 +762,28 @@ fun AudioPlayerControls(
     }
   }
 
-  LaunchedEffect(showInPlaceLyrics, isPlaying, useDualPane, lastUserInteractionTime) {
-    if (showInPlaceLyrics && !useDualPane && isPlaying) {
-      kotlinx.coroutines.delay(5000L)
+  // Lyrics that are left alone fill the screen. Without any, or while a sheet is open, the controls stay.
+  val hasLyrics by remember(viewModel) {
+    viewModel.lyricsUiState.map { it.lyrics?.isValid() == true }.distinctUntilChanged()
+  }.collectAsState(false)
+  var isTouched by remember { mutableStateOf(false) }
+  val lyricsMayFill =
+    showInPlaceLyrics && isPortrait && !useDualPane && isPlaying && hasLyrics && !isSheetOpen &&
+      (!isTouched || isLyricsFullscreen)
+  val fillsAfterMs =
+    LocalAccessibilityManager.current
+      ?.calculateRecommendedTimeoutMillis(LYRICS_FILL_AFTER_MS, containsIcons = true, containsControls = true)
+      ?: LYRICS_FILL_AFTER_MS
+  LaunchedEffect(lyricsMayFill, fillsAfterMs, lastUserInteractionTime) {
+    isLyricsFullscreen = false
+    if (lyricsMayFill) {
+      delay(fillsAfterMs)
       isLyricsFullscreen = true
-    } else {
-      isLyricsFullscreen = false
     }
+  }
+  // The lyrics take the place of the cover, so the page has to be back at the player for them.
+  LaunchedEffect(showInPlaceLyrics) {
+    if (showInPlaceLyrics && !isPortraitAtPlayerTop) closePortraitQueue()
   }
 
   val framePrefs = koinInject<com.a67med.frame.core.FramePreferences>()
@@ -867,13 +835,6 @@ fun AudioPlayerControls(
     label = "album_bg_bottom_color",
   )
   val ambientModeEnabled = dynamicAlbumColorsEnabled
-  // In-place lyrics run flush against the screen edges, so the root padding moves onto
-  // the header and the footer instead of boxing the lyrics in.
-  val flushInPlaceLyrics = showInPlaceLyrics && isPortrait && !useDualPane
-  val controlsSidePadding = if (flushInPlaceLyrics) 16.dp else 0.dp
-  // The header keeps the side and top padding the root gives up while the lyrics are flush.
-  val headerContentPadding =
-    if (flushInPlaceLyrics) Modifier.padding(start = 16.dp, top = 6.dp, end = 16.dp) else Modifier
   // Visibility-independent insets keep the layout still while bars re-dispatch on resume.
   val stableInsets = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
   val surface = colorScheme.surface
@@ -984,23 +945,23 @@ fun AudioPlayerControls(
             },
           ).fillMaxSize()
           .windowInsetsPadding(
-            if (!isPortrait && !useDualPane) {
-              WindowInsets(0, 0, 0, 0)
-            } else {
-              stableInsets
+            when {
+              useDualPane -> stableInsets
+              // The queue passes behind the navigation bar, so the page itself keeps clear of it.
+              isPortrait -> stableInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+              else -> WindowInsets(0, 0, 0, 0)
             },
           ).padding(
             horizontal =
-              if ((!isPortrait && !useDualPane) || flushInPlaceLyrics) {
-                0.dp
-              } else if (useDualPane) {
-                if (dualPaneLandscape) 24.dp else 16.dp
-              } else {
-                16.dp
+              when {
+                // On phones the page reaches the edges and its items bring their own margins.
+                !useDualPane -> 0.dp
+                dualPaneLandscape -> 24.dp
+                else -> 16.dp
               },
           ).padding(
-            top = if ((!isPortrait && !useDualPane) || flushInPlaceLyrics) 0.dp else 6.dp,
-            bottom = if (isPortrait || useDualPane) 12.dp else 0.dp,
+            top = if (isPortrait || useDualPane) 6.dp else 0.dp,
+            bottom = if (useDualPane) 12.dp else 0.dp,
           ),
     ) {
       val availableHeight =
@@ -1168,206 +1129,187 @@ fun AudioPlayerControls(
       }
 
       @OptIn(ExperimentalFoundationApi::class)
-      val centerArtworkView = @Composable { artworkModifier: Modifier ->
+      val coverView = @Composable { artworkModifier: Modifier ->
         BoxWithConstraints(
-          modifier =
-            artworkModifier
-              .clipToBounds()
-              .then(
-                if (showInPlaceLyrics) {
-                  Modifier
-                } else {
-                  Modifier.audioPlaybackGestures(
-                    viewModel,
-                    onTap = resetInactivityTimer,
-                    onHold = {},
-                    enablePlaybackDoubleTap = false,
-                  )
-                },
-              ),
+          modifier = artworkModifier.clipToBounds(),
           contentAlignment = Alignment.Center,
         ) {
           val containerWidthPx = constraints.maxWidth.toFloat()
           val currentOffset = animatableOffsetX.value
 
-          if (showInPlaceLyrics && !useDualPane) {
-            app.gyrolet.mpvrx.ui.player.controls.components.LyricsView(
-              viewModel = viewModel,
-              modifier = Modifier.fillMaxSize(),
-              isLyricsFullscreen = isLyricsFullscreen,
-              onTap = resetInactivityTimer,
-            )
-          } else {
-            val coverShape =
-              if (isPortrait || useDualPane) {
-                RoundedCornerShape(16.dp)
-              } else {
-                RoundedCornerShape(14.dp)
-              }
-            val coverSize =
-              if (isPortrait || useDualPane) {
-                Modifier.aspectRatio(1f, matchHeightConstraintsFirst = dualPaneLandscape)
-              } else {
-                Modifier.fillMaxSize()
-              }
-            val density = LocalDensity.current
-            val gap = with(density) { 24.dp.toPx() }
-            val stride = containerWidthPx + gap
-            val swipeAnimationSpec: androidx.compose.animation.core.AnimationSpec<Float> =
-              if (AppMotion.playerReducedMotion()) {
-                tween(durationMillis = 0)
-              } else {
-                spring(
-                  stiffness = Spring.StiffnessMediumLow,
-                  dampingRatio = 0.85f,
-                )
-              }
+          val coverShape =
+            if (isPortrait || useDualPane) {
+              RoundedCornerShape(16.dp)
+            } else {
+              RoundedCornerShape(14.dp)
+            }
+          val coverSize =
+            if (isPortrait || useDualPane) {
+              Modifier.aspectRatio(1f, matchHeightConstraintsFirst = dualPaneLandscape)
+            } else {
+              Modifier.fillMaxSize()
+            }
+          val density = LocalDensity.current
+          val gap = with(density) { 24.dp.toPx() }
+          val stride = containerWidthPx + gap
+          val swipeAnimationSpec: androidx.compose.animation.core.AnimationSpec<Float> =
+            if (AppMotion.playerReducedMotion()) {
+              tween(durationMillis = 0)
+            } else {
+              spring(
+                stiffness = Spring.StiffnessMediumLow,
+                dampingRatio = 0.85f,
+              )
+            }
 
-            Box(
-              modifier =
-                Modifier
-                  .fillMaxHeight()
-                  .fillMaxWidth(
-                    if (useDualPane) {
-                      (if (dualPanePortrait) 0.92f else 0.88f)
-                    } else if (isPortrait) {
-                      0.88f
-                    } else {
-                      1f
-                    },
-                  ).pointerInput(
-                    viewModel,
-                    stride,
-                    isPortrait,
-                    containerWidthPx,
-                  ) {
-                    if (containerWidthPx <= 0f) return@pointerInput
-                    detectHorizontalDragGestures(
-                      onDragStart = {
-                        coroutineScope.launch { animatableOffsetX.stop() }
-                      },
-                      onDragEnd = {
-                        val threshold = containerWidthPx * 0.25f
-                        val dragVal = animatableOffsetX.value
-                        val direction =
-                          when {
-                            dragVal < -threshold && latestNextItem != null -> 1
-                            dragVal > threshold && latestPrevItem != null -> -1
-                            else -> 0
-                          }
-                        if (direction == 0) {
-                          coroutineScope.launch {
-                            animatableOffsetX.animateTo(targetValue = 0f, animationSpec = swipeAnimationSpec)
-                          }
-                        } else {
-                          haptic.pickup()
-                          val token = swipeHandoff.begin(latestAlbumArt)
-                          activeCoverOverride = if (direction > 0) swipeNextCoverBitmap else swipePrevCoverBitmap
-                          coroutineScope.launch {
-                            try {
-                              animatableOffsetX.snapTo(dragVal + direction * stride)
-                              if (direction > 0) {
-                                if (viewModel.hasPlaylistSupport()) {
-                                  viewModel.playNext()
-                                } else {
-                                  runCatching { PlaybackSession.command("playlist-next") }
-                                }
-                              } else {
-                                if (viewModel.hasPlaylistSupport()) {
-                                  viewModel.playPrevious()
-                                } else {
-                                  runCatching { PlaybackSession.command("playlist-prev") }
-                                }
-                              }
-                              animatableOffsetX.animateTo(targetValue = 0f, animationSpec = swipeAnimationSpec)
-                            } finally {
-                              if (swipeHandoff.end(token)) activeCoverOverride = null
-                            }
-                          }
-                        }
-                      },
-                      onDragCancel = {
-                        coroutineScope.launch {
-                          animatableOffsetX.animateTo(0f, swipeAnimationSpec)
-                        }
-                      },
-                      onHorizontalDrag = { change, dragAmount ->
-                        change.consume()
-                        coroutineScope.launch {
-                          // Without a song on that side the cover gives way, but only a little.
-                          val hasTarget = if (animatableOffsetX.value + dragAmount < 0f) latestNextItem != null else latestPrevItem != null
-                          animatableOffsetX.snapTo(animatableOffsetX.value + if (hasTarget) dragAmount else dragAmount * 0.25f)
-                        }
-                      },
-                    )
+          Box(
+            modifier =
+              Modifier
+                .fillMaxHeight()
+                .fillMaxWidth(
+                  if (useDualPane) {
+                    (if (dualPanePortrait) 0.92f else 0.88f)
+                  } else if (isPortrait) {
+                    0.88f
+                  } else {
+                    1f
                   },
-              contentAlignment = Alignment.Center,
-            ) {
-              // 1. Previous Cover Art Card (Visible when dragging right -> currentOffset > 0)
-              if (currentOffset > 0f) {
-                Surface(
-                  modifier =
-                    Modifier
-                      .then(coverSize)
-                      .offset { IntOffset((-stride + currentOffset).roundToInt(), 0) }
-                      .clip(coverShape),
-                  shape = coverShape,
-                  color = Color.Transparent,
+                ).pointerInput(
+                  viewModel,
+                  stride,
+                  isPortrait,
+                  containerWidthPx,
                 ) {
-                  CoverArtCardImage(
-                    bitmap = prevCoverBitmap,
-                    artworkUrl =
-                      prevItem?.artworkUri?.takeIf {
-                        it.isNotBlank() && !isLocalArtworkSource(prevItem.originalUri)
-                      },
-                    contentScale = ContentScale.Crop,
+                  if (containerWidthPx <= 0f) return@pointerInput
+                  detectHorizontalDragGestures(
+                    onDragStart = {
+                      coroutineScope.launch { animatableOffsetX.stop() }
+                    },
+                    onDragEnd = {
+                      val threshold = containerWidthPx * 0.25f
+                      val dragVal = animatableOffsetX.value
+                      val direction =
+                        when {
+                          dragVal < -threshold && latestNextItem != null -> 1
+                          dragVal > threshold && latestPrevItem != null -> -1
+                          else -> 0
+                        }
+                      if (direction == 0) {
+                        coroutineScope.launch {
+                          animatableOffsetX.animateTo(targetValue = 0f, animationSpec = swipeAnimationSpec)
+                        }
+                      } else {
+                        haptic.pickup()
+                        val token = swipeHandoff.begin(latestAlbumArt)
+                        activeCoverOverride = if (direction > 0) swipeNextCoverBitmap else swipePrevCoverBitmap
+                        coroutineScope.launch {
+                          try {
+                            animatableOffsetX.snapTo(dragVal + direction * stride)
+                            if (direction > 0) {
+                              if (viewModel.hasPlaylistSupport()) {
+                                viewModel.playNext()
+                              } else {
+                                runCatching { PlaybackSession.command("playlist-next") }
+                              }
+                            } else {
+                              if (viewModel.hasPlaylistSupport()) {
+                                viewModel.playPrevious()
+                              } else {
+                                runCatching { PlaybackSession.command("playlist-prev") }
+                              }
+                            }
+                            animatableOffsetX.animateTo(targetValue = 0f, animationSpec = swipeAnimationSpec)
+                          } finally {
+                            if (swipeHandoff.end(token)) activeCoverOverride = null
+                          }
+                        }
+                      }
+                    },
+                    onDragCancel = {
+                      coroutineScope.launch {
+                        animatableOffsetX.animateTo(0f, swipeAnimationSpec)
+                      }
+                    },
+                    onHorizontalDrag = { change, dragAmount ->
+                      change.consume()
+                      coroutineScope.launch {
+                        // Without a song on that side the cover gives way, but only a little.
+                        val hasTarget = if (animatableOffsetX.value + dragAmount < 0f) latestNextItem != null else latestPrevItem != null
+                        animatableOffsetX.snapTo(animatableOffsetX.value + if (hasTarget) dragAmount else dragAmount * 0.25f)
+                      }
+                    },
                   )
-                }
-              }
-
-              // 2. Next Cover Art Card (Visible when dragging left -> currentOffset < 0)
-              if (currentOffset < 0f) {
-                Surface(
-                  modifier =
-                    Modifier
-                      .then(coverSize)
-                      .offset { IntOffset((stride + currentOffset).roundToInt(), 0) }
-                      .clip(coverShape),
-                  shape = coverShape,
-                  color = Color.Transparent,
-                ) {
-                  CoverArtCardImage(
-                    bitmap = nextCoverBitmap,
-                    artworkUrl =
-                      nextItem?.artworkUri?.takeIf {
-                        it.isNotBlank() && !isLocalArtworkSource(nextItem.originalUri)
-                      },
-                    contentScale = ContentScale.Crop,
-                  )
-                }
-              }
-
-              // 3. Current Cover Art Card
+                },
+            contentAlignment = Alignment.Center,
+          ) {
+            // 1. Previous Cover Art Card (Visible when dragging right -> currentOffset > 0)
+            if (currentOffset > 0f) {
               Surface(
                 modifier =
                   Modifier
                     .then(coverSize)
-                    .offset { IntOffset(currentOffset.roundToInt(), 0) }
+                    .offset { IntOffset((-stride + currentOffset).roundToInt(), 0) }
                     .clip(coverShape),
                 shape = coverShape,
                 color = Color.Transparent,
               ) {
                 CoverArtCardImage(
-                  bitmap = activeCoverOverride ?: albumArtBitmap,
-                  artworkUrl = currentArtworkUri?.takeUnless { isLocalArtworkSource(currentMediaSource) },
+                  bitmap = prevCoverBitmap,
+                  artworkUrl =
+                    prevItem?.artworkUri?.takeIf {
+                      it.isNotBlank() && !isLocalArtworkSource(prevItem.originalUri)
+                    },
                   contentScale = ContentScale.Crop,
-                  motionArtwork = currentAudioPresentation?.motionArtwork?.takeIf { activeCoverOverride == null },
-                  isPlaying = isPlaying,
                 )
               }
             }
+
+            // 2. Next Cover Art Card (Visible when dragging left -> currentOffset < 0)
+            if (currentOffset < 0f) {
+              Surface(
+                modifier =
+                  Modifier
+                    .then(coverSize)
+                    .offset { IntOffset((stride + currentOffset).roundToInt(), 0) }
+                    .clip(coverShape),
+                shape = coverShape,
+                color = Color.Transparent,
+              ) {
+                CoverArtCardImage(
+                  bitmap = nextCoverBitmap,
+                  artworkUrl =
+                    nextItem?.artworkUri?.takeIf {
+                      it.isNotBlank() && !isLocalArtworkSource(nextItem.originalUri)
+                    },
+                  contentScale = ContentScale.Crop,
+                )
+              }
+            }
+
+            // 3. Current Cover Art Card
+            Surface(
+              modifier =
+                Modifier
+                  .then(coverSize)
+                  .offset { IntOffset(currentOffset.roundToInt(), 0) }
+                  .clip(coverShape),
+              shape = coverShape,
+              color = Color.Transparent,
+            ) {
+              CoverArtCardImage(
+                bitmap = activeCoverOverride ?: albumArtBitmap,
+                artworkUrl = currentArtworkUri?.takeUnless { isLocalArtworkSource(currentMediaSource) },
+                contentScale = ContentScale.Crop,
+                motionArtwork = currentAudioPresentation?.motionArtwork?.takeIf { activeCoverOverride == null },
+                isPlaying = isPlaying,
+              )
+            }
           }
         }
+      }
+
+      val lyricsPage = @Composable { pageModifier: Modifier ->
+        LyricsView(viewModel, pageModifier, isLyricsFullscreen, onTap = resetInactivityTimer)
       }
 
       @OptIn(ExperimentalFoundationApi::class)
@@ -1490,7 +1432,7 @@ fun AudioPlayerControls(
                 Box(contentAlignment = Alignment.Center) {
                   Icon(
                     imageVector = Icons.RoundedFilled.Close,
-                    contentDescription = "Clear A-B Loop",
+                    contentDescription = "Clear A-B loop",
                     tint = frameColors.textSecondary,
                     modifier = Modifier.size(14.dp),
                   )
@@ -1501,53 +1443,25 @@ fun AudioPlayerControls(
         }
       }
 
-      val lyricsSourceLineView = @Composable {
-        val lyricsState by viewModel.lyricsUiState.collectAsState()
-        app.gyrolet.mpvrx.ui.player.controls.components.LyricsSourceLine(
-          preferredProvider = lyricsState.preferredProvider,
-          onlineProvider = lyricsState.onlineProvider,
-          isLoading = lyricsState.isLoading,
-          onOpenSheet = {
-            onOpenSheet(Sheets.LyricsProvider)
-            resetInactivityTimer()
-          },
-        )
-      }
-
-      val currentLyricStripView = @Composable {
-        val lyricsState by viewModel.lyricsUiState.collectAsState()
-        val activeLyrics = lyricsState.lyrics
-        val syncedLines = activeLyrics?.synced
-        val activeIndex = lyricsState.activeLineIndex
-        val precisePosition by viewModel.precisePosition.collectAsStateWithLifecycle()
-        val paused by PlaybackSession.propBoolean["pause"].collectAsState()
-        val playbackSpeed by PlaybackSession.propFloat["speed"].collectAsState()
-
-        val currentPosMs =
-          remember(precisePosition, lyricsState.syncOffsetMs) {
-            (precisePosition * 1000).toLong() + lyricsState.syncOffsetMs
-          }
-        val smoothPositionMs = rememberSmoothedPositionMs(currentPosMs, paused == false, playbackSpeed ?: 1f)
-
-        val currentLine = syncedLines?.getOrNull(activeIndex)
-        val hasSyncedLyrics = !syncedLines.isNullOrEmpty()
-        val isInstrumentalGap =
-          hasSyncedLyrics &&
-            (
-              currentLine == null ||
-                currentLine.line.isBlank() ||
-                currentLine.line.trim().equals("[instrumental]", ignoreCase = true) ||
-                currentLine.line.trim().equals("instrumental", ignoreCase = true)
+      // The words being sung or, once the lyrics themselves are in view, who wrote them down.
+      val lyricLine = @Composable {
+        AnimatedContent(
+          targetState = if (useDualPane) tabletDualPaneTab == 1 else showInPlaceLyrics,
+          transitionSpec = { motion.swap() },
+          label = "lyricLine",
+        ) { lyricsInView ->
+          if (lyricsInView) {
+            LyricsSourceLine(
+              viewModel,
+              onClick = {
+                onOpenSheet(Sheets.LyricsProvider)
+                resetInactivityTimer()
+              },
             )
-
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.Start,
-          modifier =
-            Modifier
-              .fillMaxWidth()
-              .clip(RoundedCornerShape(8.dp))
-              .clickable {
+          } else {
+            LyricStrip(
+              viewModel,
+              onClick = {
                 if (useDualPane) {
                   tabletDualPaneTab = 1
                 } else {
@@ -1555,270 +1469,9 @@ fun AudioPlayerControls(
                   showInPlaceQueue = false
                 }
                 resetInactivityTimer()
-              }.padding(horizontal = 4.dp, vertical = 4.dp),
-        ) {
-          Box(
-            modifier = Modifier.weight(1f, fill = false),
-            contentAlignment = Alignment.CenterStart,
-          ) {
-            if (lyricsState.isLoading) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Start,
-              ) {
-                CircularProgressIndicator(
-                  modifier = Modifier.size(14.dp),
-                  strokeWidth = 2.dp,
-                  color = MaterialTheme.colorScheme.primary,
-                )
-                Spacer(Modifier.width(8.dp))
-                val loadingLine =
-                  app.gyrolet.mpvrx.ui.player.controls.components.rememberPlaceholderLine(
-                    app.gyrolet.mpvrx.ui.player.controls.components.LyricsPlaceholders.LOADING,
-                    app.gyrolet.mpvrx.ui.player.controls.components.PLACEHOLDER_ROTATE_MS,
-                  )
-                Text(
-                  text = loadingLine,
-                  style =
-                    MaterialTheme.typography.bodyMedium.copy(
-                      fontSize = 14.sp,
-                      fontWeight = FontWeight.Medium,
-                      fontFamily = fontFamilyForText(loadingLine),
-                    ),
-                  color = FrameTheme.colors.textSecondary,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                  textAlign = TextAlign.Start,
-                )
-              }
-            } else if (hasSyncedLyrics) {
-              if (isInstrumentalGap) {
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.Start,
-                ) {
-                  Icon(
-                    imageVector = Icons.RoundedFilled.Audiotrack,
-                    contentDescription = null,
-                    tint = FrameTheme.colors.textSecondary,
-                    modifier = Modifier.size(15.dp),
-                  )
-                  Spacer(Modifier.width(6.dp))
-                  // Before the first line it is the intro, which deserves more than a label.
-                  val gapLabel =
-                    if (activeIndex <= 0) {
-                      app.gyrolet.mpvrx.ui.player.controls.components.rememberPlaceholderLine(
-                        app.gyrolet.mpvrx.ui.player.controls.components.LyricsPlaceholders.INTRO,
-                      )
-                    } else {
-                      stringResource(R.string.instrumental)
-                    }
-                  Text(
-                    text = gapLabel,
-                    style =
-                      MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        fontFamily = fontFamilyForText(gapLabel),
-                      ),
-                    color = FrameTheme.colors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Start,
-                  )
-                }
-              } else {
-                val displayText = currentLine?.line?.trim() ?: ""
-
-                AnimatedContent(
-                  targetState = Triple(currentLine, syncedLines.getOrNull(activeIndex + 1)?.time, displayText),
-                  transitionSpec = {
-                    (
-                      fadeIn(animationSpec = tween(300, easing = FastOutSlowInEasing)) +
-                        slideInVertically(animationSpec = tween(300, easing = FastOutSlowInEasing)) { height ->
-                          (
-                            height *
-                              0.4f
-                          ).toInt()
-                        }
-                    ).togetherWith(
-                      fadeOut(animationSpec = tween(280, easing = FastOutSlowInEasing)) +
-                        slideOutVertically(animationSpec = tween(280, easing = FastOutSlowInEasing)) { height ->
-                          -(
-                            height *
-                              0.4f
-                          ).toInt()
-                        },
-                    ).using(
-                      SizeTransform(clip = false),
-                    )
-                  },
-                  label = "currentLyricTransition",
-                  contentAlignment = Alignment.CenterStart,
-                  modifier = Modifier.fillMaxWidth(),
-                ) { (line, nextLineTime, text) ->
-                  val words = if (line != null && text == line.line.trim()) line.words else null
-                  val scrollState = rememberScrollState()
-                  val lyricLayout = remember(line, text) { mutableStateOf<TextLayoutResult?>(null) }
-                  val isRtl = text.hasRtlDirection()
-                  val lineStartMs = line?.time?.toLong() ?: 0L
-                  val lineEndMs = nextLineTime?.toLong()?.takeIf { it > lineStartMs } ?: (lineStartMs + 8_000L)
-                  val sweepEndMs =
-                    if (!words.isNullOrEmpty()) {
-                      lyricWordEndTime(
-                        words,
-                        words.lastIndex,
-                        line?.endTime?.toLong(),
-                        nextLineTime?.toLong()?.coerceAtMost(lineStartMs + 8_000L),
-                      )
-                    } else {
-                      lineEndMs
-                    }
-                  val spans =
-                    remember(text, words, sweepEndMs) {
-                      lyricWordSpans(text, words.orEmpty(), sweepEndMs)
-                    }
-
-                  LaunchedEffect(line, nextLineTime, text, scrollState, spans, isRtl) {
-                    snapshotFlow {
-                      val maxScroll = scrollState.maxValue
-                      val viewportWidth = scrollState.viewportSize
-                      if (maxScroll <= 0 || maxScroll == Int.MAX_VALUE || viewportWidth <= 0) {
-                        0
-                      } else {
-                        val positionMs = smoothPositionMs.value
-                        val highlightPosition =
-                          if (!words.isNullOrEmpty()) {
-                            val layout = lyricLayout.value
-                            if (layout == null || spans.isEmpty()) {
-                              0f
-                            } else {
-                              val head = lyricCharacterPosition(text.length, spans, positionMs)
-                              val x = lyricSweepX(layout, head, isRtl)
-                              if (isRtl) layout.size.width - x else x
-                            }
-                          } else {
-                            val progress =
-                              ((positionMs - lineStartMs).toFloat() / (lineEndMs - lineStartMs))
-                                .coerceIn(0f, 1f)
-                            (maxScroll.toFloat() + viewportWidth) * progress
-                          }
-                        (highlightPosition - viewportWidth * 0.65f).roundToInt().coerceIn(0, maxScroll)
-                      }
-                    }.collect { offset ->
-                      scrollState.scrollTo(offset)
-                    }
-                  }
-
-                  if (!words.isNullOrEmpty()) {
-                    val activeColor = MaterialTheme.colorScheme.onSurface
-                    val inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
-                    CompositionLocalProvider(
-                      LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                    ) {
-                      SweepingLyricText(
-                        text = text,
-                        words = words,
-                        endTimeMs = sweepEndMs,
-                        positionMs = smoothPositionMs,
-                        activeColor = activeColor,
-                        inactiveColor = inactiveColor,
-                        fontSize = 15.sp,
-                        textAlign = TextAlign.Start,
-                        modifier =
-                          Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(scrollState, enabled = false),
-                        maxLines = 1,
-                        softWrap = false,
-                        onTextLayout = { lyricLayout.value = it },
-                      )
-                    }
-                  } else {
-                    Text(
-                      text = text,
-                      modifier = Modifier.fillMaxWidth().horizontalScroll(scrollState, enabled = false),
-                      style =
-                        MaterialTheme.typography.bodyMedium.copy(
-                          fontSize = 15.sp,
-                          fontWeight = FontWeight.SemiBold,
-                          fontFamily = fontFamilyForText(text),
-                        ),
-                      color = FrameTheme.colors.textPrimary,
-                      maxLines = 1,
-                      softWrap = false,
-                      overflow = TextOverflow.Clip,
-                      textAlign = TextAlign.Start,
-                    )
-                  }
-                }
-              }
-            } else if (!activeLyrics?.plain.isNullOrEmpty()) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Start,
-              ) {
-                Icon(
-                  imageVector = Icons.RoundedFilled.Audiotrack,
-                  contentDescription = null,
-                  tint = FrameTheme.colors.textSecondary,
-                  modifier = Modifier.size(15.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                  text = stringResource(R.string.player_lyrics_title),
-                  style =
-                    MaterialTheme.typography.bodyMedium.copy(
-                      fontSize = 14.sp,
-                      fontWeight = FontWeight.Medium,
-                      fontFamily = fontFamilyForText(stringResource(R.string.player_lyrics_title)),
-                    ),
-                  color = FrameTheme.colors.textSecondary,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                  textAlign = TextAlign.Start,
-                )
-              }
-            } else {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Start,
-              ) {
-                Icon(
-                  imageVector = Icons.RoundedFilled.Lyrics,
-                  contentDescription = null,
-                  tint = FrameTheme.colors.textSecondary.copy(alpha = 0.7f),
-                  modifier = Modifier.size(15.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                val emptyLine =
-                  app.gyrolet.mpvrx.ui.player.controls.components.rememberPlaceholderLine(
-                    app.gyrolet.mpvrx.ui.player.controls.components.LyricsPlaceholders.EMPTY,
-                  )
-                Text(
-                  text = emptyLine,
-                  style =
-                    MaterialTheme.typography.bodyMedium.copy(
-                      fontSize = 14.sp,
-                      fontWeight = FontWeight.Normal,
-                      fontFamily = fontFamilyForText(emptyLine),
-                    ),
-                  color = FrameTheme.colors.textSecondary.copy(alpha = 0.75f),
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                  textAlign = TextAlign.Start,
-                )
-              }
-            }
+              },
+            )
           }
-
-          Spacer(Modifier.width(6.dp))
-          Icon(
-            imageVector = Icons.RoundedFilled.ChevronRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-            modifier = Modifier.size(18.dp),
-          )
         }
       }
 
@@ -2023,10 +1676,7 @@ fun AudioPlayerControls(
                     showInPlaceLyrics = false
                   }
                   isQueueActive -> closePortraitQueue()
-                  else -> {
-                    showInPlaceLyrics = false
-                    openPortraitQueue()
-                  }
+                  else -> openPortraitQueue()
                 }
                 actionHaptics.selection(!isQueueActive)
               },
@@ -2053,13 +1703,13 @@ fun AudioPlayerControls(
             horizontalAlignment = Alignment.CenterHorizontally,
           ) {
             Column(
-              modifier = Modifier.fillMaxWidth().padding(horizontal = controlsSidePadding),
+              modifier = Modifier.fillMaxWidth(),
               horizontalAlignment = Alignment.CenterHorizontally,
             ) {
               headerBar()
               Spacer(modifier = Modifier.height(6.dp))
             }
-            centerArtworkView(
+            coverView(
               Modifier
                 .weight(1f)
                 .fillMaxWidth()
@@ -2068,21 +1718,11 @@ fun AudioPlayerControls(
                   horizontal = if (dualPanePortrait) 8.dp else 16.dp,
                 ),
             )
-            Column(
-              modifier = Modifier.padding(horizontal = controlsSidePadding),
-              horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
               Spacer(modifier = Modifier.height(4.dp))
               trackMetadataView()
-              if (tabletDualPaneTab != 1) {
-                Spacer(modifier = Modifier.height(4.dp))
-                currentLyricStripView()
-                Spacer(modifier = Modifier.height(4.dp))
-              } else {
-                Spacer(modifier = Modifier.height(4.dp))
-                lyricsSourceLineView()
-                Spacer(modifier = Modifier.height(4.dp))
-              }
+              Spacer(modifier = Modifier.height(2.dp))
+              lyricLine()
               seekbarView()
               Spacer(modifier = Modifier.height(if (dualPanePortrait) 18.dp else 12.dp))
               playbackControlsRow()
@@ -2114,97 +1754,89 @@ fun AudioPlayerControls(
           }
         }
       } else if (isPortrait) {
-        if (showInPlaceLyrics) {
-          Column(
-            modifier =
-              Modifier
-                .fillMaxSize()
-                .clickable(
-                  enabled = true,
-                  interactionSource = remember { MutableInteractionSource() },
-                  indication = null,
-                ) { resetInactivityTimer() },
-            horizontalAlignment = Alignment.CenterHorizontally,
-          ) {
-            androidx.compose.animation.AnimatedVisibility(
-              visible = !isLyricsFullscreen,
-              enter =
-                fadeIn(animationSpec = tween(300)) +
-                  androidx.compose.animation.expandVertically(animationSpec = tween(300)),
-              exit =
-                fadeOut(animationSpec = tween(300)) +
-                  androidx.compose.animation.shrinkVertically(animationSpec = tween(300)),
-            ) {
-              Column(
-                modifier = Modifier.fillMaxWidth().then(headerContentPadding),
-                horizontalAlignment = Alignment.CenterHorizontally,
-              ) {
-                headerBar()
-              }
-            }
-
-            centerArtworkView(Modifier.weight(1f).fillMaxWidth())
-
-            androidx.compose.animation.AnimatedVisibility(
-              visible = !isLyricsFullscreen,
-              enter =
-                fadeIn(animationSpec = tween(300)) +
-                  androidx.compose.animation.expandVertically(animationSpec = tween(300)),
-              exit =
-                fadeOut(animationSpec = tween(300)) +
-                  androidx.compose.animation.shrinkVertically(animationSpec = tween(300)),
-            ) {
-              Column(
-                modifier = Modifier.padding(horizontal = controlsSidePadding),
-                horizontalAlignment = Alignment.CenterHorizontally,
-              ) {
-                Spacer(modifier = Modifier.height(4.dp))
-                trackMetadataView()
-                Spacer(modifier = Modifier.height(6.dp))
-                lyricsSourceLineView()
-                Spacer(modifier = Modifier.height(4.dp))
-                seekbarView()
-                Spacer(modifier = Modifier.height(22.dp))
-                playbackControlsRow()
-                Spacer(modifier = Modifier.height(18.dp))
-                bottomActionRow()
-              }
-            }
-          }
-        } else {
-          // The player fills the window and the queue follows below it in the same list.
-          LazyColumn(
-            state = portraitQueueListState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 28.dp),
-          ) {
-            item(key = "player", contentType = "player") {
-              Column(
-                modifier =
-                  Modifier
-                    .fillParentMaxHeight()
-                    .fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-              ) {
-                Column(
-                  modifier = Modifier.fillMaxWidth(),
-                  horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                  headerBar()
-                  Spacer(modifier = Modifier.height(16.dp))
+        // The player fills the window and the queue follows below it in the same list. The lyrics
+        // only replace the cover, so the title and the controls stay where they are.
+        val belowControls = with(LocalDensity.current) { stableInsets.getBottom(this).toDp() } + 12.dp
+        LazyColumn(
+          state = portraitQueueListState,
+          contentPadding = PaddingValues(horizontal = PlayerSideMargin),
+          userScrollEnabled = !showInPlaceLyrics,
+          modifier =
+            Modifier
+              .fillMaxSize()
+              // Songs fade out before they pass under the buttons of the navigation bar.
+              .graphicsLayer {
+                compositingStrategy =
+                  if (portraitQueueListState.canScrollBackward) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+              }.drawWithContent {
+                drawContent()
+                val inset = stableInsets.getBottom(this).toFloat()
+                if (portraitQueueListState.canScrollBackward && inset > 0f) {
+                  val top = size.height - inset - 24.dp.toPx()
+                  drawRect(
+                    Brush.verticalGradient(0f to Color.Black, 0.5f to Color.Transparent, startY = top, endY = size.height),
+                    topLeft = Offset(0f, top),
+                    size = Size(size.width, size.height - top),
+                    blendMode = BlendMode.DstIn,
+                  )
                 }
+              },
+        ) {
+          item(key = "player", contentType = "player") {
+            Column(
+              modifier =
+                Modifier
+                  .fillParentMaxHeight()
+                  .fillMaxWidth()
+                  .padding(bottom = belowControls)
+                  .pointerInput(Unit) {
+                    awaitEachGesture {
+                      awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                      isTouched = true
+                      try {
+                        while (awaitPointerEvent(PointerEventPass.Final).changes.any { it.pressed }) Unit
+                      } finally {
+                        isTouched = false
+                      }
+                    }
+                  },
+              horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+              AnimatedVisibility(
+                visible = !isLyricsFullscreen,
+                enter = motion.expand(),
+                exit = motion.collapse(),
+              ) {
+                Box(Modifier.padding(bottom = 16.dp)) { headerBar() }
+              }
 
-                centerArtworkView(Modifier.weight(1f).fillMaxWidth())
+              AnimatedContent(
+                targetState = showInPlaceLyrics,
+                transitionSpec = { motion.swap() },
+                label = "coverOrLyrics",
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+              ) { lyricsInView ->
+                if (lyricsInView) {
+                  // The words may use the whole width, so that their fade has no visible sides.
+                  lyricsPage(Modifier.fillMaxSize().reachSides(PlayerSideMargin))
+                } else {
+                  coverView(Modifier.fillMaxSize())
+                }
+              }
 
+              AnimatedVisibility(
+                visible = !isLyricsFullscreen,
+                enter = motion.expand(),
+                exit = motion.collapse(),
+              ) {
                 Column(
                   modifier = Modifier.fillMaxWidth(),
                   horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                   Spacer(modifier = Modifier.height(4.dp))
                   trackMetadataView()
-                  Spacer(modifier = Modifier.height(6.dp))
-                  currentLyricStripView()
-                  Spacer(modifier = Modifier.height(4.dp))
+                  Spacer(modifier = Modifier.height(2.dp))
+                  lyricLine()
                   seekbarView()
                   Spacer(modifier = Modifier.height(22.dp))
                   playbackControlsRow()
@@ -2214,33 +1846,34 @@ fun AudioPlayerControls(
                 }
               }
             }
-
-            stickyHeader(key = "queueHeader", contentType = "queueHeader") {
-              val isPinned by remember { derivedStateOf { portraitQueueListState.firstVisibleItemIndex > 0 } }
-              val ground by animateFloatAsState(if (isPinned) 1f else 0f, tween(if (reducedMotion) 0 else 140), label = "queueHeaderGround")
-              MusicQueueHeader(
-                list = portraitQueue,
-                actions = queueActions,
-                isPaused = !isPlaying,
-                onShowCurrent = openPortraitQueue,
-                // Songs pass behind the header, so it brings the colour the page has up here.
-                modifier =
-                  Modifier.drawBehind {
-                    if (ground > 0f) {
-                      val color = if (ambientModeEnabled) animatedAmbientTop.copy(alpha = 0.55f).compositeOver(surface) else surface
-                      drawRect(
-                        Brush.verticalGradient(0f to color, 0.82f to color, 1f to color.copy(alpha = 0f)),
-                        topLeft = Offset(-16.dp.toPx(), 0f),
-                        size = Size(size.width + 32.dp.toPx(), size.height + 8.dp.toPx()),
-                        alpha = ground,
-                      )
-                    }
-                  },
-              )
-            }
-
-            musicQueue(portraitQueue, queueActions, isPaused = !isPlaying, onPlay = playQueued)
           }
+
+          stickyHeader(key = "queueHeader", contentType = "queueHeader") {
+            val isPinned by remember { derivedStateOf { portraitQueueListState.firstVisibleItemIndex > 0 } }
+            val ground by animateFloatAsState(if (isPinned) 1f else 0f, tween(if (reducedMotion) 0 else 140), label = "queueHeaderGround")
+            MusicQueueHeader(
+              list = portraitQueue,
+              actions = queueActions,
+              onShowCurrent = openPortraitQueue,
+              // Songs pass behind the header, so it brings the colour the page has up here.
+              modifier =
+                Modifier.drawBehind {
+                  if (ground > 0f) {
+                    val color = if (ambientModeEnabled) animatedAmbientTop.copy(alpha = 0.55f).compositeOver(surface) else surface
+                    drawRect(
+                      Brush.verticalGradient(0f to color, 0.82f to color, 1f to color.copy(alpha = 0f)),
+                      topLeft = Offset(-PlayerSideMargin.toPx(), 0f),
+                      size = Size(size.width + PlayerSideMargin.toPx() * 2, size.height + 8.dp.toPx()),
+                      alpha = ground,
+                    )
+                  }
+                },
+            )
+          }
+
+          musicQueue(portraitQueue, queueActions, isPaused = !isPlaying, onPlay = playQueued)
+          // Padding of the list would make the player page shorter and leave half a header in view below it.
+          item(key = "end", contentType = "end") { Spacer(Modifier.height(16.dp + belowControls)) }
         }
       } else {
         Row(
@@ -2248,25 +1881,26 @@ fun AudioPlayerControls(
           verticalAlignment = Alignment.CenterVertically,
         ) {
           AnimatedContent(
-            targetState = showInPlaceQueue && !showInPlaceLyrics,
+            targetState =
+              when {
+                showInPlaceLyrics -> SidePane.LYRICS
+                showInPlaceQueue -> SidePane.QUEUE
+                else -> SidePane.COVER
+              },
             transitionSpec = { motion.swap() },
             label = "landscapePane",
             modifier = Modifier.weight(0.42f).fillMaxHeight(),
-          ) { showsQueue ->
-            if (showsQueue) {
-              MusicQueuePanel(
-                actions = queueActions,
-                isPaused = !isPlaying,
-                onPlay = playQueued,
-                title = "Queue",
-                modifier =
-                  Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(stableInsets.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))
-                    .padding(start = 8.dp),
-              )
-            } else {
-              centerArtworkView(Modifier.fillMaxSize())
+          ) { pane ->
+            // Only the cover may lie below the camera cutout.
+            val clear =
+              Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(stableInsets.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))
+                .padding(start = 8.dp)
+            when (pane) {
+              SidePane.COVER -> coverView(Modifier.fillMaxSize())
+              SidePane.LYRICS -> lyricsPage(clear)
+              SidePane.QUEUE -> MusicQueuePanel(queueActions, isPaused = !isPlaying, onPlay = playQueued, title = "Queue", modifier = clear)
             }
           }
           Column(
@@ -2288,13 +1922,7 @@ fun AudioPlayerControls(
             Box(Modifier.fillMaxWidth().height(audioHeaderSize), contentAlignment = Alignment.Center) { headerBar() }
             Box(Modifier.weight(1f, fill = false).fillMaxWidth()) { trackMetadataView() }
             if (!isShortLandscape) {
-              Box(
-                Modifier
-                  .weight(0.4f, fill = false)
-                  .fillMaxWidth()
-                  .height(with(LocalDensity.current) { 36.sp.toDp() }),
-                contentAlignment = Alignment.CenterStart,
-              ) { currentLyricStripView() }
+              Box(Modifier.weight(0.4f, fill = false).fillMaxWidth(), contentAlignment = Alignment.CenterStart) { lyricLine() }
             }
             seekbarView()
             playbackControlsRow()
@@ -2303,7 +1931,16 @@ fun AudioPlayerControls(
         }
       }
 
-      MusicQueueMessage(queueActions, Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp, vertical = 12.dp))
+      val besideMessage =
+        when {
+          useDualPane -> WindowInsets(0, 0, 0, 0)
+          isPortrait -> stableInsets.only(WindowInsetsSides.Bottom)
+          else -> stableInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+        }
+      MusicQueueMessage(
+        queueActions,
+        Modifier.align(Alignment.BottomCenter).windowInsetsPadding(besideMessage).padding(horizontal = 16.dp, vertical = 12.dp),
+      )
     }
   }
 
@@ -2312,6 +1949,23 @@ fun AudioPlayerControls(
 
 /** The player itself and the header of the queue. */
 private const val PORTRAIT_ITEMS_BEFORE_QUEUE = 2
+
+/** Lyrics nobody touches fill the screen after this long. */
+private const val LYRICS_FILL_AFTER_MS = 5_000L
+
+private val PlayerSideMargin = 16.dp
+
+/** What lies beside the controls when the phone is held sideways. */
+private enum class SidePane { COVER, LYRICS, QUEUE }
+
+/** Draws over the side margins of the page while the layout around it stays as it is. */
+private fun Modifier.reachSides(margin: Dp): Modifier =
+  layout { measurable, constraints ->
+    val extra = margin.roundToPx()
+    val width = constraints.maxWidth + extra * 2
+    val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+    layout(constraints.maxWidth, placeable.height) { placeable.place(-extra, 0) }
+  }
 
 /** What comes after the current song. It keeps its place when nothing does, so that the player never moves. */
 @Composable
@@ -2371,7 +2025,7 @@ private fun PlayerSidePanel(
       modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp),
     ) { shown ->
       if (shown == 1) {
-        app.gyrolet.mpvrx.ui.player.controls.components.LyricsView(viewModel = viewModel, showTitleHeader = false)
+        LyricsView(viewModel)
       } else {
         MusicQueuePanel(queueActions, isPaused, onPlay, Modifier.fillMaxSize())
       }

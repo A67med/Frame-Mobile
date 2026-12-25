@@ -94,6 +94,17 @@ fun LyricsProviderSheet(
       contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
       verticalArrangement = Arrangement.spacedBy(AppConnectedShapeTokens.spacing),
     ) {
+      if (!state.onlineEnabled) {
+        item(key = "offline") {
+          Text(
+            stringResource(R.string.lyrics_offline_note),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 10.dp),
+          )
+        }
+      }
+
       item(key = "auto") {
         val status = autoStatus(state)
         ProviderRow(

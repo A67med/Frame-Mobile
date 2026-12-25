@@ -52,7 +52,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.presentation.components.PlayerSheet
-import app.gyrolet.mpvrx.presentation.components.PlayerSheetAction
 import app.gyrolet.mpvrx.ui.components.AppSlider
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
@@ -121,7 +120,6 @@ internal fun AudioOutputSheet(
   PlayerSheet(
     title = stringResource(R.string.pref_audio_output_title),
     onDismissRequest = onDismissRequest,
-    actions = { PlayerSheetAction(Icons.RoundedFilled.Close, stringResource(R.string.ui_close), onDismissRequest) },
   ) {
     Column(
       modifier =
@@ -236,7 +234,7 @@ internal fun AudioOutputSheet(
       ) {
         OutputRow(
           title = stringResource(R.string.audio_information_title),
-          icon = { Icon(Icons.RoundedFilled.Equalizer, contentDescription = null, modifier = Modifier.size(20.dp)) },
+          icon = { Icon(Icons.RoundedFilled.Info, contentDescription = null, modifier = Modifier.size(20.dp)) },
           trailing = {
             Icon(
               Icons.RoundedFilled.ChevronRight,

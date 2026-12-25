@@ -66,7 +66,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.presentation.components.PlayerSheet
 import app.gyrolet.mpvrx.ui.components.IconSwitch
@@ -247,27 +246,18 @@ fun EqualizerSheet(
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Text(
-            text = stringResource(R.string.equalizer_volume_boost).uppercase(),
-            style = MaterialTheme.typography.labelMedium,
+            text = stringResource(R.string.equalizer_volume_boost),
+            style = MaterialTheme.typography.labelLarge,
             color =
               if (state.isEnabled) {
                 MaterialTheme.colorScheme.onSurfaceVariant
               } else {
                 MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
               },
-            letterSpacing = 0.sp,
-            fontWeight = FontWeight.SemiBold,
           )
           Text(
-            text =
-              if (state.volumeBoostDb >
-                0
-              ) {
-                "+${state.volumeBoostDb} dB"
-              } else {
-                stringResource(R.string.player_sheets_off)
-              },
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            text = if (state.volumeBoostDb > 0) "+${state.volumeBoostDb} dB" else stringResource(R.string.player_sheets_off),
+            style = MaterialTheme.typography.labelLarge,
             color =
               if (state.isEnabled) {
                 if (state.volumeBoostDb > 0) {

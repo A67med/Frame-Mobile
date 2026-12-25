@@ -437,17 +437,6 @@ fun PlayerSheets(
       }
     }
 
-    Sheets.Lyrics -> {
-      app.gyrolet.mpvrx.ui.player.controls.components.sheets.LyricsSheet(
-        viewModel = viewModel,
-        onDismiss = onDismissRequest,
-        onOpenProviderSheet = {
-          viewModel.lyricsProviderSheetOrigin = Sheets.Lyrics
-          onShowSheet(Sheets.LyricsProvider)
-        },
-      )
-    }
-
     Sheets.LyricsProvider -> {
       app.gyrolet.mpvrx.ui.player.controls.components.sheets.LyricsProviderSheet(
         viewModel = viewModel,

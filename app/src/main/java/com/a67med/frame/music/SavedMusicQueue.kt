@@ -39,10 +39,6 @@ data class SavedMusicQueue(
       order = if (order.size == paths.size) order.mapNotNull(newIndexes::get) else emptyList(),
     )
   }
-
-  private companion object {
-    const val NEAR_END_SECONDS = 5
-  }
 }
 
 data class RestoredQueue(
@@ -92,3 +88,6 @@ internal class SavedMusicQueueFiles(
     Files.move(next.toPath(), toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
   }
 }
+
+// Not in a companion: a private one hides the serializer of the class, and nothing can be saved.
+private const val NEAR_END_SECONDS = 5

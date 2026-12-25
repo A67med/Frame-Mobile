@@ -175,7 +175,6 @@ enum class Sheets {
   BookmarkEditor,
   MediaInfo,
   AudioOutput,
-  Lyrics,
   LyricsProvider,
 }
 

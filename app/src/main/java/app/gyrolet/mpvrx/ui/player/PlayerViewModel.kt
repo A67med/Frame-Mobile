@@ -1026,7 +1026,6 @@ class PlayerViewModel(
   )
 
   val lyricsUiState = MutableStateFlow(LyricsUiState())
-  var lyricsProviderSheetOrigin: Sheets = Sheets.None
 
   private data class LyricsLoadRequest(
     val path: String,
@@ -1148,7 +1147,7 @@ class PlayerViewModel(
           } catch (error: java.io.IOException) {
             Log.e(TAG, "Unable to load lyrics", error)
             if (PlaybackSession.isCurrentGeneration(generation) && currentLyricsPath() == path) {
-              lyricsUiState.value = lyricsUiState.value.copy(isLoading = false, errorMessage = error.message)
+              lyricsUiState.value = lyricsUiState.value.copy(isLoading = false, errorMessage = appContext.getString(R.string.lyrics_failed))
             }
             return@launch
           }
@@ -2666,6 +2665,7 @@ class PlayerViewModel(
             .distinctUntilChanged()
             .collect { _shuffleEnabled.value = it }
         }
+        var lyricsSyncJob: Job? = null
         val attachedState = PlaybackSession.state.value
         var startedGeneration = attachedState.generation
         var loadedGeneration =
@@ -2687,6 +2687,13 @@ class PlayerViewModel(
                   startedGeneration = generation
                   loadedGeneration = generation
                   refreshPlaylistItems()
+                  // Nothing else tells this host about a new song; without this the last lyrics would stay.
+                  lyricsSyncJob?.cancel()
+                  lyricsSyncJob =
+                    launch {
+                      withTimeoutOrNull(2_000L) { isAudioOnly.first { it } }
+                      syncLyricsWithPlayback()
+                    }
                 }
               else -> Unit
             }

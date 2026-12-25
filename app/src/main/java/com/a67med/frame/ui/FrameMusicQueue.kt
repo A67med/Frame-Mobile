@@ -10,7 +10,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -28,7 +27,6 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -52,11 +50,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -263,7 +259,6 @@ internal fun rememberMusicQueueList(state: LazyListState): MusicQueueList {
 internal fun MusicQueueHeader(
   list: MusicQueueList,
   actions: MusicQueueActions,
-  isPaused: Boolean,
   onShowCurrent: () -> Unit,
   modifier: Modifier = Modifier,
   title: String? = "Queue",
@@ -311,17 +306,7 @@ internal fun MusicQueueHeader(
           )
         }
         AnimatedVisibility(list.hasLostCurrent, enter = motion.appear(), exit = motion.disappear()) {
-          Box(
-            Modifier
-              .size(44.dp)
-              .clip(CircleShape)
-              .clickable(onClick = onShowCurrent)
-              .semantics {
-                contentDescription = "Go to the current song"
-                role = Role.Button
-              },
-            contentAlignment = Alignment.Center,
-          ) { PlayingBars(isPaused, Modifier.size(18.dp)) }
+          FrameIconButton(onShowCurrent, Icons.RoundedFilled.LocateCurrent, "Go to the current song", tint = colors.accent)
         }
         if (list.canEdit) QueueMenu(queue, actions)
       }
@@ -452,7 +437,7 @@ internal fun MusicQueuePanel(
     }
   }
   Column(modifier) {
-    MusicQueueHeader(list, actions, isPaused, onShowCurrent = { scope.launch { list.showCurrent(0, 0, animate) } }, title = title)
+    MusicQueueHeader(list, actions, onShowCurrent = { scope.launch { list.showCurrent(0, 0, animate) } }, title = title)
     LazyColumn(Modifier.fillMaxWidth().weight(1f), state = state, contentPadding = PaddingValues(bottom = 72.dp)) {
       musicQueue(list, actions, isPaused, onPlay)
     }
