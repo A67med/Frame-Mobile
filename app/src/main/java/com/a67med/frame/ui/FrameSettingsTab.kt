@@ -16,34 +16,22 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -60,22 +48,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -100,8 +80,6 @@ import app.gyrolet.mpvrx.ui.preferences.DecoderPreferencesScreen
 import app.gyrolet.mpvrx.ui.preferences.GesturePreferencesScreen
 import app.gyrolet.mpvrx.ui.preferences.PlayerControlsPreferencesScreen
 import app.gyrolet.mpvrx.ui.preferences.PlayerPreferencesScreen
-import app.gyrolet.mpvrx.ui.preferences.SearchablePreferences
-import app.gyrolet.mpvrx.ui.preferences.SettingsSearchNavigation
 import app.gyrolet.mpvrx.ui.preferences.SubtitlesPreferencesScreen
 import app.gyrolet.mpvrx.ui.theme.AppMotion
 import app.gyrolet.mpvrx.ui.theme.AppTheme
@@ -109,7 +87,6 @@ import app.gyrolet.mpvrx.ui.theme.appPressFeedback
 import app.gyrolet.mpvrx.ui.update.UpdateViewModel
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.navigateTo
-import app.gyrolet.mpvrx.ui.utils.popSafely
 import com.a67med.frame.core.FrameImageCache
 import com.a67med.frame.core.FramePreferences
 import com.a67med.frame.data.LibraryDao
@@ -117,7 +94,6 @@ import com.a67med.frame.data.RadarCacheDao
 import com.a67med.frame.theme.FrameDialog
 import com.a67med.frame.theme.FrameDivider
 import com.a67med.frame.theme.FrameGhostButton
-import com.a67med.frame.theme.FrameIconButton
 import com.a67med.frame.theme.FrameNavBarStyle
 import com.a67med.frame.theme.FrameRadius
 import com.a67med.frame.theme.FrameSwitch
@@ -128,7 +104,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
 import org.koin.compose.koinInject
 
 private data class SettingsRowModel(
@@ -143,7 +118,7 @@ private data class SettingsRowModel(
  * Everything a Settings entry can do, shared by the tab and its search so both always show the same
  * state and run the same code. [dialog] is the open dialog, if any; [FrameSettingsDialogs] shows it.
  */
-private class FrameSettingsController(
+internal class FrameSettingsController(
   private val framePrefs: FramePreferences,
   private val open: (Screen) -> Unit,
   private val checkForUpdates: () -> Unit,
@@ -208,7 +183,7 @@ private class FrameSettingsController(
 }
 
 @Composable
-private fun rememberFrameSettingsController(): FrameSettingsController {
+internal fun rememberFrameSettingsController(): FrameSettingsController {
   val activity = LocalActivity.current as? ComponentActivity
   val backStack = LocalBackStack.current
   val framePrefs = koinInject<FramePreferences>()
@@ -227,7 +202,7 @@ private fun rememberFrameSettingsController(): FrameSettingsController {
 }
 
 @Composable
-private fun FrameSettingsDialogs(controller: FrameSettingsController) {
+internal fun FrameSettingsDialogs(controller: FrameSettingsController) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val radarCacheDao = koinInject<RadarCacheDao>()
@@ -905,378 +880,6 @@ internal object FrameSettingsSearchCatalog {
         entry to score
       }.sortedByDescending { it.second }
       .map { it.first }
-  }
-}
-
-private val ReachablePlayerSettingsScreens: Set<Screen> =
-  setOf(
-    PlayerPreferencesScreen,
-    DecoderPreferencesScreen,
-    AudioPreferencesScreen,
-    GesturePreferencesScreen,
-    PlayerControlsPreferencesScreen,
-    SubtitlesPreferencesScreen,
-    AiIntegrationScreen,
-    AdvancedPreferencesScreen,
-  )
-
-@Serializable
-object FrameSettingsSearchScreen : Screen {
-  @OptIn(ExperimentalLayoutApi::class)
-  @Composable
-  override fun Content() {
-    val context = LocalContext.current
-    val backStack = LocalBackStack.current
-    val resources = LocalResources.current
-    val scope = rememberCoroutineScope()
-    val keyboard = LocalSoftwareKeyboardController.current
-    val focusRequester = remember { FocusRequester() }
-    val frameColors = FrameTheme.colors
-
-    val navTransition = androidx.navigation3.ui.LocalNavAnimatedContentScope.current.transition
-    // Wait for the shared-bounds entry transition to settle before opening the IME to avoid layout jitter.
-    LaunchedEffect(Unit) {
-      snapshotFlow { navTransition.currentState }
-        .first { it == androidx.compose.animation.EnterExitState.Visible }
-      runCatching { focusRequester.requestFocus() }
-      keyboard?.show()
-    }
-
-    val controller = rememberFrameSettingsController()
-
-    var query by rememberSaveable { mutableStateOf("") }
-    val frameMatches = remember(query) { FrameSettingsSearchCatalog.search(query) }
-    val engineMatches =
-      remember(query, resources) {
-        if (query.trim().length < 2) {
-          emptyList()
-        } else {
-          SearchablePreferences
-            .search(
-              query = query.trim(),
-              screens = ReachablePlayerSettingsScreens,
-              getStringRes = resources::getString,
-            ).take(24)
-        }
-      }
-
-    Scaffold(
-      containerColor = frameColors.background,
-      contentWindowInsets = WindowInsets(0),
-      topBar = {
-        Row(
-          modifier =
-            Modifier
-              .fillMaxWidth()
-              .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-              .padding(horizontal = 12.dp, vertical = 10.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          FrameIconButton(
-            onClick = {
-              keyboard?.hide()
-              backStack.popSafely()
-            },
-            icon = Icons.RoundedFilled.ArrowBack,
-            contentDescription = "Back",
-          )
-          Surface(
-            modifier = Modifier.weight(1f).height(46.dp).settingsSearchSurfaceTransition(),
-            shape = CircleShape,
-            color = frameColors.surfacePanel,
-            border = BorderStroke(1.dp, frameColors.borderSubtle),
-          ) {
-            Row(
-              modifier = Modifier.fillMaxSize().padding(start = 14.dp, end = 6.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-              Icon(
-                Icons.RoundedFilled.Search,
-                contentDescription = null,
-                tint = frameColors.textSecondary,
-                modifier = Modifier.size(18.dp),
-              )
-              BasicTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier =
-                  Modifier
-                    .weight(1f)
-                    .focusRequester(focusRequester)
-                    .semantics { contentDescription = "Search settings" },
-                singleLine = true,
-                cursorBrush = SolidColor(frameColors.accent),
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = frameColors.textPrimary),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-                decorationBox = { inner ->
-                  Box(contentAlignment = Alignment.CenterStart) {
-                    if (query.isEmpty()) {
-                      Text(
-                        text = "Search settings",
-                        color = frameColors.textSecondary,
-                        style = MaterialTheme.typography.bodyLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                      )
-                    }
-                    inner()
-                  }
-                },
-              )
-              if (query.isNotEmpty()) {
-                FrameIconButton(
-                  onClick = { query = "" },
-                  icon = Icons.RoundedFilled.Close,
-                  contentDescription = "Clear search",
-                  size = 34.dp,
-                  iconSize = 16.dp,
-                  tint = frameColors.textSecondary,
-                )
-              }
-            }
-          }
-        }
-      },
-    ) { padding ->
-      LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
-        contentPadding =
-          PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = 8.dp,
-            bottom = 32.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
-          ),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-      ) {
-        controller.status?.let { status ->
-          item(key = "search_status") {
-            Surface(
-              shape = FrameRadius.CardShape,
-              color = frameColors.selectedCapsule,
-              border = BorderStroke(1.dp, frameColors.borderSubtle),
-            ) {
-              Text(
-                text = status,
-                style = MaterialTheme.typography.bodySmall,
-                color = frameColors.textPrimary,
-                modifier = Modifier.fillMaxWidth().padding(12.dp),
-              )
-            }
-          }
-        }
-
-        if (query.isBlank()) {
-          item(key = "suggestions_header") {
-            Text(
-              text = "Common settings",
-              style = MaterialTheme.typography.labelLarge,
-              fontWeight = FontWeight.SemiBold,
-              color = frameColors.textSecondary,
-              modifier = Modifier.padding(start = 4.dp, top = 4.dp),
-            )
-          }
-          item(key = "suggestions_chips") {
-            FlowRow(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-              verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              FrameSettingsSearchCatalog.quickSuggestions.forEach { suggestion ->
-                Surface(
-                  onClick = { query = suggestion },
-                  shape = CircleShape,
-                  color = frameColors.surfacePanel,
-                  border = BorderStroke(1.dp, frameColors.borderSubtle),
-                ) {
-                  Text(
-                    text = suggestion,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = frameColors.textPrimary,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                  )
-                }
-              }
-            }
-          }
-        } else if (frameMatches.isEmpty() && engineMatches.isEmpty()) {
-          item(key = "no_matches") {
-            Column(
-              modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp, horizontal = 24.dp),
-              horizontalAlignment = Alignment.CenterHorizontally,
-              verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              Icon(
-                Icons.RoundedFilled.Search,
-                contentDescription = null,
-                tint = frameColors.textSecondary.copy(alpha = 0.5f),
-                modifier = Modifier.size(36.dp),
-              )
-              Text(
-                text = "No settings found for \"${query.trim()}\"",
-                style = MaterialTheme.typography.titleSmall,
-                color = frameColors.textPrimary,
-              )
-              Text(
-                text = "Try searching for Frame Black, navigation, subtitles, AI, music, or gestures.",
-                style = MaterialTheme.typography.bodySmall,
-                color = frameColors.textSecondary,
-              )
-            }
-          }
-        } else {
-          if (frameMatches.isNotEmpty()) {
-            item(key = "frame_results_header") {
-              Text(
-                text = "Frame settings",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = frameColors.textSecondary,
-                modifier = Modifier.padding(start = 4.dp, top = 2.dp),
-              )
-            }
-            items(frameMatches, key = { "frame_${it.id}" }) { entry ->
-              val checked = controller.checked(entry.action)
-              val perform = {
-                if (checked == null) keyboard?.hide()
-                controller.perform(entry.action)
-              }
-              Surface(
-                shape = FrameRadius.CardShape,
-                color = frameColors.surfacePanel,
-                border = BorderStroke(1.dp, frameColors.borderSubtle),
-                modifier =
-                  Modifier
-                    .fillMaxWidth()
-                    .clip(FrameRadius.CardShape)
-                    .then(
-                      if (checked != null) {
-                        Modifier.toggleable(checked, role = Role.Switch, onValueChange = { perform() })
-                      } else {
-                        Modifier.clickable(onClick = perform)
-                      },
-                    ),
-              ) {
-                Row(
-                  modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                  Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                      text = entry.title,
-                      style = MaterialTheme.typography.bodyLarge,
-                      fontWeight = FontWeight.Medium,
-                      color = frameColors.textPrimary,
-                      maxLines = 1,
-                      overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                      text = entry.subtitle,
-                      style = MaterialTheme.typography.bodySmall,
-                      color = frameColors.textSecondary,
-                      maxLines = 2,
-                      overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                      text = entry.section,
-                      style = MaterialTheme.typography.labelSmall,
-                      color = frameColors.accent,
-                    )
-                  }
-                  if (checked != null) {
-                    FrameSwitch(checked = checked, onCheckedChange = null)
-                  } else {
-                    Icon(
-                      Icons.RoundedFilled.ChevronRight,
-                      contentDescription = null,
-                      tint = frameColors.textSecondary,
-                      modifier = Modifier.size(18.dp),
-                    )
-                  }
-                }
-              }
-            }
-          }
-
-          if (engineMatches.isNotEmpty()) {
-            item(key = "player_results_header") {
-              Text(
-                text = "Player & engine options",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = frameColors.textSecondary,
-                modifier = Modifier.padding(start = 4.dp, top = if (frameMatches.isNotEmpty()) 8.dp else 2.dp),
-              )
-            }
-            itemsIndexed(
-              items = engineMatches,
-              key = { index, result ->
-                "engine_${index}_${result.preference.screen}_${result.preference.titleRes ?: result.preference.title}"
-              },
-            ) { _, result ->
-              val pref = result.preference
-              val title = pref.titleRes?.let(resources::getString) ?: pref.title.orEmpty()
-              val summary = pref.summaryRes?.let(resources::getString) ?: pref.summary
-              Surface(
-                onClick = {
-                  keyboard?.hide()
-                  SettingsSearchNavigation.open(pref)
-                  backStack.navigateTo(pref.screen)
-                },
-                shape = FrameRadius.CardShape,
-                color = frameColors.surfacePanel,
-                border = BorderStroke(1.dp, frameColors.borderSubtle),
-              ) {
-                Row(
-                  modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                  Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                      text = title,
-                      style = MaterialTheme.typography.bodyLarge,
-                      fontWeight = FontWeight.Medium,
-                      color = frameColors.textPrimary,
-                      maxLines = 1,
-                      overflow = TextOverflow.Ellipsis,
-                    )
-                    if (!summary.isNullOrBlank()) {
-                      Text(
-                        text = summary,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = frameColors.textSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                      )
-                    }
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                      text = pref.category,
-                      style = MaterialTheme.typography.labelSmall,
-                      color = frameColors.accent,
-                    )
-                  }
-                  Icon(
-                    Icons.RoundedFilled.ChevronRight,
-                    contentDescription = null,
-                    tint = frameColors.textSecondary,
-                    modifier = Modifier.size(18.dp),
-                  )
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-
-    FrameSettingsDialogs(controller)
   }
 }
 

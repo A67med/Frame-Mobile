@@ -433,16 +433,17 @@ private fun NextWatchRow(
 }
 
 @Composable
-private fun GenreTile(
+internal fun GenreTile(
   genre: HomeGenre,
+  modifier: Modifier = Modifier.width(164.dp),
   onClick: () -> Unit,
 ) {
   val colors = FrameTheme.colors
   val interaction = remember { MutableInteractionSource() }
   Box(
-    Modifier
+    modifier
       .appPressFeedback(interaction, pressedScale = 0.97f, reduceMotion = frameMotion().reduced)
-      .size(width = 164.dp, height = 84.dp)
+      .height(84.dp)
       .clip(FrameRadius.CardShape)
       .background(colors.surfacePanel)
       .border(1.dp, colors.borderSubtle, FrameRadius.CardShape)

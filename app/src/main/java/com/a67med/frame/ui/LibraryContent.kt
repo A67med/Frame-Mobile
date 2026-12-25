@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package com.a67med.frame.ui
 
+import com.a67med.frame.core.searchKey
+import com.a67med.frame.core.searchWords
 import com.a67med.frame.data.LibraryMediaEntity
 import com.a67med.frame.data.LocalMediaKind
 import com.a67med.frame.data.SeriesEntity
@@ -150,7 +152,7 @@ internal class LibraryIndex(
     shows.associate { (key, head, episodes) ->
       val series = seriesById[head.seriesTmdbId]
       val parts = listOfNotNull(series?.title, series?.genresCsv) + episodes.mapNotNull { it.episodeTitle }
-      key to searchText(head) + "\n" + parts.joinToString("\n").lowercase()
+      key to searchText(head) + " " + searchKey(parts.joinToString(" "))
     }
   }
   private var sortedBy: LibrarySortSpec? = null
@@ -164,7 +166,7 @@ internal class LibraryIndex(
     nowMs: Long = System.currentTimeMillis(),
   ): LibraryContent {
     sort(query.sortSpec)
-    val text = query.searchQuery.trim().lowercase()
+    val words = searchWords(query.searchQuery)
     val recentThresholdMs = (nowMs - RECENTLY_ADDED_WINDOW_MS).coerceAtLeast(1L)
     val movieFilters = query.filters.takeUnless { it.isEmpty }
     val showFilters = query.filters.forShows().takeUnless { it.isEmpty }
@@ -174,7 +176,7 @@ internal class LibraryIndex(
         (!query.showUnmatchedOnly || movie.tmdbId == null) &&
           matchesMovieQuickFilter(movie, progressFor(movie), query.quickFilter, recentThresholdMs) &&
           (movieFilters == null || movieFilters.matches(movieFacts.getValue(movie), nowMs)) &&
-          (text.isEmpty() || text in movieText.getValue(movie))
+          (words.isEmpty() || movieText.getValue(movie).let { text -> words.all { it in text } })
       }
     // Hide Watched covers finished movies only: started movies stay, and TV shows are never affected.
     val visibleMovies =
@@ -183,7 +185,7 @@ internal class LibraryIndex(
       sortedShows.filter { (key, _, episodes) ->
         matchesShowQuickFilter(episodes, ::progressFor, query.quickFilter, recentThresholdMs) &&
           (showFilters == null || showFilters.matches(showFacts.getValue(key), nowMs)) &&
-          (text.isEmpty() || text in showText.getValue(key))
+          (words.isEmpty() || showText.getValue(key).let { text -> words.all { it in text } })
       }
 
     return LibraryContent(
@@ -209,7 +211,7 @@ internal class LibraryIndex(
   }
 
   private fun searchText(media: LibraryMediaEntity): String =
-    "${media.title}\n${media.parsedTitle}\n${media.fileName}\n${media.genresCsv}".lowercase()
+    searchKey("${media.title} ${media.parsedTitle} ${media.fileName} ${media.genresCsv}")
 }
 
 private fun matchesMovieQuickFilter(

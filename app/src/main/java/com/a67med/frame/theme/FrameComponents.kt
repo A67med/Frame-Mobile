@@ -58,6 +58,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
@@ -571,6 +573,8 @@ fun FrameTextField(
   keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
   keyboardActions: KeyboardActions = KeyboardActions.Default,
   leadingIcon: AppIcon? = null,
+  /** Goes on what is typed into, for example to give it the keyboard. */
+  fieldModifier: Modifier = Modifier,
   trailingContent: (@Composable () -> Unit)? = null,
 ) {
   val colors = FrameTheme.colors
@@ -621,7 +625,7 @@ fun FrameTextField(
           keyboardActions = keyboardActions,
           textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
           cursorBrush = SolidColor(colors.accent),
-          modifier = Modifier.fillMaxWidth(),
+          modifier = fieldModifier.fillMaxWidth().semantics { contentDescription = label?.ifBlank { null } ?: placeholder },
         )
       }
       trailingContent?.invoke()
@@ -636,6 +640,7 @@ fun FrameSearchField(
   placeholder: String,
   modifier: Modifier = Modifier,
   onSearch: () -> Unit = {},
+  focus: FocusRequester? = null,
 ) {
   FrameTextField(
     value = query,
@@ -646,6 +651,7 @@ fun FrameSearchField(
     leadingIcon = Icons.RoundedFilled.Search,
     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
     keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+    fieldModifier = if (focus != null) Modifier.focusRequester(focus) else Modifier,
     trailingContent =
       if (query.isNotEmpty()) {
         {

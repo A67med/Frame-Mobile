@@ -115,6 +115,8 @@ fun FrameSectionHeader(
   actionLabel: String? = null,
   onActionClick: (() -> Unit)? = null,
   horizontalPadding: Dp = 20.dp,
+  /** False for an action that stays on the page. */
+  leadsAway: Boolean = true,
 ) {
   val headingScale by koinInject<FramePreferences>().headingScale.collectAsState()
   val colors = FrameTheme.colors
@@ -153,7 +155,7 @@ fun FrameSectionHeader(
         horizontalArrangement = Arrangement.spacedBy(3.dp),
       ) {
         Text(actionLabel, style = MaterialTheme.typography.labelLarge, color = colors.textSecondary)
-        Icon(Icons.RoundedFilled.ChevronRight, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(16.dp))
+        if (leadsAway) Icon(Icons.RoundedFilled.ChevronRight, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(16.dp))
       }
     }
   }

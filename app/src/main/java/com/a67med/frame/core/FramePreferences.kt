@@ -89,6 +89,11 @@ class FramePreferences(
   val smartPlaylists = preferenceStore.getString("frame_music_smart_playlists", "")
   val hiddenSmartPlaylists = preferenceStore.getStringSet("frame_music_hidden_smart_playlists", emptySet())
 
+  // Search
+  /** The latest searches, newest first, one on each line. */
+  val searchHistory = preferenceStore.getString("frame_search_history", "")
+  val keepSearchHistory = preferenceStore.getBoolean("frame_search_keep_history", true)
+
   // Privacy & network
   val offlineModeOnly = preferenceStore.getBoolean("frame_offline_mode", false)
 }

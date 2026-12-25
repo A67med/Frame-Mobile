@@ -437,7 +437,7 @@ private const val SAME_BATCH_MS = 24L * 60 * 60 * 1000
 /** In a row of new things, "New" says nothing. */
 private fun PosterBadges.withoutNew(): PosterBadges = if (state == PosterBadges.State.New) copy(state = null) else this
 
-private fun popularGenres(library: LibrarySnapshot): List<HomeGenre> {
+internal fun popularGenres(library: LibrarySnapshot): List<HomeGenre> {
   val byGenre = LinkedHashMap<String, MutableList<LibraryMediaEntity>>()
   for (movie in library.movies) for (genre in movie.genres.distinct()) byGenre.getOrPut(genre) { mutableListOf() }.add(movie)
   if (byGenre.size < 2) return emptyList()

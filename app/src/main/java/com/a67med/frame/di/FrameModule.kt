@@ -19,6 +19,7 @@ import com.a67med.frame.ui.FrameHomeFeed
 import com.a67med.frame.ui.FrameLibraryFeed
 import com.a67med.frame.ui.FrameMusicFeed
 import com.a67med.frame.ui.FrameRadarFeed
+import com.a67med.frame.ui.FrameSearchFeed
 import com.a67med.frame.ui.FrameTabRequests
 import com.a67med.frame.music.CoverArtArchiveRepository
 import com.a67med.frame.music.MusicBrainzClient
@@ -58,4 +59,5 @@ val FrameModule =
     single { MusicPlayback(androidContext(), get(), get()) }
     single { MusicCovers(androidContext(), get(), get()) }
     single { FrameMusicFeed(get(), get(), get(), get(), get()) }
+    single { FrameSearchFeed(get(), get(), get(), get(), get(), get()) }
   }
