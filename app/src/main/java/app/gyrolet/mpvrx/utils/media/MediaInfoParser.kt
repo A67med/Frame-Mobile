@@ -505,6 +505,7 @@ object MediaInfoParser {
       .replace('\u2013', '-')
       .replace('\u2014', '-')
       .replace('\u2212', '-')
+      .replace(" \u00B7 ", " - ")
       .replace('\u200B', ' ')
       .replace('\uFEFF', ' ')
       .replace('\u0000', ' ')

@@ -11,6 +11,8 @@ import com.a67med.frame.library.ContinueWatchingEligibility
 import com.a67med.frame.library.LibrarySnapshot
 import com.a67med.frame.library.SmartLibraryManager
 import com.a67med.frame.library.localShowGroups
+import com.a67med.frame.library.rating
+import com.a67med.frame.library.showRating
 import java.util.IdentityHashMap
 
 enum class LibraryViewMode {
@@ -265,7 +267,7 @@ private fun computeAvailableMovieCriteria(
     add(LibrarySortCriterion.TITLE)
     if (movies.any { movieReleaseSortKey(it) != null }) add(LibrarySortCriterion.RELEASE_DATE)
     if (movies.any { (it.runtimeMinutes ?: 0) > 0 }) add(LibrarySortCriterion.DURATION)
-    if (movies.any { (it.imdbRating ?: 0.0) > 0.0 }) add(LibrarySortCriterion.IMDB_RATING)
+    if (movies.any { it.rating > 0.0 }) add(LibrarySortCriterion.IMDB_RATING)
     if (movies.any { it.popularity > 0.0 }) add(LibrarySortCriterion.POPULARITY)
     if (movies.any { (progressFor(it)?.lastWatchedAt ?: 0L) > 0L }) add(LibrarySortCriterion.LAST_PLAYED)
     if (movies.any { movieWatchProgressValue(progressFor(it)) != null }) add(LibrarySortCriterion.WATCH_PROGRESS)
@@ -286,7 +288,7 @@ private fun computeAvailableShowCriteria(
     if (shows.any { (_, _, eps) -> eps.any { (it.runtimeMinutes ?: 0) > 0 } }) {
       add(LibrarySortCriterion.DURATION)
     }
-    if (shows.any { (_, head, _) -> (seriesById[head.seriesTmdbId]?.imdbRating ?: head.imdbRating ?: 0.0) > 0.0 }) {
+    if (shows.any { (_, head, _) -> showRating(seriesById[head.seriesTmdbId], head) > 0.0 }) {
       add(LibrarySortCriterion.IMDB_RATING)
     }
     if (shows.any { (_, head, _) -> (seriesById[head.seriesTmdbId]?.popularity ?: head.popularity) > 0.0 }) {
@@ -327,7 +329,7 @@ private fun sortMovies(
     LibrarySortCriterion.DURATION ->
       movies.sortedWith(compareNullable(ascending, { it.runtimeMinutes?.takeIf { m -> m > 0 } }, titleKey, idKey))
     LibrarySortCriterion.IMDB_RATING ->
-      movies.sortedWith(compareNullable(ascending, { it.imdbRating?.takeIf { r -> r > 0.0 } }, titleKey, idKey))
+      movies.sortedWith(compareNullable(ascending, { it.rating.takeIf { r -> r > 0.0 } }, titleKey, idKey))
     LibrarySortCriterion.POPULARITY ->
       movies.sortedWith(compareNullable(ascending, { it.popularity.takeIf { p -> p > 0.0 } }, titleKey, idKey))
     LibrarySortCriterion.LAST_PLAYED ->
@@ -379,7 +381,7 @@ private fun sortShows(
       shows.sortedWith(
         compareNullable(
           ascending,
-          { (_, head, _) -> (seriesById[head.seriesTmdbId]?.imdbRating ?: head.imdbRating)?.takeIf { it > 0.0 } },
+          { (_, head, _) -> showRating(seriesById[head.seriesTmdbId], head).takeIf { it > 0.0 } },
           ::titleOf,
           ::keyOf,
         ),

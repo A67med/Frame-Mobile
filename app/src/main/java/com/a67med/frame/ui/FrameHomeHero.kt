@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -44,6 +43,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
@@ -138,7 +139,6 @@ internal fun HeroPlayButton(
 ) {
   FrameButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp)) {
     Icon(Icons.RoundedFilled.PlayArrow, null, Modifier.size(17.dp))
-    Spacer(Modifier.width(8.dp))
     Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
   }
 }
@@ -154,7 +154,7 @@ internal fun HeroDetailsButton(onClick: () -> Unit) {
 @Composable
 internal fun HeroStage(
   imageUrl: String?,
-  reason: String,
+  reason: String?,
   title: String,
   facts: String,
   overview: String,
@@ -171,6 +171,8 @@ internal fun HeroStage(
 ) {
   val colors = FrameTheme.colors
   val motion = frameMotion()
+  // The picture trails its page, which moves the other way in right-to-left layouts.
+  val trail = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -0.28f else 0.28f
   Box(
     Modifier
       .fillMaxSize()
@@ -194,7 +196,7 @@ internal fun HeroStage(
       modifier =
         Modifier.fillMaxSize().graphicsLayer {
           if (motion.reduced) return@graphicsLayer
-          translationX = offset() * size.width * 0.28f
+          translationX = offset() * size.width * trail
           translationY = scrolled() * 0.32f
         },
     )
@@ -217,7 +219,9 @@ internal fun HeroStage(
         .graphicsLayer { alpha = if (motion.reduced) 1f else (1f - offset().absoluteValue * 1.5f).coerceIn(0f, 1f) },
       verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-      Text(reason, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = colors.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      if (reason != null) {
+        Text(reason, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = colors.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      }
       Text(
         title,
         style = MaterialTheme.typography.headlineLarge,
@@ -308,7 +312,6 @@ internal fun HomeWelcome(
     } else {
       FrameButton(onClick = onManageFolders, modifier = Modifier.padding(top = 6.dp).heightIn(min = 48.dp)) {
         Icon(Icons.RoundedFilled.FolderOpen, null, Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
         Text(if (hasFolders) "Manage folders" else "Choose folders", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
       }
     }

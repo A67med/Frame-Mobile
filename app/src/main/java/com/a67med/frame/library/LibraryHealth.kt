@@ -61,7 +61,7 @@ class FrameLibraryHealth(
       } else {
         LibraryHealth(
           folders = folders,
-          unidentifiedMovies = library.movies.filter { it.mediaKind == LocalMediaKind.UNMATCHED.name },
+          unidentifiedMovies = library.unidentifiedMovies,
           unidentifiedShows = library.shows.filterValues { episodes -> episodes.none { it.seriesTmdbId != null } },
           duplicates = findDuplicates(library),
           missing = reallyMissing(missing, library.media) { DocumentKey.from(it.documentUri.toUri()) },

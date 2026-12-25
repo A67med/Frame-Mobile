@@ -68,7 +68,7 @@ class LibraryContentTest {
     assertEquals(listOf(2L, 1L, 3L), libraryContent(source, LibrarySortSpec(LibrarySortCriterion.DURATION, false), false).movies.map { it.id })
     assertEquals(listOf(1L, 2L, 3L), libraryContent(source, LibrarySortSpec(LibrarySortCriterion.DURATION, true), false).movies.map { it.id })
 
-    // IMDb Rating, Popularity, File Size
+    // Rating, Popularity, File Size
     assertEquals(listOf(2L, 1L, 3L), libraryContent(source, LibrarySortSpec(LibrarySortCriterion.IMDB_RATING, false), false).movies.map { it.id })
     assertEquals(listOf(1L, 2L, 3L), libraryContent(source, LibrarySortSpec(LibrarySortCriterion.IMDB_RATING, true), false).movies.map { it.id })
     assertEquals(listOf(2L, 1L, 3L), libraryContent(source, LibrarySortSpec(LibrarySortCriterion.POPULARITY, false), false).movies.map { it.id })
@@ -76,8 +76,20 @@ class LibraryContentTest {
   }
 
   @Test
+  fun sortsByTheRatingThatIsShownWhetherItComesFromImdbOrTmdb() {
+    val rated = media(1, title = "Alpha", voteAverage = 9.0, imdbRating = 6.1)
+    val onlyTmdb = media(2, title = "Beta", voteAverage = 7.4)
+    val unrated = media(3, title = "Gamma")
+    val order = { ascending: Boolean -> libraryContent(listOf(unrated, rated, onlyTmdb), LibrarySortSpec(LibrarySortCriterion.IMDB_RATING, ascending), false).movies.map { it.id } }
+
+    assertEquals(listOf(2L, 1L, 3L), order(false))
+    assertEquals(listOf(1L, 2L, 3L), order(true))
+    assertFalse(LibrarySortCriterion.IMDB_RATING in libraryContent(listOf(unrated), LibrarySortSpec(), false).availableMovieCriteria)
+  }
+
+  @Test
   fun exposesOnlyCriteriaBackedByAvailableDataAndSupportsWatchHistorySorts() {
-    // Only TMDB voteAverage present, no IMDb rating or popularity -> neither IMDB_RATING nor POPULARITY should be exposed
+    // Rated by TMDB only: its rating is the one shown, so it can be sorted by. Nothing is known about popularity.
     val m1 = media(1, title = "Alpha", voteAverage = 8.4)
     val m2 = media(2, title = "Beta", voteAverage = 7.9)
     val p1 =
@@ -109,7 +121,7 @@ class LibraryContentTest {
         showUnmatchedOnly = false,
         progressByUri = progressByUri,
       )
-    assertFalse(LibrarySortCriterion.IMDB_RATING in byLastPlayed.availableMovieCriteria)
+    assertTrue(LibrarySortCriterion.IMDB_RATING in byLastPlayed.availableMovieCriteria)
     assertFalse(LibrarySortCriterion.POPULARITY in byLastPlayed.availableMovieCriteria)
     assertTrue(LibrarySortCriterion.LAST_PLAYED in byLastPlayed.availableMovieCriteria)
     assertTrue(LibrarySortCriterion.WATCH_PROGRESS in byLastPlayed.availableMovieCriteria)

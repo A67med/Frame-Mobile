@@ -21,7 +21,6 @@ import com.composables.icons.lucide.ArrowLeft
 import com.composables.icons.lucide.ArrowRight
 import com.composables.icons.lucide.ArrowUp
 import com.composables.icons.lucide.ArrowUpDown
-import com.composables.icons.lucide.AudioLines
 import com.composables.icons.lucide.AudioWaveform
 import com.composables.icons.lucide.BadgeCheck
 import com.composables.icons.lucide.Ban
@@ -34,7 +33,6 @@ import com.composables.icons.lucide.Bug
 import com.composables.icons.lucide.Calendar
 import com.composables.icons.lucide.Camera
 import com.composables.icons.lucide.Captions
-import com.composables.icons.lucide.Cast
 import com.composables.icons.lucide.ChartColumn
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.ChevronDown
@@ -120,6 +118,7 @@ import com.composables.icons.lucide.ListPlus
 import com.composables.icons.lucide.ListStart
 import com.composables.icons.lucide.ListVideo
 import com.composables.icons.lucide.ListX
+import com.composables.icons.lucide.LocateFixed
 import com.composables.icons.lucide.Lock
 import com.composables.icons.lucide.LockOpen
 import com.composables.icons.lucide.LogOut
@@ -127,12 +126,12 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Maximize
 import com.composables.icons.lucide.Maximize2
 import com.composables.icons.lucide.MemoryStick
+import com.composables.icons.lucide.MessageSquareQuote
 import com.composables.icons.lucide.Mic
 import com.composables.icons.lucide.MicVocal
 import com.composables.icons.lucide.Minus
 import com.composables.icons.lucide.MonitorPlay
 import com.composables.icons.lucide.Moon
-import com.composables.icons.lucide.Move
 import com.composables.icons.lucide.Music
 import com.composables.icons.lucide.Network
 import com.composables.icons.lucide.Palette
@@ -166,6 +165,7 @@ import com.composables.icons.lucide.SlidersVertical
 import com.composables.icons.lucide.Smartphone
 import com.composables.icons.lucide.Sparkle
 import com.composables.icons.lucide.Sparkles
+import com.composables.icons.lucide.Speaker
 import com.composables.icons.lucide.SquarePlay
 import com.composables.icons.lucide.Star
 import com.composables.icons.lucide.Sun
@@ -324,8 +324,9 @@ object Icons {
     val LinkOff by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Unlink2) }
     val Lock by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Lock) }
     val LockOpen by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.LockOpen) }
-    val Lyrics by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.AudioLines) }
-    val MediaOutput by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Cast) }
+    val Lyrics by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.MessageSquareQuote) }
+    val LocateCurrent by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.LocateFixed) }
+    val MediaOutput by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Speaker) }
     val Memory by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.MemoryStick) }
     val Mic by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.Mic) }
     val Person by lazy(LazyThreadSafetyMode.NONE) { AppIcon(Lucide.User) }

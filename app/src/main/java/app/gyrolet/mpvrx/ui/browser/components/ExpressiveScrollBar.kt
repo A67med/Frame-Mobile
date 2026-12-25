@@ -16,13 +16,16 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListItemInfo
@@ -56,21 +59,25 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlin.math.abs
 
 private data class ScrollMetrics(
   val progress: Float,
@@ -486,15 +493,14 @@ fun ExpressiveScrollBar(
       )
     }
 
-    fun updateProgressFromTouch(
-      touchY: Float,
-      grabOffset: Float,
-    ) {
+    /** Where the handle begins now, in pixels from the top. */
+    fun handleTop(): Float = (if (isDragging && dragProgress >= 0f) dragProgress else displayedProgress.value) * scrollableHeightPx
+
+    fun dragHandleTo(top: Float) {
       // The list's total geometry is stable for a drag. Reusing this snapshot avoids rebuilding
       // grid lines and sampling visible items for every pointer event.
       val stats = dragScrollMetrics ?: getScrollStats()
-      val targetHandleTop = touchY - grabOffset
-      val newProgress = (targetHandleTop / stats.scrollableHeight).coerceIn(0f, 1f)
+      val newProgress = (top / stats.scrollableHeight).coerceIn(0f, 1f)
 
       dragProgress = newProgress
       pendingScrollIndex =
@@ -606,78 +612,23 @@ fun ExpressiveScrollBar(
       label = "expressive_scroll_label_slide",
     )
 
+    fun endDrag() {
+      if (!isDragging) return
+      isDragging = false
+      dragProgress = -1f
+      pendingScrollIndex = -1
+      dragScrollMetrics = null
+      latestOnDragStateChanged(false)
+    }
+
     val indicatorPath = remember { Path() }
-    val inputEnabled = shouldShowScrollbar || visibilityAlpha > 0.01f
 
-    Box(
-      modifier =
-        Modifier
-          .fillMaxSize()
-          .graphicsLayer { alpha = visibilityAlpha }
-          .pointerInput(inputEnabled) {
-            if (!inputEnabled) return@pointerInput
-            detectTapGestures(
-              onPress = {
-                isPressed = true
-                try {
-                  awaitRelease()
-                } finally {
-                  isPressed = false
-                }
-              },
-            )
-          }.pointerInput(inputEnabled, listState, gridState, minHeight, maxHeight) {
-            if (!inputEnabled) return@pointerInput
-            var grabOffset = 0f
-
-            detectDragGestures(
-              onDragStart = { offset ->
-                isDragging = true
-                latestOnDragStateChanged(true)
-
-                val stats = getScrollStats()
-                dragScrollMetrics = stats
-                val handleHeightPx = with(density) { minHeight.toPx() }
-                val visualProgress = displayedProgress.value
-                val handleY = visualProgress * stats.scrollableHeight
-                val isTouchOnHandle = offset.y >= handleY && offset.y <= (handleY + handleHeightPx)
-
-                if (isTouchOnHandle) {
-                  grabOffset = offset.y - handleY
-                  dragProgress = visualProgress
-                  pendingScrollIndex = listState?.firstVisibleItemIndex ?: gridState?.firstVisibleItemIndex ?: 0
-                } else {
-                  grabOffset = handleHeightPx / 2f
-                  updateProgressFromTouch(offset.y, grabOffset)
-                }
-              },
-              onDragEnd = {
-                isDragging = false
-                dragProgress = -1f
-                pendingScrollIndex = -1
-                dragScrollMetrics = null
-                latestOnDragStateChanged(false)
-              },
-              onDragCancel = {
-                isDragging = false
-                dragProgress = -1f
-                pendingScrollIndex = -1
-                dragScrollMetrics = null
-                latestOnDragStateChanged(false)
-              },
-              onDrag = { change, _ ->
-                change.consume()
-                updateProgressFromTouch(change.position.y, grabOffset)
-              },
-            )
-          },
-    ) {
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = visibilityAlpha }) {
       val rightAnchorX = with(density) { (constraintsMaxWidth - paddingEnd).toPx() }
       val trackX = rightAnchorX - with(density) { thickness.toPx() / 2 }
 
       Canvas(modifier = Modifier.fillMaxSize()) {
-        val displayProgress = if (isDragging && dragProgress >= 0f) dragProgress else displayedProgress.value
-        val handleY = displayProgress * scrollableHeightPx
+        val handleY = handleTop()
         val handleHeightPx = minHeight.toPx()
         val trackStrokeWidth = thickness.toPx()
         val indicatorWidthPx = animatedWidth.toPx()
@@ -687,37 +638,40 @@ fun ExpressiveScrollBar(
         val resolvedRightCornerRadius = indicatorRightCornerRadiusPx.coerceIn(0f, maxAllowedRightCornerRadius)
         val currentIndicatorX = rightAnchorX - indicatorWidthPx
 
-        if (handleY > gapPx) {
-          drawLine(
-            color = trackColor,
-            start = Offset(trackX, 0f),
-            end = Offset(trackX, handleY - gapPx),
-            strokeWidth = trackStrokeWidth,
-            cap = StrokeCap.Round,
-          )
-        }
+        // The bar stands at the end of the list, which is the left edge in right-to-left layouts.
+        scale(scaleX = if (layoutDirection == LayoutDirection.Rtl) -1f else 1f, scaleY = 1f) {
+          if (handleY > gapPx) {
+            drawLine(
+              color = trackColor,
+              start = Offset(trackX, 0f),
+              end = Offset(trackX, handleY - gapPx),
+              strokeWidth = trackStrokeWidth,
+              cap = StrokeCap.Round,
+            )
+          }
 
-        if (handleY + handleHeightPx + gapPx < size.height) {
-          drawLine(
-            color = trackColor,
-            start = Offset(trackX, handleY + handleHeightPx + gapPx),
-            end = Offset(trackX, size.height),
-            strokeWidth = trackStrokeWidth,
-            cap = StrokeCap.Round,
-          )
-        }
+          if (handleY + handleHeightPx + gapPx < size.height) {
+            drawLine(
+              color = trackColor,
+              start = Offset(trackX, handleY + handleHeightPx + gapPx),
+              end = Offset(trackX, size.height),
+              strokeWidth = trackStrokeWidth,
+              cap = StrokeCap.Round,
+            )
+          }
 
-        indicatorPath.reset()
-        indicatorPath.addRoundRect(
-          RoundRect(
-            rect = Rect(offset = Offset(currentIndicatorX, handleY), size = Size(indicatorWidthPx, handleHeightPx)),
-            topLeft = CornerRadius(indicatorLeftCornerRadius, indicatorLeftCornerRadius),
-            topRight = CornerRadius(resolvedRightCornerRadius, resolvedRightCornerRadius),
-            bottomRight = CornerRadius(resolvedRightCornerRadius, resolvedRightCornerRadius),
-            bottomLeft = CornerRadius(indicatorLeftCornerRadius, indicatorLeftCornerRadius),
-          ),
-        )
-        drawPath(path = indicatorPath, color = primaryColor)
+          indicatorPath.reset()
+          indicatorPath.addRoundRect(
+            RoundRect(
+              rect = Rect(offset = Offset(currentIndicatorX, handleY), size = Size(indicatorWidthPx, handleHeightPx)),
+              topLeft = CornerRadius(indicatorLeftCornerRadius, indicatorLeftCornerRadius),
+              topRight = CornerRadius(resolvedRightCornerRadius, resolvedRightCornerRadius),
+              bottomRight = CornerRadius(resolvedRightCornerRadius, resolvedRightCornerRadius),
+              bottomLeft = CornerRadius(indicatorLeftCornerRadius, indicatorLeftCornerRadius),
+            ),
+          )
+          drawPath(path = indicatorPath, color = primaryColor)
+        }
       }
 
       if (iconAlpha > 0f) {
@@ -725,8 +679,7 @@ fun ExpressiveScrollBar(
           modifier =
             Modifier
               .offset {
-                val displayProgress = if (isDragging && dragProgress >= 0f) dragProgress else displayedProgress.value
-                val handleY = displayProgress * scrollableHeightPx
+                val handleY = handleTop()
                 val handleHeightPx = with(density) { minHeight.toPx() }
                 val iconSizePx = with(density) { 24.dp.toPx() }
                 val paddingEndPx = with(density) { paddingEnd.toPx() }
@@ -756,22 +709,16 @@ fun ExpressiveScrollBar(
         Surface(
           modifier =
             Modifier
-              .offset {
-                val displayProgress = if (isDragging && dragProgress >= 0f) dragProgress else displayedProgress.value
-                val handleY = displayProgress * scrollableHeightPx
-                val handleHeightPx = with(density) { minHeight.toPx() }
-                val dragLabelSizePx = with(density) { dragLabelSize.toPx() }
-                val dragLabelGapPx = with(density) { dragLabelGap.toPx() }
-                val dragLabelSlidePx = with(density) { dragLabelSlide.toPx() }
-                val paddingEndPx = with(density) { paddingEnd.toPx() }
-                val animatedWidthPx = with(density) { animatedWidth.toPx() }
-                val maxWidthPx = with(density) { constraintsMaxWidth.toPx() }
-                val indicatorX = maxWidthPx - paddingEndPx - animatedWidthPx
-                val x = indicatorX - dragLabelSizePx - dragLabelGapPx - dragLabelSlidePx
-                val y = handleY + (handleHeightPx / 2f) - (dragLabelSizePx / 2f)
-                IntOffset(x.toInt(), y.toInt())
-              }.size(dragLabelSize)
-              .graphicsLayer {
+              // Round for a letter, wider for a date. It stands beside the bar, outside of its bounds.
+              .layout { measurable, constraints ->
+                val least = dragLabelSize.roundToPx()
+                val label = measurable.measure(Constraints(minWidth = least, minHeight = least))
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                  val taken = (paddingEnd + animatedWidth + dragLabelGap + dragLabelSlide).roundToPx()
+                  val middle = handleTop() + minHeight.toPx() / 2f
+                  label.placeRelative(constraints.maxWidth - taken - label.width, (middle - label.height / 2f).roundToInt())
+                }
+              }.graphicsLayer {
                 alpha = dragLabelAlpha
                 scaleX = dragLabelScale
                 scaleY = dragLabelScale
@@ -782,18 +729,64 @@ fun ExpressiveScrollBar(
           tonalElevation = 6.dp,
           shadowElevation = 2.dp,
         ) {
-          Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-          ) {
+          Box(contentAlignment = Alignment.Center) {
             Text(
               text = displayedDragLabel,
-              style = MaterialTheme.typography.titleLarge,
-              fontWeight = FontWeight.Bold,
+              style = MaterialTheme.typography.titleMedium,
+              maxLines = 1,
+              softWrap = false,
+              modifier = Modifier.padding(horizontal = 14.dp),
             )
           }
         }
       }
+    }
+
+    // Only the handle takes touches, and only while it is shown. Anywhere else, and at any other
+    // time, they belong to the list below: its rows have buttons at this edge.
+    if (shouldShowScrollbar || visibilityAlpha > 0.01f) {
+      Box(
+        Modifier
+          .offset { IntOffset(0, handleTop().roundToInt()) }
+          .fillMaxWidth()
+          .height(minHeight)
+          .pointerInput(listState, gridState) {
+            detectTapGestures(
+              onPress = {
+                isPressed = true
+                try {
+                  awaitRelease()
+                } finally {
+                  isPressed = false
+                }
+              },
+            )
+          }.pointerInput(listState, gridState, scrollableHeightPx) {
+            var top = 0f
+            try {
+              detectVerticalDragGestures(
+                onDragStart = {
+                  dragScrollMetrics = getScrollStats()
+                  dragProgress = displayedProgress.value
+                  top = dragProgress * scrollableHeightPx
+                  pendingScrollIndex = listState?.firstVisibleItemIndex ?: gridState?.firstVisibleItemIndex ?: 0
+                  isDragging = true
+                  latestOnDragStateChanged(true)
+                },
+                onDragEnd = ::endDrag,
+                onDragCancel = ::endDrag,
+                onVerticalDrag = { change, amount ->
+                  change.consume()
+                  top += amount
+                  dragHandleTo(top)
+                },
+              )
+            } finally {
+              // Also when the list changes its height under the finger.
+              endDrag()
+            }
+          },
+      )
     }
   }
 }

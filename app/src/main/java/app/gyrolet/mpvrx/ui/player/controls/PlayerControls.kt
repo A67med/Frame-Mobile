@@ -480,10 +480,14 @@ fun PlayerControls(
     }
   // The bottom safe area is reserved whether or not the navigation bar is showing. Following its
   // visibility lifted the whole bottom cluster while Home or Recents revealed the bar and dropped
-  // it again on return.
+  // it again on return. In landscape three navigation buttons stand at the side and leave no inset
+  // at the bottom, so the controls keep the distance to the edge which they have at the top.
   val navigationBarBottomInsetModifier =
     Modifier.windowInsetsPadding(
-      WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom),
+      WindowInsets.systemBarsIgnoringVisibility
+        .union(WindowInsets.displayCutout)
+        .union(WindowInsets(bottom = MaterialTheme.spacing.small))
+        .only(WindowInsetsSides.Bottom),
     )
   // mpv toggles `seeking` for every seek of a scrub, so only the seekbar that needs it reads it.
   val mpvSeekingState = PlaybackSession.propBoolean["seeking"].collectAsStateWithLifecycle()

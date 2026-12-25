@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.ui.icons.Icons
 import com.a67med.frame.core.FrameTmdbClient
 import com.a67med.frame.core.TmdbMediaSummary
+import com.a67med.frame.core.tmdbProblem
 import com.a67med.frame.data.LibraryMediaEntity
 import com.a67med.frame.data.LocalMediaKind
 import com.a67med.frame.library.SmartLibraryManager
@@ -105,7 +106,7 @@ internal fun FrameMatchSheet(
     search =
       answer.fold(
         onSuccess = { MatchSearch.Found(it.results.take(20)) },
-        onFailure = { MatchSearch.Failed("TMDB didn’t answer. Check your connection and try again.") },
+        onFailure = { MatchSearch.Failed(tmdbProblem(it)) },
       )
   }
 
@@ -133,7 +134,7 @@ internal fun FrameMatchSheet(
           close()
           onMessage("Matched to “${hit.displayTitle}”")
         } else {
-          search = MatchSearch.Failed("Frame couldn’t load the details. Check your connection and try again.")
+          search = MatchSearch.Failed("The details couldn’t be loaded. ${tmdbProblem(result.exceptionOrNull())}")
         }
       }
       working = null
@@ -181,7 +182,7 @@ internal fun FrameMatchSheet(
           FrameEmptyState(
             icon = Icons.RoundedFilled.Key,
             title = "TMDB isn’t set up",
-            message = "Add your TMDB key in Settings › General to look up movies and shows.",
+            message = "Add your TMDB key in Settings → TMDB to look up movies and shows.",
           )
         is MatchSearch.Failed -> FrameErrorState("Nothing loaded", state.message, onRetry = { attempt++ })
         is MatchSearch.Found ->

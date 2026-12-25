@@ -11,13 +11,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -135,7 +133,7 @@ object FrameSourceFoldersScreen : Screen {
       }
 
     FrameScreen(
-      title = "Folders",
+      title = "Video folders",
       onBack = { backStack.popSafely() },
       isScrolled = scrolled,
       snackbar = snackbar,
@@ -166,6 +164,7 @@ object FrameSourceFoldersScreen : Screen {
           items(folders, key = { it.id }) { folder ->
             FolderCard(
               folder = folder,
+              facts = folder.facts(folders.maxOf { it.lastScannedAt }),
               onOpen = { openedId = folder.id },
               onReconnect = {
                 reconnectingId = folder.id
@@ -179,7 +178,6 @@ object FrameSourceFoldersScreen : Screen {
           item(key = "add") {
             FrameSecondaryButton({ add.launch(null) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
               Icon(Icons.RoundedFilled.Add, null, Modifier.size(18.dp))
-              Spacer(Modifier.width(8.dp))
               Text("Add a folder", style = MaterialTheme.typography.labelLarge)
             }
           }
@@ -250,15 +248,23 @@ object FrameSourceFoldersScreen : Screen {
   }
 }
 
-private fun LibraryFolderEntity.facts(): String =
-  listOfNotNull(
-    countOf(mediaCount, "video"),
-    if (lastScannedAt > 0) "scanned ${formatAgo(lastScannedAt)}" else "not scanned yet",
-  ).joinToString(" · ")
+/** The page already says when the [lastScan] was, so beside it only a folder which that scan left out gives a time of its own. */
+private fun LibraryFolderEntity.facts(lastScan: Long? = null): String {
+  val scanned =
+    when {
+      lastScannedAt <= 0L -> "not scanned yet"
+      lastScan != null && lastScan - lastScannedAt < SAME_SCAN_MS -> null
+      else -> "scanned ${formatAgo(lastScannedAt)}"
+    }
+  return listOfNotNull(countOf(mediaCount, "video"), scanned).joinToString(" · ")
+}
+
+private const val SAME_SCAN_MS = 5 * 60_000L
 
 @Composable
 private fun FolderCard(
   folder: LibraryFolderEntity,
+  facts: String,
   onOpen: () -> Unit,
   onReconnect: () -> Unit,
   onCheck: () -> Unit,
@@ -272,7 +278,7 @@ private fun FolderCard(
         FrameIconTile(if (folder.access == FolderAccess.AVAILABLE) Icons.RoundedFilled.FolderOpen else Icons.RoundedFilled.LinkOff)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
           Text(folder.displayName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = colors.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-          Text(folder.facts(), style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+          Text(facts, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
           when (folder.access) {
             FolderAccess.AVAILABLE -> {}
             FolderAccess.PERMISSION_LOST -> FrameStatusLabel("Access was withdrawn", FrameTone.WARNING, Modifier.padding(top = 3.dp))

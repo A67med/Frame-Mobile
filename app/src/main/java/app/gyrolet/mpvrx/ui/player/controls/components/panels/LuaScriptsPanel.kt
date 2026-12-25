@@ -89,7 +89,7 @@ fun LuaScriptsPanel(
         mpvConfStorageLocation.isBlank() -> {
           LuaScriptsEmptyState(
             title = stringResource(R.string.lua_no_mpv_folder),
-            summary = "Choose an MPV config folder in Advanced settings, then open this panel again to manage scripts.",
+            summary = "Choose an mpv config folder in Advanced settings, then open this panel again to manage scripts.",
           )
         }
         catalog.availableScripts.isEmpty() -> {

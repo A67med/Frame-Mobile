@@ -95,7 +95,6 @@ internal fun PlaybackMediaInfoSheet(onDismissRequest: () -> Unit) {
             SafeClipboard.copyPlainText(context, fileName, report.rawText)
           })
         }
-        PlayerSheetAction(Icons.RoundedFilled.Close, stringResource(R.string.ui_close), onClick = onDismissRequest)
       },
     ) {
       when {

@@ -251,9 +251,9 @@ private fun NaturalColorsSection(
   params: PostProcessingParams,
   onUpdate: (PostProcessingParams) -> Unit,
 ) {
-  CollapsibleSection(title = "Natural Colours") {
+  CollapsibleSection(title = "Natural colors") {
     SliderItem(
-      label = "Luma Curve",
+      label = "Luma curve",
       value = params.naturalLuma,
       valueText = formatVal(params.naturalLuma),
       onChange = { onUpdate(params.copy(naturalLuma = it)) },
@@ -261,7 +261,7 @@ private fun NaturalColorsSection(
       max = 2.0f,
     )
     SliderItem(
-      label = "Chroma Gain",
+      label = "Chroma gain",
       value = params.naturalChroma,
       valueText = formatVal(params.naturalChroma),
       onChange = { onUpdate(params.copy(naturalChroma = it)) },
@@ -286,7 +286,7 @@ private fun LevelsSection(
       max = 0.5f,
     )
     SliderItem(
-      label = "Input White",
+      label = "Input white",
       value = params.levelsInputWhite,
       valueText = formatVal(params.levelsInputWhite),
       onChange = { onUpdate(params.copy(levelsInputWhite = it)) },
@@ -310,7 +310,7 @@ private fun LevelsSection(
       max = 0.5f,
     )
     SliderItem(
-      label = "Output White",
+      label = "Output white",
       value = params.levelsOutputWhite,
       valueText = formatVal(params.levelsOutputWhite),
       onChange = { onUpdate(params.copy(levelsOutputWhite = it)) },
@@ -433,7 +433,7 @@ private fun CelShadingSection(
   params: PostProcessingParams,
   onUpdate: (PostProcessingParams) -> Unit,
 ) {
-  CollapsibleSection(title = "Cel Shading") {
+  CollapsibleSection(title = "Cel shading") {
     SliderItem(
       label = "Bands",
       value = params.celBands,
@@ -443,7 +443,7 @@ private fun CelShadingSection(
       max = 16.0f,
     )
     SliderItem(
-      label = "Band Contrast",
+      label = "Band contrast",
       value = params.celBandContrast,
       valueText = formatVal(params.celBandContrast),
       onChange = { onUpdate(params.copy(celBandContrast = it)) },
@@ -451,7 +451,7 @@ private fun CelShadingSection(
       max = 1.0f,
     )
     SliderItem(
-      label = "Band Edge",
+      label = "Band edge",
       value = params.celBandEdge,
       valueText = formatVal(params.celBandEdge),
       onChange = { onUpdate(params.copy(celBandEdge = it)) },
@@ -467,7 +467,7 @@ private fun CelShadingSection(
       max = 1.0f,
     )
     SliderItem(
-      label = "Outline Strength",
+      label = "Outline strength",
       value = params.celOutlineStrength,
       valueText = formatVal(params.celOutlineStrength),
       onChange = { onUpdate(params.copy(celOutlineStrength = it)) },
@@ -475,7 +475,7 @@ private fun CelShadingSection(
       max = 2.0f,
     )
     SliderItem(
-      label = "Outline Threshold",
+      label = "Outline threshold",
       value = params.celOutlineThreshold,
       valueText = formatVal(params.celOutlineThreshold),
       onChange = { onUpdate(params.copy(celOutlineThreshold = it)) },
@@ -498,9 +498,9 @@ private fun CartoonSoftSection(
   params: PostProcessingParams,
   onUpdate: (PostProcessingParams) -> Unit,
 ) {
-  CollapsibleSection(title = "Cartoon Soft") {
+  CollapsibleSection(title = "Cartoon soft") {
     SliderItem(
-      label = "Edge Strength",
+      label = "Edge strength",
       value = params.cartoonSoftEdgeStrength,
       valueText = formatVal(params.cartoonSoftEdgeStrength),
       onChange = { onUpdate(params.copy(cartoonSoftEdgeStrength = it)) },
@@ -508,7 +508,7 @@ private fun CartoonSoftSection(
       max = 2.0f,
     )
     SliderItem(
-      label = "Shadow Guard",
+      label = "Shadow guard",
       value = params.cartoonSoftShadowGuard,
       valueText = formatVal(params.cartoonSoftShadowGuard),
       onChange = { onUpdate(params.copy(cartoonSoftShadowGuard = it)) },
@@ -547,7 +547,7 @@ private fun FilmicCurveSection(
   params: PostProcessingParams,
   onUpdate: (PostProcessingParams) -> Unit,
 ) {
-  CollapsibleSection(title = "Filmic Curve") {
+  CollapsibleSection(title = "Filmic curve") {
     SliderItem(
       label = "Exposure",
       value = params.filmicExposure,
@@ -588,9 +588,9 @@ private fun SplitToningSection(
   params: PostProcessingParams,
   onUpdate: (PostProcessingParams) -> Unit,
 ) {
-  CollapsibleSection(title = "Split Toning") {
+  CollapsibleSection(title = "Split toning") {
     SliderItem(
-      label = "Shadow Hue",
+      label = "Shadow hue",
       value = params.splitShadowHue,
       valueText = formatVal(params.splitShadowHue),
       onChange = { onUpdate(params.copy(splitShadowHue = it)) },
@@ -598,7 +598,7 @@ private fun SplitToningSection(
       max = 360.0f,
     )
     SliderItem(
-      label = "Shadow Strength",
+      label = "Shadow strength",
       value = params.splitShadowStrength,
       valueText = formatVal(params.splitShadowStrength),
       onChange = { onUpdate(params.copy(splitShadowStrength = it)) },
@@ -606,7 +606,7 @@ private fun SplitToningSection(
       max = 1.0f,
     )
     SliderItem(
-      label = "Highlight Hue",
+      label = "Highlight hue",
       value = params.splitHighlightHue,
       valueText = formatVal(params.splitHighlightHue),
       onChange = { onUpdate(params.copy(splitHighlightHue = it)) },
@@ -614,7 +614,7 @@ private fun SplitToningSection(
       max = 360.0f,
     )
     SliderItem(
-      label = "Highlight Strength",
+      label = "Highlight strength",
       value = params.splitHighlightStrength,
       valueText = formatVal(params.splitHighlightStrength),
       onChange = { onUpdate(params.copy(splitHighlightStrength = it)) },
@@ -637,7 +637,7 @@ private fun FilmGrainSection(
   params: PostProcessingParams,
   onUpdate: (PostProcessingParams) -> Unit,
 ) {
-  CollapsibleSection(title = "Film Grain") {
+  CollapsibleSection(title = "Film grain") {
     SliderItem(
       label = "Intensity",
       value = params.grainIntensity,
@@ -672,7 +672,7 @@ private fun VignetteSection(
       max = 2.0f,
     )
     SliderItem(
-      label = "Aspect Ratio",
+      label = "Aspect ratio",
       value = params.vignetteAspect,
       valueText = formatVal(params.vignetteAspect),
       onChange = { onUpdate(params.copy(vignetteAspect = it)) },
@@ -705,7 +705,7 @@ private fun BlurSection(
       max = 1.0f,
     )
     SliderItem(
-      label = "Centre Focus Size",
+      label = "Center focus size",
       value = params.blurFocusSize,
       valueText = formatVal(params.blurFocusSize),
       onChange = { onUpdate(params.copy(blurFocusSize = it)) },
@@ -713,7 +713,7 @@ private fun BlurSection(
       max = 1.0f,
     )
     SliderItem(
-      label = "Focus Softness",
+      label = "Focus softness",
       value = params.blurFocusSoftness,
       valueText = formatVal(params.blurFocusSoftness),
       onChange = { onUpdate(params.copy(blurFocusSoftness = it)) },
@@ -728,7 +728,7 @@ private fun ChromaticAberrationSection(
   params: PostProcessingParams,
   onUpdate: (PostProcessingParams) -> Unit,
 ) {
-  CollapsibleSection(title = "Chromatic Aberration") {
+  CollapsibleSection(title = "Chromatic aberration") {
     SliderItem(
       label = "Strength",
       value = params.caStrength,
@@ -763,7 +763,7 @@ private fun CrtSection(
       max = 600.0f,
     )
     SliderItem(
-      label = "Roll Speed",
+      label = "Roll speed",
       value = params.crtRollSpeed,
       valueText = formatVal(params.crtRollSpeed),
       onChange = { onUpdate(params.copy(crtRollSpeed = it)) },
@@ -804,7 +804,7 @@ private fun ScanlinesSection(
       max = 1.0f,
     )
     SliderItem(
-      label = "Phosphor Tint",
+      label = "Phosphor tint",
       value = params.scanlinesTint,
       valueText = formatVal(params.scanlinesTint),
       onChange = { onUpdate(params.copy(scanlinesTint = it)) },
@@ -819,7 +819,7 @@ private fun WhiteBalanceSection(
   params: PostProcessingParams,
   onUpdate: (PostProcessingParams) -> Unit,
 ) {
-  CollapsibleSection(title = "White Balance") {
+  CollapsibleSection(title = "White balance") {
     SliderItem(
       label = "Temperature",
       value = params.wbTemperature,

@@ -87,7 +87,7 @@ object SmartPlaylists {
       listOf(
         SmartPlaylist("${SmartPlaylist.BUILT_IN}added", "Recently added", order = SmartOrder.NEWEST, limit = 100),
         SmartPlaylist("${SmartPlaylist.BUILT_IN}played", "Recently played", SongRules(played = SongPlayed.RECENTLY), SmartOrder.LAST_PLAYED, 100),
-        SmartPlaylist("${SmartPlaylist.BUILT_IN}rediscover", "Rediscover", SongRules(played = SongPlayed.NOT_RECENTLY), SmartOrder.MIXED, 50),
+        SmartPlaylist("${SmartPlaylist.BUILT_IN}rediscover", "Rediscover", SongRules(added = SongAdded.EARLIER, played = SongPlayed.NOT_RECENTLY), SmartOrder.MIXED, 50),
       )
     val genres =
       library.genres.filter { it.second in FEWEST_IN_MIX until library.songs.size }.map { (genre, count) ->

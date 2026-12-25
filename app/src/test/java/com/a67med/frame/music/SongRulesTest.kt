@@ -48,6 +48,8 @@ class SongRulesTest {
   @Test
   fun datesAndPlays() {
     assertEquals(listOf("New jazz", "Bare"), titles(SongRules(added = SongAdded.WEEK)))
+    assertEquals(emptyList<String>(), titles(SongRules(added = SongAdded.MONTH)).intersect(titles(SongRules(added = SongAdded.EARLIER)).toSet()).toList())
+    assertEquals(4, titles(SongRules(added = SongAdded.MONTH)).size + titles(SongRules(added = SongAdded.EARLIER)).size)
     val history = SongHistory(favorites = setOf(songs[0].path), playedAt = mapOf(songs[0].path to now - day, songs[1].path to now - 60 * day))
     assertEquals(listOf("Old jazz"), titles(SongRules(played = SongPlayed.RECENTLY), history))
     assertEquals(listOf("New jazz", "Rock song", "Bare"), titles(SongRules(played = SongPlayed.NOT_RECENTLY), history))
@@ -83,6 +85,15 @@ class SongRulesTest {
     val lists = SmartPlaylists.builtIn(MusicLibrary.of(many))
     assertEquals(listOf("Recently added", "Recently played", "Rediscover", "Rock mix", "1990s mix"), lists.map { it.name })
     assertTrue(lists.all { it.isBuiltIn })
+  }
+
+  @Test
+  fun onlySongsFromLongAgoAreRediscovered() {
+    val old = (1..5).map { testSong("Old $it", addedAt = now - 200 * day) }
+    val library = MusicLibrary.of(old + (1..5).map { testSong("New $it", addedAt = now - day) })
+    val list = SmartPlaylists.builtIn(library).first { it.name == "Rediscover" }
+    assertEquals(setOf("Old 2", "Old 3", "Old 4", "Old 5"), list.songs(library, SongHistory(playedAt = mapOf(old[0].path to now - day)), now).map { it.title }.toSet())
+    assertEquals("Added over 30 days ago, Not played in 30 days", list.rules.summary())
   }
 
   @Test

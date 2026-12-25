@@ -10,13 +10,10 @@
 package app.gyrolet.mpvrx
 
 import android.content.Intent
-import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
-import android.os.SystemClock
 import androidx.activity.ComponentActivity
-import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -39,7 +36,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.tappableElement
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -69,7 +65,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.rememberNavBackStack
 import app.gyrolet.mpvrx.preferences.AppearancePreferences
-import app.gyrolet.mpvrx.preferences.GesturePreferences
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.presentation.Screen
 import app.gyrolet.mpvrx.presentation.components.ProvideLiquidGlassBackdrop
@@ -107,13 +102,11 @@ import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.LocalRootBackStack
 import app.gyrolet.mpvrx.ui.utils.ScreenNavDisplay
 import app.gyrolet.mpvrx.ui.utils.popSafely
-import app.gyrolet.mpvrx.utils.device.DeviceFormFactor
 import app.gyrolet.mpvrx.utils.device.VulkanCapabilities
 import app.gyrolet.mpvrx.utils.device.appUiScaleOverrideConfiguration
 import app.gyrolet.mpvrx.utils.logging.Log
 import app.gyrolet.mpvrx.utils.permission.PermissionRecovery
 import app.gyrolet.mpvrx.utils.permission.PermissionUtils
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -123,7 +116,6 @@ import com.a67med.frame.ui.FrameTabRequests
 import org.koin.android.ext.android.inject
 import app.gyrolet.mpvrx.presentation.components.AppAlertDialog as AlertDialog
 import app.gyrolet.mpvrx.presentation.components.AppDialogTextButton as TextButton
-import app.gyrolet.mpvrx.ui.components.AppToast as Toast
 import org.koin.compose.koinInject
 
 private const val RENDERER_NOTICE_PREFERENCES = "renderer_build_notice"
@@ -287,10 +279,12 @@ open class MainActivity : AppCompatActivity() {
   override fun onResume() {
     super.onResume()
     PermissionRecovery.requestRevoked(this, runtimePermissionLauncher)
-    // The browser is visible again; drop the frozen copy kept for in-player gestures.
-    PlayerSheetTransitions.clearBrowserCache()
-    // Interactive again without the player having taken over, so its expansion is void.
-    PlayerSheetTransitions.abandonExpansion()
+    if (settingsPage == null) {
+      // The browser is visible again; drop the frozen copy kept for in-player gestures.
+      PlayerSheetTransitions.clearBrowserCache()
+      // Interactive again without the player having taken over, so its expansion is void.
+      PlayerSheetTransitions.abandonExpansion()
+    }
     mediaDiscoveryJob?.cancel()
     mediaDiscoveryJob =
       lifecycleScope.launch {
@@ -305,7 +299,7 @@ open class MainActivity : AppCompatActivity() {
     mediaDiscoveryJob = null
     // Still on screen here, so this is the last point where the browser layer can be frozen
     // for the player's swipe-down and predictive-back previews.
-    PlayerSheetTransitions.captureBrowser()
+    if (settingsPage == null) PlayerSheetTransitions.captureBrowser()
     super.onPause()
   }
 
@@ -346,11 +340,9 @@ open class MainActivity : AppCompatActivity() {
       navigationBarStyle = synchronizedBarStyle,
     )
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-      // In three-button navigation Android applies a contrast scrim behind the
-      // system buttons. Gesture navigation remains transparent where supported.
-      // Disabling enforcement unconditionally makes three-button controls hard
-      // to see against arbitrary artwork, wallpapers and expressive surfaces.
-      window.isNavigationBarContrastEnforced = true
+      // Pages end above the three system buttons, which stand on the dark ground of the theme.
+      // Android's own scrim would only draw a strip of another color there.
+      window.isNavigationBarContrastEnforced = false
     }
     // enableEdgeToEdge selects the supported cutout mode for this Android version.
     // Overriding it with SHORT_EDGES conflicts with Android 15's edge-to-edge policy.
@@ -376,7 +368,7 @@ open class MainActivity : AppCompatActivity() {
   /** Navigator that handles screen transitions and provides shared states. */
   @Composable
   fun Navigator() {
-    val backstack = rememberNavBackStack(MainScreen)
+    val backstack = rememberNavBackStack(settingsPage ?: MainScreen)
 
     @Suppress("UNCHECKED_CAST")
     val typedBackstack = backstack as NavBackStack<Screen>

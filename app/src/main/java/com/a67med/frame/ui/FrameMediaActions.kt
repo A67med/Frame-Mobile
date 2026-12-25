@@ -101,6 +101,9 @@ class FrameMediaActions internal constructor(
 
   /** Called when something is opened or played from this screen. */
   internal var onOpened: () -> Unit = {}
+
+  /** The title this screen is the page of: [selectionKey] or a show key. Its actions don't lead to where one already is. */
+  internal var pageOf: String? = null
   internal var deleting by mutableStateOf<LibraryMediaEntity?>(null)
   internal var isDeleting by mutableStateOf(false)
   internal var authorization: DeleteMovieResult.NeedsAuthorization? = null
@@ -184,7 +187,7 @@ class FrameMediaActions internal constructor(
   ) {
     scope.launch {
       manager.setWatched(titles, watched)
-      val what = if (titles.size == 1) "“${titles.first().title}”" else countOf(titles.size, "title")
+      val what = titles.singleOrNull()?.let { "“${listOfNotNull(it.title, it.episodeCode()).joinToString(" ")}”" } ?: countOf(titles.size, "title")
       say(if (watched) "Marked $what as watched" else "Marked $what as not watched")
     }
   }
@@ -251,6 +254,7 @@ fun rememberFrameMediaActions(
   snackbar: SnackbarHostState,
   onSelect: ((String) -> Unit)? = null,
   onOpened: () -> Unit = {},
+  pageOf: String? = null,
 ): FrameMediaActions {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -267,6 +271,7 @@ fun rememberFrameMediaActions(
   SideEffect {
     actions.onSelect = onSelect
     actions.onOpened = onOpened
+    actions.pageOf = pageOf
   }
   val close = { actions.panel = null }
   when (val panel = actions.panel) {
@@ -331,11 +336,13 @@ private fun TitleSheet(
       if (inProgress) {
         FrameActionRow("Play from the start", { run { actions.play(media, fromStart = true) } }, icon = Icons.RoundedFilled.Replay)
       }
-      FrameActionRow(
-        title = if (isEpisode) "All episodes" else "Details",
-        icon = Icons.RoundedFilled.Info,
-        onClick = { run { if (isEpisode && showKey != null) actions.openSeries(showKey, media) else actions.open(media) } },
-      )
+      if (actions.pageOf == null || actions.pageOf != (if (isEpisode) showKey else media.selectionKey)) {
+        FrameActionRow(
+          title = if (isEpisode) "All episodes" else "Details",
+          icon = Icons.RoundedFilled.Info,
+          onClick = { run { if (isEpisode && showKey != null) actions.openSeries(showKey, media) else actions.open(media) } },
+        )
+      }
       FrameActionRow(
         title = if (progress?.watched == true) "Mark as not watched" else "Mark as watched",
         icon = Icons.RoundedFilled.CheckCircle,
@@ -437,7 +444,9 @@ private fun ShowSheet(
       } else {
         FrameActionRow("Play", { run { actions.playShow(library, showKey) } }, icon = Icons.RoundedFilled.PlayArrow)
       }
-      FrameActionRow("All episodes", { run { actions.openSeries(showKey, first) } }, icon = Icons.RoundedFilled.ViewList)
+      if (actions.pageOf != showKey) {
+        FrameActionRow("All episodes", { run { actions.openSeries(showKey, first) } }, icon = Icons.RoundedFilled.ViewList)
+      }
       if (watched < episodes.size) {
         FrameActionRow("Mark all as watched", { run { actions.setWatched(episodes, true) } }, icon = Icons.RoundedFilled.CheckCircle)
       }

@@ -20,16 +20,36 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 
-class TmdbMissingKeyException : IOException("TMDB API key is not configured. Add your free TMDB key in Settings > Metadata Services.")
+class TmdbMissingKeyException : IOException("No TMDB key")
 
-class TmdbOfflineException : IOException("Offline mode is enabled or network is unavailable.")
+class TmdbOfflineException : IOException("Offline mode is on")
 
 /** TMDB answered, but not with what was asked for. */
 class TmdbHttpException(
   val code: Int,
   message: String,
 ) : IOException(message)
+
+/** What to tell people when TMDB could not be asked. Causes they can do something about say what. */
+fun tmdbProblem(error: Throwable?): String =
+  when (error) {
+    is TmdbMissingKeyException -> "Frame needs a free TMDB key for this. Add it in Settings → TMDB."
+    is TmdbOfflineException -> "Offline mode is on. You can turn it off in Settings."
+    is TmdbHttpException ->
+      when (error.code) {
+        401 -> "TMDB didn’t accept your key. Check it in Settings → TMDB."
+        404 -> "TMDB no longer has this title."
+        429 -> "TMDB is getting too many requests. Try again in a minute."
+        else -> "TMDB has a problem right now (HTTP ${error.code}). Try again later."
+      }
+    is UnknownHostException, is ConnectException -> "There is no internet connection."
+    is SocketTimeoutException -> "TMDB took too long to answer. Try again."
+    else -> "TMDB didn’t answer. Check your connection and try again."
+  }
 
 @Serializable
 data class TmdbPagedResponse<T>(

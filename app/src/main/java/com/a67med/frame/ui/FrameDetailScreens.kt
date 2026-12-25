@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -67,6 +66,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -97,6 +97,8 @@ import com.a67med.frame.core.TmdbMediaSummary
 import com.a67med.frame.core.TmdbMovieDetail
 import com.a67med.frame.core.TmdbPersonDetail
 import com.a67med.frame.core.TmdbTvDetail
+import com.a67med.frame.core.TmdbOfflineException
+import com.a67med.frame.core.tmdbProblem
 import com.a67med.frame.data.LibraryDao
 import com.a67med.frame.data.LibraryMediaEntity
 import com.a67med.frame.data.LocalMediaKind
@@ -117,6 +119,7 @@ import com.a67med.frame.library.formatRuntime
 import com.a67med.frame.library.formatTimeLeft
 import com.a67med.frame.library.genres
 import com.a67med.frame.library.localShowNameKey
+import com.a67med.frame.library.posterFacts
 import com.a67med.frame.library.posterProgress
 import com.a67med.frame.theme.FrameActionRow
 import com.a67med.frame.theme.FrameButton
@@ -162,9 +165,9 @@ data class FrameMovieDetailScreen(
     val library by store.snapshot.collectAsState()
     val collections by collectionRepository.collections.collectAsState()
     val snackbar = remember { SnackbarHostState() }
-    val actions = rememberFrameMediaActions(snackbar)
 
     val local = localMediaId?.let(library::mediaById) ?: tmdbId?.let(library::movieByTmdbId)
+    val actions = rememberFrameMediaActions(snackbar, pageOf = local?.selectionKey)
     // A corrected match wins over the number this page was opened with.
     val movieId = if (local != null && localMediaId != null) local.tmdbId else local?.tmdbId ?: tmdbId
     var detail by remember(movieId) { mutableStateOf<TmdbMovieDetail?>(null) }
@@ -178,7 +181,7 @@ data class FrameMovieDetailScreen(
       tmdb
         .getMovieDetails(movieId)
         .onSuccess { detail = it }
-        .onFailure { error = it.message ?: "TMDB didn’t answer" }
+        .onFailure { error = tmdbProblem(it) }
       isLoading = false
     }
     LaunchedEffect(detail, local?.id) {
@@ -198,7 +201,7 @@ data class FrameMovieDetailScreen(
       DetailPlaceholder(
         isWaiting = isWaiting,
         title = "Movie details unavailable",
-        message = if (movieId == null) "This movie is no longer in your library." else error ?: "Check your connection or TMDB settings and try again.",
+        message = if (movieId == null) "This movie is no longer in your library." else error ?: tmdbProblem(null),
         onRetry = if (movieId != null) ({ attempt++ }) else null,
         onBack = { backStack.popSafely() },
       )
@@ -340,7 +343,6 @@ private fun PlayButton(
   Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     FrameButton(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
       Icon(Icons.RoundedFilled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-      Spacer(Modifier.width(9.dp))
       Text(
         listOfNotNull(label, timeLeft).joinToString(" · "),
         style = MaterialTheme.typography.titleSmall,
@@ -490,11 +492,11 @@ data class FrameSeriesDetailScreen(
     val library by store.snapshot.collectAsState()
     val continueItems by manager.continueWatching.collectAsState()
     val snackbar = remember { SnackbarHostState() }
-    val actions = rememberFrameMediaActions(snackbar)
 
     // Matching a show gives it another key, so the page holds on to one of its episodes as well.
     var anchor by rememberSaveable { mutableLongStateOf(0L) }
     val showKey = remember(library, anchor) { resolveShowKey(library, anchor) }
+    val actions = rememberFrameMediaActions(snackbar, pageOf = showKey)
     val episodes = showKey?.let { library.shows[it] }.orEmpty()
     LaunchedEffect(showKey) { episodes.firstOrNull()?.let { anchor = it.id } }
 
@@ -510,7 +512,7 @@ data class FrameSeriesDetailScreen(
       tmdb
         .getTvDetails(seriesId)
         .onSuccess { detail = it }
-        .onFailure { error = it.message ?: "TMDB didn’t answer" }
+        .onFailure { error = tmdbProblem(it) }
       isLoading = false
     }
 
@@ -520,7 +522,7 @@ data class FrameSeriesDetailScreen(
       DetailPlaceholder(
         isWaiting = !library.isLoaded || isLoading,
         title = "Show details unavailable",
-        message = if (seriesId == null) "This show is no longer in your library." else error ?: "Check your connection or TMDB settings and try again.",
+        message = if (seriesId == null) "This show is no longer in your library." else error ?: tmdbProblem(null),
         onRetry = if (seriesId != null) ({ attempt++ }) else null,
         onBack = { backStack.popSafely() },
       )
@@ -722,6 +724,7 @@ data class FramePersonDetailScreen(
     var role by rememberSaveable { mutableStateOf("any") }
     var attempt by remember { mutableIntStateOf(0) }
     // Known without a connection, because the cast of every title in the library is stored with it.
+    var isOffline by remember { mutableStateOf(false) }
     val local by produceState<LocalCredits?>(null, library) {
       value = withContext(Dispatchers.Default) { library.creditsOf(personId) }
     }
@@ -731,19 +734,24 @@ data class FramePersonDetailScreen(
       tmdb
         .getPersonDetails(personId)
         .onSuccess { person = it }
-        .onFailure { error = it.message }
+        .onFailure {
+          error = tmdbProblem(it)
+          isOffline = it is TmdbOfflineException
+        }
       isLoading = false
     }
     val listState = rememberLazyListState()
     val name = person?.name ?: local?.person?.name
-    FrameScreen(name ?: "Person", { backStack.popSafely() }, isScrolled = rememberIsScrolled(listState)) { bars ->
+    // The name is large in the page, so the bar only says it once that is gone.
+    val isHeadingGone by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
+    FrameScreen(if (name == null) "Person" else if (isHeadingGone) name else "", { backStack.popSafely() }, isScrolled = rememberIsScrolled(listState)) { bars ->
       val shown = person
       if (name == null) {
         Box(Modifier.fillMaxSize().padding(bars), contentAlignment = Alignment.Center) {
           if (isLoading) {
             FrameLoadingState()
           } else {
-            FrameErrorState("Couldn’t load this person", error ?: "Add your TMDB key in Settings to see filmographies.", onRetry = { attempt++ })
+            FrameErrorState("Couldn’t load this person", error ?: tmdbProblem(null), onRetry = { attempt++ })
           }
         }
         return@FrameScreen
@@ -766,8 +774,11 @@ data class FramePersonDetailScreen(
           item(key = "filmography", contentType = "state") {
             if (isLoading) {
               FrameLoadingState(modifier = Modifier.padding(vertical = 32.dp))
+            } else if (isOffline) {
+              // Chosen that way, so it is no error.
+              DetailText("Offline mode is on. Turn it off in Settings to see everything $name was part of.", Modifier.padding(20.dp, 24.dp, 20.dp, 0.dp))
             } else {
-              FrameErrorState("The full filmography couldn’t be loaded", error ?: "Add your TMDB key in Settings to see it.", onRetry = { attempt++ })
+              FrameErrorState("The full filmography couldn’t be loaded", error ?: tmdbProblem(null), onRetry = { attempt++ })
             }
           }
           return@LazyColumn
@@ -900,13 +911,15 @@ internal fun DetailFrame(
       contentPadding = PaddingValues(bottom = 36.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
     ) {
       item(key = "hero", contentType = "hero") {
-        Box(Modifier.fillMaxWidth().height(heroHeight)) {
+        // The artwork moves slower than its frame, so it must not reach past the end of the fade.
+        Box(Modifier.fillMaxWidth().height(heroHeight).clipToBounds()) {
           FrameAsyncImage(
             url = imageUrl,
             localUri = localUri,
             contentDescription = null,
             modifier =
-              Modifier.fillMaxSize().graphicsLayer {
+              // A hair shorter than the fade over it, or its last row of pixels stays visible as a line.
+              Modifier.fillMaxSize().padding(bottom = 1.dp).graphicsLayer {
                 if (!motion.reduced && listState.firstVisibleItemIndex == 0) translationY = listState.firstVisibleItemScrollOffset * 0.35f
               },
           )

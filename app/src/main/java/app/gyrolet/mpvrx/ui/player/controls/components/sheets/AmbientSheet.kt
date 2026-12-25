@@ -450,7 +450,7 @@ fun AmbientSheet(
                 AmbientStyle.YouTube -> 32
               }
             SliderItem(
-              label = "Blur Samples",
+              label = "Blur samples",
               valueText = "$blurSamples",
               value = blurSamples,
               onChange = { viewModel.updateAmbientParams(blurSamples = it) },
@@ -503,7 +503,7 @@ fun AmbientSheet(
             )
 
             SliderItem(
-              label = "Fade Curve",
+              label = "Fade curve",
               valueText = "%.1f".format(fadeCurve),
               value = fadeCurve,
               onChange = { viewModel.updateAmbientParams(fadeCurve = it) },

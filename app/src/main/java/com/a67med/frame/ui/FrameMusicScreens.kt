@@ -60,7 +60,6 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.presentation.Screen
 import app.gyrolet.mpvrx.ui.icons.Icon
@@ -259,7 +258,6 @@ private fun RowScope.ButtonLabel(
   label: String,
 ) {
   Icon(icon, contentDescription = null, modifier = Modifier.size(19.dp))
-  Spacer(Modifier.width(8.dp))
   Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
 }
 
@@ -289,7 +287,7 @@ data class FrameAlbumScreen(
     val artist = remember(library, album) { album?.takeIf { !it.isCompilation }?.let { library.artistOf(it.songs.first()) }?.takeIf { it.id.isNotEmpty() } }
     val songs = album?.songs.orEmpty()
     val discs = remember(album) { songs.groupBy(::discOf).toList() }
-    val more = remember(artist, id) { artist?.albums.orEmpty().filter { it.id != id }.map { MusicGroup.Album(it) } }
+    val more = remember(artist, id) { artist?.albums.orEmpty().filter { it.id != id }.map { MusicGroup.Album(it, namesArtist = false) } }
     MusicPage(
       page = page,
       group = group,
@@ -365,7 +363,7 @@ data class FrameArtistScreen(
     val page = rememberMusicPage()
     val artist = page.library?.artist(id)
     val group = remember(artist) { artist?.let { MusicGroup.Artist(it) } }
-    val albums = remember(artist) { artist?.albums.orEmpty().map { MusicGroup.Album(it) } }
+    val albums = remember(artist) { artist?.albums.orEmpty().map { MusicGroup.Album(it, namesArtist = false) } }
     val appearsOn = remember(artist) { artist?.appearsOn.orEmpty().map { MusicGroup.Album(it) } }
     val songs = artist?.songs.orEmpty()
     MusicPage(

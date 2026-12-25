@@ -8,7 +8,6 @@ package com.a67med.frame.ui
 
 import com.a67med.frame.data.LibraryFolderEntity
 import com.a67med.frame.data.LibraryMediaEntity
-import com.a67med.frame.data.LocalMediaKind
 import com.a67med.frame.library.LibrarySnapshot
 import com.a67med.frame.library.countOf
 import com.a67med.frame.theme.ChartEntry
@@ -96,7 +95,7 @@ data class LibraryInsights(
         movies = movies.size,
         shows = library.shows.size,
         episodes = episodes.size,
-        unidentified = movies.count { it.mediaKind == LocalMediaKind.UNMATCHED.name },
+        unidentified = library.unidentifiedMovies.size,
         watchedMovies = movies.count(library::isWatched),
         watchedEpisodes = episodes.count(library::isWatched),
         finishedShows = library.shows.values.count { own -> own.all(library::isWatched) },

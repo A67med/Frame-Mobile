@@ -1,16 +1,12 @@
 package app.gyrolet.mpvrx.ui.components
 
-import androidx.compose.foundation.layout.heightIn
-import app.gyrolet.mpvrx.presentation.components.PlayerPanelTokens
-import app.gyrolet.mpvrx.presentation.components.LocalVideoPanelDismiss
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.progressSemantics
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RangeSliderState
@@ -25,6 +21,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -35,6 +33,9 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import app.gyrolet.mpvrx.presentation.components.LocalVideoPanelDismiss
+import app.gyrolet.mpvrx.presentation.components.PlayerPanelTokens
 import app.gyrolet.mpvrx.ui.liquidglass.LiquidSlider
 import app.gyrolet.mpvrx.ui.liquidglass.LiquidSliderThumb
 import app.gyrolet.mpvrx.ui.liquidglass.LiquidSliderTrack
@@ -78,7 +79,18 @@ fun AppSlider(
       modifier = if (LocalVideoPanelDismiss.current != null) modifier.heightIn(min = PlayerPanelTokens.row) else modifier,
       enabled = enabled,
       onValueChangeFinished = onValueChangeFinished,
-      colors = colors,
+      // A dot for each step helps to choose from a few. Dozens of them only look like a pattern.
+      colors =
+        if (steps > MAX_DOTS) {
+          colors.copy(
+            activeTickColor = Color.Transparent,
+            inactiveTickColor = Color.Transparent,
+            disabledActiveTickColor = Color.Transparent,
+            disabledInactiveTickColor = Color.Transparent,
+          )
+        } else {
+          colors
+        },
       interactionSource = interactionSource,
     )
     return
@@ -255,3 +267,5 @@ fun AppRangeSlider(
     },
   )
 }
+
+private const val MAX_DOTS = 10

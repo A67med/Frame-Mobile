@@ -25,19 +25,24 @@ enum class SongLength(
 @Serializable
 enum class SongAdded(
   val label: String,
+  /** The rule by itself, where nothing else says that it is about the day of adding. */
+  val phrase: String,
   val days: Int,
+  val isWithin: Boolean = true,
 ) {
-  WEEK("Last 7 days", 7),
-  MONTH("Last 30 days", 30),
-  YEAR("Last 12 months", 365),
+  WEEK("Last 7 days", "Added in the last 7 days", 7),
+  MONTH("Last 30 days", "Added in the last 30 days", 30),
+  YEAR("Last 12 months", "Added in the last 12 months", 365),
+  EARLIER("Over 30 days ago", "Added over 30 days ago", 30, isWithin = false),
 }
 
 @Serializable
 enum class SongPlayed(
   val label: String,
+  val phrase: String,
 ) {
-  RECENTLY("Played in 30 days"),
-  NOT_RECENTLY("Not in 30 days"),
+  RECENTLY("Last 30 days", "Played in the last 30 days"),
+  NOT_RECENTLY("Not in 30 days", "Not played in 30 days"),
 }
 
 /** One rule in use, and the rules without it. */
@@ -78,8 +83,8 @@ data class SongRules(
       genres.sorted().forEach { add(ActiveSongRule("genre:$it", it, copy(genres = genres - it))) }
       yearsLabel()?.let { add(ActiveSongRule("years", it, copy(yearFrom = null, yearTo = null))) }
       lengths.sorted().forEach { add(ActiveSongRule("length:$it", it.label, copy(lengths = lengths - it))) }
-      added?.let { add(ActiveSongRule("added", "Added: ${it.label.lowercase()}", copy(added = null))) }
-      played?.let { add(ActiveSongRule("played", it.label, copy(played = null))) }
+      added?.let { add(ActiveSongRule("added", it.phrase, copy(added = null))) }
+      played?.let { add(ActiveSongRule("played", it.phrase, copy(played = null))) }
       formats.sorted().forEach { add(ActiveSongRule("format:$it", it, copy(formats = formats - it))) }
       folders.sorted().forEach { add(ActiveSongRule("folder:$it", it.substringAfterLast('/'), copy(folders = folders - it))) }
     }
@@ -134,7 +139,7 @@ fun SongRules.filter(
   val from = yearFrom ?: 1
   val to = yearTo ?: Int.MAX_VALUE
   val hasYears = yearFrom != null || yearTo != null
-  val addedSince = added?.let { now - it.days * DAY }
+  val addedLimit = added?.let { now - it.days * DAY } ?: 0L
   val playedSince = now - RECENT_DAYS * DAY
   return { song ->
     (artistKeys.isEmpty() || searchKey(song.mainArtist) in artistKeys || searchKey(song.albumArtist) in artistKeys) &&
@@ -144,7 +149,7 @@ fun SongRules.filter(
       (formats.isEmpty() || song.format in formats) &&
       (!hasYears || song.year in from..to) &&
       (lengths.isEmpty() || lengths.any { (song.durationMs / 1000L).toInt() in it.seconds }) &&
-      (addedSince == null || song.addedAt >= addedSince) &&
+      (added == null || (song.addedAt >= addedLimit) == added.isWithin) &&
       (played == null || ((history.playedAt[song.path] ?: 0L) >= playedSince) == (played == SongPlayed.RECENTLY)) &&
       (!favoritesOnly || song.path in history.favorites)
   }

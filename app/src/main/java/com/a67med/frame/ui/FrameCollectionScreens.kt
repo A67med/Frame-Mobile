@@ -7,14 +7,12 @@
 package com.a67med.frame.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,7 +20,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -386,7 +383,6 @@ data class FrameCollectionScreen(
             modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp).heightIn(min = 50.dp),
           ) {
             Icon(Icons.RoundedFilled.PlayArrow, null, Modifier.size(18.dp))
-            Spacer(Modifier.width(9.dp))
             Text(
               "${if (next.fraction > 0f) "Resume" else "Play"} ${next.title}",
               style = MaterialTheme.typography.titleSmall,
@@ -439,7 +435,6 @@ data class FrameCollectionScreen(
       item(key = "add", contentType = "add") {
         FrameSecondaryButton(onClick = { adding = true }, modifier = Modifier.padding(20.dp, 12.dp)) {
           Icon(Icons.RoundedFilled.Add, null, Modifier.size(17.dp))
-          Spacer(Modifier.width(8.dp))
           Text("Add movies", style = MaterialTheme.typography.labelLarge)
         }
       }

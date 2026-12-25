@@ -15,6 +15,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -25,9 +27,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +37,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
@@ -45,6 +48,7 @@ import com.a67med.frame.theme.FrameTheme
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.first
 
 /**
  * Segmented pill tab selector with a smoothly sliding and width-interpolating active indicator.
@@ -74,6 +78,8 @@ fun <T> FrameSegmentedTabsRow(
   val scrollState = rememberScrollState()
   val safeSelected = selectedIndex.coerceIn(0, items.lastIndex)
   val spacingPx = with(density) { 8.dp.roundToPx() }
+  val direction = LocalLayoutDirection.current
+  val paddingPx = with(density) { (contentPadding.calculateStartPadding(direction) + contentPadding.calculateEndPadding(direction)).roundToPx() }
 
   val animatedDiscretePos by animateFloatAsState(
     targetValue = safeSelected.toFloat(),
@@ -102,26 +108,20 @@ fun <T> FrameSegmentedTabsRow(
   val measuredBoundsHolder = remember(items.size) { arrayOfNulls<Pair<Int, Int>>(items.size) }
   val drawMetrics = remember(items.size) { FloatArray(2 + items.size) }
 
-  LaunchedEffect(safeSelected, items.size) {
-    val tabBounds = measuredBoundsHolder.getOrNull(safeSelected) ?: return@LaunchedEffect
-    val (tabLeft, tabWidth) = tabBounds
-    val viewport = scrollState.viewportSize
-    if (viewport > 0) {
-      val tabRight = tabLeft + tabWidth
-      val currentScroll = scrollState.value
-      val targetScroll =
-        when {
-          tabLeft < currentScroll -> tabLeft
-          tabRight > currentScroll + viewport -> tabRight - viewport
-          else -> currentScroll
-        }.coerceIn(0, scrollState.maxValue)
-      if (targetScroll != currentScroll) {
-        if (reduceMotion) {
-          scrollState.scrollTo(targetScroll)
-        } else {
-          scrollState.animateScrollTo(targetScroll)
-        }
-      }
+  // The chosen tab comes into view together with the margin beside it, once the row has been measured.
+  LaunchedEffect(safeSelected, items.size, paddingPx) {
+    val viewport = snapshotFlow { scrollState.viewportSize }.first { it > 0 }
+    val (tabStart, tabWidth) = measuredBoundsHolder.getOrNull(safeSelected) ?: return@LaunchedEffect
+    val tabEnd = tabStart + tabWidth + paddingPx
+    val currentScroll = scrollState.value
+    val targetScroll =
+      when {
+        tabStart < currentScroll -> tabStart
+        tabEnd > currentScroll + viewport -> tabEnd - viewport
+        else -> currentScroll
+      }.coerceIn(0, scrollState.maxValue)
+    if (targetScroll != currentScroll) {
+      if (reduceMotion) scrollState.scrollTo(targetScroll) else scrollState.animateScrollTo(targetScroll)
     }
   }
 

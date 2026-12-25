@@ -61,4 +61,11 @@ class LibraryHealthTest {
     assertEquals(FolderAccess.AVAILABLE, FolderAccess.fromStored("PERMISSION_LOST", isAvailable = true))
     assertFalse(health.duplicates.isNotEmpty())
   }
+
+  @Test
+  fun filesWithoutAMatchAreUnidentified() {
+    val clip = testMovie(1, "VID 20240817", tmdbId = null)
+    val library = LibrarySnapshot(listOf(clip, testMovie(2), testEpisode(3, 1, 1), testEpisode(4, 1, 1, series = null)), listOf(testSeries()))
+    assertEquals(listOf(clip.id), library.unidentifiedMovies.map { it.id })
+  }
 }

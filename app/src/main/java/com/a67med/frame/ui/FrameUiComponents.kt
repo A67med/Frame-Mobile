@@ -120,11 +120,13 @@ fun FrameSectionHeader(
 ) {
   val headingScale by koinInject<FramePreferences>().headingScale.collectAsState()
   val colors = FrameTheme.colors
+  // The action has room of its own around it, so that its text ends at the margin.
+  val end = if (actionLabel == null) horizontalPadding else (horizontalPadding - 10.dp).coerceAtLeast(0.dp)
   Row(
     modifier =
       modifier
         .fillMaxWidth()
-        .padding(start = horizontalPadding, end = horizontalPadding - 10.dp)
+        .padding(start = horizontalPadding, end = end)
         .heightIn(min = 48.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(8.dp),

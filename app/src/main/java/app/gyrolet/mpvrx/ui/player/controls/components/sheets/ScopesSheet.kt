@@ -49,6 +49,7 @@ import app.gyrolet.mpvrx.ui.player.TrackNode
 import app.gyrolet.mpvrx.ui.player.scopes.MediaScopeTab
 import app.gyrolet.mpvrx.ui.player.scopes.VideoScopeMode
 import app.gyrolet.mpvrx.ui.theme.spacing
+import com.a67med.frame.player.trackText
 import kotlinx.collections.immutable.ImmutableList
 
 @Composable
@@ -71,7 +72,6 @@ fun ScopesSheet(
         viewModel.toggleMediaScopesExpanded()
         onDismissRequest()
       })
-      PlayerSheetAction(Icons.RoundedFilled.Close, stringResource(R.string.ui_close), onDismissRequest)
     },
   ) {
     Column(
@@ -124,7 +124,7 @@ fun ScopesSheet(
           Text(
             text =
               if (selectedTrack != null) {
-                getTrackTitle(selectedTrack)
+                trackText(selectedTrack).title
               } else {
                 stringResource(R.string.scopes_no_audio_track)
               },
@@ -142,7 +142,7 @@ fun ScopesSheet(
                   onSelectAudio(track)
                   viewModel.setMediaScopesOverlayVisible(true)
                 },
-                label = { Text(getTrackTitle(track), maxLines = 1) },
+                label = { Text(trackText(track).title, maxLines = 1) },
                 colors =
                   androidx.compose.material3.FilterChipDefaults.filterChipColors(
                     containerColor = playerSheetSelectionColor(false),

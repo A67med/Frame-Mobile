@@ -59,10 +59,12 @@ internal sealed interface MusicGroup {
 
   class Album(
     val album: MusicAlbum,
+    /** False where the page already says who made it. */
+    namesArtist: Boolean = true,
   ) : MusicGroup {
     override val key = "album:${album.id}"
     override val title get() = album.title
-    override val facts = album.facts
+    override val facts = if (namesArtist) album.facts else joinFacts(album.year.takeIf { it > 0 }?.toString(), songCount(album.songs.size))
     override val songs get() = album.songs
     override val screen get() = FrameAlbumScreen(album.id)
   }
@@ -233,6 +235,7 @@ internal fun MusicGroupRow(
   modifier: Modifier = Modifier,
   coverSize: Dp = 50.dp,
 ) {
+  val flight = rememberPictureFlight(group.key)
   FrameSongRow(
     title = group.title,
     subtitle = if (group is MusicGroup.Album) joinFacts(group.facts, songCount(group.songs.size)) else group.facts,
@@ -241,9 +244,9 @@ internal fun MusicGroupRow(
     onLongClick = { if (selection.isActive) selection.toggle(group.key) else actions.show(group) },
     trailing = { SongMenuButton(group.title) { actions.show(group) } },
     coverSize = coverSize,
-    modifier = modifier,
+    modifier = modifier.then(flight.card),
   ) {
-    GroupCover(group, CoverSize.ROW, Modifier.matchParentSize().posterSharedElement(group.key))
+    GroupCover(group, CoverSize.ROW, Modifier.matchParentSize().then(flight.picture))
   }
 }
 

@@ -213,7 +213,13 @@ private fun RadarGrid(
             val local = if (item.mediaType == "movie") library.movieByTmdbId(item.tmdbId) else null
             HeroStage(
               imageUrl = FrameTmdbClient.backdropUrl(item.backdropPath, "w1280") ?: FrameTmdbClient.posterUrl(item.posterPath, "w780"),
-              reason = if (item.isIn(library)) "In your library" else state.query.heading,
+              // The heading of the list says what these are, so the large ones only add what is special about them.
+              reason =
+                when {
+                  item.isIn(library) -> "In your library"
+                  state.query.category == RadarCategory.TRENDING -> "No. ${state.titles.indexOf(item) + 1} this week"
+                  else -> null
+                },
               title = item.title,
               facts = listOfNotNull(if (item.mediaType == "tv") "TV show" else "Movie", item.dateLine(state.query), item.ratingLine()).joinToString(" · "),
               overview = item.overview,

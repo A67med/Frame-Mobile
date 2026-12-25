@@ -8,6 +8,7 @@ package com.a67med.frame.ui
 
 import androidx.compose.runtime.Immutable
 import com.a67med.frame.core.FramePreferences
+import com.a67med.frame.core.tmdbProblem
 import com.a67med.frame.discovery.RadarRepository
 import com.a67med.frame.discovery.RadarTitleItem
 import kotlinx.coroutines.CoroutineScope
@@ -150,7 +151,7 @@ class FrameRadarFeed(
                 loadedAt = System.currentTimeMillis(),
               )
             },
-            onFailure = { before.copy(isLoading = false, error = "TMDB didn’t answer. Check your connection and try again.") },
+            onFailure = { before.copy(isLoading = false, error = tmdbProblem(it)) },
           )
         _state.value = shown
         if (shown.error == null) visited[query] = shown

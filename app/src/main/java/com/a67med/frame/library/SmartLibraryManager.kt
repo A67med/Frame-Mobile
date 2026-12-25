@@ -871,7 +871,7 @@ class SmartLibraryManager(
     val items = lineup.map { entry ->
       PlaybackItem.fromUri(
         uri = entry.documentUri,
-        title = entry.episodeCode()?.let { "${entry.title} — $it" } ?: entry.title,
+        title = entry.playerTitle(),
         mimeType = "video/*",
       ).copy(frameLibrary = true)
     }
@@ -917,13 +917,6 @@ class SmartLibraryManager(
     activityContext.startActivity(intent)
     return true
   }
-
-  private fun LibraryMediaEntity.episodeCode(): String? =
-    if (seasonNumber != null && episodeNumber != null) {
-      "S%02dE%02d%s".format(seasonNumber, episodeNumber, episodeTitle?.let { " · $it" }.orEmpty())
-    } else {
-      null
-    }
 
   /**
    * Launches a direct video URI or direct video stream URL in PlayerActivity.

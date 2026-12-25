@@ -8,7 +8,6 @@ package com.a67med.frame.ui
 
 import com.a67med.frame.core.FramePreferences
 import com.a67med.frame.data.LibraryMediaEntity
-import com.a67med.frame.data.LocalMediaKind
 import com.a67med.frame.data.WatchProgressEntity
 import com.a67med.frame.library.CinemaCollection
 import com.a67med.frame.library.CinemaCollectionRepository
@@ -204,7 +203,7 @@ internal fun buildHome(
   val unwatched =
     library.movies.filter { it.id !in started && !library.isWatched(it) && !library.isInProgress(it) }.let { all ->
       // Unidentified files are often clips. They are only suggested when nothing is identified.
-      all.filter { it.mediaKind == LocalMediaKind.MOVIE.name }.ifEmpty { all }
+      all.filter { it.isIdentified }.ifEmpty { all }
     }
   val pool = unwatched.filter { it.id !in inHero }
   val nextWatch = pickNextWatch(pool, nextWatchSeed, visibleAdditions)
@@ -280,8 +279,9 @@ private fun heroItems(
   }
 
   val candidates = ArrayList<Candidate>()
+  val knowsMovies = library.movies.any { it.isIdentified }
   for (movie in library.movies) {
-    if (movie.id in used || movie.mediaKind != LocalMediaKind.MOVIE.name || library.isWatched(movie) || library.isInProgress(movie)) continue
+    if (movie.id in used || knowsMovies && !movie.isIdentified || library.isWatched(movie) || library.isInProgress(movie)) continue
     val value = score(movie.backdropPath != null, movie.posterPath != null, movie.rating, movie.popularity, movie.overview.isNotBlank(), movie.id)
     candidates.add(Candidate(value, movie.toHero(if (movie.rating >= 7.5) "Highly rated, not watched yet" else "Not watched yet")))
   }

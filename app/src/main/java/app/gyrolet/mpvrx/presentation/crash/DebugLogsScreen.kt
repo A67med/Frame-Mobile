@@ -197,7 +197,7 @@ internal fun DebugLogsScreen(onNavigateBack: () -> Unit) {
         title = {
           Column {
             Text(
-              text = "Debug Logs",
+              text = "Debug logs",
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )
@@ -243,7 +243,7 @@ internal fun DebugLogsScreen(onNavigateBack: () -> Unit) {
               onDismissRequest = { menuExpanded = false },
             ) {
               DropdownMenuItem(
-                text = { Text("Share Logs File") },
+                text = { Text("Share log file") },
                 index = 0,
                 itemCount = 4,
                 leadingIcon = { Icon(Icons.RoundedFilled.Share, contentDescription = null) },
@@ -293,7 +293,7 @@ internal fun DebugLogsScreen(onNavigateBack: () -> Unit) {
                 },
               )
               DropdownMenuItem(
-                text = { Text("Copy All Logs") },
+                text = { Text("Copy all logs") },
                 index = 2,
                 itemCount = 4,
                 leadingIcon = { Icon(Icons.RoundedFilled.ContentCopy, contentDescription = null) },

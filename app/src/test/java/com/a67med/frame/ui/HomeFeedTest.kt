@@ -92,10 +92,15 @@ class HomeFeedTest {
 
   @Test
   fun unidentifiedClipsAreSuggestedOnlyWhenThereIsNothingElse() {
-    val clips = (20L..29L).map { testMovie(it, "Clip $it", tmdbId = null) }
-    val films = (1L..9L).map { film(it) }
-    assertTrue(home(films + clips).nextWatch.none { it.tmdbId == null })
-    assertEquals(9, home(clips).nextWatch.size)
+    val clips = (20L..39L).map { testMovie(it, "Clip $it", tmdbId = null) }
+    val films = (1L..3L).map { film(it) }
+    val mixed = home(films + clips)
+    val suggested = mixed.hero.mapNotNull { it.media } + mixed.nextWatch + listOfNotNull(mixed.surprise)
+    assertTrue(suggested.isNotEmpty() && suggested.all { it.tmdbId != null })
+    // Without a TMDB key nothing is identified. Home is as full as ever then, and names nothing twice.
+    val plain = home(clips)
+    assertEquals(9, plain.nextWatch.size)
+    assertTrue(plain.hero.isNotEmpty() && plain.nextWatch.none { next -> plain.hero.any { it.media?.id == next.id } })
   }
 
   @Test

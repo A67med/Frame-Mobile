@@ -16,7 +16,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -35,7 +34,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,6 +71,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.TransformOrigin
@@ -128,6 +127,9 @@ import app.gyrolet.mpvrx.ui.player.swipeUpToFullPlayer
 import app.gyrolet.mpvrx.ui.player.toObject
 import app.gyrolet.mpvrx.ui.theme.AppMotion
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sign
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -137,9 +139,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import org.koin.compose.koinInject
-import kotlin.math.abs
-import kotlin.math.roundToInt
-import kotlin.math.sign
 
 @Composable
 fun MiniPlayer(modifier: Modifier = Modifier) {
@@ -648,19 +647,16 @@ private fun MiniPlayerContent(
           )
           .drawBehind {
             val barHeight = 2.dp.toPx()
-            val y = size.height - barHeight
-            drawRect(
-              color = trackColor,
-              topLeft = Offset(0f, y),
-              size = Size(width = size.width, height = barHeight),
-            )
-            val progressFraction = progressFraction()
-            if (progressFraction > 0f) {
-              drawRect(
-                color = progressColor,
-                topLeft = Offset(0f, y),
-                size = Size(width = size.width * progressFraction, height = barHeight),
-              )
+            // On the floating card the line stays clear of the round corners and of the outline.
+            val inset = if (isStandardDocked) 0f else 22.dp.toPx()
+            val y = size.height - barHeight - if (isStandardDocked) 0f else 3.dp.toPx()
+            val width = size.width - inset * 2
+            val ends = if (isStandardDocked) CornerRadius.Zero else CornerRadius(barHeight / 2)
+            drawRoundRect(trackColor, Offset(inset, y), Size(width, barHeight), ends)
+            val played = width * progressFraction()
+            if (played > 0f) {
+              val start = if (layoutDirection == LayoutDirection.Rtl) inset + width - played else inset
+              drawRoundRect(progressColor, Offset(start, y), Size(played, barHeight), ends)
             }
           },
     ) {

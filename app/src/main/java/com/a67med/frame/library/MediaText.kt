@@ -22,6 +22,13 @@ fun episodeCode(
 
 fun LibraryMediaEntity.episodeCode(): String? = episodeCode(seasonNumber, episodeNumber)
 
+/**
+ * What the player and its notification call a video. Skip markers and online subtitles read the show and
+ * the episode back from this text for every video after the first, so MediaInfoParser has to understand it.
+ */
+fun LibraryMediaEntity.playerTitle(): String =
+  listOfNotNull(title, episodeCode(), episodeTitle?.trim()?.ifEmpty { null }?.takeIf { episodeCode() != null }).joinToString(" · ")
+
 /** The year of release, or the one in the file name when nothing better is known. */
 val LibraryMediaEntity.year: Int?
   get() = releaseDate?.take(4)?.toIntOrNull() ?: parsedYear

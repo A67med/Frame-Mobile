@@ -210,7 +210,8 @@ internal fun FilterGroup(
       Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = colors.textPrimary, modifier = Modifier.semantics { heading() })
       if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
     }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+    // Every chip already brings the room its touch target needs above and below.
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
   }
 }
 

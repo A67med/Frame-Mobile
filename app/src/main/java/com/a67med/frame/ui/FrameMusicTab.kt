@@ -15,7 +15,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -84,7 +83,6 @@ import app.gyrolet.mpvrx.preferences.BrowserPreferences
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.presentation.components.pullrefresh.PullRefreshBox
 import app.gyrolet.mpvrx.ui.browser.NavigationBarSelectionEffect
-import app.gyrolet.mpvrx.ui.browser.components.ExpressiveScrollBar
 import app.gyrolet.mpvrx.ui.browser.music.MusicSortField
 import app.gyrolet.mpvrx.ui.browser.music.MusicTab
 import app.gyrolet.mpvrx.ui.browser.music.MusicViewMode
@@ -98,7 +96,6 @@ import com.a67med.frame.core.FramePreferences
 import com.a67med.frame.data.FolderAccess
 import com.a67med.frame.library.countOf
 import com.a67med.frame.library.formatAgo
-import com.a67med.frame.music.CoverSize
 import com.a67med.frame.music.MusicLibraryStore
 import com.a67med.frame.music.MusicPlayback
 import com.a67med.frame.music.MusicPlaylist
@@ -134,9 +131,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 private const val SHEET_SORT = "sort"
 private const val SHEET_FILTERS = "filters"
@@ -338,6 +332,7 @@ fun FrameMusicTab(
           AnimatedVisibility(isSearching || searchText.isNotEmpty(), enter = motion.expand(), exit = motion.collapse()) {
             FrameSearchField(
               query = searchText,
+              opensForTyping = true,
               onQueryChange = { searchText = it },
               placeholder = "Songs, albums, artists, playlists",
               modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
@@ -564,7 +559,7 @@ private class MusicListScope(
         )
       }
     }
-    MusicScrollBar(state, null, bottom, firstItems = 2) { index -> sections.songs.getOrNull(index)?.scrollLabel(sort.field) }
+    FrameScrollBar(bottom, firstItems = 2, listState = state) { index -> sections.songs.getOrNull(index)?.scrollLabel(sort.field) }
   }
 
   @Composable
@@ -602,14 +597,14 @@ private class MusicListScope(
         item(key = "tools", span = { GridItemSpan(maxLineSpan) }, contentType = "tools") { tools(Modifier) }
         items(groups, key = { it.key }, contentType = { "card" }) { MusicGroupCard(it, selection, actions, frameItemMotion()) }
       }
-      MusicScrollBar(null, state, bottom, firstItems = 1) { index -> groups.getOrNull(index)?.scrollLabel(sort.field) }
+      FrameScrollBar(bottom, firstItems = 1, gridState = state) { index -> groups.getOrNull(index)?.scrollLabel(sort.field) }
     } else {
       val state = states.list(tab)
       LazyColumn(state = state, contentPadding = PaddingValues(top = 2.dp, bottom = bottom), modifier = Modifier.fillMaxSize()) {
         item(key = "tools", contentType = "tools") { tools(Modifier.padding(horizontal = 16.dp)) }
         items(groups, key = { it.key }, contentType = { "row" }) { MusicGroupRow(it, selection, actions, Modifier.padding(horizontal = 8.dp).then(frameItemMotion()), rowSize) }
       }
-      MusicScrollBar(state, null, bottom, firstItems = 1) { index -> groups.getOrNull(index)?.scrollLabel(sort.field) }
+      FrameScrollBar(bottom, firstItems = 1, listState = state) { index -> groups.getOrNull(index)?.scrollLabel(sort.field) }
     }
   }
 
@@ -719,7 +714,7 @@ private fun LeftOffRow(
   Box(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
     FrameSongRow(
       title = queue.song.title,
-      subtitle = joinFacts("Go on at ${formatLength(queue.seconds * 1000L).ifEmpty { "0:00" }}", queue.song.artistLabel),
+      subtitle = joinFacts(if (queue.seconds > 0) "Go on at ${formatLength(queue.seconds * 1000L)}" else "Go on", queue.song.artistLabel),
       onClick = onResume,
       isLifted = true,
       trailing = {
@@ -742,25 +737,6 @@ private fun <T : Any> KeepLast(
   (last[0] as T?)?.let { content(it) }
 }
 
-@Composable
-private fun BoxScope.MusicScrollBar(
-  listState: LazyListState?,
-  gridState: LazyGridState?,
-  bottom: Dp,
-  /** Items before the first one that has a label. */
-  firstItems: Int,
-  label: (Int) -> String?,
-) {
-  val state: ScrollableState = listState ?: gridState ?: return
-  if (!state.canScroll()) return
-  ExpressiveScrollBar(
-    listState = listState,
-    gridState = gridState,
-    dragLabelProvider = { label((it - firstItems).coerceAtLeast(0)) },
-    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 2.dp, top = 6.dp, bottom = bottom + 6.dp),
-  )
-}
-
 /** The line under a song says what the list is sorted by, when it would not otherwise. */
 private fun MusicSong.sortedFacts(field: MusicSortField): String =
   when (field) {
@@ -769,10 +745,6 @@ private fun MusicSong.sortedFacts(field: MusicSortField): String =
     MusicSortField.DATE_ADDED -> joinFacts(artistLabel, addedAt.takeIf { it > 0 }?.let { formatAgo(it) })
     else -> facts
   }
-
-private val MONTHS: DateTimeFormatter = DateTimeFormatter.ofPattern("LLL yy")
-
-private fun monthOf(time: Long): String? = time.takeIf { it > 0 }?.let { MONTHS.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())) }
 
 private fun MusicSong.scrollLabel(field: MusicSortField): String? =
   when (field) {

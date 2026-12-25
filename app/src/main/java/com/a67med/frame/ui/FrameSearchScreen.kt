@@ -466,6 +466,7 @@ private fun TopResult(
     is SearchHit.Movie -> {
       val movie = hit.media
       val left = library.progressOf(movie).timeLeft()
+      val flight = rememberPictureFlight(movie.posterKey)
       TopCard(
         kind = "Movie",
         title = movie.title,
@@ -474,8 +475,8 @@ private fun TopResult(
         onPlay = { media.play(movie) },
         onOpen = { media.open(movie) },
         onMore = { media.show(movie) },
-        modifier = modifier,
-      ) { TopArtwork(FrameTmdbClient.posterUrl(movie.posterPath), movie.documentUri, Modifier.posterSharedElement(movie.posterKey)) }
+        modifier = modifier.then(flight.card),
+      ) { TopArtwork(FrameTmdbClient.posterUrl(movie.posterPath), movie.documentUri, flight.picture) }
     }
     is SearchHit.Show -> {
       val show = hit.show
@@ -544,7 +545,8 @@ private fun TopResult(
         onMore = { music.show(hit.song) },
         modifier = modifier,
       ) { MusicCover(hit.song, CoverSize.CARD, Modifier.size(84.dp)) }
-    is SearchHit.Music ->
+    is SearchHit.Music -> {
+      val flight = rememberPictureFlight(hit.group.key)
       TopCard(
         kind =
           when (hit.group) {
@@ -559,8 +561,9 @@ private fun TopResult(
         onPlay = { music.playItems(hit.group.items) },
         onOpen = { music.open(hit.group) },
         onMore = { music.show(hit.group) },
-        modifier = modifier,
-      ) { GroupCover(hit.group, CoverSize.CARD, Modifier.size(84.dp).posterSharedElement(hit.group.key)) }
+        modifier = modifier.then(flight.card),
+      ) { GroupCover(hit.group, CoverSize.CARD, Modifier.size(84.dp).then(flight.picture)) }
+    }
     is SearchHit.Setting -> {}
   }
 }
@@ -624,7 +627,6 @@ private fun TopCard(
       if (play != null) {
         FrameButton(onPlay, Modifier.padding(top = 7.dp), contentPadding = PaddingValues(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)) {
           Icon(Icons.RoundedFilled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-          Spacer(Modifier.width(6.dp))
           Text(play, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
         }
       }
