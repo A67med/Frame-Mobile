@@ -58,6 +58,13 @@ class MainPagerTest {
               .minByOrNull { it.boundsInRoot.top }
           if (header != null) header.boundsInRoot.center.y - rootBounds.top else rootBounds.height * 0.10f
         }
+        "Radar" -> {
+          // The pictures at the top turn their own pages, so swipe across the heading below them.
+          val heading =
+            compose.onAllNodesWithText("Trending this week").fetchSemanticsNodes()
+              .firstOrNull { !it.boundsInRoot.isEmpty }
+          if (heading != null) heading.boundsInRoot.center.y - rootBounds.top else rootBounds.height * 0.45f
+        }
         else -> rootBounds.height * 0.45f
       }
     root.performTouchInput {

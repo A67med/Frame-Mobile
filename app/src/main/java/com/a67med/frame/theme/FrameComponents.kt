@@ -54,6 +54,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -641,7 +642,12 @@ fun FrameSearchField(
   modifier: Modifier = Modifier,
   onSearch: () -> Unit = {},
   focus: FocusRequester? = null,
+  /** For a field that appears when someone asks to search: it can be typed in at once. */
+  opensForTyping: Boolean = false,
 ) {
+  val requester = focus ?: remember { FocusRequester() }
+  // A field that comes back with its text, such as after a rotation, leaves the keyboard alone.
+  LaunchedEffect(requester) { if (opensForTyping && query.isEmpty()) runCatching { requester.requestFocus() } }
   FrameTextField(
     value = query,
     onValueChange = onQueryChange,
@@ -651,7 +657,7 @@ fun FrameSearchField(
     leadingIcon = Icons.RoundedFilled.Search,
     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
     keyboardActions = KeyboardActions(onSearch = { onSearch() }),
-    fieldModifier = if (focus != null) Modifier.focusRequester(focus) else Modifier,
+    fieldModifier = Modifier.focusRequester(requester),
     trailingContent =
       if (query.isNotEmpty()) {
         {

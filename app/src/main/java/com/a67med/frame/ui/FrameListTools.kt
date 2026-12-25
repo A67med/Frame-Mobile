@@ -7,16 +7,18 @@
 package com.a67med.frame.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.gyrolet.mpvrx.ui.browser.components.ExpressiveScrollBar
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import com.a67med.frame.theme.FrameGhostButton
@@ -37,6 +40,9 @@ import com.a67med.frame.theme.FrameRemovableChip
 import com.a67med.frame.theme.FrameTheme
 import com.a67med.frame.theme.frameItemMotion
 import com.a67med.frame.theme.frameMotion
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /** How much there is, in which order, and in which view. Library and Music begin their lists with it. */
 @Composable
@@ -66,7 +72,6 @@ internal fun FrameListTools(
         contentDescription = "Sorted by",
         modifier = Modifier.size(15.dp),
       )
-      Spacer(Modifier.width(6.dp))
       Text(sortLabel, style = MaterialTheme.typography.labelLarge, maxLines = 1)
     }
     if (isGrid != null) {
@@ -117,3 +122,31 @@ internal fun FrameActiveFilters(
     }
   }
 }
+
+/**
+ * The bar at the edge of a long list. It shows while the list moves. Pulled, it runs through the whole
+ * list and says where it is.
+ */
+@Composable
+internal fun BoxScope.FrameScrollBar(
+  bottom: Dp,
+  /** Items before the first one that has a label. */
+  firstItems: Int,
+  listState: LazyListState? = null,
+  gridState: LazyGridState? = null,
+  label: (Int) -> String?,
+) {
+  val state: ScrollableState = listState ?: gridState ?: return
+  if (!state.canScroll()) return
+  ExpressiveScrollBar(
+    listState = listState,
+    gridState = gridState,
+    dragLabelProvider = { label((it - firstItems).coerceAtLeast(0)) },
+    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 2.dp, top = 6.dp, bottom = bottom + 6.dp),
+  )
+}
+
+private val MONTHS: DateTimeFormatter = DateTimeFormatter.ofPattern("LLL yyyy")
+
+/** The month of a time, as a [FrameScrollBar] shows it. */
+internal fun monthOf(time: Long): String? = time.takeIf { it > 0 }?.let { MONTHS.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())) }
