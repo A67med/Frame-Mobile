@@ -1,5 +1,63 @@
 # Changelog
 
+## 1.2.0
+
+Frame Mobile v1.2.0 rebuilds Home, Library, Music, Search and the widgets around one shared design, adds movie collections and library insights, and makes subtitles and translation more dependable. Your library, history, playlists and settings are kept.
+
+### Home
+- The top of Home shows what fits best right now: something you stopped halfway, the next episode of a show, or a title you have not seen yet.
+- **Continue Watching** covers movies and shows, offers the next episode when one is finished, and lets you take a title out and bring it back.
+- Sections without content stay away, and no title appears twice on the page.
+- **Home sections** in Settings changes the order of sections and hides them, with a live preview.
+
+### Library
+- Filters for genre, year, rating, length, dates, watch state, folder and quality work together with search, sorting and Hide watched.
+- New pages list titles that were not identified, movies that exist twice and files that are missing. Frame never deletes anything there without asking.
+- When several files hold the same movie, you choose the one to play.
+- **Rating** sorts by the rating you see on the poster, whether it comes from IMDb or TMDB. Long lists have a bar at the edge that runs through them quickly.
+- Scans skip files that did not change, show their progress and can be stopped. Frame now tells a folder it may no longer read from a drive that is not connected.
+- **Collections** group the movies of a series, show which ones are missing, and can be made by hand and put in your own order.
+- **Insights** shows what your library holds, how much space it takes and what you watched. All of it is worked out on the device.
+
+### Music
+- Albums and artists have pages of their own, with album artists, discs, track numbers and compilations. Songs without a picture use the cover in their folder.
+- **Smart playlists** collect songs by rules such as genre, year, length, when they were added or whether you played them lately, and keep themselves up to date.
+- The player shows the queue. Songs can be moved, removed and brought back, played next, or saved as a playlist. Frame keeps the queue and your place in it after a restart.
+- The line being sung stands below the title. Lyrics open in place of the cover, can be shifted when they run early or late, and say which source they come from.
+- Playlists can be renamed, reordered and restored after deleting them. Songs that exist twice have a page of their own.
+- Opening Music no longer reads every file again. Lookups at MusicBrainz are cached, spaced out and can be cancelled.
+
+### Search
+- One search finds movies, shows, episodes, collections, people, songs, albums, artists, playlists and settings. The best match can be played at once.
+- “show s2e5” and “show 2x05” find that episode, and accents, case and word order do not matter.
+- Titles from TMDB are listed apart from yours. Recent searches stay on the device and can be turned off.
+
+### Widgets
+- All six widgets are new. They share one design, follow your theme, adapt to every size and stay up to date with what you play.
+- **Home screen widgets** in Settings shows each of them with your own titles and adds it to the home screen.
+- Tapping a title resumes it directly. Artwork is saved, so widgets also look right offline.
+
+### Player and subtitles
+- **Find subtitles** sorts results by how well they fit your file, shows language and release, and downloads the right episode of a show.
+- Frame remembers the subtitles you chose for a video, including added files and having none, and restores them the next time.
+- Translations show their progress, can be stopped and continued later, and keep formatting and timing. Finished ones are saved with the video.
+- Subtitles in Arabic, Cyrillic and other older encodings are read correctly.
+- Taking a subtitle off a video no longer deletes your own file.
+
+### Settings
+- A new installation starts with a page that helps you choose your folders and add keys for artwork and subtitles. You can skip it.
+- Settings have clearer names and places, and the older pages look like the rest of Frame.
+- **Storage** shows how much space artwork, details, lyrics, subtitles and unfinished translations take, and clears each of them separately.
+- Clearing `mpv.conf` and `input.conf` now asks first.
+- New settings are part of backup and restore. Backups from earlier versions still work.
+
+### Look and feel
+- Screens, sheets, chips and badges share one design and one set of animations, which follow Android's setting for less motion.
+- Posters show one badge at a time: the one that matters most.
+
+### Under the hood
+- The library database moves to a new version. Upgrades keep every folder, title and position, and are tested from earlier versions.
+
 ## 1.1.1
 
 Frame Mobile v1.1.1 makes the Library, Settings, updates and the player more dependable. It adds no new screens and keeps your library, history and settings.
