@@ -47,8 +47,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -75,7 +73,6 @@ import app.gyrolet.mpvrx.ui.theme.AppMotion
 import app.gyrolet.mpvrx.ui.theme.ConnectedLayout
 import app.gyrolet.mpvrx.ui.theme.rememberConnectedShape
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
-import app.gyrolet.mpvrx.ui.utils.LocalShowSettingsBackArrow
 import app.gyrolet.mpvrx.ui.utils.popSafely
 import app.gyrolet.mpvrx.utils.clipboard.SafeClipboard
 import kotlinx.serialization.Serializable
@@ -637,49 +634,14 @@ object CodecCapabilitiesScreen : ScrollableSettingsScreen {
 
     Scaffold(
       topBar = {
-        TopAppBar(
-          title = {
-            Column {
-              Text(
-                modifier = Modifier.settingsSearchTarget(R.string.pref_codecs_title),
-                text = stringResource(R.string.pref_codecs_title),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Black,
-                color = MaterialTheme.colorScheme.onSurface,
-              )
-              Text(
-                text = "${Build.MANUFACTURER.uppercase()} ${Build.MODEL} • API ${Build.VERSION.SDK_INT}",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold,
-              )
-            }
-          },
-          navigationIcon = {
-            if (LocalShowSettingsBackArrow.current) {
-              IconButton(onClick = { backstack.popSafely() }) {
-                Icon(
-                  imageVector = Icons.RoundedFilled.ArrowBack,
-                  contentDescription = stringResource(id = R.string.generic_cancel),
-                  tint = MaterialTheme.colorScheme.onSurface,
-                )
-              }
-            }
-          },
-          actions = {
-            IconButton(onClick = copyReportToClipboard) {
-              Icon(
-                imageVector = Icons.RoundedFilled.ContentCopy,
-                contentDescription = "Copy Spec Report",
-                tint = MaterialTheme.colorScheme.primary,
-              )
-            }
-          },
-          colors =
-            TopAppBarDefaults.topAppBarColors(
-              containerColor = MaterialTheme.colorScheme.surface,
-            ),
-        )
+        SettingsTopAppBar(
+          title = stringResource(R.string.pref_codecs_title),
+          onBack = { backstack.popSafely() },
+          titleModifier = Modifier.settingsSearchTarget(R.string.pref_codecs_title),
+          subtitle = "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}",
+        ) {
+          SettingsBarAction(Icons.RoundedFilled.ContentCopy, "Copy report", copyReportToClipboard)
+        }
       },
     ) { innerPadding ->
       val (settingsListState, settingsHighlight) =
@@ -1257,7 +1219,7 @@ private fun CodecDetailCard(
 
         Icon(
           imageVector = Icons.RoundedFilled.KeyboardArrowDown,
-          contentDescription = "Toggle Details",
+          contentDescription = "Show or hide details",
           tint = MaterialTheme.colorScheme.onSurfaceVariant,
           modifier =
             Modifier

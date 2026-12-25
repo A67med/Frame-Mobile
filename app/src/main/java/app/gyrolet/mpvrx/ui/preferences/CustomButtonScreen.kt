@@ -51,7 +51,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -59,8 +58,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -264,45 +261,11 @@ object CustomButtonScreen : ScrollableSettingsScreen {
 
     Scaffold(
       topBar = {
-        TopAppBar(
-          title = {
-            Column {
-              Text(
-                modifier = Modifier.settingsSearchTarget(R.string.pref_custom_lua_title),
-                text =
-                  androidx.compose.ui.res.stringResource(
-                    app.gyrolet.mpvrx.R.string.pref_custom_lua_title,
-                  ),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.ExtraBold,
-                color = MaterialTheme.colorScheme.primary,
-              )
-              Text(
-                text =
-                  androidx.compose.ui.res.stringResource(
-                    app.gyrolet.mpvrx.R.string.ui_drag_to_reorder_tap_any_slot_to_expand_edit,
-                  ),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
-          },
-          navigationIcon = {
-            IconButton(onClick = { backstack.popSafely() }) {
-              Icon(
-                Icons.RoundedFilled.ArrowBack,
-                contentDescription =
-                  androidx.compose.ui.res.stringResource(
-                    app.gyrolet.mpvrx.R.string.back,
-                  ),
-                tint = MaterialTheme.colorScheme.secondary,
-              )
-            }
-          },
-          colors =
-            TopAppBarDefaults.topAppBarColors(
-              containerColor = MaterialTheme.colorScheme.surface,
-            ),
+        SettingsTopAppBar(
+          title = stringResource(R.string.pref_custom_lua_title),
+          onBack = { backstack.popSafely() },
+          titleModifier = Modifier.settingsSearchTarget(R.string.pref_custom_lua_title),
+          subtitle = stringResource(R.string.ui_drag_to_reorder_tap_any_slot_to_expand_edit),
         )
       },
     ) { padding ->
@@ -765,49 +728,10 @@ fun ButtonSlotCard(
       Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val dialogBackstack = LocalBackStack.current
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-          TopAppBar(
-            title = {
-              Text(
-                text = fieldLabel,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-              )
-            },
-            navigationIcon = {
-              IconButton(onClick = { dismissAndSave() }) {
-                Icon(Icons.RoundedFilled.ArrowBack, "Back")
-              }
-            },
-            actions = {
-              IconButton(
-                onClick = { dialogBackstack.add(MpvHelpScreen()) },
-                modifier = Modifier.padding(end = 4.dp).size(40.dp),
-                colors =
-                  IconButtonDefaults.iconButtonColors(
-                    contentColor = MaterialTheme.colorScheme.secondary,
-                  ),
-              ) {
-                Icon(
-                  imageVector = Icons.RoundedFilled.Info,
-                  contentDescription =
-                    androidx.compose.ui.res.stringResource(
-                      app.gyrolet.mpvrx.R.string.ui_help,
-                    ),
-                )
-              }
-              IconButton(onClick = { dismissAndSave() }) {
-                Icon(
-                  imageVector = Icons.RoundedFilled.Check,
-                  contentDescription =
-                    androidx.compose.ui.res.stringResource(
-                      app.gyrolet.mpvrx.R.string.ui_done,
-                    ),
-                  tint = MaterialTheme.colorScheme.primary,
-                )
-              }
-            },
-          )
+          SettingsTopAppBar(title = fieldLabel, onBack = { dismissAndSave() }) {
+            SettingsBarAction(Icons.RoundedFilled.Info, stringResource(R.string.ui_help), { dialogBackstack.add(MpvHelpScreen()) })
+            SettingsBarAction(Icons.RoundedFilled.Check, stringResource(R.string.ui_done), { dismissAndSave() }, isMain = true)
+          }
           val language =
             when (draftScriptLanguage) {
               CustomButtonScriptLanguage.LUA -> "lua"
@@ -1139,69 +1063,19 @@ fun ImportSelectionScreen(
 ) {
   Scaffold(
     topBar = {
-      TopAppBar(
-        title = {
-          Column {
-            Text(
-              text =
-                androidx.compose.ui.res.stringResource(
-                  app.gyrolet.mpvrx.R.string.ui_select_buttons_to_import,
-                ),
-              style = MaterialTheme.typography.titleLarge,
-              fontWeight = FontWeight.Bold,
-              color = MaterialTheme.colorScheme.primary,
-            )
-            Text(
-              text =
-                androidx.compose.ui.res.stringResource(
-                  app.gyrolet.mpvrx.R.string.ui_choose_which_buttons_to_import,
-                ),
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-        },
-        navigationIcon = {
-          IconButton(onClick = onDismiss) {
-            Icon(
-              Icons.RoundedFilled.ArrowBack,
-              contentDescription =
-                androidx.compose.ui.res.stringResource(
-                  app.gyrolet.mpvrx.R.string.generic_cancel,
-                ),
-              tint = MaterialTheme.colorScheme.secondary,
-            )
-          }
-        },
-        actions = {
-          IconButton(
-            onClick = onConfirm,
-            enabled = selectedSlots.isNotEmpty(),
-            modifier =
-              Modifier
-                .padding(horizontal = 4.dp)
-                .size(40.dp),
-            colors =
-              IconButtonDefaults.iconButtonColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-              ),
-            shape = RoundedCornerShape(8.dp),
-          ) {
-            Icon(
-              Icons.RoundedFilled.FileDownload,
-              contentDescription =
-                androidx.compose.ui.res.stringResource(
-                  app.gyrolet.mpvrx.R.string.ui_import,
-                ),
-            )
-          }
-        },
-        colors =
-          TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-          ),
-      )
+      SettingsTopAppBar(
+        title = stringResource(R.string.ui_select_buttons_to_import),
+        onBack = onDismiss,
+        subtitle = stringResource(R.string.ui_choose_which_buttons_to_import),
+      ) {
+        SettingsBarAction(
+          Icons.RoundedFilled.FileDownload,
+          stringResource(R.string.ui_import),
+          onConfirm,
+          enabled = selectedSlots.isNotEmpty(),
+          isMain = true,
+        )
+      }
     },
   ) { padding ->
     LazyColumn(

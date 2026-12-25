@@ -45,7 +45,6 @@ import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.domain.playbackstate.repository.PlaybackStateRepository
-import app.gyrolet.mpvrx.domain.thumbnail.ThumbnailRepository
 import app.gyrolet.mpvrx.preferences.AdvancedPreferences
 import app.gyrolet.mpvrx.preferences.FoldersPreferences
 import app.gyrolet.mpvrx.preferences.SettingsManager
@@ -76,7 +75,6 @@ import java.io.File
 import app.gyrolet.mpvrx.presentation.components.AppAlertDialog as AlertDialog
 import app.gyrolet.mpvrx.presentation.components.AppDialogTextButton as TextButton
 import app.gyrolet.mpvrx.ui.components.AppToast as Toast
-import app.gyrolet.mpvrx.ui.preferences.components.AppListPreference as ListPreference
 import app.gyrolet.mpvrx.ui.preferences.components.AppPreference as Preference
 import app.gyrolet.mpvrx.ui.preferences.components.AppSliderPreference as SliderPreference
 
@@ -339,7 +337,7 @@ object AdvancedPreferencesScreen : ScrollableSettingsScreen {
                     Icon(
                       Icons.RoundedFilled.FileUpload,
                       contentDescription = null,
-                      tint = MaterialTheme.colorScheme.primary,
+                      tint = com.a67med.frame.theme.FrameTheme.colors.textSecondary,
                     )
                   },
                   onClick = {
@@ -364,7 +362,7 @@ object AdvancedPreferencesScreen : ScrollableSettingsScreen {
                     Icon(
                       Icons.RoundedFilled.FileDownload,
                       contentDescription = null,
-                      tint = MaterialTheme.colorScheme.primary,
+                      tint = com.a67med.frame.theme.FrameTheme.colors.textSecondary,
                     )
                   },
                   onClick = {
@@ -406,7 +404,7 @@ object AdvancedPreferencesScreen : ScrollableSettingsScreen {
                     Icon(
                       Icons.RoundedFilled.Folder,
                       contentDescription = null,
-                      tint = MaterialTheme.colorScheme.primary,
+                      tint = com.a67med.frame.theme.FrameTheme.colors.textSecondary,
                     )
                   },
                   onClick = { storageRootPicker.launch(null) },
@@ -722,10 +720,8 @@ object AdvancedPreferencesScreen : ScrollableSettingsScreen {
               PreferenceDivider()
 
               var mpvConf by remember { mutableStateOf(preferences.mpvConf.get()) }
-              var isClearThumbsConfirmShown by remember { mutableStateOf(false) }
-              val thumbnailRepository = koinInject<ThumbnailRepository>()
+              var isClearConfigConfirmShown by remember { mutableStateOf(false) }
               var configCacheSize by remember { mutableStateOf(0L) }
-              var thumbnailCacheSize by remember { mutableStateOf(0L) }
               var fontsCacheSize by remember { mutableStateOf(0L) }
               var fontsFileCount by remember { mutableStateOf(0) }
 
@@ -739,23 +735,6 @@ object AdvancedPreferencesScreen : ScrollableSettingsScreen {
                       var size = 0L
                       if (mpvConfFile.exists()) size += mpvConfFile.length()
                       if (inputConfFile.exists()) size += inputConfFile.length()
-                      size
-                    }
-
-                  // Thumbnail cache size
-                  thumbnailCacheSize =
-                    run {
-                      var size = 0L
-                      listOf(
-                        File(context.cacheDir, "thumbnails"),
-                        File(context.filesDir, "thumbnails"),
-                        File(context.cacheDir, "remote_images"),
-                        File(context.cacheDir, "network_images"),
-                      ).forEach { dir ->
-                        if (dir.exists()) {
-                          dir.walkTopDown().filter { it.isFile }.forEach { size += it.length() }
-                        }
-                      }
                       size
                     }
 
@@ -793,7 +772,16 @@ object AdvancedPreferencesScreen : ScrollableSettingsScreen {
                       )
                     }
                   },
-                  onClick = {
+                  onClick = { isClearConfigConfirmShown = true },
+                  action = PreferenceAction.Dialog,
+                )
+              }
+
+              if (isClearConfigConfirmShown) {
+                ConfirmDialog(
+                  title = stringResource(R.string.pref_config_cache_confirm_title),
+                  subtitle = stringResource(R.string.pref_config_cache_confirm_subtitle),
+                  onConfirm = {
                     scope.launch(Dispatchers.IO) {
                       runCatching {
                         listOf(
@@ -808,6 +796,7 @@ object AdvancedPreferencesScreen : ScrollableSettingsScreen {
                         preferences.inputConf.delete()
                       }.onSuccess {
                         withContext(Dispatchers.Main) {
+                          isClearConfigConfirmShown = false
                           mpvConf = ""
                           configCacheSize = 0L
                           Toast
@@ -819,6 +808,7 @@ object AdvancedPreferencesScreen : ScrollableSettingsScreen {
                         }
                       }.onFailure { error ->
                         withContext(Dispatchers.Main) {
+                          isClearConfigConfirmShown = false
                           Toast
                             .makeText(
                               context,
@@ -832,70 +822,7 @@ object AdvancedPreferencesScreen : ScrollableSettingsScreen {
                       }
                     }
                   },
-                )
-              }
-
-              PreferenceDivider()
-
-              ExpressivePreferenceItem {
-                Preference(
-                  modifier = Modifier.settingsSearchTarget(R.string.pref_clear_thumbnail_cache_title),
-                  title = { Text(text = stringResource(R.string.pref_clear_thumbnail_cache_title)) },
-                  summary = {
-                    val sizeStr = formatFileSize(thumbnailCacheSize)
-                    Column {
-                      Text(
-                        text = stringResource(R.string.pref_thumbnail_cache_summary),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                      )
-                      Text(
-                        text = stringResource(R.string.pref_thumbnail_cache_size, sizeStr),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                      )
-                    }
-                  },
-                  onClick = { isClearThumbsConfirmShown = true },
-                  action = PreferenceAction.Dialog,
-                )
-              }
-
-              if (isClearThumbsConfirmShown) {
-                ConfirmDialog(
-                  title = stringResource(R.string.pref_thumbnail_cache_confirm_title),
-                  subtitle = stringResource(R.string.pref_thumbnail_cache_confirm_subtitle),
-                  onConfirm = {
-                    scope.launch(Dispatchers.IO) {
-                      runCatching {
-                        thumbnailRepository.clearThumbnailCache()
-                      }.onSuccess {
-                        withContext(Dispatchers.Main) {
-                          isClearThumbsConfirmShown = false
-                          thumbnailCacheSize = 0L
-                          Toast
-                            .makeText(
-                              context,
-                              context.getString(R.string.pref_thumbnail_cache_cleared),
-                              Toast.LENGTH_SHORT,
-                            ).show()
-                        }
-                      }.onFailure { error ->
-                        withContext(Dispatchers.Main) {
-                          isClearThumbsConfirmShown = false
-                          Toast
-                            .makeText(
-                              context,
-                              context.getString(
-                                R.string.pref_failed_to_clear,
-                                error.message ?: context.getString(R.string.generic_unknown_error),
-                              ),
-                              Toast.LENGTH_LONG,
-                            ).show()
-                        }
-                      }
-                    }
-                  },
-                  onCancel = { isClearThumbsConfirmShown = false },
+                  onCancel = { isClearConfigConfirmShown = false },
                 )
               }
 

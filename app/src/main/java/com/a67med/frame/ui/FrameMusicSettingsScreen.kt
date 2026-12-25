@@ -268,19 +268,6 @@ object FrameMusicSettingsScreen : Screen {
               enabled = details,
               onCheckedChange = audio.musicCoverArtArchive::set,
             )
-            FrameDivider()
-            FrameActionRow(
-              title = "Clear what was found",
-              subtitle = "Forgets the details and covers from online",
-              onClick = {
-                scope.launch {
-                  store.forgetOnlineDetails()
-                  MediaPlayerWidget.clearArtworkCache()
-                  MediaPlayerWidget.requestUpdate(context)
-                  snackbar.say("Cleared the details found online")
-                }
-              },
-            )
           }
         }
 

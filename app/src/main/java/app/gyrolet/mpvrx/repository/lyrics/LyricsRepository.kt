@@ -218,6 +218,14 @@ class LyricsRepository(
   private val cache = LruCache<CacheKey, LyricsResult>(64)
   private val providerCache = LyricsProviderCache(File(context.cacheDir, "lyrics/providers-v4"))
 
+  /** How much room the lyrics take that were found online. */
+  fun savedSize(): Long = providerCache.sizeBytes()
+
+  fun forgetSaved() {
+    cache.evictAll()
+    providerCache.clear()
+  }
+
   private fun enabledProviders(): List<LyricsProvider> {
     val enabled = audioPreferences.enabledLyricsProviders.get()
     return LyricsProvider.available.filter { it.name in enabled }

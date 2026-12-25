@@ -218,10 +218,10 @@ class MusicListsTest {
   fun aSoftenedPictureKeepsItsColour() {
     val side = 6
     val even = IntArray(side * side) { 0xFF336699.toInt() }
-    com.a67med.frame.ui.softenPixels(even, side)
+    softenPixels(even, side)
     assertTrue(even.all { it == 0xFF336699.toInt() })
     val split = IntArray(side * side) { if (it % side < 3) 0xFF000000.toInt() else 0xFFFFFFFF.toInt() }
-    com.a67med.frame.ui.softenPixels(split, side)
+    softenPixels(split, side)
     val row = split.take(side).map { it and 0xFF }
     // Dark flows into bright without a step back.
     assertEquals(row.sorted(), row)

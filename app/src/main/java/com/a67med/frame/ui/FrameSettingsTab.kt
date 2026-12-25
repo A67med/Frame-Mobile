@@ -11,7 +11,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +21,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -31,10 +31,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,19 +43,18 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,14 +64,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.gyrolet.mpvrx.BuildConfig
 import app.gyrolet.mpvrx.preferences.AppearancePreferences
 import app.gyrolet.mpvrx.preferences.SettingsManager
-import app.gyrolet.mpvrx.preferences.SubtitlesPreferences
 import app.gyrolet.mpvrx.preferences.preference.Preference
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.presentation.Screen
 import app.gyrolet.mpvrx.ui.icons.AppIcon
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.player.MediaPlayerWidget
 import app.gyrolet.mpvrx.ui.preferences.AboutScreen
 import app.gyrolet.mpvrx.ui.preferences.AdvancedPreferencesScreen
 import app.gyrolet.mpvrx.ui.preferences.AiIntegrationScreen
@@ -87,32 +85,27 @@ import app.gyrolet.mpvrx.ui.theme.appPressFeedback
 import app.gyrolet.mpvrx.ui.update.UpdateViewModel
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.navigateTo
-import com.a67med.frame.core.FrameImageCache
 import com.a67med.frame.core.FramePreferences
+import com.a67med.frame.core.FrameStorage
 import com.a67med.frame.data.LibraryDao
-import com.a67med.frame.data.RadarCacheDao
+import com.a67med.frame.library.countOf
+import com.a67med.frame.theme.FrameActionRow
 import com.a67med.frame.theme.FrameDialog
 import com.a67med.frame.theme.FrameDivider
 import com.a67med.frame.theme.FrameGhostButton
 import com.a67med.frame.theme.FrameNavBarStyle
-import com.a67med.frame.theme.FrameRadius
+import com.a67med.frame.theme.FramePanel
 import com.a67med.frame.theme.FrameSwitch
+import com.a67med.frame.theme.FrameSwitchRow
 import com.a67med.frame.theme.FrameTextField
 import com.a67med.frame.theme.FrameTheme
-import com.a67med.frame.widget.FrameVideoWidgetUpdater
+import com.a67med.frame.widget.FrameWidgets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
-
-private data class SettingsRowModel(
-  val icon: AppIcon,
-  val title: String,
-  val subtitle: String,
-  val checked: Boolean? = null,
-  val action: () -> Unit,
-)
 
 /**
  * Everything a Settings entry can do, shared by the tab and its search so both always show the same
@@ -126,7 +119,6 @@ internal class FrameSettingsController(
 ) {
   var dialog by dialogState
   var status by mutableStateOf<String?>(null)
-  var cacheVersion by mutableIntStateOf(0)
 
   @Composable
   fun checked(action: FrameSettingsSearchAction): Boolean? = toggle(action)?.collectAsState()?.value
@@ -139,46 +131,62 @@ internal class FrameSettingsController(
       FrameSettingsSearchAction.TOGGLE_DYNAMIC_ALBUM_COLORS -> framePrefs.musicDynamicAlbumColors
       FrameSettingsSearchAction.TOGGLE_AUTO_SCAN -> framePrefs.autoScanOnLaunch
       FrameSettingsSearchAction.TOGGLE_OFFLINE_MODE -> framePrefs.offlineModeOnly
+      FrameSettingsSearchAction.TOGGLE_RECENT_SEARCHES -> framePrefs.keepSearchHistory
+      else -> null
+    }
+
+  /** The page an entry leads to, if it is on one. */
+  fun pageOf(action: FrameSettingsSearchAction): Screen? =
+    when (action) {
+      FrameSettingsSearchAction.OPEN_GENERAL_SETTINGS -> FrameGeneralSettingsScreen
+      FrameSettingsSearchAction.OPEN_HOME_LAYOUT -> FrameHomeLayoutScreen
+      FrameSettingsSearchAction.OPEN_WIDGETS -> FrameWidgetsScreen
+      FrameSettingsSearchAction.OPEN_MUSIC_SETTINGS -> FrameMusicSettingsScreen
+      FrameSettingsSearchAction.OPEN_AUDIO_PREFS -> AudioPreferencesScreen
+      FrameSettingsSearchAction.OPEN_VIDEO_FOLDERS -> FrameSourceFoldersScreen
+      FrameSettingsSearchAction.OPEN_HIDDEN_MOVIES -> FrameHiddenMoviesScreen
+      FrameSettingsSearchAction.OPEN_UNIDENTIFIED -> FrameUnidentifiedScreen
+      FrameSettingsSearchAction.OPEN_DUPLICATES -> FrameDuplicatesScreen
+      FrameSettingsSearchAction.OPEN_MISSING_FILES -> FrameMissingFilesScreen
+      FrameSettingsSearchAction.OPEN_PLAYER_PREFS -> PlayerPreferencesScreen
+      FrameSettingsSearchAction.OPEN_DECODER_PREFS -> DecoderPreferencesScreen
+      FrameSettingsSearchAction.OPEN_GESTURE_PREFS -> GesturePreferencesScreen
+      FrameSettingsSearchAction.OPEN_PLAYER_CONTROLS -> PlayerControlsPreferencesScreen
+      FrameSettingsSearchAction.OPEN_SUBTITLES_PREFS -> SubtitlesPreferencesScreen
+      FrameSettingsSearchAction.OPEN_AI_SUBTITLES -> AiIntegrationScreen
+      FrameSettingsSearchAction.OPEN_STORAGE -> FrameStorageScreen
+      FrameSettingsSearchAction.OPEN_ADVANCED_PREFS -> AdvancedPreferencesScreen
+      FrameSettingsSearchAction.OPEN_ABOUT -> AboutScreen
       else -> null
     }
 
   fun perform(action: FrameSettingsSearchAction) {
-    val screen =
-      when (action) {
-        FrameSettingsSearchAction.OPEN_GENERAL_SETTINGS -> FrameGeneralSettingsScreen
-        FrameSettingsSearchAction.OPEN_MUSIC_SETTINGS -> FrameMusicSettingsScreen
-        FrameSettingsSearchAction.OPEN_AUDIO_PREFS -> AudioPreferencesScreen
-        FrameSettingsSearchAction.OPEN_VIDEO_FOLDERS -> FrameSourceFoldersScreen
-        FrameSettingsSearchAction.OPEN_HIDDEN_MOVIES -> FrameHiddenMoviesScreen
-        FrameSettingsSearchAction.OPEN_PLAYER_PREFS -> PlayerPreferencesScreen
-        FrameSettingsSearchAction.OPEN_DECODER_PREFS -> DecoderPreferencesScreen
-        FrameSettingsSearchAction.OPEN_GESTURE_PREFS -> GesturePreferencesScreen
-        FrameSettingsSearchAction.OPEN_PLAYER_CONTROLS -> PlayerControlsPreferencesScreen
-        FrameSettingsSearchAction.OPEN_SUBTITLES_PREFS -> SubtitlesPreferencesScreen
-        FrameSettingsSearchAction.OPEN_AI_SUBTITLES -> AiIntegrationScreen
-        FrameSettingsSearchAction.OPEN_ADVANCED_PREFS -> AdvancedPreferencesScreen
-        FrameSettingsSearchAction.OPEN_ABOUT -> AboutScreen
-        FrameSettingsSearchAction.CHECK_FOR_UPDATES -> return checkForUpdates()
-        FrameSettingsSearchAction.TOGGLE_SCROLL_AWARE_NAV,
-        FrameSettingsSearchAction.TOGGLE_MUSIC_TAB,
-        FrameSettingsSearchAction.TOGGLE_RADAR_TAB,
-        FrameSettingsSearchAction.TOGGLE_DYNAMIC_ALBUM_COLORS,
-        FrameSettingsSearchAction.TOGGLE_AUTO_SCAN,
-        FrameSettingsSearchAction.TOGGLE_OFFLINE_MODE,
-        -> {
-          toggle(action)?.let { it.set(!it.get()) }
-          return
-        }
-        FrameSettingsSearchAction.DIALOG_TMDB,
-        FrameSettingsSearchAction.DIALOG_OPENSUBTITLES,
-        FrameSettingsSearchAction.DIALOG_CLEAR_CACHE,
-        FrameSettingsSearchAction.DIALOG_RESET_SETTINGS,
-        -> {
-          dialog = action
-          return
-        }
+    val page = pageOf(action)
+    val switch = toggle(action)
+    when {
+      page != null -> open(page)
+      switch != null -> {
+        switch.set(!switch.get())
+        // What must not be kept any longer goes at once.
+        if (switch == framePrefs.keepSearchHistory && !switch.get()) framePrefs.searchHistory.set("")
       }
-    open(screen)
+      action == FrameSettingsSearchAction.CHECK_FOR_UPDATES -> checkForUpdates()
+      else -> dialog = action
+    }
+  }
+}
+
+/** Says once what a setting has just done. */
+@Composable
+internal fun ShowSettingsStatus(
+  controller: FrameSettingsController,
+  snackbar: SnackbarHostState,
+) {
+  val status = controller.status
+  LaunchedEffect(status) {
+    if (status == null) return@LaunchedEffect
+    snackbar.say(status)
+    controller.status = null
   }
 }
 
@@ -205,35 +213,12 @@ internal fun rememberFrameSettingsController(): FrameSettingsController {
 internal fun FrameSettingsDialogs(controller: FrameSettingsController) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
-  val radarCacheDao = koinInject<RadarCacheDao>()
   val settingsManager = koinInject<SettingsManager>()
-
-  LaunchedEffect(controller.status) {
-    if (controller.status != null) {
-      delay(SETTINGS_STATUS_MS)
-      controller.status = null
-    }
-  }
 
   val close = { controller.dialog = null }
   when (controller.dialog) {
     FrameSettingsSearchAction.DIALOG_TMDB -> TmdbDialog(onClose = close)
     FrameSettingsSearchAction.DIALOG_OPENSUBTITLES -> OpenSubtitlesDialog(onClose = close)
-    FrameSettingsSearchAction.DIALOG_CLEAR_CACHE ->
-      ClearCacheDialog(
-        onDismiss = close,
-        onConfirm = {
-          close()
-          scope.launch {
-            withContext(Dispatchers.IO) {
-              FrameImageCache.clearCache(context)
-              radarCacheDao.clearAll()
-            }
-            controller.cacheVersion++
-            controller.status = "Cleared artwork and Radar caches"
-          }
-        },
-      )
     FrameSettingsSearchAction.DIALOG_RESET_SETTINGS ->
       ResetSettingsDialog(
         onDismiss = close,
@@ -243,16 +228,13 @@ internal fun FrameSettingsDialogs(controller: FrameSettingsController) {
             controller.status =
               withContext(Dispatchers.IO) { runCatching { settingsManager.resetSettings() } }
                 .fold({ "Settings reset to defaults" }, { "Could not reset settings" })
-            FrameVideoWidgetUpdater.requestUpdateAll(context)
-            MediaPlayerWidget.requestUpdate(context)
+            FrameWidgets.refreshAll(context)
           }
         },
       )
     else -> Unit
   }
 }
-
-private const val SETTINGS_STATUS_MS = 4_000L
 
 @Composable
 fun FrameSettingsTab(
@@ -265,9 +247,10 @@ fun FrameSettingsTab(
   val framePrefs = koinInject<FramePreferences>()
   val appearancePrefs = koinInject<AppearancePreferences>()
   val libraryDao = koinInject<LibraryDao>()
-  val radarCacheDao = koinInject<RadarCacheDao>()
+  val storage = koinInject<FrameStorage>()
   val recovery = koinInject<app.gyrolet.mpvrx.database.repository.SecureFolderRepository>()
   val controller = rememberFrameSettingsController()
+  val snackbar = remember { SnackbarHostState() }
 
   val appTheme by appearancePrefs.appTheme.collectAsState()
   val hiddenMovieCount by remember(libraryDao) { libraryDao.observeHiddenMovieCount() }.collectAsState(initial = 0)
@@ -276,14 +259,13 @@ fun FrameSettingsTab(
   val osApiKey by framePrefs.openSubtitlesApiKey.collectAsState()
   val headingScale by framePrefs.headingScale.collectAsState()
 
-  var cacheSizes by remember { mutableStateOf<Pair<Long, Long>?>(null) }
+  var keptBytes by rememberSaveable { mutableStateOf<Long?>(null) }
   var pendingRecovery by remember { mutableStateOf(0) }
   var showRecoveryDialog by remember { mutableStateOf(false) }
 
-  LaunchedEffect(controller.cacheVersion) {
-    cacheSizes = withContext(Dispatchers.IO) { FrameImageCache.sizeBytes(context) } to radarCacheDao.sizeBytes()
-  }
+  LaunchedEffect(storage) { keptBytes = storage.sizes().values.sum() }
   LaunchedEffect(recovery) { pendingRecovery = recovery.pending(context) }
+  ShowSettingsStatus(controller, snackbar)
 
   /** What an entry is currently set to, where that says more than its fixed description. */
   fun currentValue(action: FrameSettingsSearchAction): String? =
@@ -296,58 +278,22 @@ fun FrameSettingsTab(
             AppTheme.Dynamic -> "Material You"
           }
         val navigation = if (navBarStyle == FrameNavBarStyle.NAVIGATION_ISLAND) "Navigation Island" else "Navigation Bar"
-        "$theme · $navigation · tabs and scale"
+        "$theme · $navigation"
       }
-      FrameSettingsSearchAction.OPEN_HIDDEN_MOVIES ->
-        when (hiddenMovieCount) {
-          0 -> "No hidden movies"
-          1 -> "1 hidden movie · restore anytime"
-          else -> "$hiddenMovieCount hidden movies · restore anytime"
-        }
+      FrameSettingsSearchAction.OPEN_HIDDEN_MOVIES -> if (hiddenMovieCount == 0) null else countOf(hiddenMovieCount, "movie")
       FrameSettingsSearchAction.DIALOG_TMDB -> if (tmdbKey.isBlank()) null else "API key saved"
       FrameSettingsSearchAction.DIALOG_OPENSUBTITLES -> if (osApiKey.isBlank()) null else "API key saved"
-      FrameSettingsSearchAction.DIALOG_CLEAR_CACHE ->
-        cacheSizes?.let { (artwork, radar) ->
-          "Artwork ${Formatter.formatShortFileSize(context, artwork)} · Radar ${Formatter.formatShortFileSize(context, radar)}"
-        }
+      FrameSettingsSearchAction.OPEN_STORAGE -> keptBytes?.let { "Frame keeps ${Formatter.formatShortFileSize(context, it)} besides your library" }
       FrameSettingsSearchAction.CHECK_FOR_UPDATES -> "Frame ${BuildConfig.VERSION_NAME} is installed"
       else -> null
     }
 
-  val sections =
-    FrameSettingsSearchCatalog.sections.map { (title, entries) ->
-      val rows =
-        entries.map { entry ->
-          SettingsRowModel(
-            icon = requireNotNull(entry.icon),
-            title = entry.title,
-            subtitle = currentValue(entry.action) ?: entry.subtitle,
-            checked = controller.checked(entry.action),
-            action = { controller.perform(entry.action) },
-          )
-        }
-      if (title == FrameSettingsSearchCatalog.STORAGE && pendingRecovery > 0) {
-        title to (
-          listOf(
-            SettingsRowModel(
-              icon = Icons.RoundedFilled.Refresh,
-              title = "Recover private media",
-              subtitle = "$pendingRecovery remaining from a previous version",
-              action = { showRecoveryDialog = true },
-            ),
-          ) + rows
-        )
-      } else {
-        title to rows
-      }
-    }
-
-  val reduceMotion = AppMotion.shouldReduceMotion()
   val searchInteractions = remember { MutableInteractionSource() }
 
   Scaffold(
     containerColor = frameColors.background,
     contentWindowInsets = WindowInsets(0),
+    snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = bottomContentPadding)) },
     topBar = {
       Row(
         modifier =
@@ -365,6 +311,7 @@ fun FrameSettingsTab(
           color = frameColors.textPrimary,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.semantics { heading() },
         )
         Surface(
           onClick = { backStack.navigateTo(FrameSettingsSearchScreen) },
@@ -373,7 +320,7 @@ fun FrameSettingsTab(
             Modifier
               .size(44.dp)
               .settingsSearchSurfaceTransition()
-              .appPressFeedback(searchInteractions, pressedScale = 0.92f, reduceMotion = reduceMotion),
+              .appPressFeedback(searchInteractions, pressedScale = 0.92f, reduceMotion = AppMotion.shouldReduceMotion()),
           shape = CircleShape,
           color = frameColors.surfacePanel,
           border = BorderStroke(1.dp, frameColors.borderSubtle),
@@ -393,48 +340,23 @@ fun FrameSettingsTab(
     LazyColumn(
       modifier = Modifier.fillMaxSize().padding(padding),
       contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottomContentPadding + 20.dp),
-      verticalArrangement = Arrangement.spacedBy(18.dp),
+      verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-      controller.status?.let { status ->
-        item(key = "status_toast") {
-          Surface(
-            shape = FrameRadius.CardShape,
-            color = frameColors.selectedCapsule,
-            border = BorderStroke(1.dp, frameColors.borderSubtle),
-          ) {
-            Text(
-              status,
-              style = MaterialTheme.typography.bodySmall,
-              color = frameColors.textPrimary,
-              modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-            )
-          }
-        }
-      }
-
-      sections.forEach { (title, rows) ->
+      FrameSettingsSearchCatalog.sections.forEach { (title, entries) ->
         item(key = title) {
-          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-              text = title,
-              modifier = Modifier.padding(start = 4.dp),
-              style = MaterialTheme.typography.labelLarge,
-              fontWeight = FontWeight.SemiBold,
-              color = frameColors.textSecondary,
-            )
-            Surface(
-              shape = FrameRadius.CardShape,
-              color = frameColors.surfacePanel,
-              border = BorderStroke(1.dp, frameColors.borderSubtle),
-            ) {
-              Column {
-                rows.forEachIndexed { index, item ->
-                  if (index > 0) {
-                    FrameDivider(modifier = Modifier.padding(start = 58.dp, end = 14.dp))
-                  }
-                  SettingsItemRow(item = item)
-                }
-              }
+          FramePanel(title = title) {
+            if (title == FrameSettingsSearchCatalog.STORAGE && pendingRecovery > 0) {
+              FrameActionRow(
+                title = "Recover private media",
+                subtitle = "$pendingRecovery remaining from a previous version",
+                icon = Icons.RoundedFilled.Restore,
+                onClick = { showRecoveryDialog = true },
+              )
+              FrameDivider()
+            }
+            entries.forEachIndexed { index, entry ->
+              if (index > 0) FrameDivider()
+              SettingsEntryRow(entry, currentValue(entry.action), controller)
             }
           }
         }
@@ -453,79 +375,48 @@ fun FrameSettingsTab(
 }
 
 @Composable
-private fun SettingsItemRow(item: SettingsRowModel) {
-  val frameColors = FrameTheme.colors
-  Row(
-    modifier =
-      Modifier
-        .fillMaxWidth()
-        .then(
-          if (item.checked != null) {
-            Modifier.toggleable(item.checked, role = Role.Switch, onValueChange = { item.action() })
-          } else {
-            Modifier.clickable(onClick = item.action)
-          },
-        ).padding(horizontal = 14.dp, vertical = 13.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
-  ) {
-    Box(
-      modifier =
-        Modifier
-          .size(34.dp)
-          .clip(RoundedCornerShape(9.dp))
-          .background(frameColors.surfaceSecondary),
-      contentAlignment = Alignment.Center,
-    ) {
-      Icon(
-        item.icon,
-        contentDescription = null,
-        modifier = Modifier.size(18.dp),
-        tint = frameColors.iconPrimary,
-      )
-    }
-    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-      Text(
-        text = item.title,
-        style = MaterialTheme.typography.bodyLarge,
-        fontWeight = FontWeight.Medium,
-        color = frameColors.textPrimary,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-      Text(
-        text = item.subtitle,
-        style = MaterialTheme.typography.bodySmall,
-        color = frameColors.textSecondary,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-      )
-    }
-    if (item.checked != null) {
-      FrameSwitch(checked = item.checked, onCheckedChange = null)
-    } else {
-      Icon(
-        Icons.RoundedFilled.ChevronRight,
-        contentDescription = null,
-        tint = frameColors.textSecondary,
-        modifier = Modifier.size(18.dp),
-      )
-    }
+private fun SettingsEntryRow(
+  entry: FrameSettingsCatalogEntry,
+  value: String?,
+  controller: FrameSettingsController,
+) {
+  val checked = controller.checked(entry.action)
+  if (checked != null) {
+    FrameSwitchRow(entry.title, checked, { controller.perform(entry.action) }, subtitle = entry.subtitle, icon = entry.icon)
+  } else {
+    FrameActionRow(
+      title = entry.title,
+      subtitle = value ?: entry.subtitle,
+      icon = entry.icon,
+      onClick = { controller.perform(entry.action) },
+      trailing =
+        if (controller.pageOf(entry.action) != null) {
+          { Icon(Icons.RoundedFilled.ChevronRight, contentDescription = null, tint = FrameTheme.colors.textTertiary, modifier = Modifier.size(18.dp)) }
+        } else {
+          null
+        },
+    )
   }
 }
 
 internal enum class FrameSettingsSearchAction {
   OPEN_GENERAL_SETTINGS,
+  OPEN_HOME_LAYOUT,
+  OPEN_WIDGETS,
   OPEN_MUSIC_SETTINGS,
   OPEN_AUDIO_PREFS,
   OPEN_VIDEO_FOLDERS,
   OPEN_HIDDEN_MOVIES,
+  OPEN_UNIDENTIFIED,
+  OPEN_DUPLICATES,
+  OPEN_MISSING_FILES,
   OPEN_PLAYER_PREFS,
   OPEN_DECODER_PREFS,
   OPEN_GESTURE_PREFS,
   OPEN_PLAYER_CONTROLS,
   OPEN_SUBTITLES_PREFS,
   OPEN_AI_SUBTITLES,
+  OPEN_STORAGE,
   OPEN_ADVANCED_PREFS,
   OPEN_ABOUT,
   CHECK_FOR_UPDATES,
@@ -535,9 +426,9 @@ internal enum class FrameSettingsSearchAction {
   TOGGLE_DYNAMIC_ALBUM_COLORS,
   TOGGLE_AUTO_SCAN,
   TOGGLE_OFFLINE_MODE,
+  TOGGLE_RECENT_SEARCHES,
   DIALOG_TMDB,
   DIALOG_OPENSUBTITLES,
-  DIALOG_CLEAR_CACHE,
   DIALOG_RESET_SETTINGS,
 }
 
@@ -558,11 +449,12 @@ internal object FrameSettingsSearchCatalog {
       "Frame",
       "Frame Black",
       "Material You",
-      "Hidden Movies",
+      "Home sections",
       "Navigation",
       "AI subtitles",
       "Music folders",
-      "Equalizer",
+      "Volume boost",
+      "Storage",
       "TMDB",
     )
 
@@ -579,7 +471,7 @@ internal object FrameSettingsSearchCatalog {
       FrameSettingsCatalogEntry(
         id = "general",
         title = "Appearance & navigation",
-        subtitle = "Theme, navigation style, visible tabs and interface scale",
+        subtitle = "Theme, navigation, tabs and interface scale",
         section = GENERAL,
         keywords = listOf("display", "look"),
         action = FrameSettingsSearchAction.OPEN_GENERAL_SETTINGS,
@@ -587,40 +479,40 @@ internal object FrameSettingsSearchCatalog {
       ),
       FrameSettingsCatalogEntry(
         id = "appearance_mode",
-        title = "Appearance (Frame, Frame Black & Material You)",
-        subtitle = "Switch between Frame, Frame Black AMOLED, and dynamic Material You accents",
+        title = "Theme",
+        subtitle = "Frame, Frame Black or Material You",
         section = "General · Appearance & navigation",
         keywords = listOf("appearance", "theme", "frame", "frame black", "amber", "amoled", "dark", "material you", "dynamic", "color", "accent"),
         action = FrameSettingsSearchAction.OPEN_GENERAL_SETTINGS,
       ),
       FrameSettingsCatalogEntry(
         id = "navigation_style",
-        title = "Navigation Bar & Navigation Island",
-        subtitle = "Choose standard bottom bar or floating Navigation Island with live preview",
+        title = "Navigation bar or island",
+        subtitle = "Along the bottom edge, or floating above the page",
         section = "General · Appearance & navigation",
         keywords = listOf("navigation", "bar", "island", "bottom", "tabs", "style", "preview"),
         action = FrameSettingsSearchAction.OPEN_GENERAL_SETTINGS,
       ),
       FrameSettingsCatalogEntry(
         id = "navigation_indicator_style",
-        title = "Active indicator style",
-        subtitle = "Choose Moving Capsule, Icon Highlight, Dot, Underline, or Minimal indicator",
+        title = "Mark of the open tab",
+        subtitle = "A capsule, a larger icon, a dot, a line, or only the icon",
         section = "General · Appearance & navigation",
         keywords = listOf("navigation", "indicator", "active", "capsule", "highlight", "dot", "underline", "minimal", "bar", "island"),
         action = FrameSettingsSearchAction.OPEN_GENERAL_SETTINGS,
       ),
       FrameSettingsCatalogEntry(
         id = "scroll_aware_nav",
-        title = "Scroll-aware navigation",
-        subtitle = "Hide navigation and mini-player while scrolling down",
+        title = "Hide while scrolling",
+        subtitle = "Scrolling down makes room by hiding the tabs and the mini player",
         section = "General · Appearance & navigation",
-        keywords = listOf("scroll", "hide", "navigation", "mini player", "auto hide"),
+        keywords = listOf("scroll", "hide", "navigation", "mini player", "auto hide", "scroll-aware"),
         action = FrameSettingsSearchAction.TOGGLE_SCROLL_AWARE_NAV,
       ),
       FrameSettingsCatalogEntry(
         id = "show_music_tab",
         title = "Show Music tab",
-        subtitle = "Keep the Music library accessible in navigation",
+        subtitle = "In the navigation",
         section = "General · Appearance & navigation",
         keywords = listOf("music", "tab", "navigation", "hide", "show"),
         action = FrameSettingsSearchAction.TOGGLE_MUSIC_TAB,
@@ -628,7 +520,7 @@ internal object FrameSettingsSearchCatalog {
       FrameSettingsCatalogEntry(
         id = "show_radar_tab",
         title = "Show Radar tab",
-        subtitle = "Keep Radar discovery accessible in navigation",
+        subtitle = "In the navigation",
         section = "General · Appearance & navigation",
         keywords = listOf("radar", "discover", "tab", "navigation", "hide", "show"),
         action = FrameSettingsSearchAction.TOGGLE_RADAR_TAB,
@@ -636,15 +528,42 @@ internal object FrameSettingsSearchCatalog {
       FrameSettingsCatalogEntry(
         id = "interface_scale",
         title = "Interface scale",
-        subtitle = "Adjust text and interface density across Frame",
+        subtitle = "Text and spacing in all of Frame",
         section = "General · Appearance & navigation",
         keywords = listOf("scale", "size", "font", "zoom", "display", "density"),
         action = FrameSettingsSearchAction.OPEN_GENERAL_SETTINGS,
       ),
       FrameSettingsCatalogEntry(
+        id = "home_layout",
+        title = "Home sections",
+        subtitle = "What Home shows, and in which order",
+        section = GENERAL,
+        keywords = listOf("home", "layout", "sections", "rows", "order", "hide", "arrange", "edit home", "continue watching"),
+        action = FrameSettingsSearchAction.OPEN_HOME_LAYOUT,
+        icon = Icons.RoundedFilled.LayoutEdit,
+      ),
+      FrameSettingsCatalogEntry(
+        id = "widgets",
+        title = "Home screen widgets",
+        subtitle = "See every widget in its sizes and add it",
+        section = GENERAL,
+        keywords = listOf("widget", "home screen", "launcher", "continue watching", "next episode", "surprise me", "music player", "preview"),
+        action = FrameSettingsSearchAction.OPEN_WIDGETS,
+        icon = Icons.RoundedFilled.GridView,
+      ),
+      FrameSettingsCatalogEntry(
+        id = "recent_searches",
+        title = "Keep recent searches",
+        subtitle = "On this device only. Turning this off forgets them.",
+        section = GENERAL,
+        keywords = listOf("search", "history", "recent", "privacy", "forget"),
+        action = FrameSettingsSearchAction.TOGGLE_RECENT_SEARCHES,
+        icon = Icons.RoundedFilled.History,
+      ),
+      FrameSettingsCatalogEntry(
         id = "offline_mode",
         title = "Offline mode",
-        subtitle = "Use only what is already downloaded: no artwork, details, subtitle or lyrics lookups",
+        subtitle = "Nothing is looked up online: no artwork, details, subtitles or lyrics",
         section = GENERAL,
         keywords = listOf("internet", "online", "offline", "network", "privacy", "cache"),
         action = FrameSettingsSearchAction.TOGGLE_OFFLINE_MODE,
@@ -652,80 +571,136 @@ internal object FrameSettingsSearchCatalog {
       ),
       FrameSettingsCatalogEntry(
         id = "video_folders",
-        title = "Video source folders",
-        subtitle = "Choose and exclude folders for movies and TV shows",
+        title = "Video folders",
+        subtitle = "Where your movies and shows are",
         section = LIBRARY,
-        keywords = listOf("video", "folders", "movies", "shows", "exclude", "library", "storage"),
+        keywords = listOf("source", "movies", "shows", "exclude", "library", "storage"),
         action = FrameSettingsSearchAction.OPEN_VIDEO_FOLDERS,
         icon = Icons.RoundedFilled.FolderOpen,
       ),
       FrameSettingsCatalogEntry(
         id = "music",
-        title = "Music library & player",
-        subtitle = "Source folders, visible sections, crossfade, lyrics and widgets",
+        title = "Music",
+        subtitle = "Folders, sections, playback, missing details and lyrics",
         section = LIBRARY,
-        keywords = listOf("songs", "audio"),
+        keywords = listOf("songs", "audio", "library", "player"),
         action = FrameSettingsSearchAction.OPEN_MUSIC_SETTINGS,
         icon = Icons.RoundedFilled.Audiotrack,
       ),
       FrameSettingsCatalogEntry(
         id = "music_source_folders",
-        title = "Music source folders",
-        subtitle = "Choose which folders Frame scans and plays local music from",
+        title = "Music folders",
+        subtitle = "Where Frame looks for songs",
         section = "Library · Music",
-        keywords = listOf("music", "folders", "source", "library", "scan", "rescan", "local", "songs"),
+        keywords = listOf("source", "scan", "rescan", "local", "songs"),
+        action = FrameSettingsSearchAction.OPEN_MUSIC_SETTINGS,
+      ),
+      FrameSettingsCatalogEntry(
+        id = "music_short_files",
+        title = "Leave out short files",
+        subtitle = "Keeps ringtones and voice notes out of Music",
+        section = "Library · Music",
+        keywords = listOf("music", "ringtone", "voice", "minimum", "duration", "length"),
         action = FrameSettingsSearchAction.OPEN_MUSIC_SETTINGS,
       ),
       FrameSettingsCatalogEntry(
         id = "music_visible_sections",
-        title = "Visible Music sections",
-        subtitle = "Show or hide Songs, Albums, Artists, Playlists and Folders tabs",
+        title = "Music sections",
+        subtitle = "Which sections Music shows, and in which order",
         section = "Library · Music",
-        keywords = listOf("music", "sections", "tabs", "songs", "albums", "artists", "playlists", "folders", "hide", "visibility"),
+        keywords = listOf("tabs", "songs", "albums", "artists", "playlists", "folders", "hide", "visible", "order"),
+        action = FrameSettingsSearchAction.OPEN_MUSIC_SETTINGS,
+      ),
+      FrameSettingsCatalogEntry(
+        id = "music_transitions",
+        title = "Gapless playback and crossfade",
+        subtitle = "How one song follows another",
+        section = "Library · Music",
+        keywords = listOf("music", "gapless", "crossfade", "fade", "pause", "transition"),
         action = FrameSettingsSearchAction.OPEN_MUSIC_SETTINGS,
       ),
       FrameSettingsCatalogEntry(
         id = "music_dynamic_album_colors",
-        title = "Dynamic album colors",
-        subtitle = "Tint full music player background with dark colors from album art",
+        title = "Album colors in the player",
+        subtitle = "Colors the full player like the cover of the song",
         section = "Library · Music",
-        keywords = listOf("music", "dynamic", "album", "colors", "gradient", "background", "now playing", "artwork"),
+        keywords = listOf("music", "dynamic", "gradient", "background", "now playing", "artwork"),
         action = FrameSettingsSearchAction.TOGGLE_DYNAMIC_ALBUM_COLORS,
       ),
       FrameSettingsCatalogEntry(
-        id = "music_playback_extras",
-        title = "Crossfade, gapless, lyrics & music widgets",
-        subtitle = "Gapless playback, crossfade, MusicBrainz, cover art, lyrics and widgets",
+        id = "music_details",
+        title = "Missing song details and covers",
+        subtitle = "From MusicBrainz and the Cover Art Archive",
         section = "Library · Music",
-        keywords = listOf("music", "crossfade", "gapless", "lyrics", "musicbrainz", "cover art", "widget"),
+        keywords = listOf("music", "metadata", "tags", "album", "year", "artwork", "cover art", "online"),
+        action = FrameSettingsSearchAction.OPEN_MUSIC_SETTINGS,
+      ),
+      FrameSettingsCatalogEntry(
+        id = "music_lyrics",
+        title = "Lyrics",
+        subtitle = "Find them online, and from which sources",
+        section = "Library · Music",
+        keywords = listOf("music", "synced", "karaoke", "words", "lrc"),
+        action = FrameSettingsSearchAction.OPEN_MUSIC_SETTINGS,
+      ),
+      FrameSettingsCatalogEntry(
+        id = "music_outside",
+        title = "Music widgets and notification",
+        subtitle = "Covers on widgets and the favorite button",
+        section = "Library · Music",
+        keywords = listOf("widget", "notification", "favorite", "cover"),
         action = FrameSettingsSearchAction.OPEN_MUSIC_SETTINGS,
       ),
       FrameSettingsCatalogEntry(
         id = "tmdb",
-        title = "TMDB movie & TV details",
-        subtitle = "Connect an API key for posters, details and Radar",
+        title = "TMDB",
+        subtitle = "Posters, details and Radar. Needs a free key.",
         section = LIBRARY,
-        keywords = listOf("tmdb", "api", "key", "metadata", "posters", "radar"),
+        keywords = listOf("api", "key", "token", "metadata", "movie", "tv", "posters", "radar"),
         action = FrameSettingsSearchAction.DIALOG_TMDB,
         icon = Icons.RoundedFilled.Movie,
       ),
       FrameSettingsCatalogEntry(
         id = "auto_scan",
-        title = "Auto-refresh library",
-        subtitle = "Check video source folders when returning to Frame",
+        title = "Look for new videos",
+        subtitle = "Each time you come back to Frame",
         section = LIBRARY,
-        keywords = listOf("scan", "refresh", "auto", "library", "launch"),
+        keywords = listOf("scan", "refresh", "auto-refresh", "automatic", "library", "launch"),
         action = FrameSettingsSearchAction.TOGGLE_AUTO_SCAN,
         icon = Icons.RoundedFilled.Refresh,
       ),
       FrameSettingsCatalogEntry(
         id = "hidden_movies",
         title = "Hidden movies",
-        subtitle = "View and restore movies hidden from your Library",
+        subtitle = "Movies you hid from the library",
         section = LIBRARY,
         keywords = listOf("hidden", "hide", "unhide", "restore", "movies", "library"),
         action = FrameSettingsSearchAction.OPEN_HIDDEN_MOVIES,
         icon = Icons.RoundedFilled.VisibilityOff,
+      ),
+      FrameSettingsCatalogEntry(
+        id = "unidentified",
+        title = "Not identified",
+        subtitle = "Videos without details. Tell Frame what they are.",
+        section = "Library · Manage library",
+        keywords = listOf("unidentified", "unmatched", "match", "identify", "wrong", "metadata"),
+        action = FrameSettingsSearchAction.OPEN_UNIDENTIFIED,
+      ),
+      FrameSettingsCatalogEntry(
+        id = "duplicates",
+        title = "Duplicates",
+        subtitle = "Movies and episodes you have more than once",
+        section = "Library · Manage library",
+        keywords = listOf("duplicate", "copies", "versions", "twice", "space", "storage"),
+        action = FrameSettingsSearchAction.OPEN_DUPLICATES,
+      ),
+      FrameSettingsCatalogEntry(
+        id = "missing_files",
+        title = "Missing files",
+        subtitle = "Videos in your library whose file is gone",
+        section = "Library · Manage library",
+        keywords = listOf("missing", "deleted", "moved", "broken", "unavailable", "files"),
+        action = FrameSettingsSearchAction.OPEN_MISSING_FILES,
       ),
       FrameSettingsCatalogEntry(
         id = "player_behavior",
@@ -765,8 +740,8 @@ internal object FrameSettingsSearchCatalog {
       ),
       FrameSettingsCatalogEntry(
         id = "audio_engine",
-        title = "Audio & equalizer",
-        subtitle = "Languages, output, volume boost, spatial audio and equalizer",
+        title = "Audio",
+        subtitle = "Languages, output, volume boost and spatial audio. The equalizer is in the player.",
         section = PLAYBACK,
         keywords = listOf("audio", "equalizer", "eq", "autoeq", "passthrough", "spatial", "output", "volume", "normalization"),
         action = FrameSettingsSearchAction.OPEN_AUDIO_PREFS,
@@ -783,8 +758,8 @@ internal object FrameSettingsSearchCatalog {
       ),
       FrameSettingsCatalogEntry(
         id = "opensubtitles",
-        title = "OpenSubtitles account",
-        subtitle = "Add an API key or account to search subtitles online",
+        title = "OpenSubtitles",
+        subtitle = "A free key and an account to find subtitles online",
         section = SUBTITLES,
         keywords = listOf("opensubtitles", "subtitles", "api", "key", "account"),
         action = FrameSettingsSearchAction.DIALOG_OPENSUBTITLES,
@@ -793,20 +768,20 @@ internal object FrameSettingsSearchCatalog {
       FrameSettingsCatalogEntry(
         id = "ai_subtitles",
         title = "AI subtitle translation",
-        subtitle = "Provider setup, target language and speech recognition",
+        subtitle = "Provider, target languages and live captions",
         section = SUBTITLES,
-        keywords = listOf("ai", "translate", "translation", "speech", "stt", "whisper", "subtitles", "openai", "gemini", "deepl"),
+        keywords = listOf("ai", "translate", "translation", "speech", "stt", "whisper", "live captions", "subtitles", "openai", "anthropic", "groq", "openrouter"),
         action = FrameSettingsSearchAction.OPEN_AI_SUBTITLES,
         icon = Icons.RoundedFilled.Translate,
       ),
       FrameSettingsCatalogEntry(
-        id = "cache",
-        title = "Clear cache",
-        subtitle = "Clear cached artwork, movie details and Radar data",
+        id = "storage",
+        title = "Storage",
+        subtitle = "Artwork, details, lyrics and subtitles that Frame keeps",
         section = STORAGE,
-        keywords = listOf("cache", "storage", "clear", "delete", "artwork", "space"),
-        action = FrameSettingsSearchAction.DIALOG_CLEAR_CACHE,
-        icon = Icons.RoundedFilled.Delete,
+        keywords = listOf("cache", "storage", "clear", "delete", "artwork", "thumbnails", "covers", "lyrics", "subtitles", "translations", "space", "free up"),
+        action = FrameSettingsSearchAction.OPEN_STORAGE,
+        icon = Icons.RoundedFilled.SdCard,
       ),
       FrameSettingsCatalogEntry(
         id = "advanced",
@@ -820,7 +795,7 @@ internal object FrameSettingsSearchCatalog {
       FrameSettingsCatalogEntry(
         id = "reset",
         title = "Reset all settings",
-        subtitle = "Restore defaults; media, library, history and API keys are kept",
+        subtitle = "Your media, library, history and API keys are kept",
         section = STORAGE,
         keywords = listOf("reset", "defaults", "restore"),
         action = FrameSettingsSearchAction.DIALOG_RESET_SETTINGS,
@@ -899,28 +874,13 @@ private fun ResetSettingsDialog(
 }
 
 @Composable
-private fun ClearCacheDialog(
-  onDismiss: () -> Unit,
-  onConfirm: () -> Unit,
-) {
-  FrameDialog(
-    onDismissRequest = onDismiss,
-    title = "Clear cache?",
-    subtitle = "Remove cached artwork, movie and series details, and Radar pages. Frame can fetch them again when online.",
-    confirmLabel = "Clear",
-    dismissLabel = "Cancel",
-    onConfirm = onConfirm,
-  )
-}
-
-@Composable
 internal fun TmdbDialog(onClose: () -> Unit) {
   val framePrefs = koinInject<FramePreferences>()
   var keyDraft by rememberSaveable { mutableStateOf(framePrefs.tmdbApiKey.get()) }
   FrameDialog(
     onDismissRequest = onClose,
-    title = "TMDB Metadata Service",
-    subtitle = "Enter your TMDB v3 API key or v4 Read Access Token. Stored locally on your device only.",
+    title = "TMDB",
+    subtitle = "Posters, details and Radar come from The Movie Database. It asks for a free key of your own, which stays on this device.",
     confirmLabel = "Save",
     dismissLabel = "Cancel",
     onConfirm = {
@@ -933,8 +893,8 @@ internal fun TmdbDialog(onClose: () -> Unit) {
       FrameTextField(
         value = keyDraft,
         onValueChange = { keyDraft = it },
-        label = "TMDB API Key / Bearer Token",
-        placeholder = "Paste your key or token",
+        label = "API key or read access token",
+        placeholder = "Paste it here",
         singleLine = true,
       )
     }
@@ -944,18 +904,15 @@ internal fun TmdbDialog(onClose: () -> Unit) {
 @Composable
 internal fun OpenSubtitlesDialog(onClose: () -> Unit) {
   val framePrefs = koinInject<FramePreferences>()
-  val subPrefs = koinInject<SubtitlesPreferences>()
-  val frameColors = FrameTheme.colors
   var apiKeyDraft by rememberSaveable { mutableStateOf(framePrefs.openSubtitlesApiKey.get()) }
   var userDraft by rememberSaveable { mutableStateOf(framePrefs.openSubtitlesUsername.get()) }
   var passDraft by rememberSaveable { mutableStateOf(framePrefs.openSubtitlesPassword.get()) }
-  var langsDraft by rememberSaveable { mutableStateOf(subPrefs.subtitleSearchLanguages.get().joinToString(",")) }
   var v3Draft by rememberSaveable { mutableStateOf(framePrefs.enableOpenSubtitlesV3Fallback.get()) }
 
   FrameDialog(
     onDismissRequest = onClose,
-    title = "OpenSubtitles Provider",
-    subtitle = "Enter your OpenSubtitles.com API key. You can also sign in with your account.",
+    title = "OpenSubtitles",
+    subtitle = "Searching by name asks for a free API key of your own. With an account you can download more each day. Both stay on this device.",
     confirmLabel = "Save",
     dismissLabel = "Cancel",
     onConfirm = {
@@ -964,8 +921,6 @@ internal fun OpenSubtitlesDialog(onClose: () -> Unit) {
       framePrefs.openSubtitlesPassword.set(passDraft)
       framePrefs.openSubtitlesToken.set("")
       framePrefs.enableOpenSubtitlesV3Fallback.set(v3Draft)
-      val langs = langsDraft.split(",").map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet().ifEmpty { setOf("ar", "en") }
-      subPrefs.subtitleSearchLanguages.set(langs)
       onClose()
     },
   ) {
@@ -974,39 +929,40 @@ internal fun OpenSubtitlesDialog(onClose: () -> Unit) {
       FrameTextField(
         value = apiKeyDraft,
         onValueChange = { apiKeyDraft = it },
-        label = "OpenSubtitles API Key",
-        placeholder = "API key",
+        label = "API key",
+        placeholder = "Paste it here",
         singleLine = true,
       )
       FrameTextField(
         value = userDraft,
         onValueChange = { userDraft = it },
         label = "Username (optional)",
-        placeholder = "Username",
+        placeholder = "Your name on OpenSubtitles.com",
         singleLine = true,
       )
       FrameTextField(
         value = passDraft,
         onValueChange = { passDraft = it },
         label = "Password (optional)",
-        placeholder = "Password",
+        placeholder = "Your password there",
         visualTransformation = PasswordVisualTransformation(),
         singleLine = true,
       )
-      FrameTextField(
-        value = langsDraft,
-        onValueChange = { langsDraft = it },
-        label = "Preferred languages (e.g. ar,en)",
-        placeholder = "ar,en",
-        singleLine = true,
-      )
       Row(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .toggleable(v3Draft, role = Role.Switch, onValueChange = { v3Draft = it })
+            .heightIn(min = 48.dp)
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        Text("Enable public V3 IMDb fallback", style = MaterialTheme.typography.bodySmall, color = frameColors.textSecondary)
-        FrameSwitch(checked = v3Draft, onCheckedChange = { v3Draft = it })
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Text("Also use the open search", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+          Text("Needs no key, but only knows titles that TMDB identified", style = MaterialTheme.typography.bodySmall, color = FrameTheme.colors.textSecondary)
+        }
+        FrameSwitch(checked = v3Draft, onCheckedChange = null)
       }
     }
   }
@@ -1021,20 +977,20 @@ private fun ApiKeyGuide(tmdb: Boolean) {
     contentColor = frameColors.accent,
     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
   ) {
-    Text(if (expanded) "Hide API key guide" else "How to get an API key?", style = MaterialTheme.typography.labelMedium)
+    Text(if (expanded) "Hide the steps" else "How to get a key", style = MaterialTheme.typography.labelMedium)
   }
   if (expanded) {
     val context = LocalContext.current
     val links =
       if (tmdb) {
         listOf(
-          "Create a TMDB account" to "https://www.themoviedb.org/signup",
+          "Create an account" to "https://www.themoviedb.org/signup",
           "Open API settings" to "https://www.themoviedb.org/settings/api",
         )
       } else {
         listOf(
-          "Create an OpenSubtitles account" to "https://www.opensubtitles.com/en/users/sign_up",
-          "Manage API consumers" to "https://www.opensubtitles.com/en/consumers",
+          "Create an account" to "https://www.opensubtitles.com/en/users/sign_up",
+          "Open your API consumers" to "https://www.opensubtitles.com/en/consumers",
           "API documentation" to "https://opensubtitles.stoplight.io/docs/opensubtitles-api",
         )
       }
@@ -1050,9 +1006,9 @@ private fun ApiKeyGuide(tmdb: Boolean) {
       }
       Text(
         if (tmdb) {
-          "Request API access in your account settings. Copy the v3 API key or v4 Read Access Token here."
+          "Ask for access in your account settings there. Then copy the API key or the read access token."
         } else {
-          "Create an API consumer if needed, then copy its API key here. Username and password are optional account credentials."
+          "Create an API consumer there and copy its key."
         },
         style = MaterialTheme.typography.bodySmall,
         color = frameColors.textSecondary,

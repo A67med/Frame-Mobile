@@ -31,11 +31,9 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -201,30 +199,13 @@ data class ControlLayoutEditorScreen(
             }
           }
         } else {
-          TopAppBar(
-            title = { Text(text = title) },
-            navigationIcon = {
-              IconButton(onClick = { backstack.popSafely() }) {
-                AppSymbolIcon(
-                  Icons.RoundedFilled.ArrowBack,
-                  contentDescription =
-                    androidx.compose.ui.res
-                      .stringResource(app.gyrolet.mpvrx.R.string.back),
-                )
-              }
-            },
-            actions = {
-              IconButton(onClick = { showResetDialog = true }) {
-                AppSymbolIcon(
-                  Icons.RoundedFilled.Refresh,
-                  contentDescription =
-                    androidx.compose.ui.res.stringResource(
-                      app.gyrolet.mpvrx.R.string.pref_layout_reset_default,
-                    ),
-                )
-              }
-            },
-          )
+          SettingsTopAppBar(title = title, onBack = { backstack.popSafely() }) {
+            SettingsBarAction(
+              Icons.RoundedFilled.Refresh,
+              stringResource(R.string.pref_layout_reset_default),
+              { showResetDialog = true },
+            )
+          }
         }
       },
     ) { padding ->

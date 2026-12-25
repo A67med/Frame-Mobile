@@ -209,6 +209,8 @@ class MusicBrainzClient(
       }
   }
 
+  fun cacheSizeBytes(): Long = File(context.noBackupFilesDir, CACHE_FILE).length()
+
   suspend fun clearCache() =
     withContext(Dispatchers.IO) {
       pendingSave?.cancel()

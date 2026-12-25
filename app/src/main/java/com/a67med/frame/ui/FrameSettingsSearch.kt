@@ -197,7 +197,7 @@ object FrameSettingsSearchScreen : Screen {
     var query by rememberSaveable { mutableStateOf("") }
     val hits = remember(query, resources) { findSettings(query, resources::getString) }
 
-    LaunchedEffect(controller.status) { controller.status?.let { snackbar.say(it) } }
+    ShowSettingsStatus(controller, snackbar)
     LaunchedEffect(listState.isScrollInProgress) { if (listState.isScrollInProgress) keyboard?.hide() }
     FrameSearchPage(
       query = query,

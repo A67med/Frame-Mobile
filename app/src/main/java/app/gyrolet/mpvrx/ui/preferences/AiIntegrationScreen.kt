@@ -9,7 +9,7 @@
 
 package app.gyrolet.mpvrx.ui.preferences
 
-import androidx.compose.foundation.horizontalScroll
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,21 +17,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -56,16 +50,20 @@ import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.preferences.AiPreferences
 import app.gyrolet.mpvrx.preferences.AiProvider
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
+import app.gyrolet.mpvrx.presentation.components.AppTextField as TextField
 import app.gyrolet.mpvrx.repository.ai.AiModelInfo
 import app.gyrolet.mpvrx.repository.ai.AiService
+import app.gyrolet.mpvrx.ui.components.AppToast as Toast
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.preferences.PreferenceCard
 import app.gyrolet.mpvrx.ui.preferences.PreferenceDivider
 import app.gyrolet.mpvrx.ui.preferences.PreferenceSectionHeader
+import app.gyrolet.mpvrx.ui.preferences.components.AppListPreference as ListPreference
 import app.gyrolet.mpvrx.ui.preferences.components.SwitchPreference
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.popSafely
+import com.a67med.frame.subtitles.TranslationLanguages
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -73,59 +71,6 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import me.zhanghai.compose.preference.TextFieldPreference
 import org.koin.compose.koinInject
-import app.gyrolet.mpvrx.presentation.components.AppAlertDialog as AlertDialog
-import app.gyrolet.mpvrx.presentation.components.AppDialogTextButton as TextButton
-import app.gyrolet.mpvrx.presentation.components.AppTextField as TextField
-import app.gyrolet.mpvrx.ui.components.AppToast as Toast
-import app.gyrolet.mpvrx.ui.preferences.components.AppListPreference as ListPreference
-
-private val allLanguages =
-  mapOf(
-    "en" to "English",
-    "es" to "Spanish",
-    "fr" to "French",
-    "de" to "German",
-    "it" to "Italian",
-    "pt" to "Portuguese",
-    "ru" to "Russian",
-    "zh" to "Chinese",
-    "ja" to "Japanese",
-    "ko" to "Korean",
-    "ar" to "Arabic",
-    "hi" to "Hindi",
-    "bn" to "Bengali",
-    "vi" to "Vietnamese",
-    "te" to "Telugu",
-    "ta" to "Tamil",
-    "ur" to "Urdu",
-    "tr" to "Turkish",
-    "pl" to "Polish",
-    "uk" to "Ukrainian",
-    "nl" to "Dutch",
-    "el" to "Greek",
-    "hu" to "Hungarian",
-    "sv" to "Swedish",
-    "cs" to "Czech",
-    "ro" to "Romanian",
-    "da" to "Danish",
-    "fi" to "Finnish",
-    "no" to "Norwegian",
-    "he" to "Hebrew",
-    "id" to "Indonesian",
-    "th" to "Thai",
-    "ms" to "Malay",
-    "fa" to "Persian",
-    "sk" to "Slovak",
-    "bg" to "Bulgarian",
-    "hr" to "Croatian",
-    "sr" to "Serbian",
-    "sl" to "Slovenian",
-    "et" to "Estonian",
-    "lv" to "Latvian",
-    "lt" to "Lithuanian",
-    "af" to "Afrikaans",
-    "sw" to "Swahili",
-  )
 
 @Serializable
 object AiIntegrationScreen : ScrollableSettingsScreen {
@@ -134,6 +79,7 @@ object AiIntegrationScreen : ScrollableSettingsScreen {
   override fun Content() {
     val context = LocalContext.current
     val backstack = LocalBackStack.current
+    val activity = LocalActivity.current
     val preferences = koinInject<AiPreferences>()
     val aiService = koinInject<AiService>()
     val scope = rememberCoroutineScope()
@@ -156,9 +102,6 @@ object AiIntegrationScreen : ScrollableSettingsScreen {
     val customSubtitleFormatPrompt by preferences.customSubtitleFormatPrompt.collectAsState()
     val renameWithAi by preferences.renameWithAi.collectAsState()
     val subtitleFormatWithAi by preferences.subtitleFormatWithAi.collectAsState()
-    val subtitleTranslationEnabled by preferences.subtitleTranslationEnabled.collectAsState()
-    val subtitleTranslationFirstTime by preferences.subtitleTranslationFirstTime.collectAsState()
-    val subtitleGenerationOutputFormat by preferences.subtitleGenerationOutputFormat.collectAsState()
     val autoTranslateLanguages by preferences.autoTranslateLanguages.collectAsState()
     val realtimeSubsEnabled by preferences.realtimeSubsEnabled.collectAsState()
 
@@ -170,7 +113,6 @@ object AiIntegrationScreen : ScrollableSettingsScreen {
     var verifyModelResult by remember { mutableStateOf<String?>(null) }
     var showApiKey by remember { mutableStateOf(false) }
     var modelLoadError by remember { mutableStateOf<String?>(null) }
-    var showSubtitleTranslationWarning by remember { mutableStateOf(false) }
     var modelLoadRequestId by remember { mutableStateOf(0) }
     var configurationRevision by remember { mutableStateOf(0) }
     var keyVerificationRequestId by remember { mutableStateOf(0) }
@@ -296,7 +238,7 @@ object AiIntegrationScreen : ScrollableSettingsScreen {
           title =
             androidx.compose.ui.res
               .stringResource(app.gyrolet.mpvrx.R.string.pref_section_ai_title),
-          onBack = { backstack.popSafely() },
+          onBack = { if (!backstack.popSafely()) activity?.finish() },
         )
       },
     ) { padding ->
@@ -334,7 +276,7 @@ object AiIntegrationScreen : ScrollableSettingsScreen {
                 },
                 summary = {
                   Text(
-                    if (enabled) "AI features are active" else "AI features are disabled",
+                    if (enabled) "On" else "Off. Nothing is sent to an AI provider.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 },
@@ -904,7 +846,7 @@ object AiIntegrationScreen : ScrollableSettingsScreen {
                       enabled = !isVerifyingModel && providerConfigured && selectedModel.isNotBlank(),
                       colors =
                         ButtonDefaults.buttonColors(
-                          containerColor = MaterialTheme.colorScheme.tertiary,
+                          containerColor = MaterialTheme.colorScheme.primary,
                         ),
                       shape = MaterialTheme.shapes.extraLarge,
                     ) {
@@ -1064,33 +1006,6 @@ object AiIntegrationScreen : ScrollableSettingsScreen {
 
                 ExpressivePreferenceItem {
                   ListPreference(
-                    modifier = Modifier.settingsSearchTarget(R.string.pref_stt_output_format_title),
-                    value = subtitleGenerationOutputFormat,
-                    onValueChange = { preferences.subtitleGenerationOutputFormat.set(it) },
-                    values = listOf("srt", "vtt"),
-                    valueToText = {
-                      androidx.compose.ui.text
-                        .AnnotatedString(it.uppercase())
-                    },
-                    title = {
-                      Text(
-                        androidx.compose.ui.res
-                          .stringResource(app.gyrolet.mpvrx.R.string.pref_stt_output_format_title),
-                      )
-                    },
-                    summary = {
-                      Text(
-                        subtitleGenerationOutputFormat.uppercase(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                      )
-                    },
-                  )
-                }
-
-                PreferenceDivider()
-
-                ExpressivePreferenceItem {
-                  ListPreference(
                     modifier = Modifier.settingsSearchTarget(R.string.pref_stt_provider_title),
                     value = sttProvider,
                     onValueChange = preferences.sttProvider::set,
@@ -1106,11 +1021,7 @@ object AiIntegrationScreen : ScrollableSettingsScreen {
                       )
                     },
                     summary = {
-                      Text(
-                        androidx.compose.ui.res
-                          .stringResource(app.gyrolet.mpvrx.R.string.pref_stt_provider_summary),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                      )
+                      Text(sttProvider.displayName, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     },
                   )
                 }
@@ -1192,7 +1103,7 @@ object AiIntegrationScreen : ScrollableSettingsScreen {
                     },
                     summary = {
                       Text(
-                        if (sttLanguage.isBlank()) "Auto-detect speech language" else sttLanguage.uppercase(),
+                        if (sttLanguage.isBlank()) "Recognized while listening" else TranslationLanguages.byCode[sttLanguage] ?: sttLanguage.uppercase(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                       )
                     },
@@ -1211,36 +1122,23 @@ object AiIntegrationScreen : ScrollableSettingsScreen {
 
             item {
               PreferenceCard {
-                SwitchPreference(
-                  modifier = Modifier.settingsSearchTarget(R.string.pref_enable_translation_title),
-                  value = subtitleTranslationEnabled,
-                  onValueChange = { enabled ->
-                    preferences.subtitleTranslationEnabled.set(enabled)
-                    if (enabled && subtitleTranslationFirstTime) {
-                      showSubtitleTranslationWarning = true
-                    }
-                  },
-                  title = {
-                    Text(
-                      androidx.compose.ui.res
-                        .stringResource(app.gyrolet.mpvrx.R.string.pref_enable_translation_title),
-                    )
-                  },
+                val chosen = remember(autoTranslateLanguages) { autoTranslateLanguages.split(',').map(String::trim).filter(String::isNotEmpty).toSet() }
+                MultiChoicePreference(
+                  modifier = Modifier.settingsSearchTarget(R.string.ui_auto_translate_target_languages),
+                  title = { Text(stringResource(R.string.ui_auto_translate_target_languages)) },
                   summary = {
                     Text(
-                      androidx.compose.ui.res.stringResource(
-                        app.gyrolet.mpvrx.R.string.pref_enable_translation_summary,
-                      ),
+                      if (chosen.isEmpty()) {
+                        stringResource(R.string.ui_no_target_languages_configured)
+                      } else {
+                        chosen.mapNotNull(TranslationLanguages.byCode::get).sorted().joinToString(", ")
+                      },
                       color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   },
-                )
-
-                PreferenceDivider()
-
-                AutoTranslateLanguageConfig(
-                  languages = autoTranslateLanguages,
-                  onLanguagesChange = { preferences.autoTranslateLanguages.set(it) },
+                  values = TranslationLanguages.byCode,
+                  selectedValues = chosen,
+                  onValuesChange = { preferences.autoTranslateLanguages.set(it.joinToString(",")) },
                 )
               }
             }
@@ -1394,40 +1292,6 @@ object AiIntegrationScreen : ScrollableSettingsScreen {
           }
         }
       }
-
-      if (showSubtitleTranslationWarning) {
-        AlertDialog(
-          onDismissRequest = {
-            showSubtitleTranslationWarning = false
-            preferences.subtitleTranslationFirstTime.set(false)
-          },
-          title = {
-            Text(
-              androidx.compose.ui.res
-                .stringResource(app.gyrolet.mpvrx.R.string.pref_translation_section),
-            )
-          },
-          text = {
-            Text(
-              androidx.compose.ui.res.stringResource(
-                app.gyrolet.mpvrx.R.string.ui_subtitle_translation_can_be_a_bit_messy,
-              ) +
-                "For best results, use better models and don't rant that subs aren't working properly.",
-            )
-          },
-          confirmButton = {
-            TextButton(onClick = {
-              showSubtitleTranslationWarning = false
-              preferences.subtitleTranslationFirstTime.set(false)
-            }) {
-              Text(
-                androidx.compose.ui.res
-                  .stringResource(app.gyrolet.mpvrx.R.string.got_it),
-              )
-            }
-          },
-        )
-      }
     }
   }
 
@@ -1555,7 +1419,7 @@ object AiIntegrationScreen : ScrollableSettingsScreen {
               } else if (isLoadingStt) {
                 "Loading..."
               } else {
-                "Tap to select STT model"
+                "Choose a model"
               },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1576,209 +1440,6 @@ object AiIntegrationScreen : ScrollableSettingsScreen {
         onSelect = onSelectModel,
         onDismiss = { showDialog = false },
       )
-    }
-  }
-
-  @Composable
-  private fun AutoTranslateLanguageConfig(
-    languages: String,
-    onLanguagesChange: (String) -> Unit,
-  ) {
-    val selectedCodes = remember(languages) { languages.split(",").filter { it.isNotBlank() }.toMutableSet() }
-    var adding by remember { mutableStateOf(false) }
-    var addingSearch by remember { mutableStateOf("") }
-
-    Column(
-      modifier =
-        Modifier
-          .fillMaxWidth()
-          .padding(16.dp),
-      verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      Text(
-        text =
-          androidx.compose.ui.res
-            .stringResource(app.gyrolet.mpvrx.R.string.ui_auto_translate_target_languages),
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.Bold,
-      )
-      Text(
-        text =
-          androidx.compose.ui.res.stringResource(
-            app.gyrolet.mpvrx.R.string.ui_when_translating_subtitles_if_1_language_is_configured_it_transl,
-          ),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
-
-      if (selectedCodes.isEmpty()) {
-        Text(
-          text =
-            androidx.compose.ui.res
-              .stringResource(app.gyrolet.mpvrx.R.string.ui_no_target_languages_configured),
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.error.copy(alpha = 0.7f),
-        )
-      } else {
-        Row(
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-          modifier = Modifier.horizontalScroll(rememberScrollState()),
-        ) {
-          selectedCodes.forEach { code ->
-            val langName = allLanguages[code] ?: code.uppercase()
-            Surface(
-              shape = RoundedCornerShape(20.dp),
-              color = MaterialTheme.colorScheme.primary,
-            ) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-              ) {
-                Text(
-                  text = langName,
-                  style = MaterialTheme.typography.labelSmall,
-                  maxLines = 1,
-                  color = MaterialTheme.colorScheme.onPrimary,
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                IconButton(
-                  onClick = {
-                    selectedCodes.remove(code)
-                    onLanguagesChange(selectedCodes.joinToString(","))
-                  },
-                  modifier = Modifier.size(20.dp),
-                ) {
-                  Icon(
-                    Icons.RoundedFilled.Close,
-                    contentDescription = "Remove $langName",
-                    modifier = Modifier.size(14.dp),
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                  )
-                }
-              }
-            }
-          }
-        }
-      }
-
-      Spacer(modifier = Modifier.height(4.dp))
-
-      if (adding) {
-        TextField(
-          value = addingSearch,
-          onValueChange = { addingSearch = it },
-          modifier = Modifier.fillMaxWidth(),
-          placeholder = {
-            Text(
-              androidx.compose.ui.res
-                .stringResource(app.gyrolet.mpvrx.R.string.ui_search_languages),
-            )
-          },
-          singleLine = true,
-          shape = RoundedCornerShape(12.dp),
-        )
-
-        val filtered =
-          allLanguages
-            .filter { (_, name) ->
-              addingSearch.isBlank() || name.contains(addingSearch, ignoreCase = true)
-            }.toList()
-            .sortedBy { it.second }
-
-        Column(
-          modifier =
-            Modifier
-              .heightIn(max = 200.dp)
-              .verticalScroll(rememberScrollState()),
-          verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-          filtered.forEach { (code, name) ->
-            Surface(
-              onClick = {
-                selectedCodes.add(code)
-                onLanguagesChange(selectedCodes.joinToString(","))
-                addingSearch = ""
-              },
-              shape = RoundedCornerShape(8.dp),
-              color =
-                if (selectedCodes.contains(
-                    code,
-                  )
-                ) {
-                  MaterialTheme.colorScheme.primary
-                } else {
-                  MaterialTheme.colorScheme.surface
-                },
-            ) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-              ) {
-                val isSelected = selectedCodes.contains(code)
-                Checkbox(
-                  checked = isSelected,
-                  onCheckedChange = {
-                    if (isSelected) {
-                      selectedCodes.remove(code)
-                    } else {
-                      selectedCodes.add(code)
-                    }
-                    onLanguagesChange(selectedCodes.joinToString(","))
-                  },
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                  text = name,
-                  style = MaterialTheme.typography.bodyMedium,
-                  color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                )
-                Spacer(modifier = Modifier.weight(1f))
-                Text(
-                  text = code.uppercase(),
-                  style = MaterialTheme.typography.labelSmall,
-                  color =
-                    if (isSelected) {
-                      MaterialTheme.colorScheme.onPrimary.copy(
-                        alpha = 0.8f,
-                      )
-                    } else {
-                      MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-              }
-            }
-          }
-        }
-      }
-
-      Button(
-        onClick = { adding = !adding },
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        colors =
-          ButtonDefaults.buttonColors(
-            containerColor =
-              if (adding) {
-                MaterialTheme.colorScheme.errorContainer
-              } else {
-                MaterialTheme.colorScheme.secondaryContainer
-              },
-            contentColor =
-              if (adding) {
-                MaterialTheme.colorScheme.onErrorContainer
-              } else {
-                MaterialTheme.colorScheme.onSecondaryContainer
-              },
-          ),
-      ) {
-        Icon(
-          imageVector = if (adding) Icons.RoundedFilled.Check else Icons.RoundedFilled.Add,
-          contentDescription = null,
-          modifier = Modifier.size(18.dp),
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(if (adding) stringResource(R.string.ui_done) else stringResource(R.string.pref_add_language))
-      }
     }
   }
 }

@@ -13,8 +13,6 @@ import androidx.annotation.StringRes
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.domain.motion.MotionInterpolation
 import app.gyrolet.mpvrx.presentation.Screen
-import app.gyrolet.mpvrx.ui.background.BackgroundType
-import app.gyrolet.mpvrx.ui.background.RandomInterval
 import java.text.Normalizer
 import kotlin.math.abs
 import kotlin.math.min
@@ -1167,15 +1165,6 @@ object SearchablePreferences {
       )
       add(
         SearchablePreference(
-          titleRes = R.string.pref_clear_thumbnail_cache_title,
-          summaryRes = R.string.pref_clear_thumbnail_cache_summary,
-          keywords = listOf("clear", "thumbnail", "cache", "preview", "images"),
-          category = "Advanced",
-          screen = AdvancedPreferencesScreen,
-        ),
-      )
-      add(
-        SearchablePreference(
           titleRes = R.string.pref_advanced_clear_fonts_cache,
           keywords = listOf("clear", "fonts", "cache", "reset"),
           category = "Advanced",
@@ -1355,7 +1344,7 @@ object SearchablePreferences {
       add(
         SearchablePreference(
           titleRes = R.string.search_stt_title,
-          summary = "Configure STT provider, real-time model, audio language, and output format",
+          summary = "Provider, model and spoken language",
           keywords =
             listOf(
               "speech",
@@ -1374,7 +1363,7 @@ object SearchablePreferences {
       add(
         SearchablePreference(
           titleRes = R.string.pref_translation_section,
-          summary = "Translate external subtitles using AI with auto-translate target languages",
+          summary = "Languages to translate into",
           keywords = listOf("translation", "translate", "subtitle", "language", "auto", "target"),
           category = "AI",
           screen = AiIntegrationScreen,
@@ -1760,18 +1749,12 @@ object SearchablePreferences {
         screen = AiIntegrationScreen,
         anchorItemIndex = 0,
         SearchEntrySpec(R.string.pref_ai_enabled_title, listOf("ai", "enable", "disable", "features")),
-        SearchEntrySpec(R.string.pref_stt_title, listOf("speech", "text", "realtime", "subtitle", "transcription")),
-        SearchEntrySpec(R.string.pref_stt_output_format_title, listOf("speech", "text", "subtitle", "srt", "vtt")),
+        SearchEntrySpec(R.string.pref_stt_title, listOf("speech", "text", "realtime", "subtitle", "transcription", "stt")),
         SearchEntrySpec(R.string.pref_stt_provider_title, listOf("speech", "text", "provider", "groq", "openai")),
         SearchEntrySpec(R.string.pref_audio_language_title, listOf("speech", "audio", "language", "detect")),
         SearchEntrySpec(
-          R.string.pref_enable_translation_title,
-          listOf("subtitle", "translation", "enable", "language"),
-        ),
-        SearchEntrySpec(
           R.string.ui_auto_translate_target_languages,
-          listOf("subtitle", "translation", "target", "languages"),
-          R.string.pref_translation_section,
+          listOf("subtitle", "translation", "target", "languages", "auto"),
         ),
         SearchEntrySpec(
           R.string.pref_override_instructions_title,

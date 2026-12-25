@@ -26,22 +26,21 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import com.a67med.frame.theme.FrameTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.presentation.components.LocalCompactSheetControls
 import app.gyrolet.mpvrx.ui.components.IconSwitch
 import app.gyrolet.mpvrx.ui.preferences.LocalInsidePreferenceCard
 import app.gyrolet.mpvrx.ui.preferences.LocalPlayerSettingsPanel
-import app.gyrolet.mpvrx.ui.preferences.PreferenceTileVisualState
 import app.gyrolet.mpvrx.ui.preferences.playerSettingAvailability
 import app.gyrolet.mpvrx.ui.preferences.playerSettingSummary
 import app.gyrolet.mpvrx.ui.theme.AppMotion
@@ -51,6 +50,7 @@ import app.gyrolet.mpvrx.ui.theme.appPressFeedback
 import app.gyrolet.mpvrx.ui.theme.rememberConnectedShape
 import app.gyrolet.mpvrx.ui.theme.rememberLowEndDevice
 import app.gyrolet.mpvrx.ui.utils.rememberAppHaptics
+import com.a67med.frame.theme.FrameTheme
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -61,8 +61,8 @@ fun SwitchPreference(
   summary: @Composable (() -> Unit)? = null,
   icon: @Composable (() -> Unit)? = null,
   enabled: Boolean = true,
-  titleStyle: TextStyle = MaterialTheme.typography.bodyLargeEmphasized,
-  summaryStyle: TextStyle = MaterialTheme.typography.bodyMedium,
+  titleStyle: TextStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+  summaryStyle: TextStyle = MaterialTheme.typography.bodySmall,
   switchModifier: Modifier = Modifier,
   modifier: Modifier = Modifier,
   groupIndex: Int? = null,
@@ -95,7 +95,7 @@ fun SwitchPreference(
   val insideConnectedCard = LocalInsidePreferenceCard.current
   val shape =
     when {
-      insideConnectedCard -> MaterialTheme.shapes.small
+      insideConnectedCard -> RectangleShape
       groupIndex != null && groupSize != null ->
         rememberConnectedShape(
           index = groupIndex,
@@ -127,18 +127,12 @@ fun SwitchPreference(
     )
   val titleColor = if (canChange) frameColors.textPrimary else frameColors.textPrimary.copy(alpha = 0.56f)
   val summaryColor = if (canChange) frameColors.textSecondary else frameColors.textSecondary.copy(alpha = 0.62f)
-  val iconColor = if (canChange) frameColors.accent else frameColors.textTertiary
+  val iconColor = if (canChange) frameColors.textSecondary else frameColors.textTertiary
   Surface(
     modifier =
       modifier
         .fillMaxWidth()
-        .then(
-          if (insideConnectedCard) {
-            Modifier.layoutId(PreferenceTileVisualState(selected = false, pressed = pressed && canChange))
-          } else {
-            Modifier
-          },
-        ).clip(shape),
+        .clip(shape),
     shape = shape,
     color = containerColor,
   ) {
@@ -164,8 +158,8 @@ fun SwitchPreference(
             interactionSource = interactionSource,
             indication = androidx.compose.material3.ripple(),
             onValueChange = updateValue,
-          ).then(if (compact) Modifier.heightIn(min = 48.dp) else Modifier)
-          .padding(horizontal = if (compact) 12.dp else 16.dp, vertical = if (compact) 8.dp else 12.dp),
+          ).heightIn(min = if (compact) 48.dp else 56.dp)
+          .padding(horizontal = if (compact) 12.dp else 16.dp, vertical = if (compact) 8.dp else 10.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       if (icon != null) {
@@ -184,7 +178,7 @@ fun SwitchPreference(
           Modifier
             .weight(1f)
             .padding(end = if (compact) 12.dp else 16.dp),
-        verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
       ) {
         CompositionLocalProvider(LocalContentColor provides titleColor) {
           ProvideTextStyle(value = titleStyle.copy(color = titleColor)) {

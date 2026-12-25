@@ -15,18 +15,12 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.ImageView
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,8 +31,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,21 +38,15 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
@@ -68,7 +54,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.gyrolet.mpvrx.BuildConfig
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.presentation.crash.CrashActivity.Companion.collectDeviceInfo
-import app.gyrolet.mpvrx.ui.components.IconSwitch
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.update.UpdateViewModel
@@ -76,9 +61,9 @@ import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.navigateTo
 import app.gyrolet.mpvrx.ui.utils.popSafely
 import app.gyrolet.mpvrx.utils.clipboard.SafeClipboard
+import com.a67med.frame.theme.FrameActionRow
 import kotlinx.serialization.Serializable
 import java.util.Locale
-import app.gyrolet.mpvrx.ui.components.AppToast as Toast
 
 @Serializable
 object AboutScreen : ScrollableSettingsScreen {
@@ -158,13 +143,13 @@ object AboutScreen : ScrollableSettingsScreen {
                         .stringResource(app.gyrolet.mpvrx.R.string.app_name),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
-                    color = cs.onPrimaryContainer,
+                    color = frameColors.textPrimary,
                   )
                   Spacer(Modifier.height(4.dp))
                   Text(
-                    text = "v$versionName $buildType",
+                    text = if (BuildConfig.DEBUG) "Version $versionName · $buildType" else "Version $versionName",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onPrimaryContainer.copy(alpha = 0.85f),
+                    color = frameColors.textSecondary,
                   )
                   Spacer(Modifier.height(8.dp))
                   Surface(
@@ -183,148 +168,43 @@ object AboutScreen : ScrollableSettingsScreen {
                   }
                 }
               }
-
-              Spacer(modifier = Modifier.height(20.dp))
-
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement =
-                  Arrangement.spacedBy(
-                    app.gyrolet.mpvrx.ui.theme.AppConnectedShapeTokens.spacing,
-                  ),
-              ) {
-                val btnContainer = cs.primary
-                val btnContent = cs.onPrimary
-                Button(
-                  onClick = { backstack.navigateTo(LibrariesScreen) },
-                  modifier =
-                    Modifier
-                      .weight(1f)
-                      .height(56.dp),
-                  contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                  shape = RoundedCornerShape(topStart = 24.dp, topEnd = 6.dp, bottomEnd = 6.dp, bottomStart = 6.dp),
-                  colors =
-                    ButtonDefaults.buttonColors(
-                      containerColor = btnContainer,
-                      contentColor = btnContent,
-                    ),
-                ) {
-                  Icon(
-                    painter = painterResource(id = R.drawable.ic_library_cube),
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                  )
-                  Spacer(modifier = Modifier.width(8.dp))
-                  Text(
-                    text = stringResource(id = R.string.pref_about_oss_libraries),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                  )
-                }
-
-                Button(
-                  onClick = {
-                    context.startActivity(
-                      Intent(
-                        Intent.ACTION_VIEW,
-                        githubRepoUrl.toUri(),
-                      ),
-                    )
-                  },
-                  modifier =
-                    Modifier
-                      .weight(1f)
-                      .height(56.dp),
-                  contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                  shape = RoundedCornerShape(topStart = 6.dp, topEnd = 24.dp, bottomEnd = 6.dp, bottomStart = 6.dp),
-                  colors =
-                    ButtonDefaults.buttonColors(
-                      containerColor = btnContainer,
-                      contentColor = btnContent,
-                    ),
-                ) {
-                  Icon(
-                    painter = painterResource(id = R.drawable.ic_github),
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                  )
-                  Spacer(modifier = Modifier.width(8.dp))
-                  Text(
-                    text =
-                      androidx.compose.ui.res
-                        .stringResource(app.gyrolet.mpvrx.R.string.ui_github),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                  )
-                }
-              }
-
-              Spacer(modifier = Modifier.height(app.gyrolet.mpvrx.ui.theme.AppConnectedShapeTokens.spacing))
-
-              Button(
-                onClick = {
-                  context.startActivity(Intent(Intent.ACTION_VIEW, privacyPolicyUrl.toUri()))
-                },
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-                shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomEnd = 24.dp, bottomStart = 24.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = cs.primary, contentColor = cs.onPrimary),
-              ) {
-                Icon(Icons.RoundedFilled.Security, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                  text = stringResource(R.string.ui_privacy_policy),
-                  style = MaterialTheme.typography.titleMedium,
-                  fontWeight = FontWeight.SemiBold,
-                )
-              }
-
-              Spacer(modifier = Modifier.height(20.dp))
-
-              Column(
-                modifier =
-                  Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable {
-                      SafeClipboard.copyPlainText(context, "mpvrx_device_info", collectDeviceInfo())
-                    },
-              ) {
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  modifier = Modifier.padding(bottom = 8.dp),
-                ) {
-                  Icon(
-                    imageVector = Icons.RoundedFilled.Info,
-                    contentDescription =
-                      androidx.compose.ui.res.stringResource(
-                        app.gyrolet.mpvrx.R.string.ui_device_info,
-                      ),
-                    modifier = Modifier.size(20.dp),
-                    tint = cs.onPrimaryContainer,
-                  )
-                  Spacer(modifier = Modifier.width(8.dp))
-                  Text(
-                    text =
-                      androidx.compose.ui.res
-                        .stringResource(app.gyrolet.mpvrx.R.string.ui_device_info),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onPrimaryContainer,
-                  )
-                }
-                Text(
-                  text = collectDeviceInfo(),
-                  modifier = Modifier.padding(bottom = 8.dp),
-                  style = MaterialTheme.typography.bodySmall,
-                  color = cs.onPrimaryContainer.copy(alpha = 0.85f),
-                )
-              }
             }
           }
+          PreferenceDivider()
+          FrameActionRow(
+            title = stringResource(R.string.ui_github),
+            subtitle = "Source code, releases and issues",
+            leading = { AboutIcon(R.drawable.ic_github) },
+            onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, githubRepoUrl.toUri())) },
+          )
+          FrameActionRow(
+            title = stringResource(R.string.pref_about_oss_libraries),
+            subtitle = "The open source projects Frame is built with",
+            leading = { AboutIcon(R.drawable.ic_library_cube) },
+            onClick = { backstack.navigateTo(LibrariesScreen) },
+          )
+          FrameActionRow(
+            title = stringResource(R.string.ui_privacy_policy),
+            icon = Icons.RoundedFilled.Security,
+            onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, privacyPolicyUrl.toUri())) },
+          )
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        PreferenceSectionHeader(position = PreferenceSectionPosition.First, title = stringResource(R.string.ui_device_info))
+        PreferenceCard {
+          Text(
+            text = collectDeviceInfo(),
+            modifier = Modifier.padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 6.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = frameColors.textSecondary,
+          )
+          FrameActionRow(
+            title = "Copy device info",
+            icon = Icons.RoundedFilled.ContentCopy,
+            onClick = { SafeClipboard.copyPlainText(context, "frame_device_info", collectDeviceInfo()) },
+          )
         }
 
         Spacer(Modifier.height(8.dp))
@@ -332,7 +212,7 @@ object AboutScreen : ScrollableSettingsScreen {
         // Upstream Attribution & Licensing (AGPL-3.0 §5)
         PreferenceSectionHeader(
           position = PreferenceSectionPosition.First,
-          title = "Licensing & Attribution",
+          title = "Licensing & attribution",
         )
         PreferenceCard {
           Column(modifier = Modifier.padding(16.dp)) {
@@ -360,28 +240,11 @@ object AboutScreen : ScrollableSettingsScreen {
             title = stringResource(R.string.pref_section_updates),
           )
           PreferenceCard {
-            Column(modifier = Modifier.padding(16.dp)) {
-              Button(
-                onClick = { updateViewModel.checkForUpdate(manual = true) },
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors =
-                  ButtonDefaults.buttonColors(
-                    containerColor = cs.secondaryContainer,
-                    contentColor = cs.onSecondaryContainer,
-                  ),
-                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
-              ) {
-                Icon(Icons.RoundedFilled.Update, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                  androidx.compose.ui.res.stringResource(
-                    app.gyrolet.mpvrx.R.string.ui_check_for_updates_now,
-                  ),
-                  fontWeight = FontWeight.SemiBold,
-                )
-              }
-            }
+            FrameActionRow(
+              title = stringResource(R.string.ui_check_for_updates_now),
+              icon = Icons.RoundedFilled.Update,
+              onClick = { updateViewModel.checkForUpdate(manual = true) },
+            )
           }
 
           Spacer(Modifier.height(8.dp))
@@ -405,6 +268,18 @@ object AboutScreen : ScrollableSettingsScreen {
       }
     }
   }
+}
+
+@Composable
+private fun AboutIcon(
+  @DrawableRes picture: Int,
+) {
+  androidx.compose.material3.Icon(
+    painterResource(picture),
+    contentDescription = null,
+    tint = com.a67med.frame.theme.FrameTheme.colors.textSecondary,
+    modifier = Modifier.size(21.dp),
+  )
 }
 
 @Composable

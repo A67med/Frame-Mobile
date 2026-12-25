@@ -126,7 +126,7 @@ object DecoderPreferencesScreen : ScrollableSettingsScreen {
             item {
               PreferenceSectionHeader(
                 position = PreferenceSectionPosition.Single,
-                title = stringResource(R.string.pref_decoder),
+                title = stringResource(R.string.search_category_decoder),
                 modifier = Modifier.settingsSearchTarget(R.string.pref_decoder),
               )
             }

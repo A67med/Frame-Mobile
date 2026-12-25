@@ -15,12 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -34,33 +29,30 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.preferences.AdvancedPreferences
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.presentation.Screen
+import app.gyrolet.mpvrx.presentation.components.AppAlertDialog as AlertDialog
+import app.gyrolet.mpvrx.presentation.components.AppDialogTextButton as TextButton
+import app.gyrolet.mpvrx.ui.components.AppToast as Toast
 import app.gyrolet.mpvrx.ui.editor.MpvHelpScreen
 import app.gyrolet.mpvrx.ui.editor.MpvScriptEditor
-import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.player.MpvConfigCache
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.navigateTo
 import app.gyrolet.mpvrx.ui.utils.popSafely
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import org.koin.compose.koinInject
-import java.io.File
-import app.gyrolet.mpvrx.presentation.components.AppAlertDialog as AlertDialog
-import app.gyrolet.mpvrx.presentation.components.AppDialogTextButton as TextButton
-import app.gyrolet.mpvrx.ui.components.AppToast as Toast
 
 @Serializable
 data class ConfigEditorScreen(
@@ -252,104 +244,35 @@ data class ConfigEditorScreen(
       modifier = Modifier.fillMaxSize(),
     ) {
       // Fixed TopAppBar
-      TopAppBar(
-        title = {
-          Column {
-            Text(
-              text = screenTitle,
-              style = MaterialTheme.typography.titleLarge,
-              fontWeight = FontWeight.Bold,
-              color = MaterialTheme.colorScheme.primary,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-            if (hasUnsavedChanges) {
-              Text(
-                text =
-                  androidx.compose.ui.res
-                    .stringResource(app.gyrolet.mpvrx.R.string.ui_unsaved_changes),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.secondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-            }
-          }
-        },
-        navigationIcon = {
-          IconButton(
-            onClick = {
-              requestClose()
-            },
-          ) {
-            Icon(
-              Icons.RoundedFilled.ArrowBack,
-              contentDescription =
-                androidx.compose.ui.res
-                  .stringResource(app.gyrolet.mpvrx.R.string.back),
-              tint = MaterialTheme.colorScheme.secondary,
-            )
-          }
-        },
-        actions = {
-          IconButton(
-            onClick = {
-              backStack.navigateTo(
-                MpvHelpScreen(
-                  initialFilter =
-                    if (configType == ConfigEditorScreen.ConfigType.MPV_CONF) {
-                      app.gyrolet.mpvrx.ui.editor.HelpEntryKind.OPTION
-                    } else {
-                      app.gyrolet.mpvrx.ui.editor.HelpEntryKind.COMMAND
-                    },
-                ),
-              )
-            },
-            modifier = Modifier.padding(end = 4.dp).size(40.dp),
-            colors =
-              IconButtonDefaults.iconButtonColors(
-                contentColor = MaterialTheme.colorScheme.secondary,
-              ),
-          ) {
-            Icon(
-              imageVector = Icons.RoundedFilled.Info,
-              contentDescription =
-                androidx.compose.ui.res
-                  .stringResource(app.gyrolet.mpvrx.R.string.ui_help),
-            )
-          }
-          IconButton(
-            onClick = { saveConfig() },
-            enabled = hasUnsavedChanges,
-            modifier = Modifier.padding(horizontal = 6.dp).size(40.dp),
-            colors =
-              IconButtonDefaults.iconButtonColors(
-                containerColor =
-                  if (hasUnsavedChanges) {
-                    MaterialTheme.colorScheme.primaryContainer
+      SettingsTopAppBar(
+        title = screenTitle,
+        onBack = { requestClose() },
+        subtitle = if (hasUnsavedChanges) stringResource(R.string.ui_unsaved_changes) else null,
+      ) {
+        SettingsBarAction(
+          Icons.RoundedFilled.Info,
+          stringResource(R.string.ui_help),
+          {
+            backStack.navigateTo(
+              MpvHelpScreen(
+                initialFilter =
+                  if (configType == ConfigEditorScreen.ConfigType.MPV_CONF) {
+                    app.gyrolet.mpvrx.ui.editor.HelpEntryKind.OPTION
                   } else {
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f)
+                    app.gyrolet.mpvrx.ui.editor.HelpEntryKind.COMMAND
                   },
-                contentColor =
-                  if (hasUnsavedChanges) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                  } else {
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                  },
-                disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f),
-                disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
               ),
-            shape = RoundedCornerShape(8.dp),
-          ) {
-            Icon(
-              imageVector = Icons.RoundedFilled.Check,
-              contentDescription =
-                androidx.compose.ui.res
-                  .stringResource(app.gyrolet.mpvrx.R.string.ui_save),
             )
-          }
-        },
-      )
+          },
+        )
+        SettingsBarAction(
+          Icons.RoundedFilled.Check,
+          stringResource(R.string.ui_save),
+          { saveConfig() },
+          enabled = hasUnsavedChanges,
+          isMain = true,
+        )
+      }
 
       // Editor content with IME padding
       Box(

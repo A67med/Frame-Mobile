@@ -7,6 +7,7 @@
 package com.a67med.frame.di
 
 import com.a67med.frame.core.FramePreferences
+import com.a67med.frame.core.FrameStorage
 import com.a67med.frame.core.FrameTmdbClient
 import com.a67med.frame.data.FrameDatabase
 import com.a67med.frame.discovery.RadarRepository
@@ -58,6 +59,7 @@ val FrameModule =
     single { MusicCrossfadeController(get()) }
     single { MusicLibraryStore(androidContext(), get(), get(), get(), get(), get(), get(), get()) }
     single { MusicPlayback(androidContext(), get(), get()) }
+    single { FrameStorage(androidContext(), get(), get(), get(), get(), get()) }
     single { MusicCovers(androidContext(), get(), get()) }
     single { FrameWidgetSync(androidContext(), get(), get(), get(), get(), get(), get(), get()) }
     single { FrameMusicFeed(get(), get(), get(), get(), get()) }

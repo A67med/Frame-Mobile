@@ -192,7 +192,7 @@ object FrameSearchScreen : Screen {
       scope.launch { listState.scrollToItem(0) }
     }
     LaunchedEffect(Unit) { feed.search(query) }
-    LaunchedEffect(settings.status) { settings.status?.let { snackbar.say(it) } }
+    ShowSettingsStatus(settings, snackbar)
     LaunchedEffect(listState.isScrollInProgress, startState.isScrollInProgress) {
       if (listState.isScrollInProgress || startState.isScrollInProgress) keyboard?.hide()
     }

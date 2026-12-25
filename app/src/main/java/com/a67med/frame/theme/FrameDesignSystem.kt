@@ -58,11 +58,11 @@ enum class FrameNavIndicatorStyle(
   val label: String,
   val subtitle: String,
 ) {
-  MOVING_CAPSULE("Moving Capsule", "Animated capsule behind the active tab"),
-  ICON_HIGHLIGHT("Icon Highlight", "Emphasized active icon with accent tint"),
-  DOT("Dot Indicator", "Subtle dot beneath the active icon"),
-  UNDERLINE("Underline Indicator", "Thin bar beneath the active tab"),
-  MINIMAL("Minimal", "Active icon color only"),
+  MOVING_CAPSULE("Moving capsule", "Glides behind the open tab"),
+  ICON_HIGHLIGHT("Icon highlight", "A larger icon in the accent color"),
+  DOT("Dot", "A small dot under the icon"),
+  UNDERLINE("Underline", "A thin line under the icon"),
+  MINIMAL("Minimal", "Only the icon changes"),
 }
 
 /**

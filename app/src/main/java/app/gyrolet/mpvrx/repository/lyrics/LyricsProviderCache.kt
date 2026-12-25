@@ -31,6 +31,14 @@ internal class LyricsProviderCache(
   }
 
   @Synchronized
+  fun sizeBytes(): Long = directory.listFiles().orEmpty().filter(File::isFile).sumOf(File::length)
+
+  @Synchronized
+  fun clear() {
+    directory.listFiles().orEmpty().filter(File::isFile).forEach(File::delete)
+  }
+
+  @Synchronized
   fun read(mediaPath: String): Map<LyricsProvider, Lyrics> {
     if (mediaPath.isBlank()) return emptyMap()
     val trackKey = trackKey(mediaPath)

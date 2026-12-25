@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -131,10 +132,10 @@ class MusicLibraryStore(
       songs.value = readable
     }
 
-  /** Null until the library was read for the first time. */
+  /** Null until the library was read, which starts when the first screen or search asks for it. */
   val library: StateFlow<MusicLibrary?> =
     combine(
-      songs.filterNotNull(),
+      songs.onStart { opening.start() }.filterNotNull(),
       audioPreferences.musicSourceFolders.changes().distinctUntilChanged(),
       browserPreferences.minimumAudioDurationSeconds.changes().distinctUntilChanged(),
       combine(audioPreferences.musicMetadataEnrichment.changes(), audioPreferences.musicCoverArtArchive.changes(), ::Pair).distinctUntilChanged(),
@@ -146,8 +147,8 @@ class MusicLibraryStore(
       .stateIn(scope, SharingStarted.Lazily, null)
 
   val sources: Flow<List<MusicSource>> =
-    combine(audioPreferences.musicSourceFolders.changes(), library, unreadable) { folders, library, unreadable ->
-      val counts = library?.files.orEmpty().groupingBy { it.sourceTreeUri }.eachCount()
+    combine(audioPreferences.musicSourceFolders.changes(), library.filterNotNull(), unreadable) { folders, library, unreadable ->
+      val counts = library.files.groupingBy { it.sourceTreeUri }.eachCount()
       MusicFolders
         .clean(folders)
         .map { uri ->
@@ -277,9 +278,18 @@ class MusicLibraryStore(
     return if (completed.isEmpty()) files else files.map { completed[it.id] ?: it }
   }
 
-  /** Forgets everything that was found online. It is looked up again the next time Music is opened. */
-  suspend fun forgetOnlineDetails() {
+  /** How much room the details and covers take that were found online. */
+  fun detailsSize(): Long = musicBrainz.cacheSizeBytes()
+
+  fun coversSize(): Long = coverArt.cacheSizeBytes()
+
+  /** What is forgotten is looked up again the next time Music is opened. */
+  suspend fun forgetDetails() {
     musicBrainz.clearCache()
+    foundOnline.update { it + 1 }
+  }
+
+  suspend fun forgetCovers() {
     coverArt.clearCache()
     foundOnline.update { it + 1 }
   }

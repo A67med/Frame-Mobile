@@ -11,6 +11,7 @@ package app.gyrolet.mpvrx.ui.preferences
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -40,6 +41,7 @@ import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState as collectFlowAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,7 +67,10 @@ import app.gyrolet.mpvrx.preferences.LEGACY_DEFAULT_SUBTITLE_FONT_FAMILY
 import app.gyrolet.mpvrx.preferences.MpvConfigControlledFeatures
 import app.gyrolet.mpvrx.preferences.SubtitlesPreferences
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
+import app.gyrolet.mpvrx.presentation.components.AppAlertDialog as AlertDialog
+import app.gyrolet.mpvrx.presentation.components.AppDialogTextButton as TextButton
 import app.gyrolet.mpvrx.presentation.components.AppPickerSheet
+import app.gyrolet.mpvrx.presentation.components.AppTextField as TextField
 import app.gyrolet.mpvrx.presentation.components.PlayerSheetSearchField
 import app.gyrolet.mpvrx.repository.subtitle.OnlineSubtitleSearchMode
 import app.gyrolet.mpvrx.repository.subtitlehub.MpvRxSubtitleHubSources
@@ -76,9 +81,13 @@ import app.gyrolet.mpvrx.repository.wyzie.WyzieSearchRepository
 import app.gyrolet.mpvrx.repository.wyzie.WyzieSourceItem
 import app.gyrolet.mpvrx.repository.wyzie.WyzieSources
 import app.gyrolet.mpvrx.repository.wyzie.WyzieSourcesResponse
+import app.gyrolet.mpvrx.ui.components.AppToast as Toast
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.player.defaultSubtitleFontDisplayName
+import app.gyrolet.mpvrx.ui.preferences.components.AppListPreference as ListPreference
+import app.gyrolet.mpvrx.ui.preferences.components.AppPreference as Preference
+import app.gyrolet.mpvrx.ui.preferences.components.AppTextFieldPreference as TextFieldPreference
 import app.gyrolet.mpvrx.ui.preferences.components.PreferenceAction
 import app.gyrolet.mpvrx.ui.preferences.components.SwitchPreference
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
@@ -95,14 +104,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import org.koin.compose.koinInject
-import androidx.compose.runtime.collectAsState as collectFlowAsState
-import app.gyrolet.mpvrx.presentation.components.AppAlertDialog as AlertDialog
-import app.gyrolet.mpvrx.presentation.components.AppDialogTextButton as TextButton
-import app.gyrolet.mpvrx.presentation.components.AppTextField as TextField
-import app.gyrolet.mpvrx.ui.components.AppToast as Toast
-import app.gyrolet.mpvrx.ui.preferences.components.AppListPreference as ListPreference
-import app.gyrolet.mpvrx.ui.preferences.components.AppPreference as Preference
-import app.gyrolet.mpvrx.ui.preferences.components.AppTextFieldPreference as TextFieldPreference
 
 @Serializable
 object SubtitlesPreferencesScreen : ScrollableSettingsScreen {
@@ -111,6 +112,7 @@ object SubtitlesPreferencesScreen : ScrollableSettingsScreen {
   override fun Content() {
     val context = LocalContext.current
     val backstack = LocalBackStack.current
+    val activity = LocalActivity.current
     val playerPanel = LocalPlayerSettingsPanel.current
     val preferences = koinInject<SubtitlesPreferences>()
     val appearancePreferences = koinInject<AppearancePreferences>()
@@ -171,7 +173,7 @@ object SubtitlesPreferencesScreen : ScrollableSettingsScreen {
       topBar = {
         SettingsTopAppBar(
           title = stringResource(R.string.pref_subtitles),
-          onBack = { backstack.popSafely() },
+          onBack = { if (!backstack.popSafely()) activity?.finish() },
         )
       },
     ) { padding ->
@@ -457,7 +459,7 @@ object SubtitlesPreferencesScreen : ScrollableSettingsScreen {
                       Icon(
                         Icons.RoundedFilled.Folder,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = com.a67med.frame.theme.FrameTheme.colors.textSecondary,
                       )
                     },
                     onClick = { fontFolderPicker.launch(null) },
@@ -540,7 +542,7 @@ object SubtitlesPreferencesScreen : ScrollableSettingsScreen {
                       Icon(
                         Icons.RoundedFilled.Refresh,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = com.a67med.frame.theme.FrameTheme.colors.textSecondary,
                       )
                     },
                     enabled = fontsFolder.isNotBlank(),

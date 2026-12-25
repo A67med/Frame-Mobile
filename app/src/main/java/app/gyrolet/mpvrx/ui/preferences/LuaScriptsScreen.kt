@@ -21,8 +21,6 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -126,26 +124,7 @@ object LuaScriptsScreen : ScrollableSettingsScreen {
     Scaffold(
       contentWindowInsets = FabPlacement.scaffoldInsets(),
       topBar = {
-        TopAppBar(
-          title = {
-            Text(
-              text =
-                androidx.compose.ui.res
-                  .stringResource(app.gyrolet.mpvrx.R.string.pref_section_scripts),
-              style = MaterialTheme.typography.headlineSmall,
-            )
-          },
-          navigationIcon = {
-            IconButton(onClick = { backStack.popSafely() }) {
-              Icon(
-                imageVector = Icons.RoundedFilled.ArrowBack,
-                contentDescription =
-                  androidx.compose.ui.res
-                    .stringResource(app.gyrolet.mpvrx.R.string.back),
-              )
-            }
-          },
-        )
+        SettingsTopAppBar(title = stringResource(R.string.pref_section_scripts), onBack = { backStack.popSafely() })
       },
       floatingActionButton = {
         FloatingActionButton(
@@ -203,7 +182,7 @@ object LuaScriptsScreen : ScrollableSettingsScreen {
             item {
               LuaScriptsEmptyState(
                 title = stringResource(R.string.lua_no_mpv_folder),
-                summary = "Choose an MPV config folder in Advanced settings to browse and manage scripts.",
+                summary = "Choose an mpv config folder in Advanced settings to browse and manage scripts.",
               )
             }
           }

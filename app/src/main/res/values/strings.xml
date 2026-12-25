@@ -186,11 +186,9 @@
   <string name="pref_enable_p2p_streaming_title">Enable P2P torrent streaming</string>
   <string name="pref_manage_lua_scripts_title">Manage scripts</string>
   <string name="pref_manage_lua_scripts_summary">Manage enabled scripts</string>
-  <string name="pref_clear_config_cache_title">Clear config cache</string>
-  <string name="pref_clear_config_cache_summary">Clear the cached mpv.conf settings</string>
-  <string name="pref_clear_thumbnail_cache_title">Clear thumbnail cache</string>
-  <string name="pref_clear_thumbnail_cache_summary">Delete all cached video thumbnails</string>
-  <string name="pref_layout_title">Player Layout</string>
+  <string name="pref_clear_config_cache_title">Clear mpv.conf and input.conf</string>
+  <string name="pref_clear_config_cache_summary">Forgets what is written in them</string>
+  <string name="pref_layout_title">Player controls</string>
   <string name="pref_layout_media_format_badges_title">Media format badges</string>
   <string name="pref_layout_media_format_badges_summary">Show resolution, codec, HDR and audio badges in Media Info.</string>
   <string name="pref_layout_colorize_media_format_badges_title">Colorize media format badges</string>
@@ -447,7 +445,6 @@
   <string name="pref_advanced_cleared_playback_history">Cleared playback history</string>
   <string name="pref_advanced_clear_fonts_cache">Clear cached fonts</string>
   <string name="pref_advanced_cleared_fonts_cache">Cleared cached fonts</string>
-  <string name="pref_thumbnail_cache_cleared">Thumbnail cache cleared</string>
   <string name="toast_updating_thumbnail_generator">Updating thumbnails</string>
   <string name="pref_thumbnail_cache_clear_failed">Failed to clear thumbnail cache: %1$s</string>
   <string name="pref_advanced_enable_recently_played_title">Recently Played</string>
@@ -940,10 +937,10 @@
   <string name="pref_manage_scripts_summary_plural">%1$d scripts enabled</string>
   <string name="pref_custom_buttons_title">Custom buttons</string>
   <string name="pref_custom_buttons_summary">Create and manage script-powered player buttons</string>
-  <string name="pref_section_data_cache">Data &amp; Cache</string>
-  <string name="pref_config_cache_cleared_toast">Config cache cleared</string>
-  <string name="pref_thumbnail_cache_confirm_title">Clear thumbnail cache?</string>
-  <string name="pref_thumbnail_cache_confirm_subtitle">This will delete cached thumbnails from storage and memory.</string>
+  <string name="pref_section_data_cache">Data &amp; cache</string>
+  <string name="pref_config_cache_cleared_toast">mpv.conf and input.conf cleared</string>
+  <string name="pref_config_cache_confirm_title">Clear mpv.conf and input.conf?</string>
+  <string name="pref_config_cache_confirm_subtitle">Everything written in them is lost, unless they are also in the folder chosen above. Playback goes back to the options in Settings.</string>
   <string name="pref_section_logging">Logging, diagnostics &amp; privacy</string>
   <string name="pref_export_failed_toast">Export failed: %1$s</string>
 
@@ -1068,10 +1065,8 @@
   <!-- ═══════════════════════════════════════════════════════════ -->
   <string name="pref_clear_playback_history_recently_played">Also clears %1$d recently played item(s)</string>
   <string name="pref_clear_playback_history_recently_played_none">No recently played items to clear</string>
-  <string name="pref_config_cache_summary">Clear the cached mpv.conf settings</string>
+  <string name="pref_config_cache_summary">Forgets what is written in them</string>
   <string name="pref_config_cache_size">Size: %1$s</string>
-  <string name="pref_thumbnail_cache_summary">Delete all cached video thumbnails (will regenerate as you browse folders)</string>
-  <string name="pref_thumbnail_cache_size">Size: %1$s</string>
   <string name="pref_fonts_cache_size">Size: %1$s · %2$d font(s)</string>
   <string name="pref_failed_to_clear">Failed to clear: %1$s</string>
   <string name="pref_export_failed">Export failed: %1$s</string>

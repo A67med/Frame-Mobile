@@ -157,6 +157,8 @@ fun MiniPlayer(modifier: Modifier = Modifier) {
         currentScreen.javaClass.name.startsWith("app.gyrolet.mpvrx.ui.preferences") ||
           currentScreen.javaClass.name.startsWith("app.gyrolet.mpvrx.ui.editor") ||
           currentScreen is com.a67med.frame.ui.FrameSettingsSearchScreen ||
+          currentScreen is com.a67med.frame.ui.FrameWidgetsScreen ||
+          currentScreen is com.a67med.frame.ui.FrameStorageScreen ||
           currentScreen is com.a67med.frame.ui.FrameGeneralSettingsScreen ||
           currentScreen is com.a67med.frame.ui.FrameMusicSettingsScreen ||
           currentScreen is com.a67med.frame.ui.FrameSourceFoldersScreen ||
