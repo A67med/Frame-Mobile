@@ -31,6 +31,8 @@ internal object AiOutputSanitizer {
       RegexOption.IGNORE_CASE,
     )
 
+  fun withoutReasoning(raw: String): String = pairedReasoningBlock.replace(raw, "").trim()
+
   fun splitReasoning(raw: String): SanitizedAiOutput {
     val reasoning =
       pairedReasoningBlock

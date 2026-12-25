@@ -10,6 +10,7 @@
 package app.gyrolet.mpvrx.ui.player
 
 import app.gyrolet.mpvrx.database.entities.PlaybackStateEntity
+import com.a67med.frame.player.SubtitleChoice
 
 internal const val PLAYBACK_STATE_MILLISECONDS_TO_SECONDS = 1000
 internal const val DEFAULT_PLAYBACK_STATE_SPEED = 1.0
@@ -22,20 +23,19 @@ internal data class PlaybackStateSnapshot(
   val duration: Int,
   val playbackSpeed: Double,
   val videoZoom: Float,
-  val sid: Int,
-  val secondarySid: Int,
+  /** Null when they are not decided yet or when nothing is known about them: then the saved ones stay. */
+  val subtitles: SubtitleChoice?,
   val subDelayMs: Int,
   val subSpeed: Double,
   val aid: Int,
   val audioDelayMs: Int,
-  val externalSubtitles: String,
   // Non-null only when the user picked the audio track by hand during this session and the
   // track current at capture time is still that pick (0 = audio off by hand). Null means
   // "no manual decision in this snapshot": buildEntity then keeps the stored manual record
   // untouched, so an automatic track change can never overwrite or erase it.
   val sessionManualAudioId: Int? = null,
   // Separator-joined ("|") external audio URIs known to the capturing side. Blank keeps
-  // the stored list, mirroring how the service treats externalSubtitles.
+  // the stored list.
   val externalAudio: String = "",
   val isPositionRestorePending: Boolean = false,
   /** A live stream's position is a moment in a broadcast that will be gone on the next visit. */
@@ -84,14 +84,14 @@ internal object PlaybackStatePersistence {
       lastPosition = lastPosition,
       playbackSpeed = snapshot.playbackSpeed,
       videoZoom = snapshot.videoZoom,
-      sid = snapshot.sid,
-      secondarySid = snapshot.secondarySid,
+      sid = snapshot.subtitles?.main ?: oldState?.sid ?: SubtitleChoice.NONE,
+      secondarySid = snapshot.subtitles?.second ?: oldState?.secondarySid ?: SubtitleChoice.OFF,
       subDelay = snapshot.subDelayMs,
       subSpeed = snapshot.subSpeed,
       aid = snapshot.aid,
       audioDelay = snapshot.audioDelayMs,
       timeRemaining = timeRemaining,
-      externalSubtitles = snapshot.externalSubtitles,
+      externalSubtitles = snapshot.subtitles?.files?.joinToString("|") ?: oldState?.externalSubtitles.orEmpty(),
       hasManualAudioSelection = hasManualAudioSelection,
       manualAudioId = manualAudioId,
       externalAudio = snapshot.externalAudio.ifBlank { oldState?.externalAudio.orEmpty() },

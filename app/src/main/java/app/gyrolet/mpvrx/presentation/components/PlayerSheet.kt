@@ -55,7 +55,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
@@ -154,9 +153,12 @@ fun PlayerSheet(
   showDragHandle: Boolean = true,
   scrollHeaderActions: Boolean = false,
   videoPageKey: Any? = null,
+  /** Leads back to the panel that opened this one. An arrow takes the place of the icon. */
+  onBack: (() -> Unit)? = null,
   content: @Composable () -> Unit,
 ) {
   val header: @Composable (() -> Unit) -> Unit = { dismiss ->
+    if (onBack != null) BackHandler(onBack = onBack)
     if (title != null) {
       PlayerSheetHeader(
         title = title,
@@ -165,7 +167,9 @@ fun PlayerSheet(
           actions()
           PlayerSheetCloseButton(onClick = dismiss)
         },
-        leadingContent = { SheetHeaderIcon(leadingIcon) },
+        leadingContent = {
+          if (onBack != null) PlayerSheetAction(Icons.RoundedFilled.ArrowBack, stringResource(R.string.back), onBack) else SheetHeaderIcon(leadingIcon)
+        },
         scrollActions = scrollHeaderActions,
       )
     }
@@ -665,8 +669,8 @@ fun PlayerSheetSectionHeader(
   modifier: Modifier = Modifier,
 ) {
   Text(
-    text = title.uppercase(),
-    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+    text = title,
+    style = MaterialTheme.typography.labelLarge,
     color = FrameTheme.colors.textSecondary,
     modifier =
       modifier

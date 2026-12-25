@@ -9,10 +9,8 @@
 
 package app.gyrolet.mpvrx.ui.player.controls
 
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -25,12 +23,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import app.gyrolet.mpvrx.MainActivity
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.preferences.AdvancedPreferences
 import app.gyrolet.mpvrx.preferences.MpvConfigControlledFeatures
 import app.gyrolet.mpvrx.preferences.MpvConfigOverride
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
-import app.gyrolet.mpvrx.repository.subtitle.OnlineSubtitleSearchMode
 import app.gyrolet.mpvrx.ui.mediainfo.PlaybackMediaInfoSheet
 import app.gyrolet.mpvrx.ui.player.Decoder
 import app.gyrolet.mpvrx.ui.player.PlaybackSession
@@ -60,16 +58,11 @@ import app.gyrolet.mpvrx.ui.player.controls.components.sheets.SleepTimerSheet
 import app.gyrolet.mpvrx.ui.player.controls.components.sheets.SubtitlesSheet
 import app.gyrolet.mpvrx.ui.player.controls.components.sheets.VideoQualitySheet
 import app.gyrolet.mpvrx.ui.player.controls.components.sheets.VideoZoomSheet
-import app.gyrolet.mpvrx.ui.player.setTrackSelectionId
 import dev.vivvvek.seeker.Segment
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
-import java.io.File
-import java.io.IOException
 import androidx.compose.runtime.collectAsState as composeCollectAsState
 import app.gyrolet.mpvrx.ui.components.AppToast as Toast
 
@@ -79,10 +72,6 @@ fun PlayerSheets(
   viewModel: app.gyrolet.mpvrx.ui.player.PlayerViewModel,
   // subtitles sheet
   subtitles: ImmutableList<TrackNode>,
-  onToggleSubtitle: (Int) -> Unit,
-  isSubtitleSelected: (Int) -> Boolean,
-  subtitleSelectionIndicator: (Int) -> String?,
-  onRemoveSubtitle: (Int) -> Unit,
   // audio sheet
   audioTracks: ImmutableList<TrackNode>,
   onAddAudio: (Uri) -> Unit,
@@ -127,6 +116,13 @@ fun PlayerSheets(
     return
   }
 
+  fun openSettings(destination: String) {
+    onDismissRequest()
+    context.startActivity(
+      Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_SETTINGS_SCREEN, destination),
+    )
+  }
+
   when (sheetShown) {
     Sheets.None -> {}
     Sheets.MediaInfo -> PlaybackMediaInfoSheet(onDismissRequest)
@@ -138,136 +134,26 @@ fun PlayerSheets(
         onDismissRequest = onDismissRequest,
       )
     }
-    Sheets.SubtitleTracks -> {
-      val subtitlesPreferences = koinInject<app.gyrolet.mpvrx.preferences.SubtitlesPreferences>()
-      val isTranslating by viewModel.isTranslatingSub.composeCollectAsState()
-      val translationProgress by viewModel.translationProgress.composeCollectAsState()
-      val translationStatus by viewModel.translationStatus.composeCollectAsState()
-      val translatingTrackId by viewModel.translatingTrackId.composeCollectAsState()
-      val translatingTrackName by viewModel.translatingTrackName.composeCollectAsState()
-      val isGeneratingSubtitles by viewModel.isGeneratingSubtitles.composeCollectAsState()
-      val subtitleGenerationProgress by viewModel.subtitleGenerationProgress.composeCollectAsState()
-      val subtitleGenerationStatus by viewModel.subtitleGenerationStatus.composeCollectAsState()
-      val isRealtimeSubsActive by viewModel.isRealtimeSubsActive.composeCollectAsState()
-      val realtimeSubsProgress by viewModel.realtimeSubsProgress.composeCollectAsState()
-      val realtimeSubsStatus by viewModel.realtimeSubsStatus.composeCollectAsState()
-      val aiPreferences = koinInject<app.gyrolet.mpvrx.preferences.AiPreferences>()
-      val aiEnabled by aiPreferences.enabled.collectAsState()
-      val realtimeSubsEnabled by aiPreferences.realtimeSubsEnabled.collectAsState()
-      val translationEnabled by aiPreferences.subtitleTranslationEnabled.collectAsState()
-      val autoTranslateLanguages by aiPreferences.autoTranslateLanguages.collectAsState()
-
-      val activeSidRaw by PlaybackSession.propString["sid"].composeCollectAsState()
-      val activeSecondarySidRaw by PlaybackSession.propString["secondary-sid"].composeCollectAsState()
-      val activePrimarySid = activeSidRaw?.toIntOrNull() ?: 0
-      val activeSecondarySid = activeSecondarySidRaw?.toIntOrNull() ?: 0
-      val subtitlesOff = activePrimarySid <= 0 && activeSecondarySid <= 0 && subtitles.none { isSubtitleSelected(it.id) }
-
-      val aiConfigured = remember(aiEnabled, translationEnabled) { viewModel.isAiTranslationConfigured() }
-      val aiProviderSummary = remember(aiEnabled, translationEnabled) { viewModel.aiTranslationProviderSummary() }
-      val openAiSettings: () -> Unit = {
-        onDismissRequest()
-        context.startActivity(
-          Intent(context, app.gyrolet.mpvrx.MainActivity::class.java).apply {
-            putExtra(app.gyrolet.mpvrx.MainActivity.EXTRA_OPEN_SETTINGS_SCREEN, app.gyrolet.mpvrx.MainActivity.SETTINGS_DEST_AI)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-          },
-        )
-      }
-
+    Sheets.SubtitleTracks ->
       SubtitlesSheet(
-        tracks = subtitles.toImmutableList(),
-        onToggleSubtitle = { id ->
-          onToggleSubtitle(id)
-        },
-        isSubtitleSelected = isSubtitleSelected,
-        subtitleSelectionIndicator = subtitleSelectionIndicator,
-        onAddSubtitle = { onShowSheet(Sheets.SubtitleFiles) },
-        onRemoveSubtitle = onRemoveSubtitle,
-        onOpenSubtitleSettings = { onOpenPanel(Panels.SubtitleSettings) },
-        onOpenSubtitleDelay = { onOpenPanel(Panels.SubtitleDelay) },
-        delayControlEnabled = setOf("sub-delay", "sub-speed").any { it !in configOwnedOptions },
-        onOpenOnlineSearch = { onShowSheet(Sheets.OnlineSubtitleSearch) },
+        viewModel = viewModel,
+        tracks = subtitles,
+        canSync = setOf("sub-delay", "sub-speed").any { it !in configOwnedOptions },
+        onAddFile = { onShowSheet(Sheets.SubtitleFiles) },
+        onFindOnline = { onShowSheet(Sheets.OnlineSubtitleSearch) },
+        onOpenStyle = { onOpenPanel(Panels.SubtitleSettings) },
+        onOpenSync = { onOpenPanel(Panels.SubtitleDelay) },
+        onOpenAiSettings = { openSettings(MainActivity.SETTINGS_DEST_AI) },
         onDismissRequest = onDismissRequest,
-        onTranslateSubtitle = { track, lang -> viewModel.translateSubtitle(track, lang) },
-        onGenerateSubtitle = { viewModel.generateSubtitles("", "") },
-        onStartRealtimeSubtitle = viewModel::startRealtimeSubtitles,
-        onStopRealtimeSubtitle = { viewModel.stopRealtimeSubtitles() },
-        onCancelTranslation = { viewModel.cancelTranslation() },
-        isTranslating = isTranslating,
-        translationProgress = translationProgress,
-        translationStatus = translationStatus,
-        realtimeSubsStatus = realtimeSubsStatus,
-        translationEnabled = aiConfigured,
-        aiConfigured = aiConfigured,
-        aiProviderSummary = aiProviderSummary,
-        onOpenAiSettings = openAiSettings,
-        isGeneratingSubtitles = isGeneratingSubtitles,
-        isRealtimeSubsActive = isRealtimeSubsActive,
-        realtimeSubsProgress = realtimeSubsProgress,
-        subtitleGenerationProgress = subtitleGenerationProgress,
-        subtitleGenerationStatus = subtitleGenerationStatus,
-        translatingTrackId = translatingTrackId,
-        translatingTrackName = translatingTrackName,
-        autoTranslateLanguages = autoTranslateLanguages,
-        aiEnabled = aiEnabled,
-        realtimeSubsEnabled = realtimeSubsEnabled,
-        subtitlesOff = subtitlesOff,
-        onDisableSubtitles = {
-          setTrackSelectionId("sid", null)
-          setTrackSelectionId("secondary-sid", null)
-          subtitlesPreferences.autoEnableSubtitles.set(false)
-        },
       )
-    }
 
-    Sheets.OnlineSubtitleSearch -> {
-      val isSearching by viewModel.isSearchingSub.composeCollectAsState()
-      val isDownloading by viewModel.isDownloadingSub.composeCollectAsState()
-      val results by viewModel.onlineSubtitleSearchResults.composeCollectAsState()
-      val isOnlineSectionExpanded by viewModel.isOnlineSectionExpanded.composeCollectAsState()
-      val subtitlesPreferences = koinInject<app.gyrolet.mpvrx.preferences.SubtitlesPreferences>()
-      val subtitleSearchMode by subtitlesPreferences.onlineSubtitleSearchMode.collectAsState()
-
-      // Media Search / Autocomplete
-      val mediaResults by viewModel.mediaSearchResults.composeCollectAsState()
-      val isSearchingMedia by viewModel.isSearchingMedia.composeCollectAsState()
-
-      // TV Show / Seasons / Episodes
-      val selectedTvShow by viewModel.selectedTvShow.composeCollectAsState()
-      val isFetchingTvDetails by viewModel.isFetchingTvDetails.composeCollectAsState()
-      val selectedSeason by viewModel.selectedSeason.composeCollectAsState()
-      val seasonEpisodes by viewModel.seasonEpisodes.composeCollectAsState()
-      val isFetchingEpisodes by viewModel.isFetchingEpisodes.composeCollectAsState()
-      val selectedEpisode by viewModel.selectedEpisode.composeCollectAsState()
-
+    Sheets.OnlineSubtitleSearch ->
       OnlineSubtitleSearchSheet(
+        viewModel = viewModel,
+        onBack = { onShowSheet(Sheets.SubtitleTracks) },
+        onOpenSettings = { openSettings(MainActivity.SETTINGS_DEST_SUBTITLES) },
         onDismissRequest = onDismissRequest,
-        onReturn = { onShowSheet(Sheets.SubtitleTracks) },
-        onDownloadOnline = { viewModel.downloadSubtitle(it) },
-        isSearching = isSearching,
-        isDownloading = isDownloading,
-        searchResults = results.toImmutableList(),
-        isOnlineSectionExpanded = isOnlineSectionExpanded,
-        onToggleOnlineSection = { viewModel.toggleOnlineSection() },
-        mediaTitle = viewModel.currentMediaTitle,
-        showWyzieSelection = subtitleSearchMode == OnlineSubtitleSearchMode.WYZIE || subtitleSearchMode == OnlineSubtitleSearchMode.HYBRID,
-        // Autocomplete & Series Selection
-        mediaSearchResults = mediaResults.toImmutableList(),
-        isSearchingMedia = isSearchingMedia,
-        onSearchMedia = viewModel::searchOnlineSubtitles,
-        onSelectMedia = { viewModel.selectMedia(it) },
-        selectedTvShow = selectedTvShow,
-        isFetchingTvDetails = isFetchingTvDetails,
-        selectedSeason = selectedSeason,
-        onSelectSeason = { viewModel.selectSeason(it) },
-        seasonEpisodes = seasonEpisodes.toImmutableList(),
-        isFetchingEpisodes = isFetchingEpisodes,
-        selectedEpisode = selectedEpisode,
-        onSelectEpisode = { viewModel.selectEpisode(it) },
-        onClearMediaSelection = { viewModel.clearMediaSelection() },
       )
-    }
 
     Sheets.AudioTracks -> {
       val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(onAddAudio) }
@@ -282,10 +168,7 @@ fun PlayerSheets(
         )
       AudioTracksSheet(
         tracks = audioTracks,
-        onSelect = { track ->
-          onSelectAudio(track)
-
-        },
+        onSelect = onSelectAudio,
         onAddAudioTrack = { audioPicker.launch(audioMimeTypes) },
         onOpenDelayPanel = { onOpenPanel(Panels.AudioDelay) },
         onOpenEqualizerSheet = { onShowSheet(Sheets.Equalizer) },
@@ -568,11 +451,7 @@ fun PlayerSheets(
     Sheets.LyricsProvider -> {
       app.gyrolet.mpvrx.ui.player.controls.components.sheets.LyricsProviderSheet(
         viewModel = viewModel,
-        onDismissRequest = {
-          val origin = viewModel.lyricsProviderSheetOrigin
-          viewModel.lyricsProviderSheetOrigin = Sheets.None
-          onShowSheet(origin)
-        },
+        onDismissRequest = onDismissRequest,
       )
     }
 

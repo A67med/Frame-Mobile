@@ -94,9 +94,7 @@ class AiPreferences(
   private val togetherAvailableModels = preferenceStore.getString("ai_available_models_together", "[]")
   private val customOpenAiAvailableModels = preferenceStore.getString("ai_available_models_custom_openai", "[]")
 
-  val subtitleGenerationOutputFormat = preferenceStore.getString("ai_subtitle_generation_output_format", "srt")
-
-  // Speech-to-text (real-time subs + batch generation)
+  // Speech-to-text (live captions)
   val sttProvider = preferenceStore.getEnum("ai_stt_provider", AiProvider.GROQ)
   val sttModel = preferenceStore.getString("ai_stt_model", "")
   val sttAvailableModels = preferenceStore.getString("ai_stt_available_models", "[]")
@@ -119,11 +117,9 @@ class AiPreferences(
 
   val renameWithAi = preferenceStore.getBoolean("ai_rename_enabled", true)
   val subtitleFormatWithAi = preferenceStore.getBoolean("ai_subtitle_format_enabled", true)
-  val subtitleTranslationEnabled = preferenceStore.getBoolean("ai_subtitle_translation_enabled", false)
 
   // Real-time subtitle generation (speech-to-text while playing)
   val realtimeSubsEnabled = preferenceStore.getBoolean("ai_realtime_subs_enabled", true)
-  val subtitleTranslationFirstTime = preferenceStore.getBoolean("ai_subtitle_translation_first_time", true)
 
   val lastVerified = preferenceStore.getLong("ai_last_verified", 0L)
 

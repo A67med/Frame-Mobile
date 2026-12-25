@@ -28,7 +28,6 @@ import app.gyrolet.mpvrx.repository.ai.OpenCodeClient
 import app.gyrolet.mpvrx.repository.ai.OpenRouterClient
 import app.gyrolet.mpvrx.repository.ai.OpenRouterSpeechClient
 import app.gyrolet.mpvrx.repository.ai.RealtimeSubtitleService
-import app.gyrolet.mpvrx.repository.ai.SubtitleGenerationService
 import app.gyrolet.mpvrx.repository.ai.TogetherClient
 import app.gyrolet.mpvrx.repository.subtitle.OnlineSubtitleFileStore
 import app.gyrolet.mpvrx.repository.subtitle.OnlineSubtitleOrchestrator
@@ -58,7 +57,7 @@ val domainModule =
     single { HdrToysManager(androidContext(), get()) }
     single { GoogleFontsRepository(androidContext(), get()) }
     single { OnlineSubtitleFileStore(androidContext(), get()) }
-    single { WyzieSearchRepository(androidContext(), get(), get(), get(), get()) }
+    single { WyzieSearchRepository(get(), get(), get(), get()) }
     single { MpvRxSubtitleHubRepository(get(), get(), get(), get()) }
     single {
       OnlineSubtitleOrchestrator(
@@ -93,7 +92,6 @@ val domainModule =
         compatible = true,
       )
     }
-    single { SubtitleGenerationService(androidContext(), get(), get(), get(), get(), get()) }
     single { RealtimeSubtitleService(androidContext(), get(), get(), get(), get(), get(), get()) }
     single {
       AiService(

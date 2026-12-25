@@ -16,6 +16,7 @@ import app.gyrolet.mpvrx.domain.playbackstate.repository.PlaybackStateRepository
 import app.gyrolet.mpvrx.ui.browser.videolist.videoPlaybackIdentifiers
 import app.gyrolet.mpvrx.utils.history.RecentlyPlayedOps
 import app.gyrolet.mpvrx.utils.logging.Log
+import com.a67med.frame.player.SubtitleChoice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -149,8 +150,8 @@ object PlaybackStateOps {
         mediaTitle = identifier,
         lastPosition = 0,
         playbackSpeed = 1.0,
-        sid = -1,
-        secondarySid = -1,
+        sid = SubtitleChoice.NONE,
+        secondarySid = SubtitleChoice.OFF,
         subDelay = 0,
         subSpeed = 1.0,
         aid = -1,

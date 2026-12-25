@@ -37,7 +37,9 @@ import app.gyrolet.mpvrx.utils.media.normalizePlaybackLanguageTag as languageTag
  *    falls back to a clean track so a commentary track or a missing selection is not left
  *    in place.
  *
- * A saved subtitles-off choice remains off.
+ * Subtitles that were chosen the last time are restored earlier as well, and so is the choice to have
+ * none (see [PlayerViewModel.restoreSubtitles]). When that worked, [onFileLoaded] is told through
+ * `subtitlesAlreadyDecided`, and preferred languages do not replace the choice.
  *
  * Based on https://github.com/Chinna95P/mpv-anime-build/blob/main/scripts/track-selector.lua.
  */
@@ -58,10 +60,9 @@ class TrackSelector(
   )
 
   suspend fun onFileLoaded(
-    hasState: Boolean = false,
     expectedGeneration: Long = PlaybackSession.state.value.generation,
-    savedSubtitlesOff: Boolean = false,
     audioAlreadyDecided: Boolean = false,
+    subtitlesAlreadyDecided: Boolean = false,
   ) = withContext(Dispatchers.IO) {
     val tracks = awaitTracks(expectedGeneration) ?: return@withContext
     if (tracks.none { it.type == "video" && !it.image }) return@withContext
@@ -71,8 +72,10 @@ class TrackSelector(
     ) {
       ensureAudioTrackSelected(tracks, expectedGeneration)
     }
-    if (!MpvConfigOverridePolicy.ownsAny(MpvConfigControlledFeatures.SUBTITLE_TRACK_SELECTION)) {
-      ensureSubtitleTrackSelected(tracks, hasState, expectedGeneration, savedSubtitlesOff)
+    if (!subtitlesAlreadyDecided &&
+      !MpvConfigOverridePolicy.ownsAny(MpvConfigControlledFeatures.SUBTITLE_TRACK_SELECTION)
+    ) {
+      ensureSubtitleTrackSelected(tracks, expectedGeneration)
     }
   }
 
@@ -219,23 +222,16 @@ class TrackSelector(
 
   private fun ensureSubtitleTrackSelected(
     tracks: List<Track>,
-    hasState: Boolean,
     generation: Long,
-    savedSubtitlesOff: Boolean,
   ) {
     val current = getTrackSelectionId("sid")
     if (!subtitlesPreferences.autoEnableSubtitles.get()) {
       if (current > 0) selectTrack("sid", 0, generation, "Automatic subtitles disabled")
       return
     }
-    if (hasState && savedSubtitlesOff) {
-      if (current > 0) selectTrack("sid", 0, generation, "Saved subtitles-off choice")
-      return
-    }
 
     val subTracks = tracks.filter { it.type == "sub" }
     val configuredPreferences = preferences(subtitlesPreferences.preferredLanguages.get())
-    if (hasState && configuredPreferences.isEmpty() && subTracks.any { it.id == current }) return
     val preferred =
       configuredPreferences.ifEmpty {
         preferences(PlaybackSession.getPropertyString("slang").orEmpty()).ifEmpty { listOf("en") }
@@ -275,8 +271,6 @@ class TrackSelector(
         return
       }
     }
-    if (hasState && subTracks.any { it.id == current }) return
-
     (externalFallback ?: nativeFallback)?.let {
       selectTrack("sid", it.id, generation, "Subtitle default fallback")
       return

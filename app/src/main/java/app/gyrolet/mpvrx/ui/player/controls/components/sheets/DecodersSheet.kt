@@ -11,7 +11,7 @@ package app.gyrolet.mpvrx.ui.player.controls.components.sheets
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -52,15 +52,13 @@ fun DecodersSheet(
       contentPadding = PlayerPanelTokens.contentPadding,
       verticalArrangement = Arrangement.spacedBy(PlayerPanelTokens.gap),
     ) {
-      itemsIndexed(decoders, key = { _, decoder -> decoder.name }) { index, decoder ->
-        AudioTrackRow(
+      items(decoders, key = { it.name }) { decoder ->
+        PanelChoiceRow(
           title = stringResource(R.string.player_sheets_decoder_formatted, decoder.title, decoder.value),
-          isSelected = selectedDecoder == decoder,
+          selected = selectedDecoder == decoder,
           enabled =
             if (mediaCodecEmbed) decoder == Decoder.HWPlus else decoder != Decoder.HWPlus || directMediaCodecAllowed,
           onClick = { onSelect(decoder) },
-          groupIndex = index,
-          groupSize = decoders.size,
         )
       }
     }

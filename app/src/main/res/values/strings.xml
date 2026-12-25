@@ -158,7 +158,7 @@
   <string name="queue_added_next">Added %1$d item(s) to play next</string>
   <string name="queue_added_end">Added %1$d item(s) to the queue</string>
   <string name="save_queue_as_playlist">Save queue as playlist</string>
-  <string name="pref_auto_pip_title">Auto Picture-in-Picture</string>
+  <string name="pref_auto_pip_title">Automatic picture-in-picture</string>
   <string name="pref_auto_pip_summary">Automatically enter PIP mode when pressing home or back</string>
   <string name="pref_pip_on_back_title">Back enters picture-in-picture</string>
   <string name="pref_pip_on_back_summary">Back shrinks the video into a floating window instead of closing it. Off: only Home enters PiP and Back closes the player.</string>
@@ -203,7 +203,7 @@
   <string name="pref_layout_portrait_bottom_controls">Portrait Bottom Controls</string>
   <string name="pref_layout_preview">Preview</string>
   <string name="player_layout_preset_title">Playback layout</string>
-  <string name="pref_player">Player</string>
+  <string name="pref_player">Player behavior</string>
   <string name="pref_player_summary">Orientation, gestures and controls</string>
   <string name="pref_player_orientation">Orientation</string>
   <string name="pref_player_orientation_free">Free</string>
@@ -289,7 +289,7 @@
   <string name="pref_gesture_media_custom_info">input.conf keys:\nPrevious: PREV\nPlay/Pause: PLAYPAUSE\nNext: NEXT</string>
   <string name="pref_gesture_tap_thumbnail_to_select_title">Tap thumbnail to select</string>
   <string name="pref_gesture_tap_thumbnail_to_select_summary">Tap thumbnails to select instead of play.</string>
-  <string name="pref_decoder">Decoder</string>
+  <string name="pref_decoder">Video &amp; decoding</string>
   <string name="pref_decoder_summary">Hardware decoding, pixel format, debanding</string>
   <string name="pref_decoder_profile_title">MPV Profile</string>
   <string name="pref_decoder_try_hw_dec_title">Try hardware decoding</string>
@@ -323,7 +323,7 @@
   <string name="pref_decoder_dovi_p7_hdr10">HDR10 base layer only</string>
   <string name="pref_decoder_dovi_p7_p81">Convert to Profile 8.1</string>
   <string name="video_track_from_dolby_vision">%1$s (from DV %2$d)</string>
-  <string name="pref_subtitles">Subtitles</string>
+  <string name="pref_subtitles">Subtitles &amp; styling</string>
   <string name="pref_subtitles_summary">Preferred languages, fonts and search</string>
   <string name="pref_subtitle_search_title">Online Subtitle Search</string>
   <string name="pref_subtitle_search_summary">Search and download subtitles from Online sources</string>
@@ -340,16 +340,15 @@
   <string name="pref_subtitles_font_copy_failed">Could not load fonts: %1$s</string>
   <string name="pref_subtitles_autoload_title">Automatically load subtitles</string>
   <string name="pref_subtitles_autoload_summary">Automatically find matching subtitles beside the video and up to two subfolders deep.</string>
-  <string name="pref_subtitles_search_online">Online Subtitle Search…</string>
-  <string name="pref_subtitles_search_languages">Subtitle Languages</string>
-  <string name="all_languages">All (Selective Filtering)</string>
-  <string name="pref_subtitles_clear_downloads">Clear Subtitle Downloads</string>
+  <string name="pref_subtitles_search_languages">Subtitle languages</string>
+  <string name="all_languages">All (no filter)</string>
+  <string name="pref_subtitles_clear_downloads">Clear subtitle downloads</string>
   <string name="pref_subtitles_clear_downloads_summary">Delete all files in the current save location</string>
   <string name="pref_subtitles_clear_downloads_confirmation">Are you sure you want to delete all downloaded subtitles? This action cannot be undone.</string>
   <string name="toast_subtitles_cleared">Subtitle downloads cleared</string>
   <string name="pref_audio">Audio</string>
   <string name="pref_audio_summary">Audio channels, output, equalizer and pitch correction</string>
-  <string name="pref_audio_pitch_correction_title">Enable audio pitch correction</string>
+  <string name="pref_audio_pitch_correction_title">Pitch correction</string>
   <string name="pref_audio_pitch_correction_summary">Keep the original pitch when playback speed changes.</string>
   <string name="pref_audio_volume_normalization_title">Volume normalization</string>
   <string name="pref_audio_volume_normalization_summary">Automatically adjust audio volume to maintain consistent loudness levels</string>
@@ -389,7 +388,7 @@
   <string name="pref_audio_passthrough_dolby">Dolby Digital (AC3, E-AC3)</string>
   <string name="pref_audio_passthrough_dolby_dts">Dolby Digital and DTS</string>
   <string name="pref_audio_passthrough_all">All, including TrueHD and DTS-HD</string>
-  <string name="pref_advanced">Advanced</string>
+  <string name="pref_advanced">Backup &amp; advanced</string>
   <string name="pref_advanced_summary">Configuration location, mpv.conf</string>
   <string name="pref_codecs_title">Supported Codecs</string>
   <string name="pref_codecs_summary">Hardware acceleration vs. software decoding support on this device</string>
@@ -484,21 +483,13 @@
   <string name="pref_about_oss_libraries">Libraries</string>
   <string name="player_sheets_add_ext_sub">Add external subtitles</string>
   <string name="player_sheets_add_ext_audio">Add external audio tracks</string>
-  <string name="player_sheets_embedded_audio_tracks">Embedded Audio</string>
-  <string name="player_sheets_external_audio_tracks">External Audio</string>
   <string name="player_sheets_tracks_off">Off</string>
-  <string name="track_badge_forced">Forced</string>
-  <string name="track_badge_external">External</string>
   <string name="track_badge_descriptive">Descriptive</string>
   <string name="track_badge_primary">Primary</string>
   <string name="track_badge_secondary">Secondary</string>
-  <string name="player_sheets_track_title_w_lang" translatable="false">#%1$d: %2$s (%3$s)</string>
   <string name="player_sheets_track_title_wo_lang" translatable="false">#%1$d: %2$s</string>
-  <string name="player_sheets_track_lang_wo_title" translatable="false">#%1$d: %2$s</string>
-  <string name="player_sheets_chapter_title_substitute_subtitle" translatable="false">Subtitle #%d</string>
-  <string name="player_sheets_chapter_title_substitute_audio" translatable="false">Audio #%d</string>
   <string name="player_sheets_off">Off</string>
-  <string name="player_sheets_subtitles_settings_title">Subtitles settings</string>
+  <string name="player_sheets_subtitles_settings_title">Subtitle style</string>
   <string name="player_sheets_subtitles_color_text">Text</string>
   <string name="player_sheets_subtitles_color_border">Border</string>
   <string name="player_sheets_subtitles_color_shadow">Shadow</string>
@@ -751,8 +742,8 @@
   <string name="playlist_local_access_failed">Cannot access this location: %1$s</string>
   <string name="playlist_refresh_success">Playlist refreshed successfully</string>
   <string name="playlist_m3u_badge">M3U</string>
-  <string name="playlist_favorite_songs">Favourite Audio</string>
-  <string name="playlist_favorite_videos">Favourite Videos</string>
+  <string name="playlist_favorite_songs">Favorite songs</string>
+  <string name="playlist_favorite_videos">Favorite videos</string>
   <string name="playlist_online_badge">Online</string>
   <string name="playlist_empty_description">Create a playlist, import an M3U URL, or add an Xtream account</string>
   <string name="playlist_add_remote_title">Add Playlist</string>
@@ -772,7 +763,7 @@
   <string name="pref_section_gestures_controls">Gestures &amp; Controls</string>
   <string name="pref_section_storage">Storage</string>
   <string name="pref_section_ai">AI</string>
-  <string name="pref_section_ai_title">AI Integration</string>
+  <string name="pref_section_ai_title">AI subtitle translation</string>
   <string name="pref_section_ai_summary">AI rename, subtitle translation, speech-to-text (OpenCode/Groq/OpenAI)</string>
   <string name="pref_section_advanced">Advanced</string>
   <string name="pref_section_about">About</string>
@@ -982,12 +973,12 @@
   <string name="pref_verify_model_header">Verify Model</string>
   <string name="pref_check_model_access">Check Model Access</string>
   <string name="pref_ai_features_subsection">Features</string>
-  <string name="pref_ai_rename_title">AI-Powered Rename</string>
+  <string name="pref_ai_rename_title">AI rename</string>
   <string name="pref_ai_rename_summary">Use AI to generate clean filenames for bulk rename operations</string>
   <string name="pref_ai_search_title">AI Search</string>
   <string name="pref_ai_search_summary">Auto-format video titles for Wyzie/SubHub subtitle search</string>
-  <string name="pref_stt_section">Speech-to-Text [Extreme Experimental]</string>
-  <string name="pref_stt_title">Real-time Subtitle Generation</string>
+  <string name="pref_stt_section">Live captions</string>
+  <string name="pref_stt_title">Live captions</string>
   <string name="realtime_subtitles_label">Live captions</string>
   <string name="realtime_subtitles_processing">Live captions %1$d/%2$d</string>
   <string name="realtime_subtitles_translating">Translating live captions</string>
@@ -997,19 +988,14 @@
   <string name="realtime_subtitles_stopped">Live captions stopped</string>
   <string name="realtime_subtitles_media_unavailable">Current media is unavailable for live captions</string>
   <string name="realtime_subtitles_update_failed">Could not update live captions</string>
-  <string name="subtitle_generation_audio_unavailable">Could not open the selected audio track</string>
   <string name="subtitle_generation_duration_unknown">Video duration is unavailable</string>
-  <string name="pref_stt_summary">Generate subtitles from audio while playing video</string>
-  <string name="pref_stt_output_format_title">Default Output Format</string>
-  <string name="pref_stt_provider_title">Speech-to-Text Provider</string>
-  <string name="pref_stt_provider_summary">Used for both real-time streaming and batch subtitle generation</string>
-  <string name="pref_audio_language_title">Audio Language</string>
-  <string name="pref_translation_section">Subtitle Translation</string>
-  <string name="pref_enable_translation_title">Enable Translation</string>
-  <string name="pref_enable_translation_summary">Translate external subtitles using AI</string>
-  <string name="pref_custom_prompt_section">Custom Prompt</string>
-  <string name="pref_override_instructions_title">Override Default Instructions</string>
-  <string name="pref_custom_prompts_header">Custom Prompts</string>
+  <string name="pref_stt_summary">Can write down what is said while a video plays. Its sound goes to the provider below.</string>
+  <string name="pref_stt_provider_title">Speech provider</string>
+  <string name="pref_audio_language_title">Spoken language</string>
+  <string name="pref_translation_section">Subtitle translation</string>
+  <string name="pref_custom_prompt_section">Custom prompt</string>
+  <string name="pref_override_instructions_title">Override default instructions</string>
+  <string name="pref_custom_prompts_header">Custom prompts</string>
   <string name="pref_custom_prompts_description">Blank fields use built-in instructions or your saved global prompt.</string>
   <string name="pref_custom_rename_prompt_label">Custom rename prompt</string>
   <string name="pref_custom_translation_prompt_label">Custom subtitle translation prompt</string>
@@ -1027,10 +1013,10 @@
   <!-- ═══════════════════════════════════════════════════════════ -->
   <!-- Search Index Entries (SearchablePreference.kt)             -->
   <!-- ═══════════════════════════════════════════════════════════ -->
-  <string name="search_api_key_config_title">API Key Configuration</string>
-  <string name="search_ai_model_selection_title">AI Model Selection</string>
-  <string name="search_stt_title">Speech-to-Text</string>
-  <string name="search_custom_ai_prompts_title">Custom AI Prompts</string>
+  <string name="search_api_key_config_title">API key configuration</string>
+  <string name="search_ai_model_selection_title">AI model selection</string>
+  <string name="search_stt_title">Speech recognition</string>
+  <string name="search_custom_ai_prompts_title">Custom AI prompts</string>
 
   <!-- ═══════════════════════════════════════════════════════════ -->
   <!-- Decoder Preferences                                        -->
@@ -1133,9 +1119,8 @@
   <string name="compressor_version">Compressor v%1$s</string>
   <string name="compressor_device">Device: %1$s %2$s</string>
   <string name="compressor_android_version">Android: %1$s</string>
-  <string name="hdr_screen_output_update">HDR Screen Output: %1$s</string>
-  <string name="ambient_style_update">Ambient Style: %1$s</string>
-  <string name="online_subtitle_episode">Episode %1$d</string>
+  <string name="hdr_screen_output_update">HDR screen output: %1$s</string>
+  <string name="ambient_style_update">Ambient style: %1$s</string>
   <string name="update_progress_percent">%1$d%%</string>
   <string name="ui_install">Install</string>
   <string name="ui_search_audio">Search audio…</string>
@@ -1144,12 +1129,11 @@
   <string name="ui_add_button">Add button</string>
   <string name="compressor_start_batch">Start Batch Compression</string>
   <string name="compressor_start">Start Compression</string>
-  <string name="pref_add_language">Add Language</string>
   <string name="player_hdr_shaders_unavailable">HDR Toys shaders unavailable</string>
-  <string name="player_ambience_on">Ambience Mode: ON</string>
-  <string name="player_ambience_off">Ambience Mode: OFF</string>
-  <string name="player_ambient_battery_saver_on">Ambient: Battery Saver ON</string>
-  <string name="player_ambient_battery_saver_off">Ambient: Battery Saver OFF</string>
+  <string name="player_ambience_on">Ambience mode on</string>
+  <string name="player_ambience_off">Ambience mode off</string>
+  <string name="player_ambient_battery_saver_on">Ambience: battery saver on</string>
+  <string name="player_ambient_battery_saver_off">Ambience: battery saver off</string>
   <string name="player_move_subtitles_hint">Drag up/down to move subtitles</string>
   <string name="player_move_resize_subtitles_hint">Drag to move · Pinch with two fingers to resize</string>
   <string name="player_next_dialog">Next Dialog</string>
@@ -1230,7 +1214,7 @@
   <string name="ui_no_video_folders_found">No video folders found</string>
   <string name="ui_no_videos_in_folder">No videos in this folder</string>
   <string name="ui_no_playlists_found">No playlists found</string>
-  <string name="ui_recently_played_disabled">Recently Played is disabled</string>
+  <string name="ui_recently_played_disabled">Recently played is off</string>
   <string name="ui_no_recently_played_videos">No recently played videos</string>
   <string name="compressor_failed">Compression failed</string>
   <string name="sort_view_options">Sort &amp; View Options</string>
@@ -1487,7 +1471,7 @@
   </plurals>
   <string name="ui_playlist_name">Playlist Name</string>
   <string name="ui_create">Create</string>
-  <string name="ui_ai_rename_is_disabled_enable_it_in_settings_ai_integration">AI Rename is disabled. Enable it in Settings → AI Integration.</string>
+  <string name="ui_ai_rename_is_disabled_enable_it_in_settings_ai_integration">AI rename is off. Turn it on in Settings → AI subtitle translation.</string>
   <string name="ui_new_name">New name</string>
   <string name="ui_generate_previews">Generate Previews</string>
   <string name="ui_edit_connection">Edit Connection</string>
@@ -1622,7 +1606,7 @@
   <string name="playlist_item_unavailable">\"%1$s\" %2$s</string>
   <string name="ui_no_songs_in_playlist">No songs in playlist</string>
   <string name="ui_add_songs_to_get_started">Add songs to get started</string>
-  <string name="ui_recently_played_disabled_message">Enable it in Advanced Settings to track your playback history.</string>
+  <string name="ui_recently_played_disabled_message">Turn it on in Settings → Backup &amp; advanced to keep your playback history.</string>
   <plurals name="folder_song_count">
     <item quantity="one">%1$d song</item>
     <item quantity="other">%1$d songs</item>
@@ -1739,10 +1723,6 @@
   <string name="ui_timestamp">Timestamp: </string>
   <string name="ui_not_available_for_4k_8k_video">Not available for 4K/8K video</string>
   <string name="ui_quick_presets">Quick Presets</string>
-  <string name="ui_sync">SYNC</string>
-  <string name="ui_verified_sync">Verified Sync</string>
-  <string name="ui_download">Download</string>
-  <string name="ui_search_query_is_empty">Search query is empty</string>
   <string name="ui_remove">Remove</string>
   <string name="ui_now_playing">Now Playing</string>
   <string name="ui_translate_to">Translate to...</string>
@@ -1777,18 +1757,15 @@
   <string name="update_unknown_size">Unknown size</string>
   <string name="ui_core_open_source_dependencies_used_by_mpvrx">Core open source dependencies used by Frame.</string>
   <string name="ui_copy_upi_id">Copy UPI ID</string>
-  <string name="ui_already_using_latest_version">Already using latest version</string>
+  <string name="ui_already_using_latest_version">You have the latest version</string>
   <string name="ui_no_upi_app_found">No UPI app found</string>
   <string name="ui_install_and_update_yt_dlp_for_streaming_support">Install and update yt-dlp for streaming support</string>
   <string name="ui_instructions_for_ai_file_renaming">Instructions for AI file renaming...</string>
   <string name="ui_instructions_for_ai_subtitle_translation">Instructions for AI subtitle translation...</string>
   <string name="ui_instructions_for_formatting_subtitle_search_queries">Instructions for formatting subtitle search queries...</string>
-  <string name="ui_subtitle_translation_can_be_a_bit_messy">Subtitle translation can be a bit messy. </string>
-  <string name="ui_real_time_model">Real-time Model</string>
-  <string name="ui_auto_translate_target_languages">Auto-Translate Target Languages</string>
-  <string name="ui_when_translating_subtitles_if_1_language_is_configured_it_transl">One language translates directly; multiple languages open a picker.</string>
-  <string name="ui_no_target_languages_configured">No target languages configured</string>
-  <string name="ui_search_languages">Search languages...</string>
+  <string name="ui_real_time_model">Speech model</string>
+  <string name="ui_auto_translate_target_languages">Languages to translate into</string>
+  <string name="ui_no_target_languages_configured">None chosen. The language of your phone comes first.</string>
   <string name="ui_refresh">Refresh</string>
   <string name="ui_dual_pane_view">Dual Pane View</string>
   <string name="ui_enable_dual_pane_layout_on_tablets_in_folder_view">Enable dual pane layout on tablets in folder view</string>
@@ -1849,9 +1826,9 @@
   <string name="ui_search_history">Search history</string>
   <string name="ui_search_suggestions">Search suggestions</string>
   <string name="ui_clear_history">Clear history</string>
-  <string name="ui_free_sources">Free Sources</string>
-  <string name="ui_paid_sources">Paid Sources</string>
-  <string name="ui_restricted_requires_paid_api_key">Restricted (Requires Paid API Key)</string>
+  <string name="ui_free_sources">Free sources</string>
+  <string name="ui_paid_sources">Paid sources</string>
+  <string name="ui_restricted_requires_paid_api_key">Restricted (needs a paid API key)</string>
   <string name="ui_restricted">Restricted</string>
   <string name="ui_yt_dlp_streaming">yt-dlp Streaming</string>
   <string name="ui_release_channel">Release Channel</string>
@@ -1974,8 +1951,8 @@
   <string name="storage_source_delete_failed">The original file could not be removed.</string>
 
   <!-- Errors & Operation Results -->
-  <string name="pref_codecs_decoders_summary">%1$d Hardware • %2$d Software Decoders</string>
-  <string name="pref_codecs_banner_title">Hardware vs. Software Decoding</string>
+  <string name="pref_codecs_decoders_summary">%1$d hardware • %2$d software decoders</string>
+  <string name="pref_codecs_banner_title">Hardware and software decoding</string>
   <string name="pref_codecs_banner_desc">Hardware decoding uses less power. Software decoding can increase heat and battery use.</string>
   <string name="pref_codecs_core_title">Core Video Codecs Status</string>
   <string name="pref_codecs_search_placeholder">Search codec name, format, or MIME...</string>
@@ -2093,16 +2070,16 @@
   <string name="pref_appearance_custom_wallpaper_fit">Fit</string>
   <string name="pref_appearance_custom_wallpaper_fill">Fill</string>
   <string name="pref_appearance_custom_wallpaper_replace_action">Replace</string>
-  <string name="pref_appearance_custom_wallpaper_use_colors">Use wallpaper colours</string>
-  <string name="pref_appearance_custom_wallpaper_use_colors_summary">Generate the app theme from this wallpaper\'s colours</string>
-  <string name="pref_appearance_custom_wallpaper_colors_failed">Couldn\'t extract colours from this wallpaper</string>
+  <string name="pref_appearance_custom_wallpaper_use_colors">Use wallpaper colors</string>
+  <string name="pref_appearance_custom_wallpaper_use_colors_summary">Generate the app theme from this wallpaper\'s colors</string>
+  <string name="pref_appearance_custom_wallpaper_colors_failed">Couldn\'t extract colors from this wallpaper</string>
   <string name="pref_appearance_custom_wallpaper_preview_locked">Preview locked</string>
   <string name="pref_appearance_custom_wallpaper_preview_unlocked">Preview unlocked</string>
   <string name="wallpaper_save_failed">Could not save the wallpaper. Please choose the image again.</string>
   <string name="pref_haptic_feedback_title">Haptic feedback</string>
   <string name="pref_haptic_feedback_summary">Feedback for selections, dragging and adjustments. Follows system settings.</string>
   <string name="pref_main_page_swipes_title">Swipe between pages</string>
-  <string name="pref_main_page_swipes_summary">Swipe between Home, Library, Radar and Settings.</string>
+  <string name="pref_main_page_swipes_summary">Swipe between Home, Music, Library, Radar and Settings.</string>
   <string name="pref_nested_tab_swipes_title">Swipe between inner tabs</string>
   <string name="pref_nested_tab_swipes_summary">Swipe between categories in playlists and recently played videos.</string>
 
@@ -2125,8 +2102,8 @@
   <string name="pp_preset_white_balance">White Balance</string>
   <string name="pp_preset_film">Film</string>
   <string name="pp_desc_none">No post-processing shaders active.</string>
-  <string name="pp_desc_natural">Warm YIQ colour boost from PPSSPP.</string>
-  <string name="pp_desc_vivid">Saturated and levelled colours.</string>
+  <string name="pp_desc_natural">Warm YIQ color boost from PPSSPP.</string>
+  <string name="pp_desc_vivid">Saturated and leveled colors.</string>
   <string name="pp_desc_anime">Denoise + sharpen for anime content.</string>
   <string name="pp_desc_clean">Cleans up low-res artifacts: noise, banding, and edges.</string>
   <string name="pp_desc_cel_shaded">Flat cel bands with inked edges.</string>
@@ -2167,7 +2144,7 @@
   <string name="video_swipe_last_played">Last played</string>
   <string name="video_swipe_finished">Finished</string>
   <string name="video_swipe_clear_history">Clear marks and history</string>
-  <string name="video_swipe_recent_disabled">Recently Played is disabled in settings</string>
+  <string name="video_swipe_recent_disabled">Recently played is off in Settings</string>
   <string name="audiobook_save">Save</string>
   <string name="audiobook_chapters">Chapters</string>
   <string name="audiobook_chapter_number">Chapter %1$d</string>
@@ -2341,7 +2318,7 @@
   <string name="progressive_navigation_blur_summary">Blur behind the floating navigation bar. Unavailable with legacy navigation.</string>
   <string name="pref_seekbar_preview_skip_markers">Skip markers</string>
   <string name="debug_logs_save_to_config">Save logs to config folder</string>
-  <string name="debug_logs_config_required">Select a configuration folder in Advanced Settings first.</string>
+  <string name="debug_logs_config_required">Select a configuration folder in Settings → Backup &amp; advanced first.</string>
   <string name="debug_logs_config_saved">Logs saved to %1$s in your configuration folder.</string>
   <string name="debug_logs_config_save_failed">Could not save logs. Check access to your configuration folder or select it again.</string>
   <string name="pref_gesture_show_seekbar_horizontal_title">Show seekbar when controls are hidden</string>
@@ -2505,7 +2482,7 @@
   <string name="update_verifying">Verifying update…</string>
   <string name="update_later">Later</string>
   <string name="update_smart_update_badge">Smart Update</string>
-  <string name="update_full_apk_badge">Full APK Update</string>
+  <string name="update_full_apk_badge">Full APK</string>
   <string name="update_savings_percent">%1$d%% smaller</string>
   <string name="update_size_instead_of">%1$s instead of %2$s</string>
   <string name="update_download_full_instead">Download full APK instead (%1$s)</string>

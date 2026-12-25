@@ -23,12 +23,11 @@ import android.provider.Settings
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
-import android.webkit.MimeTypeMap
 import androidx.core.net.toUri
-import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.gyrolet.mpvrx.R
+import app.gyrolet.mpvrx.database.entities.PlaybackStateEntity
 import app.gyrolet.mpvrx.domain.anime4k.Anime4KManager
 import app.gyrolet.mpvrx.domain.hdr.HdrToysManager
 import app.gyrolet.mpvrx.domain.network.NetworkPlaybackUri
@@ -36,7 +35,6 @@ import app.gyrolet.mpvrx.domain.network.LEGACY_XTREAM_SCHEME
 import app.gyrolet.mpvrx.preferences.AdvancedPreferences
 import app.gyrolet.mpvrx.domain.lyrics.LyricsSourceType
 import app.gyrolet.mpvrx.preferences.AudioChannels
-import app.gyrolet.mpvrx.preferences.AudioPassthrough
 import app.gyrolet.mpvrx.preferences.AudioPreferences
 import app.gyrolet.mpvrx.preferences.DecoderPreferences
 import app.gyrolet.mpvrx.preferences.GesturePreferences
@@ -51,11 +49,10 @@ import app.gyrolet.mpvrx.repository.IntroDbLookupRequest
 import app.gyrolet.mpvrx.repository.IntroDbRepository
 import app.gyrolet.mpvrx.repository.ai.RealtimeMediaInput
 import app.gyrolet.mpvrx.repository.ai.RealtimeSubtitleRequest
-import app.gyrolet.mpvrx.repository.ai.SubtitleGenerationService
+import app.gyrolet.mpvrx.repository.ai.runCatchingCancellable
 import app.gyrolet.mpvrx.repository.subtitle.OnlineSubtitle
+import app.gyrolet.mpvrx.repository.subtitle.OnlineSubtitleFileStore
 import app.gyrolet.mpvrx.repository.subtitle.OnlineSubtitleOrchestrator
-import app.gyrolet.mpvrx.repository.subtitle.OnlineSubtitleSearchMode
-import app.gyrolet.mpvrx.repository.subtitle.OnlineSubtitleSearchRequest
 import app.gyrolet.mpvrx.repository.wyzie.WyzieSearchRepository
 import app.gyrolet.mpvrx.ui.player.ScriptCurlBridge
 import app.gyrolet.mpvrx.ui.player.anime4k.Anime4KUiState
@@ -79,16 +76,31 @@ import app.gyrolet.mpvrx.ui.player.ytdlp.YtdlpOptionSettings
 import app.gyrolet.mpvrx.ui.preferences.CustomButton
 import app.gyrolet.mpvrx.ui.preferences.CustomButtonScriptLanguage
 import app.gyrolet.mpvrx.utils.logging.Log
-import app.gyrolet.mpvrx.utils.media.ChecksumUtils
-import app.gyrolet.mpvrx.utils.media.MediaInfoParser
-import app.gyrolet.mpvrx.utils.media.ParsedMediaInfo
 import app.gyrolet.mpvrx.utils.media.SubtitleHashUtils
 import app.gyrolet.mpvrx.utils.media.fileExtension
-import app.gyrolet.mpvrx.utils.media.resolveSubtitleLookupDirectories
 import app.gyrolet.mpvrx.utils.storage.FileTypeUtils
+import com.a67med.frame.core.FrameTmdbClient
+import com.a67med.frame.player.AttachedSubtitles
+import com.a67med.frame.player.SubtitleChoice
+import com.a67med.frame.player.SubtitleOrigin
+import com.a67med.frame.player.trackText
+import com.a67med.frame.subtitles.OnlineSubtitleServices
+import com.a67med.frame.subtitles.SavedTranslations
+import com.a67med.frame.subtitles.SubtitleFileName
+import com.a67med.frame.subtitles.SubtitleFinder
+import com.a67med.frame.subtitles.SubtitleQuery
+import com.a67med.frame.subtitles.SubtitleSource
+import com.a67med.frame.subtitles.SubtitleTranslation
+import com.a67med.frame.subtitles.TranslationSoFar
+import com.a67med.frame.subtitles.TranslationStep
+import com.a67med.frame.subtitles.decodeSubtitle
+import com.a67med.frame.subtitles.translationProblem
 import `is`.xyz.mpv.MPVNode
+import app.gyrolet.mpvrx.preferences.AiProvider
+import com.a67med.frame.player.LIVE_CAPTIONS_FILE
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -125,6 +137,7 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.lang.ref.WeakReference
 import java.security.MessageDigest
 import java.util.Locale
@@ -213,10 +226,11 @@ class PlayerViewModel(
   private val json: Json by inject()
   private val playbackBookmarkDao: app.gyrolet.mpvrx.database.dao.PlaybackBookmarkDao by inject()
   private val aiService: app.gyrolet.mpvrx.repository.ai.AiService by inject()
-  private val subtitleGenerationService: SubtitleGenerationService by inject()
   private val realtimeSubtitleService: app.gyrolet.mpvrx.repository.ai.RealtimeSubtitleService by inject()
   private val wyzieRepository: WyzieSearchRepository by inject()
   private val onlineSubtitleOrchestrator: OnlineSubtitleOrchestrator by inject()
+  private val subtitleFiles: OnlineSubtitleFileStore by inject()
+  private val tmdbClient: FrameTmdbClient by inject()
   private val introDbRepository: IntroDbRepository by inject()
   private val lyricsRepository: app.gyrolet.mpvrx.repository.lyrics.LyricsRepository by inject()
   private val introMarkerCachePrefs by lazy {
@@ -277,41 +291,16 @@ class PlayerViewModel(
     _playlistItems
       .asStateFlow()
 
-  private val _onlineSubtitleSearchResults = MutableStateFlow<List<OnlineSubtitle>>(emptyList())
-  val onlineSubtitleSearchResults: StateFlow<List<OnlineSubtitle>> = _onlineSubtitleSearchResults.asStateFlow()
+  /** Subtitles that are looked for online, for the video that is playing. */
+  val subtitleFinder by lazy {
+    SubtitleFinder(
+      viewModelScope,
+      OnlineSubtitleServices(onlineSubtitleOrchestrator, tmdbClient, wyzieRepository, subtitlesPreferences, framePreferences, ::showDownloadedSubtitle),
+    )
+  }
 
-  private val _isDownloadingSub = MutableStateFlow(false)
-  val isDownloadingSub: StateFlow<Boolean> = _isDownloadingSub.asStateFlow()
-
-  private val _isSearchingSub = MutableStateFlow(false)
-  val isSearchingSub: StateFlow<Boolean> = _isSearchingSub.asStateFlow()
-
-  private val _isOnlineSectionExpanded = MutableStateFlow(true)
-  val isOnlineSectionExpanded: StateFlow<Boolean> = _isOnlineSectionExpanded.asStateFlow()
-
-  private val _isTranslatingSub = MutableStateFlow(false)
-  val isTranslatingSub: StateFlow<Boolean> = _isTranslatingSub.asStateFlow()
-
-  private val _translatingTrackId = MutableStateFlow<Int?>(null)
-  val translatingTrackId: StateFlow<Int?> = _translatingTrackId.asStateFlow()
-
-  private val _translatingTrackName = MutableStateFlow("")
-  val translatingTrackName: StateFlow<String> = _translatingTrackName.asStateFlow()
-
-  private val _translationProgress = MutableStateFlow(0f)
-  val translationProgress: StateFlow<Float> = _translationProgress.asStateFlow()
-
-  private val _translationStatus = MutableStateFlow("")
-  val translationStatus: StateFlow<String> = _translationStatus.asStateFlow()
-
-  private val _isGeneratingSubtitles = MutableStateFlow(false)
-  val isGeneratingSubtitles: StateFlow<Boolean> = _isGeneratingSubtitles.asStateFlow()
-
-  private val _subtitleGenerationProgress = MutableStateFlow(0f)
-  val subtitleGenerationProgress: StateFlow<Float> = _subtitleGenerationProgress.asStateFlow()
-
-  private val _subtitleGenerationStatus = MutableStateFlow("")
-  val subtitleGenerationStatus: StateFlow<String> = _subtitleGenerationStatus.asStateFlow()
+  private val _subtitleTranslation = MutableStateFlow<SubtitleTranslation?>(null)
+  val subtitleTranslation: StateFlow<SubtitleTranslation?> = _subtitleTranslation.asStateFlow()
 
   private val _isRealtimeSubsActive = MutableStateFlow(false)
   val isRealtimeSubsActive: StateFlow<Boolean> = _isRealtimeSubsActive.asStateFlow()
@@ -549,40 +538,6 @@ class PlayerViewModel(
       },
     )
   val introDbStatus: StateFlow<IntroDbStatus> = _introDbStatus.asStateFlow()
-
-  // Media Search / Autocomplete
-  private val _mediaSearchResults =
-    MutableStateFlow<List<app.gyrolet.mpvrx.repository.wyzie.WyzieTmdbResult>>(emptyList())
-  val mediaSearchResults: StateFlow<List<app.gyrolet.mpvrx.repository.wyzie.WyzieTmdbResult>> =
-    _mediaSearchResults
-      .asStateFlow()
-
-  private val _isSearchingMedia = MutableStateFlow(false)
-  val isSearchingMedia: StateFlow<Boolean> = _isSearchingMedia.asStateFlow()
-
-  // TV Show Details
-  private val _selectedTvShow = MutableStateFlow<app.gyrolet.mpvrx.repository.wyzie.WyzieTvShowDetails?>(null)
-  val selectedTvShow: StateFlow<app.gyrolet.mpvrx.repository.wyzie.WyzieTvShowDetails?> = _selectedTvShow.asStateFlow()
-
-  private val _isFetchingTvDetails = MutableStateFlow(false)
-  val isFetchingTvDetails: StateFlow<Boolean> = _isFetchingTvDetails.asStateFlow()
-
-  // Season / Episode
-  private val _selectedSeason = MutableStateFlow<app.gyrolet.mpvrx.repository.wyzie.WyzieSeason?>(null)
-  val selectedSeason: StateFlow<app.gyrolet.mpvrx.repository.wyzie.WyzieSeason?> = _selectedSeason.asStateFlow()
-
-  private val _seasonEpisodes = MutableStateFlow<List<app.gyrolet.mpvrx.repository.wyzie.WyzieEpisode>>(emptyList())
-  val seasonEpisodes: StateFlow<List<app.gyrolet.mpvrx.repository.wyzie.WyzieEpisode>> = _seasonEpisodes.asStateFlow()
-
-  private val _isFetchingEpisodes = MutableStateFlow(false)
-  val isFetchingEpisodes: StateFlow<Boolean> = _isFetchingEpisodes.asStateFlow()
-
-  private val _selectedEpisode = MutableStateFlow<app.gyrolet.mpvrx.repository.wyzie.WyzieEpisode?>(null)
-  val selectedEpisode: StateFlow<app.gyrolet.mpvrx.repository.wyzie.WyzieEpisode?> = _selectedEpisode.asStateFlow()
-
-  fun toggleOnlineSection() {
-    _isOnlineSectionExpanded.value = !_isOnlineSectionExpanded.value
-  }
 
   // Cache for video metadata to avoid re-extracting — LruCache handles bounds + thread-safety
   private val metadataCache = object : android.util.LruCache<String, Pair<String, String>>(100) {}
@@ -2038,17 +1993,6 @@ class PlayerViewModel(
 
   // External track collections are scoped by load generation and synchronized across IO/Main.
   private val externalTrackLock = Any()
-  private val _externalSubtitles = mutableListOf<String>()
-  val externalSubtitles: List<String>
-    get() =
-      synchronized(externalTrackLock) {
-        syncExternalSubtitleScopeLocked()
-        _externalSubtitles.toList()
-      }
-
-  @Volatile
-  private var externalSubtitleGeneration: Long = -1L
-
   private val _externalAudioTracks = mutableListOf<String>()
   val externalAudioTracks: List<String>
     get() =
@@ -2059,15 +2003,6 @@ class PlayerViewModel(
 
   @Volatile
   private var externalAudioGeneration: Long = -1L
-
-  private fun syncExternalSubtitleScopeLocked() {
-    val generation = PlaybackSession.state.value.generation
-    if (externalSubtitleGeneration != generation) {
-      externalSubtitleGeneration = generation
-      _externalSubtitles.clear()
-      mpvPathToUriMap.clear()
-    }
-  }
 
   private fun syncExternalAudioScope() = synchronized(externalTrackLock) { syncExternalAudioScopeLocked() }
 
@@ -2085,9 +2020,6 @@ class PlayerViewModel(
   // Mutex to prevent race-condition duplicates when scan adds multiple subtitle URIs concurrently
   private val subtitleAddMutex = Mutex()
 
-  // Mapping from mpv internal path/URI to the original source URI (resolves deletion issues)
-  private val mpvPathToUriMap = mutableMapOf<String, String>()
-  private var scanLocalSubtitlesJob: Job? = null
   private var playlistRefreshJob: Job? = null
 
   fun calculateVideoHash(uri: Uri) {
@@ -3486,7 +3418,7 @@ class PlayerViewModel(
 
   /**
    * Adds an external audio track and records its URI for persistence, mirroring
-   * [addSubtitleSuspend]. With [forRestore] the track is loaded with mpv's "auto" flag —
+   * [attachSubtitle]. With [forRestore] the track is loaded with mpv's "auto" flag —
    * present but not force-selected — because the saved manual selection is applied right
    * after the re-adds and must be the step that decides; a track mpv already loaded for
    * this file (matched by its external filename) is not added twice.
@@ -3529,7 +3461,7 @@ class PlayerViewModel(
         var handedOff = false
         try {
           if (forRestore && !PlaybackSession.isCurrentGeneration(restoreGeneration)) return@withLock
-          // Track the URI even when mpv already loaded the file, like addSubtitleSuspend.
+          // Track the URI even when mpv already loaded the file.
           synchronized(externalTrackLock) {
             syncExternalAudioScopeLocked()
             if (!_externalAudioTracks.contains(uriString)) {
@@ -3579,116 +3511,45 @@ class PlayerViewModel(
     }
   }
 
-  fun addSubtitle(
-    uri: Uri,
-    select: Boolean = true,
-    silent: Boolean = false,
-  ) {
-    viewModelScope.launch(Dispatchers.IO) {
-      addSubtitleSuspend(uri, select, silent)
-    }
-  }
-
-  suspend fun addSubtitleSuspend(
-    uri: Uri,
-    select: Boolean = true,
-    silent: Boolean = false,
-    browserGeneration: Long? = null,
+  /** Adds a subtitle file to a video, so that it is there again the next time. Says whether the player could read it. */
+  suspend fun attachSubtitle(
+    file: Uri,
+    generation: Long,
+    select: Boolean,
   ): Boolean =
-    subtitleAddMutex.withLock {
-      val uriString = uri.toString()
-      val browsing = browserGeneration != null
-      val alreadyTracked =
-        synchronized(externalTrackLock) {
-          syncExternalSubtitleScopeLocked()
-          uriString in _externalSubtitles
-        }
-      if (!browsing && alreadyTracked) return@withLock true
-      if (browserGeneration != null && !PlaybackSession.isCurrentGeneration(browserGeneration)) return@withLock false
+    withContext(Dispatchers.IO) {
+      subtitleAddMutex.withLock {
+        val source = file.toString()
+        val name = getFileNameFromUri(file)?.takeIf(::isValidSubtitleFile) ?: return@withLock false
+        if (!PlaybackSession.isCurrentGeneration(generation)) return@withLock false
 
-      var openedFdPath: String? = null
-      var handedOff = false
-      try {
-        val fileName = getFileNameFromUri(uri) ?: if (browsing) return@withLock false else "subtitle.srt"
-        if (!isValidSubtitleFile(fileName)) {
-          if (!silent) withContext(Dispatchers.Main) { showToast("Invalid subtitle file format") }
-          return@withLock false
-        }
-        // Children of a granted SAF tree already inherit its permission.
-        if (!browsing && uri.scheme == "content") {
-          try {
-            appContext.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-          } catch (_: SecurityException) {
-            // Some providers only issue a temporary read grant.
-          }
-        }
-
-        val tracked = if (browsing) {
-          synchronized(externalTrackLock) {
-            subtitleTracks.value.firstOrNull { track ->
-              track.externalFilename?.let { mpvPathToUriMap[it] == uriString } == true
-            }
-          }
-        } else null
-        val mpvPath =
-          tracked?.externalFilename
-            ?: uri.resolveUri(appContext)?.also { if (it.startsWith("fd://")) openedFdPath = it }
-            ?: if (browsing) return@withLock false else uriString
-        val existing = tracked?.id ?: subtitleTracks.value.find { it.externalFilename == mpvPath }?.id
-        val mode = if (select) "select" else "auto"
-        if (browserGeneration != null) {
-          if (existing != null) {
-            if (!PlaybackSession.commandForGeneration(browserGeneration, "set", "sid", existing.toString())) {
-              return@withLock false
-            }
-          } else {
-            if (!PlaybackSession.commandForGeneration(browserGeneration, "sub-add", mpvPath, mode, fileName)) {
-              return@withLock false
-            }
-            handedOff = true
-            // A readable file with a valid suffix may still be rejected by the subtitle demuxer.
-            val attached = withTimeoutOrNull(5_000L) {
-              subtitleTracks.first { tracks -> tracks.any { it.externalFilename == mpvPath } }
-            }
-            if (attached == null && findExternalSubtitleTrackId(mpvPath) == null) return@withLock false
-          }
-          if (!PlaybackSession.isCurrentGeneration(browserGeneration)) return@withLock false
-        } else {
-          withContext(Dispatchers.Main) {
-            if (existing == null) {
-              PlaybackSession.command("sub-add", mpvPath, mode, fileName)
-              handedOff = true
-            } else if (select) {
-              PlaybackSession.setPropertyInt("sid", existing)
-            }
-          }
-        }
-
-        synchronized(externalTrackLock) {
-          syncExternalSubtitleScopeLocked()
-          mpvPathToUriMap[mpvPath] = uriString
-          if (uriString !in _externalSubtitles) _externalSubtitles.add(uriString)
-        }
-        if (!silent && existing == null) {
-          val displayName = fileName.take(30).let { if (fileName.length > 30) "$it..." else it }
-          withContext(Dispatchers.Main) { showToast("$displayName added") }
-        }
+        val track = AttachedSubtitles.trackOf(source) ?: openSubtitle(file, name, generation) ?: return@withLock false
+        AttachedSubtitles.keep(listOf(source))
+        if (select) chooseSubtitles(track, getTrackSelectionId("secondary-sid"), generation)
         true
-      } catch (cancelled: kotlinx.coroutines.CancellationException) {
-        throw cancelled
-      } catch (_: Exception) {
-        if (!silent) withContext(Dispatchers.Main) { showToast("Failed to load subtitle") }
-        false
-      } finally {
-        if (!handedOff) closeDetachedFdUri(openedFdPath)
       }
     }
+
+  /** The number of the new track, or null when the file is not a subtitle. */
+  private fun openSubtitle(
+    file: Uri,
+    name: String,
+    generation: Long,
+  ): Int? {
+    val path = file.resolveUri(appContext) ?: return null
+    val language = SubtitleFileName.of(name).language.orEmpty()
+    val track =
+      AttachedSubtitles.trackOf(path)
+        ?: path.takeIf { PlaybackSession.commandForGeneration(generation, "sub-add", it, "auto", name, language) }?.let(AttachedSubtitles::trackOf)
+    if (track == null) closeDetachedFdUri(path) else AttachedSubtitles.add(path, file.toString(), isSaved = true)
+    return track
+  }
 
   private var translationJob: Job? = null
 
   /** Reopen a picked subtitle using its original content URI instead of mpv's private fd path. */
   internal fun clipSubtitleSource(externalPath: String): String =
-    synchronized(externalTrackLock) { mpvPathToUriMap[externalPath] ?: externalPath }
+    AttachedSubtitles.sourceOf(externalPath)
 
   fun isAiTranslationConfigured(): Boolean {
     if (!aiPreferences.enabled.get()) return false
@@ -3697,13 +3558,13 @@ class PlayerViewModel(
     if (model.isBlank()) return false
     val hasKey =
       when (provider) {
-        app.gyrolet.mpvrx.preferences.AiProvider.OPENCODE -> aiPreferences.openCodeApiKey.get().isNotBlank()
-        app.gyrolet.mpvrx.preferences.AiProvider.GROQ -> aiPreferences.groqApiKey.get().isNotBlank()
-        app.gyrolet.mpvrx.preferences.AiProvider.OPENAI -> aiPreferences.openaiApiKey.get().isNotBlank()
-        app.gyrolet.mpvrx.preferences.AiProvider.ANTHROPIC -> aiPreferences.anthropicApiKey.get().isNotBlank()
-        app.gyrolet.mpvrx.preferences.AiProvider.OPENROUTER -> aiPreferences.openrouterApiKey.get().isNotBlank()
-        app.gyrolet.mpvrx.preferences.AiProvider.TOGETHER -> aiPreferences.togetherApiKey.get().isNotBlank()
-        app.gyrolet.mpvrx.preferences.AiProvider.CUSTOM_OPENAI -> aiPreferences.customOpenAiBaseUrl.get().isNotBlank()
+        AiProvider.OPENCODE -> aiPreferences.openCodeApiKey.get().isNotBlank()
+        AiProvider.GROQ -> aiPreferences.groqApiKey.get().isNotBlank()
+        AiProvider.OPENAI -> aiPreferences.openaiApiKey.get().isNotBlank()
+        AiProvider.ANTHROPIC -> aiPreferences.anthropicApiKey.get().isNotBlank()
+        AiProvider.OPENROUTER -> aiPreferences.openrouterApiKey.get().isNotBlank()
+        AiProvider.TOGETHER -> aiPreferences.togetherApiKey.get().isNotBlank()
+        AiProvider.CUSTOM_OPENAI -> aiPreferences.customOpenAiBaseUrl.get().isNotBlank()
       }
     return hasKey
   }
@@ -3714,205 +3575,99 @@ class PlayerViewModel(
     return if (model.isNotBlank()) "${provider.displayName} · $model" else provider.displayName
   }
 
-  private fun findCachedTranslatedSubtitle(
-    originalUri: Uri,
-    newFileName: String,
-  ): Uri? {
-    if (originalUri.scheme == "file") {
-      val parent = originalUri.path?.let { File(it).parentFile }
-      val sidecar = parent?.let { File(it, newFileName) }
-      if (sidecar != null && sidecar.isFile && sidecar.length() > 0L) return sidecar.toUri()
-    }
-    if (originalUri.scheme == "content") {
-      val parentDoc = DocumentFile.fromSingleUri(appContext, originalUri)?.parentFile
-      val existing = parentDoc?.findFile(newFileName)
-      if (existing != null && existing.length() > 0L) return existing.uri
-    }
-    val fallbackDir = appContext.getExternalFilesDir(null) ?: appContext.filesDir
-    val backupFile = File(File(fallbackDir, "Subtitles"), newFileName)
-    if (backupFile.isFile && backupFile.length() > 0L) return backupFile.toUri()
-    return null
-  }
+  private val savedTranslations by lazy { SavedTranslations(appContext, subtitleFiles) }
 
+  /**
+   * Translates a subtitle and shows the result. What was finished before it was stopped or failed is not asked
+   * for again, and a translation that is there already is only shown, unless it [startsOver].
+   */
   fun translateSubtitle(
     track: TrackNode,
-    targetLanguage: String,
-    forceRetranslate: Boolean = false,
+    language: String,
+    startsOver: Boolean = false,
   ) {
-    val externalPath = track.externalFilename ?: return
-    val uriString = synchronized(externalTrackLock) { mpvPathToUriMap[externalPath] ?: externalPath }
+    val generation = PlaybackSession.state.value.generation
+    val videoTitle = currentMediaTitle
+    val run = (_subtitleTranslation.value?.run ?: 0) + 1
 
-    val uri =
-      if (uriString.startsWith("/")) {
-        File(uriString).toUri()
-      } else {
-        Uri.parse(uriString)
-      }
+    fun report(change: (SubtitleTranslation) -> SubtitleTranslation) = _subtitleTranslation.update { if (it?.run == run) change(it) else it }
 
     translationJob?.cancel()
+    _subtitleTranslation.value = SubtitleTranslation(run, track.id, language)
     translationJob =
       viewModelScope.launch(Dispatchers.IO) {
-        _isTranslatingSub.value = true
-        _translatingTrackId.value = track.id
-        _translatingTrackName.value =
-          getFileNameFromUri(uri)?.let { it.substringBeforeLast(".") }?.lowercase() ?: "subtitle"
-        _translationProgress.value = 0f
-        _translationStatus.value = "Preparing translation"
-
         try {
-          val originalFileName = getFileNameFromUri(uri) ?: "subtitle.srt"
-          val extension = originalFileName.substringAfterLast('.', "srt")
-          val baseName = originalFileName.substringBeforeLast(".").ifBlank { "subtitle" }
-          val sanitizedLang = targetLanguage.replace(" ", "_").ifBlank { "translated" }
-          val newFileName = "$baseName.$sanitizedLang.AI.$extension"
-
-          // Reuse cached or existing translated subtitle file when available to avoid redundant work.
-          if (!forceRetranslate) {
-            val cached = findCachedTranslatedSubtitle(uri, newFileName)
-            if (cached != null) {
-              withContext(Dispatchers.Main) {
-                addSubtitle(cached, select = true)
-                showToast("Loaded existing $targetLanguage translation")
-              }
-              return@launch
-            }
-          }
-
-          val content =
-            appContext.contentResolver.openInputStream(uri)?.use {
-              it.readBytes().decodeToString()
-            } ?: throw Exception("Could not read subtitle file")
-
-          val result =
-            aiService.translateSubtitle(content, targetLanguage, extension) { progress ->
-              _translationProgress.value = progress.progress
-              _translationStatus.value =
-                buildString {
-                  append(if (progress.isResuming) "Resuming" else "Translating")
-                  append(" ${progress.completedChunks}/${progress.totalChunks}")
-                }
-            }
-
-          result
-            .onSuccess { translatedContent ->
-              val savedUri =
-                saveTranslatedSubtitle(uri, newFileName, extension, targetLanguage, translatedContent)
-                  ?: throw Exception("Could not save translated subtitle")
-
-              withContext(Dispatchers.Main) {
-                addSubtitle(savedUri, select = true)
-                showToast("Translation complete: $targetLanguage")
-              }
-            }.onFailure { error ->
-              withContext(Dispatchers.Main) {
-                showToast("Translation failed: ${error.message}")
-              }
-            }
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+          val source = readSubtitle(track)
+          val saved = if (startsOver) null else savedTranslations.find(source, language, videoTitle)
+          val file =
+            saved ?: savedTranslations.save(
+              source,
+              language,
+              videoTitle,
+              aiService.translateSubtitle(source.text, language, startsOver) { progress -> report { it.copy(progress = progress) } }.getOrThrow(),
+            )
+          // The player keeps the old words of a file that it has already.
+          if (saved == null) detachSubtitle(file.toString())
+          if (!attachSubtitle(file, generation, select = true)) throw IOException("The translation is saved, but the player could not show it")
+          report { it.copy(step = TranslationStep.DONE) }
+          withContext(Dispatchers.Main) { showToast(if (saved == null) "Translated to $language" else "Showing your saved $language translation") }
+        } catch (cancelled: CancellationException) {
+          report { it.copy(step = TranslationStep.STOPPED) }
           throw cancelled
-        } catch (e: Exception) {
-          withContext(Dispatchers.Main) {
-            showToast("Error: ${e.message}")
-          }
-        } finally {
-          _isTranslatingSub.value = false
-          _translatingTrackId.value = null
-          _translatingTrackName.value = ""
-          _translationProgress.value = 0f
-          _translationStatus.value = ""
-          translationJob = null
+        } catch (error: Exception) {
+          Log.w(TAG, "Subtitle translation failed", error)
+          report { it.copy(step = TranslationStep.FAILED, problem = translationProblem(error)) }
         }
       }
   }
 
-  fun cancelTranslation() {
+  /** What is finished stays, so it can go on later. */
+  fun stopTranslation() {
     translationJob?.cancel()
-    translationJob = null
-    _isTranslatingSub.value = false
-    _translatingTrackId.value = null
-    _translatingTrackName.value = ""
-    _translationProgress.value = 0f
-    _translationStatus.value = ""
-    val cacheDir = java.io.File(appContext.filesDir, "ai_translation_cache")
-    if (cacheDir.exists()) {
-      cacheDir.listFiles()?.forEach { it.delete() }
-      cacheDir.delete()
-    }
-    showToast("Translation cancelled")
   }
 
-  fun generateSubtitles(
+  fun forgetTranslation() {
+    translationJob?.cancel()
+    _subtitleTranslation.value = null
+  }
+
+  suspend fun translationSoFar(
+    track: TrackNode,
     language: String,
-    outputFormat: String = "srt",
-  ) {
-    val videoUri = currentVideoUriForSubtitleGeneration()
-    if (videoUri == null) {
-      showToast("Could not find current video path")
-      return
-    }
-    val mediaInput = currentRealtimeMediaInput()
-    if (mediaInput == null) {
-      showToast(appContext.getString(R.string.subtitle_generation_audio_unavailable))
-      return
-    }
-    val videoDurationMs = (_preciseDuration.value * 1000f).toLong()
-    if (videoDurationMs <= 0L) {
-      showToast(appContext.getString(R.string.subtitle_generation_duration_unknown))
-      return
+  ): TranslationSoFar =
+    withContext(Dispatchers.IO) {
+      runCatchingCancellable {
+        val source = readSubtitle(track)
+        if (savedTranslations.find(source, language, currentMediaTitle) != null) return@runCatchingCancellable TranslationSoFar(isSaved = true)
+        TranslationSoFar(done = aiService.finishedPart(source.text, language))
+      }.getOrDefault(TranslationSoFar())
     }
 
-    val actualLanguage = if (language.isBlank()) aiPreferences.sttLanguage.get().ifBlank { "en" } else language
-    val actualFormat = if (outputFormat.isBlank()) aiPreferences.subtitleGenerationOutputFormat.get() else outputFormat
-
-    viewModelScope.launch(Dispatchers.IO) {
-      _isGeneratingSubtitles.value = true
-      _subtitleGenerationProgress.value = 0f
-      _subtitleGenerationStatus.value = "Preparing audio"
-
-      try {
-        val result =
-          subtitleGenerationService.generateSubtitles(
-            mediaInput = mediaInput,
-            videoDurationMs = videoDurationMs,
-            language = actualLanguage,
-            outputFormat = actualFormat,
-          ) { progress ->
-            _subtitleGenerationProgress.value = progress.progress
-            _subtitleGenerationStatus.value = progress.stage
-          }
-
-        result
-          .onSuccess { generated ->
-            val baseName = currentMediaTitle.substringBeforeLast(".").ifBlank { "video" }
-            val sanitizedLang = actualLanguage.replace(" ", "_")
-            val newFileName = "$baseName.$sanitizedLang.AI.${generated.extension}"
-            val savedUri =
-              saveTranslatedSubtitle(videoUri, newFileName, generated.extension, sanitizedLang, generated.content)
-                ?: throw Exception("Could not save generated subtitles")
-            withContext(Dispatchers.Main) {
-              addSubtitle(savedUri, select = true)
-              showToast("Generated subtitles: $newFileName")
-            }
-          }.onFailure { error ->
-            withContext(Dispatchers.Main) {
-              showToast("Subtitle generation failed: ${error.message}")
-            }
-          }
-      } catch (e: Exception) {
-        withContext(Dispatchers.Main) {
-          showToast("Subtitle generation error: ${e.message}")
-        }
-      } finally {
-        _isGeneratingSubtitles.value = false
-        _subtitleGenerationProgress.value = 0f
-        _subtitleGenerationStatus.value = ""
-      }
-    }
+  private fun readSubtitle(track: TrackNode): SubtitleSource {
+    val place = subtitleFileOf(track) ?: throw IOException("This subtitle is part of the video")
+    val bytes = appContext.contentResolver.openInputStream(place)?.use { it.readBytes() } ?: throw IOException("The subtitle file could not be read")
+    val name = getFileNameFromUri(place) ?: track.title ?: "subtitle.srt"
+    val language = trackText(track).language ?: SubtitleFileName.of(name).language ?: Locale.getDefault().language
+    return SubtitleSource(name, decodeSubtitle(bytes, language))
   }
 
-  private fun currentVideoUriForSubtitleGeneration(): Uri? {
-    val media = host?.currentMediaLookupHint()?.takeIf { it.isNotBlank() } ?: return null
-    return if (media.startsWith("/")) File(media).toUri() else Uri.parse(media)
+  private fun subtitleFileOf(track: TrackNode): Uri? {
+    val path = track.externalFilename ?: return null
+    val source = AttachedSubtitles.sourceOf(path)
+    return if (source.startsWith("/")) File(source).toUri() else Uri.parse(source)
+  }
+
+  /** Whether a provider is set up that can write down what is said. */
+  fun canListen(): Boolean {
+    if (!aiPreferences.enabled.get()) return false
+    val key =
+      when (aiPreferences.sttProvider.get()) {
+        AiProvider.GROQ -> aiPreferences.groqApiKey
+        AiProvider.OPENAI -> aiPreferences.openaiApiKey
+        AiProvider.OPENROUTER -> aiPreferences.openrouterApiKey
+        else -> return false
+      }
+    return key.get().isNotBlank()
   }
 
   private fun currentRealtimeMediaInput(): RealtimeMediaInput? {
@@ -3923,7 +3678,7 @@ class PlayerViewModel(
       selectedAudio
         ?.externalFilename
         ?.takeIf(String::isNotBlank)
-        ?.let { path -> synchronized(externalTrackLock) { mpvPathToUriMap[path] ?: path } }
+        ?.let(AttachedSubtitles::sourceOf)
     val runtimeSource =
       PlaybackSession
         .getPropertyString("stream-open-filename")
@@ -3971,7 +3726,7 @@ class PlayerViewModel(
     val resolvedTargetLanguage = targetLanguage.trim().takeIf(String::isNotBlank)
     val startPositionMs = (_precisePosition.value * 1000f).toLong().coerceIn(0L, videoDurationMs)
     val playbackGeneration = PlaybackSession.state.value.generation
-    realtimeSrtFile = java.io.File.createTempFile("realtime_subs_", ".srt", appContext.cacheDir)
+    realtimeSrtFile = File.createTempFile(LIVE_CAPTIONS_FILE, ".srt", appContext.cacheDir)
     realtimeSubtitleTrackId = null
     realtimeTargetLanguage = resolvedTargetLanguage
     realtimePlaybackGeneration = playbackGeneration
@@ -4076,8 +3831,19 @@ class PlayerViewModel(
             realtimeSubtitleTrackId = trackId
           } else {
             withContext(Dispatchers.Main) {
+              val main = getTrackSelectionId("sid")
+              val second = getTrackSelectionId("secondary-sid")
               PlaybackSession.command("sub-reload", trackId.toString())
-              PlaybackSession.setPropertyInt("sid", trackId)
+              // The player gives it a new number and shows it, even if something else was chosen in the meantime.
+              val reloaded = findExternalSubtitleTrackId(path)
+              realtimeSubtitleTrackId = reloaded
+              if (reloaded != null) {
+                showSubtitles(
+                  main = if (main == trackId) reloaded else main,
+                  second = if (second == trackId) reloaded else second,
+                  generation = playbackGeneration,
+                )
+              }
             }
           }
         }
@@ -4119,15 +3885,12 @@ class PlayerViewModel(
     }
 
   private fun findExternalSubtitleTrackId(path: String): Int? {
-    val count = PlaybackSession.getPropertyInt("track-list/count")
-    if (count != null) {
-      for (index in 0 until count) {
-        if (PlaybackSession.getPropertyString("track-list/$index/type") != "sub") continue
-        if (PlaybackSession.getPropertyString("track-list/$index/external-filename") != path) continue
-        return PlaybackSession.getPropertyInt("track-list/$index/id")
-      }
-    }
-    return subtitleTracks.value.firstOrNull { it.externalFilename == path }?.id
+    val count = PlaybackSession.getPropertyInt("track-list/count") ?: return subtitleTracks.value.firstOrNull { it.externalFilename == path }?.id
+    return (0 until count)
+      .firstOrNull { index ->
+        PlaybackSession.getPropertyString("track-list/$index/type") == "sub" &&
+          PlaybackSession.getPropertyString("track-list/$index/external-filename") == path
+      }?.let { PlaybackSession.getPropertyInt("track-list/$it/id") }
   }
 
   fun stopRealtimeSubtitles(showToastMessage: Boolean = true) {
@@ -4154,144 +3917,30 @@ class PlayerViewModel(
     }
   }
 
-  private fun saveTranslatedSubtitle(
-    originalUri: Uri,
-    newFileName: String,
-    extension: String,
-    targetLanguage: String,
-    translatedContent: String,
-  ): Uri? {
-    if (originalUri.scheme == "file") {
-      val parent = originalUri.path?.let { File(it).parentFile }
-      if (parent?.exists() == true) {
-        val saved = File(parent, newFileName).also { it.writeText(translatedContent) }.toUri()
-        // Clean up common buggy patterns: .AI.ext, lang.AI.ext, ..AI.ext
-        listOf(
-          ".AI.$extension",
-          "$targetLanguage.AI.$extension",
-          "..AI.$extension",
-        ).filter { it.isNotBlank() }.forEach { pattern ->
-          val buggy = File(parent, pattern)
-          if (buggy.exists() && buggy.name != newFileName) buggy.delete()
-        }
-        return saved
-      }
-    }
-
-    if (originalUri.scheme == "content") {
-      val sourceDocument = DocumentFile.fromSingleUri(appContext, originalUri)
-      val parentDocument = sourceDocument?.parentFile
-      if (parentDocument?.canWrite() == true) {
-        val mimeType =
-          MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
-            ?: "text/plain"
-        val targetDocument =
-          parentDocument.findFile(newFileName)
-            ?: parentDocument.createFile(mimeType, newFileName)
-
-        if (targetDocument != null) {
-          appContext.contentResolver.openOutputStream(targetDocument.uri)?.use { output ->
-            output.write(translatedContent.toByteArray())
-          }
-          // Clean up common buggy patterns
-          listOf(
-            ".AI.$extension",
-            "$targetLanguage.AI.$extension",
-            "..AI.$extension",
-          ).filter { it.isNotBlank() }.forEach { pattern ->
-            parentDocument.findFile(pattern)?.let { buggy ->
-              if (buggy.uri != targetDocument.uri) buggy.delete()
-            }
-          }
-          return targetDocument.uri
-        }
-      }
-    }
-
-    val fallbackDir = appContext.getExternalFilesDir(null) ?: appContext.filesDir
-    val backupFile =
-      File(File(fallbackDir, "Subtitles"), newFileName).apply {
-        parentFile?.mkdirs()
-      }
-    backupFile.writeText(translatedContent)
-    // Clean up common buggy patterns in fallback dir
-    val backupParent = backupFile.parentFile
-    if (backupParent != null) {
-      listOf(".AI.$extension", "$targetLanguage.AI.$extension", "..AI.$extension")
-        .filter { it.isNotBlank() }
-        .forEach { pattern ->
-          val buggy = File(backupParent, pattern)
-          if (buggy.exists() && buggy.name != newFileName) buggy.delete()
-        }
-    }
-    return backupFile.toUri()
+  /** Attaches the subtitles that were downloaded or made for this video before. None of them is chosen here. */
+  suspend fun attachOwnSubtitles(generation: Long) {
+    if (MpvConfigOverridePolicy.ownsAny(MpvConfigControlledFeatures.SUBTITLE_DISCOVERY)) return
+    val files = runCatchingCancellable { withContext(Dispatchers.IO) { subtitleFiles.filesFor(currentMediaTitle) } }.getOrDefault(emptyList())
+    files.forEach { attachSubtitle(it.uri, generation, select = false) }
   }
 
-  private fun scanLocalSubtitles(mediaTitle: String) {
-    val expectedGeneration = PlaybackSession.state.value.generation
-    scanLocalSubtitlesJob?.cancel()
-    scanLocalSubtitlesJob =
-      viewModelScope.launch(Dispatchers.IO) {
-        val saveFolderUri = subtitlesPreferences.subtitleSaveFolder.get()
-        if (saveFolderUri.isBlank()) return@launch
-        if (MpvConfigOverridePolicy.ownsAny(MpvConfigControlledFeatures.SUBTITLE_DISCOVERY)) return@launch
-
-        var addedCount = 0
-        try {
-          val sanitizedTitle = MediaInfoParser.parse(mediaTitle).title
-          val fullTitle = mediaTitle.substringBeforeLast(".")
-          val checksumTitle = ChecksumUtils.getCRC32(mediaTitle)
-          val parentDirs = resolveSubtitleLookupDirectories(appContext, saveFolderUri)
-          if (parentDirs.isEmpty()) return@launch
-
-          // Scan potential folder names for compatibility: checksum, full, and sanitized
-          // Use seenUris so the same file found via multiple folder name variants isn't double-added
-          val seenUris = mutableSetOf<String>()
-          parentDirs.forEach { parentDir ->
-            listOf(checksumTitle, fullTitle, sanitizedTitle).distinct().forEach { folderName ->
-              ensureActive()
-              if (!PlaybackSession.isCurrentGeneration(expectedGeneration)) return@launch
-              val movieDir = parentDir.findFile(folderName) ?: return@forEach
-              if (movieDir.isDirectory) {
-                movieDir.listFiles().forEach { file ->
-                  ensureActive()
-                  if (!PlaybackSession.isCurrentGeneration(expectedGeneration)) return@launch
-                  val uriStr = file.uri.toString()
-                  if (file.isFile && isValidSubtitleFile(file.name ?: "") && seenUris.add(uriStr)) {
-                    // Don't auto-select during scan, just make available.
-                    if (addSubtitleSuspend(file.uri, select = false, silent = true, browserGeneration = expectedGeneration)) {
-                      addedCount++
-                    }
-                  }
-                }
-              }
-            }
-          }
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-          throw cancelled
-        } catch (e: Exception) {
-          app.gyrolet.mpvrx.utils.logging.Log
-            .e("PlayerViewModel", "Error scanning local subtitles: ${e.message}", e)
-        }
-
-        // Auto-select only when automatic subtitles are enabled and mpv.conf does not own selection.
-        if (addedCount > 0 &&
-          subtitlesPreferences.autoEnableSubtitles.get() &&
-          !MpvConfigOverridePolicy.ownsAny(MpvConfigControlledFeatures.SUBTITLE_TRACK_SELECTION)
-        ) {
-          kotlinx.coroutines.delay(300)
-          withContext(Dispatchers.Main) {
-            if (!PlaybackSession.isCurrentGeneration(expectedGeneration)) return@withContext
-            val activeSid = getTrackSelectionId("sid")
-            if (activeSid == 0) {
-              val firstExternal = subtitleTracks.value.firstOrNull { it.external == true }
-              if (firstExternal != null) {
-                runCatching { setTrackSelectionId("sid", firstExternal.id) }
-              }
-            }
-          }
-        }
-      }
+  /**
+   * Chooses the subtitles that were saved with a video. Files that lie next to it take a moment to be found, so
+   * this can be called again as long as nothing else was chosen.
+   */
+  fun restoreSubtitles(
+    state: PlaybackStateEntity,
+    generation: Long,
+    isLastTry: Boolean = false,
+  ) {
+    val isLeftToConfig = MpvConfigOverridePolicy.ownsAny(MpvConfigControlledFeatures.SUBTITLE_TRACK_SELECTION)
+    if (isLeftToConfig || AttachedSubtitles.isSettled || state.sid == SubtitleChoice.NONE) return
+    val numbers = AttachedSubtitles.numbers(state.externalSubtitles.split('|').filter(String::isNotBlank))
+    val main = if (state.sid > 0) numbers.toChoose(state.sid) else 0
+    val second = if (state.secondarySid > 0) numbers.toChoose(state.secondarySid) else 0
+    if (main == null || (second == null && !isLastTry)) return
+    showSubtitles(main, second ?: 0, generation)
+    AttachedSubtitles.settle(isSwitchedOff = main == 0)
   }
 
   fun setMediaTitle(mediaTitle: String) {
@@ -4301,15 +3950,10 @@ class PlayerViewModel(
       introLookupJob?.cancel()
       pendingIntroLookupTitle = null
       videoHashJob?.cancel()
-      scanLocalSubtitlesJob?.cancel()
-      // Clear external subtitles when media changes
-      synchronized(externalTrackLock) {
-        _externalSubtitles.clear()
-        mpvPathToUriMap.clear()
-      }
+      forgetTranslation()
+      subtitleFinder.close()
       // Reset subtitle hash when media changes.
       _videoHash.value = null
-      scanLocalSubtitles(mediaTitle)
 
       restoreSavedVideoAspect(showUpdate = false)
       skippedSegments.clear()
@@ -4781,387 +4425,99 @@ class PlayerViewModel(
     )
   }
 
-  fun removeSubtitle(id: Int) {
-    viewModelScope.launch(Dispatchers.IO) {
-      // Find the subtitle track info before removing
-      val tracks = subtitleTracks.value
-      val trackToRemove = tracks.firstOrNull { it.id == id }
-
-      // If it's external, physically delete the file if we can find its URI
-      if (trackToRemove?.external == true && trackToRemove.externalFilename != null) {
-        val mpvPath = trackToRemove.externalFilename
-        val originalUriString = synchronized(externalTrackLock) { mpvPathToUriMap[mpvPath] ?: mpvPath }
-        val uri = Uri.parse(originalUriString)
-
-        val deleted = wyzieRepository.deleteSubtitleFile(uri)
-
-        if (deleted) {
-          synchronized(externalTrackLock) {
-            _externalSubtitles.remove(originalUriString)
-            mpvPathToUriMap.remove(mpvPath)
-          }
-          withContext(Dispatchers.Main) {
-            showToast("Subtitle deleted")
-          }
-        }
-      }
-
-      PlaybackSession.command("sub-remove", id.toString())
-    }
-  }
-
-  // --- Media Search and Series Management ---
-
-  private var mediaSearchJob: Job? = null
-
-  private data class WyzieSearchPlan(
-    val request: OnlineSubtitleSearchRequest?,
-    val missingSelectionMessage: String? = null,
-  )
-
-  fun searchMedia(query: String) {
-    mediaSearchJob?.cancel()
-    if (query.isBlank() || framePreferences.offlineModeOnly.get() ||
-      subtitlesPreferences.onlineSubtitleSearchMode.get() !in setOf(OnlineSubtitleSearchMode.WYZIE, OnlineSubtitleSearchMode.HYBRID)
-    ) {
-      _isSearchingMedia.value = false
-      _mediaSearchResults.value = emptyList()
-      return
-    }
-
-    mediaSearchJob =
-      viewModelScope.launch {
-        delay(300) // Debounce
-        _isSearchingMedia.value = true
-        wyzieRepository
-          .searchMedia(query)
-          .onSuccess { results ->
-            _mediaSearchResults.value = results
-          }.onFailure {
-            // Silent failure for autocomplete, or optionally show toast(if someone is reading this if u need u can impelmen this in future )
-          }
-        _isSearchingMedia.value = false
-      }
-  }
-
-  fun selectMedia(result: app.gyrolet.mpvrx.repository.wyzie.WyzieTmdbResult) {
-    _mediaSearchResults.value = emptyList() // Clear results after selection
-    _onlineSubtitleSearchResults.value = emptyList() // Clear old subtitle results
-    val fileInfo = MediaInfoParser.parse(currentMediaTitle)
-
-    if (result.mediaType == "tv") {
-      fetchTvShowDetails(
-        id = result.id,
-        preferredSeason = fileInfo.season,
-        preferredEpisode = fileInfo.episode,
-      )
-    } else {
-      searchSubtitles(result.title, year = result.releaseYear ?: fileInfo.year, tmdbId = result.id)
-    }
-  }
-
-  private fun fetchTvShowDetails(
-    id: Int,
-    preferredSeason: Int? = null,
-    preferredEpisode: Int? = null,
-  ) {
-    viewModelScope.launch {
-      _isFetchingTvDetails.value = true
-      wyzieRepository
-        .getTvShowDetails(id)
-        .onSuccess { details ->
-          val validSeasons = details.seasons.filter { it.season_number > 0 }.sortedBy { it.season_number }
-          _selectedTvShow.value = details.copy(seasons = validSeasons)
-          _selectedSeason.value = null
-          _seasonEpisodes.value = emptyList()
-          val matchingSeason =
-            preferredSeason?.let { wanted ->
-              validSeasons.firstOrNull { it.season_number == wanted }
-            }
-          if (matchingSeason != null) {
-            selectSeason(matchingSeason, preferredEpisode)
-          }
-        }.onFailure {
-          showProviderStatusToast("Failed to load series details: ${it.message}")
-        }
-      _isFetchingTvDetails.value = false
-    }
-  }
-
-  fun selectSeason(
-    season: app.gyrolet.mpvrx.repository.wyzie.WyzieSeason,
-    preferredEpisode: Int? = null,
-  ) {
-    val tvShowId = _selectedTvShow.value?.id ?: return
-    _selectedSeason.value = season
-
-    viewModelScope.launch {
-      _isFetchingEpisodes.value = true
-      wyzieRepository
-        .getSeasonEpisodes(tvShowId, season.season_number)
-        .onSuccess { episodes ->
-          val validEpisodes = episodes.filter { it.episode_number > 0 }.sortedBy { it.episode_number }
-          _seasonEpisodes.value = validEpisodes
-          val matchingEpisode =
-            preferredEpisode?.let { wanted ->
-              validEpisodes.firstOrNull { it.episode_number == wanted }
-            }
-          _selectedEpisode.value = matchingEpisode
-          matchingEpisode?.let { episode ->
-            val tvShowName = _selectedTvShow.value?.name ?: currentMediaTitle
-            searchSubtitles(
-              query = tvShowName,
-              season = season.season_number,
-              episode = episode.episode_number,
-              tmdbId = tvShowId,
-            )
-          }
-        }.onFailure {
-          showProviderStatusToast("Failed to load series details: ${it.message}")
-        }
-      _isFetchingEpisodes.value = false
-    }
-  }
-
-  fun selectEpisode(episode: app.gyrolet.mpvrx.repository.wyzie.WyzieEpisode) {
-    _selectedEpisode.value = episode
-    val tvShowName = _selectedTvShow.value?.name ?: currentMediaTitle
-    searchSubtitles(tvShowName, episode.season_number, episode.episode_number, tmdbId = _selectedTvShow.value?.id)
-  }
-
-  fun clearMediaSelection() {
-    _selectedTvShow.value = null
-    _selectedSeason.value = null
-    _seasonEpisodes.value = emptyList()
-    _selectedEpisode.value = null
-    _mediaSearchResults.value = emptyList()
-  }
-
-  // --- Subtitle Search ---
-  private var subtitleSearchJob: Job? = null
-
-  fun searchOnlineSubtitles(query: String) {
-    if (framePreferences.offlineModeOnly.get()) {
-      showProviderStatusToast("Offline mode is enabled")
-      return
-    }
-    val queryInfo = MediaInfoParser.parse(query)
-    val fileInfo = MediaInfoParser.parse(currentMediaTitle)
-    val searchTitle = queryInfo.title.ifBlank { query.trim() }.ifBlank { fileInfo.title }
-    if (searchTitle.isBlank()) return
-
-    val mode = subtitlesPreferences.onlineSubtitleSearchMode.get()
-    if (mode == OnlineSubtitleSearchMode.WYZIE || mode == OnlineSubtitleSearchMode.HYBRID) {
-      searchMedia(searchTitle)
-    } else {
-      _mediaSearchResults.value = emptyList()
-    }
-
-    val year = queryInfo.year ?: fileInfo.year
-    val wyziePlan = buildWyzieSearchPlan(searchTitle, year, queryInfo, fileInfo)
-    val includeWyzie = mode != OnlineSubtitleSearchMode.SUBHUB && wyziePlan.request != null
-    val includeSubtitleHub = mode != OnlineSubtitleSearchMode.WYZIE
-
-    if (mode == OnlineSubtitleSearchMode.WYZIE && wyziePlan.request == null) {
-      wyziePlan.missingSelectionMessage?.let(::showToast)
-      _onlineSubtitleSearchResults.value = emptyList()
-      return
-    }
-
-    val wyzieRequest = wyziePlan.request ?: OnlineSubtitleSearchRequest(query = searchTitle, year = year)
-    searchSubtitles(
-      query = wyzieRequest.query,
-      season = wyzieRequest.season ?: queryInfo.season ?: fileInfo.season,
-      episode = wyzieRequest.episode ?: queryInfo.episode ?: fileInfo.episode,
-      year = wyzieRequest.year,
-      tmdbId = wyzieRequest.tmdbId,
-      includeWyzie = includeWyzie,
-      includeSubtitleHub = includeSubtitleHub,
-    )
-  }
-
-  fun searchSubtitles(
-    query: String,
-    season: Int? = null,
-    episode: Int? = null,
-    year: String? = null,
-    tmdbId: Int? = null,
-    includeWyzie: Boolean = true,
-    includeSubtitleHub: Boolean = true,
-  ) {
-    subtitleSearchJob?.cancel()
-    if (framePreferences.offlineModeOnly.get()) {
-      _isSearchingSub.value = false
-      return
-    }
-    _onlineSubtitleSearchResults.value = emptyList()
-    subtitleSearchJob =
-      viewModelScope.launch {
-        _isSearchingSub.value = true
-        val cleanSubHubTitle = MediaInfoParser.parse(query).title.ifBlank { query.trim() }
-        val lookupHints = host?.currentPlayerLookupHints() ?: PlayerLookupHints()
-        val lookupTitle = lookupHints.canonicalTitle ?: currentMediaTitle
-        val cleanLookupTitle = MediaInfoParser.parse(lookupTitle).title.ifBlank { lookupTitle.trim() }
-        val matchesCurrentLookup =
-          cleanLookupTitle.equals(cleanSubHubTitle, ignoreCase = true) ||
-            (tmdbId != null && tmdbId == lookupHints.tmdbId)
-        val wyzieRequest =
-          OnlineSubtitleSearchRequest(
-            query = query,
-            tmdbId = tmdbId,
-            season = season,
-            episode = episode,
-            year = year,
-            movieHash = _videoHash.value.takeIf { matchesCurrentLookup },
-            imdbId = lookupHints.imdbId?.takeIf { matchesCurrentLookup && it.matches(Regex("tt[0-9]{7,12}")) },
-          )
-        val subtitleHubRequest =
-          OnlineSubtitleSearchRequest(
-            query = cleanSubHubTitle,
-            tmdbId = tmdbId ?: lookupHints.tmdbId.takeIf { matchesCurrentLookup },
-            imdbId = lookupHints.imdbId.takeIf { matchesCurrentLookup },
-            season = season,
-            episode = episode,
-            year = year,
-          )
-        onlineSubtitleOrchestrator
-          .search(
-            wyzieRequest,
-            subtitlesPreferences.onlineSubtitleSearchMode.get(),
-            subtitleHubRequest = subtitleHubRequest,
-            includeWyzie = includeWyzie,
-            includeSubtitleHub = includeSubtitleHub,
-            onResults = { results ->
-              _onlineSubtitleSearchResults.value = results
-            },
-          ).onSuccess { results ->
-            _onlineSubtitleSearchResults.value = results
-          }.onFailure {
-            showProviderStatusToast("Search failed: ${it.message}")
-          }
-        _isSearchingSub.value = false
-      }
-  }
-
-  private fun buildWyzieSearchPlan(
-    searchTitle: String,
-    year: String?,
-    queryInfo: ParsedMediaInfo,
-    fileInfo: ParsedMediaInfo,
-  ): WyzieSearchPlan {
-    val selectedShow = _selectedTvShow.value
-    val selectedSeason = _selectedSeason.value?.season_number
-    val selectedEpisode = _selectedEpisode.value?.episode_number
-
-    if (selectedShow != null) {
-      if (selectedSeason == null || selectedEpisode == null) {
-        return WyzieSearchPlan(
-          request = null,
-          missingSelectionMessage = "Select season and episode for Wyzie.",
-        )
-      }
-      return WyzieSearchPlan(
-        request =
-          OnlineSubtitleSearchRequest(
-            query = selectedShow.name,
-            tmdbId = selectedShow.id,
-            season = selectedSeason,
-            episode = selectedEpisode,
-            year = year,
-            movieHash = _videoHash.value,
-          ),
-      )
-    }
-
-    val detectedSeason = queryInfo.season ?: fileInfo.season
-    val detectedEpisode = queryInfo.episode ?: fileInfo.episode
-    if (detectedSeason != null || detectedEpisode != null) {
-      return WyzieSearchPlan(
-        request = null,
-        missingSelectionMessage = "Select the show, season, and episode for Wyzie.",
-      )
-    }
-
-    return WyzieSearchPlan(
-      request =
-        OnlineSubtitleSearchRequest(
-          query = searchTitle,
-          year = year,
-          movieHash = _videoHash.value,
-        ),
-    )
-  }
-
-  fun downloadSubtitle(subtitle: OnlineSubtitle) {
-    if (framePreferences.offlineModeOnly.get()) {
-      showProviderStatusToast("Offline mode is enabled")
-      return
-    }
-    viewModelScope.launch {
-      _isDownloadingSub.value = true
-      onlineSubtitleOrchestrator
-        .download(subtitle, currentMediaTitle)
-        .onSuccess { uri ->
-          if (subtitle.isHashMatch) {
-            PlaybackSession.setPropertyDouble("sub-delay", 0.0)
-            PlaybackSession.setPropertyDouble("secondary-sub-delay", 0.0)
-            Log.d(TAG, "Applied perfect-sync subtitle match for ${subtitle.displayName}")
-          }
-          addSubtitle(uri)
-        }.onFailure {
-          showToast("Download failed: ${it.message}")
-        }
-      _isDownloadingSub.value = false
-    }
-  }
-
-  fun toggleSubtitle(id: Int) {
-    val primarySid = getTrackSelectionId("sid")
-    val secondarySid = getTrackSelectionId("secondary-sid")
-
-    val wasOff = primarySid <= 0 && secondarySid <= 0
-
-    when {
-      id == primarySid -> {
-        setTrackSelectionId("secondary-sid", null)
-        setTrackSelectionId("sid", secondarySid.takeIf { it > 0 })
-      }
-      id == secondarySid -> setTrackSelectionId("secondary-sid", null)
-      primarySid <= 0 -> setTrackSelectionId("sid", id)
-      secondarySid <= 0 -> setTrackSelectionId("secondary-sid", id)
-      else -> setTrackSelectionId("sid", id)
-    }
-
-    if (wasOff && !subtitlesPreferences.autoEnableSubtitles.get()) {
-      subtitlesPreferences.autoEnableSubtitles.set(true)
-    }
-
-    syncSubtitleLayout()
-  }
-
-  fun selectPrimarySubtitle(id: Int) {
-    setTrackSelectionId("sid", id)
-    setTrackSelectionId("secondary-sid", null)
-    if (!subtitlesPreferences.autoEnableSubtitles.get()) {
-      subtitlesPreferences.autoEnableSubtitles.set(true)
-    }
-    syncSubtitleLayout()
-  }
-
-  fun isSubtitleSelected(id: Int): Boolean {
-    val primarySid = getTrackSelectionId("sid")
-    val secondarySid = getTrackSelectionId("secondary-sid")
-    return (id == primarySid && primarySid > 0) || (id == secondarySid && secondarySid > 0)
-  }
-
-  fun subtitleSelectionIndicator(id: Int): String? {
-    val primarySid = getTrackSelectionId("sid")
-    val secondarySid = getTrackSelectionId("secondary-sid")
+  fun subtitleOrigin(track: TrackNode): SubtitleOrigin {
+    val file = track.takeIf { it.external == true }?.let(::subtitleFileOf) ?: return SubtitleOrigin.EMBEDDED
     return when {
-      primarySid > 0 && id == primarySid -> "P"
-      secondarySid > 0 && id == secondarySid -> "S"
-      else -> null
+      subtitleFiles.owns(file, currentMediaTitle) -> SubtitleOrigin.OWN
+      file.toString() in AttachedSubtitles.added -> SubtitleOrigin.ADDED
+      else -> SubtitleOrigin.BESIDE
     }
+  }
+
+  /** Takes a subtitle off this video. Only a file that Frame downloaded or made is deleted with it. */
+  fun removeSubtitle(track: TrackNode) {
+    viewModelScope.launch(Dispatchers.IO) {
+      val file = subtitleFileOf(track) ?: return@launch
+      val isDeleted = subtitleOrigin(track) == SubtitleOrigin.OWN && subtitleFiles.delete(file)
+      detachSubtitle(file.toString())
+      if (isDeleted) withContext(Dispatchers.Main) { showToast("Subtitle deleted") }
+    }
+  }
+
+  /** The subtitles go away at once, and the next time this video starts they are not added again. */
+  private fun detachSubtitle(source: String) {
+    AttachedSubtitles.remove(source)?.let { PlaybackSession.command("sub-remove", it.toString()) }
+  }
+
+  /** Looks for subtitles of the video that is playing, unless that has been done already. */
+  fun openSubtitleFinder() {
+    val item = PlaybackSession.state.value.currentItem
+    val hints = host?.currentPlayerLookupHints()
+    viewModelScope.launch {
+      val fileName =
+        withContext(Dispatchers.IO) {
+          item?.originalUri?.takeUnless { it.startsWith("http") }?.let { runCatching { getFileNameFromUri(Uri.parse(it)) }.getOrNull() }
+        }
+      val known = hints?.canonicalTitle?.let { title -> SubtitleQuery(title, season = hints.season, episode = hints.episode, tmdbId = hints.tmdbId, imdbId = hints.imdbId) }
+      subtitleFinder.open(currentMediaTitle, fileName, known, hash = { _videoHash.value })
+    }
+  }
+
+  private suspend fun showDownloadedSubtitle(
+    subtitle: OnlineSubtitle,
+    file: Uri,
+  ) {
+    val generation = PlaybackSession.state.value.generation
+    if (!attachSubtitle(file, generation, select = true)) throw IOException("The player cannot read this subtitle")
+    // It was timed for exactly this file.
+    if (subtitle.isHashMatch) {
+      PlaybackSession.setPropertyDouble("sub-delay", 0.0)
+      PlaybackSession.setPropertyDouble("secondary-sub-delay", 0.0)
+    }
+  }
+
+  /** Up to two subtitles are shown together. */
+  fun toggleSubtitle(id: Int) {
+    val main = getTrackSelectionId("sid")
+    val second = getTrackSelectionId("secondary-sid")
+    when {
+      id == main -> chooseSubtitles(second, 0)
+      id == second -> chooseSubtitles(main, 0)
+      main <= 0 -> chooseSubtitles(id, 0)
+      second <= 0 -> chooseSubtitles(main, id)
+      else -> chooseSubtitles(id, second)
+    }
+  }
+
+  fun switchSubtitlesOff() = chooseSubtitles(0, 0)
+
+  /** A choice by hand. It is saved with the video, and the next video starts the way this one was left. */
+  private fun chooseSubtitles(
+    main: Int,
+    second: Int,
+    generation: Long = PlaybackSession.state.value.generation,
+  ) {
+    showSubtitles(main, second.takeIf { it != main } ?: 0, generation)
+    AttachedSubtitles.settle(isSwitchedOff = main <= 0)
+    subtitlesPreferences.autoEnableSubtitles.set(main > 0)
+    syncSubtitleLayout()
+  }
+
+  private fun showSubtitles(
+    main: Int,
+    second: Int,
+    generation: Long,
+  ) {
+    fun show(
+      property: String,
+      id: Int,
+    ) {
+      if (getTrackSelectionId(property) != id) PlaybackSession.commandForGeneration(generation, "set", property, if (id > 0) id.toString() else "no")
+    }
+    // The player refuses a track that it shows already, so the second one makes room first.
+    if (getTrackSelectionId("secondary-sid") == main) show("secondary-sid", 0)
+    show("sid", main)
+    show("secondary-sid", second)
   }
 
   private fun getFileNameFromUri(uri: Uri): String? =
@@ -6470,9 +5826,10 @@ class PlayerViewModel(
 
   fun hasPlaylistSupport(): Boolean = PlaybackSession.queue.value.isExplicitQueue
 
+  /** "3/12" beside the title; a queue of one has no place worth telling. */
   fun getPlaylistInfo(): String? {
     val queue = PlaybackSession.queue.value
-    if (!queue.isExplicitQueue || queue.currentIndex !in queue.items.indices) return null
+    if (!queue.isExplicitQueue || queue.items.size < 2 || queue.currentIndex !in queue.items.indices) return null
     return "${queue.currentIndex + 1}/${queue.items.size}"
   }
 

@@ -128,6 +128,7 @@ import app.gyrolet.mpvrx.utils.storage.FileTypeUtils
 import `is`.xyz.mpv.MPVLib
 import `is`.xyz.mpv.MPVNode
 import `is`.xyz.mpv.Utils
+import com.a67med.frame.player.AttachedSubtitles
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.DelicateCoroutinesApi
@@ -4326,6 +4327,7 @@ class PlayerActivity :
                     displayTitle != null -> PlaybackSession.command("sub-add", subfile, flag, displayTitle)
                     else -> PlaybackSession.command("sub-add", subfile, flag)
                   }
+                  if (entry.select) AttachedSubtitles.settle()
                   true
                 }.onFailure { error ->
                   Log.w(TAG, "Failed to add subtitle from intent extras: $subfile", error)
@@ -5266,42 +5268,7 @@ class PlayerActivity :
       }
     }
 
-    if (
-      subtitlesPreferences.autoEnableSubtitles.get() &&
-      subtitlesPreferences.autoloadMatchingSubtitles.get()
-    ) {
-      subtitleAutoloadJob =
-        lifecycleScope.launch(Dispatchers.IO) {
-          if (!PlaybackSession.isCurrentGeneration(loadGeneration)) return@launch
-          // The launch intent can still refer to the first episode after next/previous. Use
-          // the item that actually loaded, and keep all URI/provider work off the UI thread.
-          val filePath =
-            loadedPlaybackItem.playableUri.let { path ->
-              if (path.startsWith(
-                  '/',
-                )
-              ) {
-                path
-              } else {
-                Uri.parse(path).resolveUri(this@PlayerActivity, allowFdFallback = false)
-              }
-            } ?: parsePathFromIntent(loadedIntent)
-          val sourceUri = loadedPlaybackItem.originalUri
-          if (filePath != null || sourceUri.startsWith("content://")) {
-            SubtitleOps.autoloadSubtitles(
-              videoFilePath = filePath ?: sourceUri,
-              videoFileName = loadedFileName,
-              expectedGeneration = loadGeneration,
-              selectFirst = false,
-              sourceUri = sourceUri,
-              context = applicationContext,
-            )
-          }
-        }
-    }
-
-    val autoloadJob = subtitleAutoloadJob
-    lifecycleScope.launch(Dispatchers.IO) {
+    subtitleAutoloadJob = lifecycleScope.launch(Dispatchers.IO) {
       val restored =
         try {
           loadVideoPlaybackState(
@@ -5331,22 +5298,46 @@ class PlayerActivity :
       } catch (error: Exception) {
         Log.e(TAG, "Companion audio discovery failed", error)
       }
-      autoloadJob?.join()
+      // One after the other, so every subtitle is there once and the saved choice can be found again.
+      attachSubtitlesBeside(loadedPlaybackItem, loadedIntent, loadedFileName, loadGeneration)
+      viewModel.attachOwnSubtitles(loadGeneration)
       if (!PlaybackSession.isCurrentGeneration(loadGeneration)) return@launch
+      restored.state?.let { viewModel.restoreSubtitles(it, loadGeneration, isLastTry = true) }
       trackSelector.onFileLoaded(
-        hasState = restored.hasSavedTracks,
         expectedGeneration = loadGeneration,
-        savedSubtitlesOff = restored.subtitlesOff,
+        subtitlesAlreadyDecided = AttachedSubtitles.isSettled,
         audioAlreadyDecided =
           restored.audioDecidedByRestore ||
             ManualAudioSelectionTracker.hasMarkForGeneration(loadedMediaIdentifier, loadGeneration),
       )
+      if (PlaybackSession.isCurrentGeneration(loadGeneration) && !AttachedSubtitles.isSettled) AttachedSubtitles.settle()
     }
 
     syncBackgroundPlaybackService(updateThumbnail = true)
 
     // Asynchronously fetch better filename from HTTP headers for network streams
     fetchNetworkStreamTitle(loadGeneration, loadedIntent, loadedFileName)
+  }
+
+  private suspend fun attachSubtitlesBeside(
+    item: PlaybackItem,
+    sourceIntent: Intent,
+    videoFileName: String,
+    generation: Long,
+  ) {
+    if (!subtitlesPreferences.autoloadMatchingSubtitles.get()) return
+    // The launch intent can still refer to the first episode after next/previous. Use the item that actually loaded.
+    val filePath =
+      item.playableUri.let { path -> if (path.startsWith('/')) path else Uri.parse(path).resolveUri(this, allowFdFallback = false) }
+        ?: parsePathFromIntent(sourceIntent)
+    if (filePath == null && !item.originalUri.startsWith("content://")) return
+    SubtitleOps.autoloadSubtitles(
+      context = applicationContext,
+      videoFilePath = filePath ?: item.originalUri,
+      videoFileName = videoFileName,
+      sourceUri = item.originalUri,
+      generation = generation,
+    )
   }
 
   /**
@@ -5411,6 +5402,8 @@ class PlayerActivity :
             if (!PlaybackSession.isCurrentGeneration(loadGeneration)) return@withContext
             PlaybackSession.setPropertyString("force-media-title", betterFilename)
             viewModel.setMediaTitle(betterFilename)
+            // Subtitles are kept by title, so the new one may have some.
+            lifecycleScope.launch { viewModel.attachOwnSubtitles(loadGeneration) }
 
             // Update media session
             syncBackgroundPlaybackService(updateThumbnail = true)
@@ -5650,13 +5643,11 @@ class PlayerActivity :
           },
         playbackSpeed = PlaybackSession.getPropertyDouble("speed") ?: DEFAULT_PLAYBACK_SPEED,
         videoZoom = PlaybackSession.videoZoom.value,
-        sid = player.sid,
-        secondarySid = player.secondarySid,
+        subtitles = AttachedSubtitles.choiceToSave(),
         subDelayMs = ((PlaybackSession.getPropertyDouble("sub-delay") ?: 0.0) * MILLISECONDS_TO_SECONDS).toInt(),
         subSpeed = PlaybackSession.getPropertyDouble("sub-speed") ?: DEFAULT_SUB_SPEED,
         aid = player.aid,
         audioDelayMs = ((PlaybackSession.getPropertyDouble("audio-delay") ?: 0.0) * MILLISECONDS_TO_SECONDS).toInt(),
-        externalSubtitles = viewModel.externalSubtitles.joinToString("|"),
         sessionManualAudioId = captureSessionManualAudioId(saveIdentifier),
         externalAudio = viewModel.externalAudioTracks.joinToString("|"),
       )
@@ -5717,9 +5708,8 @@ class PlayerActivity :
   }
 
   private data class LoadedPlaybackState(
+    val state: PlaybackStateEntity? = null,
     val hasState: Boolean = false,
-    val hasSavedTracks: Boolean = false,
-    val subtitlesOff: Boolean = false,
     // True when the audio track for this load was already decided during the restore —
     // a saved manual selection applied, or a yt-dlp pick resolved after its reload — so
     // TrackSelector's automatic correction must not run for this load.
@@ -5777,9 +5767,8 @@ class PlayerActivity :
       }
 
       LoadedPlaybackState(
+        state = state,
         hasState = state != null || positionRestoreOverride != null,
-        hasSavedTracks = state != null,
-        subtitlesOff = state != null && state.sid <= 0,
         audioDecidedByRestore = audioDecided,
       )
     }.onFailure { e ->
@@ -5807,11 +5796,8 @@ class PlayerActivity :
     if (state.externalSubtitles.isNotBlank()) {
       val externalSubUris = state.externalSubtitles.split("|").filter { it.isNotBlank() }
       Log.d(TAG, "Restoring ${externalSubUris.size} external subtitle(s)")
-
-      for (subUri in externalSubUris) {
-        if (!PlaybackSession.isCurrentGeneration(loadGeneration)) return false
-        viewModel.addSubtitleSuspend(Uri.parse(subUri), select = false, silent = true)
-      }
+      AttachedSubtitles.keep(externalSubUris)
+      externalSubUris.forEach { viewModel.attachSubtitle(Uri.parse(it), loadGeneration, select = false) }
     }
     if (!PlaybackSession.isCurrentGeneration(loadGeneration)) return false
 
@@ -5829,16 +5815,7 @@ class PlayerActivity :
     }
     if (!PlaybackSession.isCurrentGeneration(loadGeneration)) return false
 
-    if (!MpvConfigOverridePolicy.ownsAny(MpvConfigControlledFeatures.SUBTITLE_TRACK_SELECTION)) {
-      val restoredSid = state.sid.takeIf { it > 0 }?.toString() ?: "no"
-      if (player.sid != (state.sid.takeIf { it > 0 } ?: -1)) {
-        PlaybackSession.commandForGeneration(loadGeneration, "set", "sid", restoredSid)
-      }
-      val restoredSecondarySid = state.secondarySid.takeIf { it > 0 }?.toString() ?: "no"
-      if (player.secondarySid != (state.secondarySid.takeIf { it > 0 } ?: -1)) {
-        PlaybackSession.commandForGeneration(loadGeneration, "set", "secondary-sid", restoredSecondarySid)
-      }
-    }
+    viewModel.restoreSubtitles(state, loadGeneration)
 
     applySubtitleLayout(
       primaryPosition = subtitlesPreferences.subPos.get(),

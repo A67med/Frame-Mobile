@@ -11,9 +11,12 @@ package app.gyrolet.mpvrx.repository.subtitle
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import app.gyrolet.mpvrx.preferences.SubtitlesPreferences
 import app.gyrolet.mpvrx.utils.media.ChecksumUtils
+import app.gyrolet.mpvrx.utils.media.MediaInfoParser
+import app.gyrolet.mpvrx.utils.media.resolveSubtitleLookupDirectories
 import app.gyrolet.mpvrx.utils.media.resolveSubtitleStorageDirectory
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -21,7 +24,6 @@ import okhttp3.ResponseBody
 import okio.Buffer
 import java.io.IOException
 import java.io.File
-import java.io.FileOutputStream
 import java.util.Locale
 
 /** Read decoded bytes, including chunked and transparently decompressed HTTP bodies. */
@@ -76,8 +78,6 @@ class OnlineSubtitleFileStore(
       throw IllegalStateException("Downloaded file is HTML, not a subtitle")
     }
 
-    val saveFolderUri = preferences.subtitleSaveFolder.get()
-    val folderName = ChecksumUtils.getCRC32(mediaTitle)
     val subFileName =
       buildSubtitleFileName(
         mediaTitle = mediaTitle,
@@ -85,40 +85,94 @@ class OnlineSubtitleFileStore(
         extractedFileName = extracted?.fileName,
         extension = extension,
       )
+    return write(mediaTitle, subFileName, payload)
+  }
 
-    if (saveFolderUri.isNotBlank()) {
-      val parentDir = resolveSubtitleStorageDirectory(context, saveFolderUri, createIfMissing = true)
-      if (parentDir?.exists() == true) {
-        val movieDir = parentDir.findFile(folderName) ?: parentDir.createDirectory(folderName)
-        if (movieDir != null) {
-          val subFile = movieDir.findFile(subFileName) ?: movieDir.createFile(mimeForSubtitle(extension), subFileName)
-          if (subFile != null) {
-            checkNotNull(context.contentResolver.openOutputStream(subFile.uri, "wt")) {
-              "Could not open the subtitle file for writing"
-            }.use { it.write(payload) }
-            return subFile.uri
-          }
-        }
+  /** Everything that is downloaded or made for a video goes into one folder, in the place chosen in Settings. */
+  fun write(
+    mediaTitle: String,
+    fileName: String,
+    bytes: ByteArray,
+  ): Uri {
+    val chosen = preferences.subtitleSaveFolder.get()
+    if (chosen.isNotBlank()) {
+      val folderName = folderNameOf(mediaTitle)
+      val parent = resolveSubtitleStorageDirectory(context, chosen, createIfMissing = true)?.takeIf { it.exists() }
+      val folder = parent?.let { it.findFile(folderName) ?: it.createDirectory(folderName) }
+      val file = folder?.let { it.findFile(fileName) ?: it.createFile(mimeForSubtitle(fileName.substringAfterLast('.')), fileName) }
+      if (file != null) {
+        checkNotNull(context.contentResolver.openOutputStream(file.uri, "wt")) {
+          "Could not open the subtitle file for writing"
+        }.use { it.write(bytes) }
+        return file.uri
       }
     }
-
-    val baseDir = context.getExternalFilesDir(null) ?: context.filesDir
-    val internalMoviesDir = File(baseDir, "Movies")
-    val movieDir = File(internalMoviesDir, folderName).apply { if (!exists()) mkdirs() }
-    val file = File(movieDir, subFileName)
-    FileOutputStream(file).use { it.write(payload) }
+    val file = File(ownFolder(mediaTitle), fileName)
+    file.parentFile?.mkdirs()
+    file.writeBytes(bytes)
     return Uri.fromFile(file)
   }
 
-  fun delete(uri: Uri): Boolean {
-    val file =
-      if (uri.scheme == "content") {
-        DocumentFile.fromSingleUri(context, uri)
-      } else {
-        DocumentFile.fromFile(File(uri.path ?: uri.toString()))
+  /** What was downloaded or made for a video before, and what someone put into a folder with its name. */
+  fun filesFor(mediaTitle: String): List<DocumentFile> {
+    val video = MediaInfoParser.parse(mediaTitle)
+    val places = resolveSubtitleLookupDirectories(context, preferences.subtitleSaveFolder.get())
+    val downloaded = places.mapNotNull { it.findFile(folderNameOf(mediaTitle)) }.flatMap { it.files() }
+    // The folder of a show may hold the subtitles of all its episodes.
+    val named =
+      setOf(mediaTitle.substringBeforeLast('.'), video.title)
+        .flatMap { name -> places.mapNotNull { it.findFile(name) } }
+        .flatMap { it.files() }
+        .filterNot { file ->
+          val info = MediaInfoParser.parse(file.name.orEmpty())
+          video.episode != null && info.episode != null && (info.episode != video.episode || (info.season ?: video.season) != video.season)
+        }
+    val own = ownFolder(mediaTitle).listFiles().orEmpty().filter(File::isFile).map(DocumentFile::fromFile)
+    return (downloaded + named + own).distinctBy { it.uri.toString() }
+  }
+
+  private fun DocumentFile.files(): List<DocumentFile> = if (isDirectory) listFiles().filter { it.isFile } else emptyList()
+
+  fun find(
+    mediaTitle: String,
+    fileName: String,
+  ): Uri? = filesFor(mediaTitle).firstOrNull { it.name == fileName && it.length() > 0 }?.uri
+
+  /** Whether Frame wrote this file, so that it may delete it again. Files that someone picked are not Frame's to delete. */
+  fun owns(
+    uri: Uri,
+    mediaTitle: String,
+  ): Boolean =
+    when (uri.scheme) {
+      "file" -> uri.path?.let { path -> listOfNotNull(context.getExternalFilesDir(null), context.filesDir).any { File(path).startsWith(it) } } == true
+      "content" -> {
+        val chosen = preferences.subtitleSaveFolder.get().ifBlank { null }?.let(Uri::parse)
+        chosen?.authority == uri.authority &&
+          runCatching {
+            DocumentsContract.getTreeDocumentId(uri) == DocumentsContract.getTreeDocumentId(chosen) &&
+              DocumentsContract.getDocumentId(uri).split('/').let { path -> path.getOrNull(path.size - 2) == folderNameOf(mediaTitle) }
+          }.getOrDefault(false)
       }
+      else -> false
+    }
+
+  fun delete(uri: Uri): Boolean {
+    val file = if (uri.scheme == "content") DocumentFile.fromSingleUri(context, uri) else uri.path?.let { DocumentFile.fromFile(File(it)) }
     return file?.takeIf { it.exists() }?.delete() == true
   }
+
+  /** Everything in Frame's own folder. What was saved into a folder chosen in Settings belongs to its owner. */
+  fun ownFiles(): List<File> = ownFolders().flatMap { it.walkTopDown() }.filter(File::isFile)
+
+  fun deleteOwnFiles() = ownFolders().forEach(File::deleteRecursively)
+
+  private fun folderNameOf(mediaTitle: String): String = ChecksumUtils.getCRC32(mediaTitle)
+
+  private fun ownFolders(): List<File> = ownPlace().listFiles()?.filter(File::isDirectory).orEmpty()
+
+  private fun ownFolder(mediaTitle: String): File = File(ownPlace(), folderNameOf(mediaTitle))
+
+  private fun ownPlace(): File = File(context.getExternalFilesDir(null) ?: context.filesDir, "Movies")
 
   private fun String.sanitizeFilePart(): String =
     replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), "_")

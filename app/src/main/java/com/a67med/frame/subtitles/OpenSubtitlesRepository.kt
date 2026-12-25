@@ -99,6 +99,8 @@ private data class OsV1Attributes(
   val release: String? = null,
   @SerialName("moviehash_match") val moviehashMatch: Boolean = false,
   @SerialName("from_trusted") val fromTrusted: Boolean = false,
+  @SerialName("ai_translated") val aiTranslated: Boolean = false,
+  @SerialName("machine_translated") val machineTranslated: Boolean = false,
   val files: List<OsV1File> = emptyList(),
 )
 
@@ -202,6 +204,7 @@ class OpenSubtitlesRepository(
           request.imdbId.orEmpty(),
           request.tmdbId?.toString().orEmpty(),
           request.query.trim().lowercase(Locale.US),
+          request.year.orEmpty(),
           request.season?.toString().orEmpty(),
           request.episode?.toString().orEmpty(),
           preferredLangs.joinToString(","),
@@ -215,7 +218,16 @@ class OpenSubtitlesRepository(
       val finalResult =
         run {
           if (apiKey.isNotEmpty()) {
-            val v1Result = searchOfficialV1(request, apiKey, preferredLangs)
+            val v1Result =
+              searchOfficialV1(request, apiKey, preferredLangs).let { byId ->
+                // Not every subtitle is filed under the right movie. Many more can be found by name.
+                val hasId = request.imdbId != null || request.tmdbId != null
+                if (hasId && request.query.isNotBlank() && byId.getOrNull()?.isEmpty() == true) {
+                  searchOfficialV1(request.copy(imdbId = null, tmdbId = null), apiKey, preferredLangs)
+                } else {
+                  byId
+                }
+              }
             if (v1Result.isSuccess && v1Result.getOrNull().orEmpty().isNotEmpty()) {
               return@run v1Result
             }
@@ -230,7 +242,7 @@ class OpenSubtitlesRepository(
 
           if (apiKey.isEmpty()) {
             return@run Result.failure(
-              IOException("Configure an OpenSubtitles API key in Settings > Subtitles for title search, or match the video with TMDB/IMDb."),
+              MissingSubtitleKeyException("OpenSubtitles only knows this video by its name. To search by name, add your free OpenSubtitles API key in Settings."),
             )
           }
           Result.success(emptyList())
@@ -258,7 +270,7 @@ class OpenSubtitlesRepository(
       if (fileId != null) {
         val apiKey = framePreferences.openSubtitlesApiKey.get().trim()
         if (apiKey.isEmpty()) {
-          return@withContext Result.failure(IOException("OpenSubtitles API key is required to download this subtitle."))
+          return@withContext Result.failure(MissingSubtitleKeyException("Your OpenSubtitles API key is needed to download this subtitle."))
         }
         val linkResult = resolveV1DownloadLink(apiKey, fileId)
         val link = linkResult.getOrElse { return@withContext Result.failure(it) }
@@ -282,20 +294,22 @@ class OpenSubtitlesRepository(
       // OpenSubtitles API v1 returns HTTP 301 unless query params are alphabetically sorted and lowercased.
       val params = sortedMapOf<String, String>()
       if (request.episode != null) params["episode_number"] = request.episode.toString()
-      if (!request.imdbId.isNullOrBlank()) {
-        val numericImdb = request.imdbId.removePrefix("tt").toIntOrNull()
-        if (numericImdb != null) params["imdb_id"] = numericImdb.toString()
-      } else if (request.tmdbId != null) {
-        params["tmdb_id"] = request.tmdbId.toString()
+      // The ids of an episode are those of its show, and OpenSubtitles tells the two apart.
+      val parent = if (request.season != null && request.episode != null) "parent_" else ""
+      val numericImdb = request.imdbId?.removePrefix("tt")?.toIntOrNull()
+      when {
+        numericImdb != null -> params["${parent}imdb_id"] = numericImdb.toString()
+        request.tmdbId != null -> params["${parent}tmdb_id"] = request.tmdbId.toString()
+        else -> {
+          if (request.query.isNotBlank()) params["query"] = request.query.trim().lowercase(Locale.US)
+          if (request.year != null && parent.isEmpty()) params["year"] = request.year
+        }
       }
       if (preferredLangs.isNotEmpty()) {
         params["languages"] = preferredLangs.map { it.lowercase(Locale.US) }.distinct().sorted().joinToString(",")
       }
       if (!request.movieHash.isNullOrBlank()) {
         params["moviehash"] = request.movieHash.trim().lowercase(Locale.US)
-      }
-      if (request.query.isNotBlank()) {
-        params["query"] = request.query.trim().lowercase(Locale.US)
       }
       if (request.season != null) params["season_number"] = request.season.toString()
       params.forEach { (k, v) -> urlBuilder.addQueryParameter(k, v) }
@@ -336,7 +350,11 @@ class OpenSubtitlesRepository(
             downloadCount = item.attributes.downloadCount,
             isHashMatch = item.attributes.moviehashMatch,
             isHearingImpaired = item.attributes.hearingImpaired,
-            metadata = mapOf(META_FILE_ID to file.fileId.toString()),
+            metadata =
+              mapOf(
+                META_FILE_ID to file.fileId.toString(),
+                AI_KEY to (item.attributes.aiTranslated || item.attributes.machineTranslated).toString(),
+              ),
           )
         }
       }
@@ -384,7 +402,7 @@ class OpenSubtitlesRepository(
               url = entry.url,
               fileName = "${entry.id}.$format",
               release = entry.m,
-              displayName = entry.m?.takeIf { it.isNotBlank() } ?: "${displayLanguageName(iso1)} · OpenSubtitles",
+              displayName = entry.m?.takeIf { it.isNotBlank() } ?: "${displayLanguageName(iso1)} subtitle ${entry.id}",
               displayLanguage = displayLanguageName(iso1),
               language = iso1,
               source = "OpenSubtitles",
@@ -416,7 +434,7 @@ class OpenSubtitlesRepository(
       authorizedRequest(reqBuilder.build(), apiKey).use { response ->
         when (response.code) {
           401, 403 -> throw IOException("OpenSubtitles authorization required (HTTP ${response.code}).")
-          406 -> throw IOException("OpenSubtitles daily download quota exceeded. Sign in with your OpenSubtitles account in Settings > Subtitles for higher quota.")
+          406 -> throw IOException("You have downloaded as many subtitles as OpenSubtitles allows today. With an account, set up in Settings → OpenSubtitles, you can download more.")
           429 -> throw IOException("OpenSubtitles rate limit reached. Please wait a moment.")
         }
         if (!response.isSuccessful) {

@@ -20,6 +20,8 @@ import app.gyrolet.mpvrx.ui.player.SubtitleFileBrowser
 import app.gyrolet.mpvrx.ui.player.closeDetachedFdUri
 import app.gyrolet.mpvrx.ui.player.resolveUri
 import app.gyrolet.mpvrx.utils.logging.Log
+import com.a67med.frame.player.AttachedSubtitles
+import com.a67med.frame.subtitles.SubtitleFileName
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -39,37 +41,27 @@ object SubtitleOps : KoinComponent {
   private const val TAG = "SubtitleOps"
   private val directoryCache = SubtitleDirectoryCache()
 
+  /** Makes the subtitles beside a video available. The choice is made afterwards, so none of them is shown here. */
   suspend fun autoloadSubtitles(
+    context: Context,
+    /** A path, or a link for videos that cannot be reached by path. */
     videoFilePath: String,
     videoFileName: String,
-    expectedGeneration: Long? = null,
-    selectFirst: Boolean = true,
-    sourceUri: String? = null,
-    context: Context? = null,
+    sourceUri: String,
+    generation: Long,
   ) = withContext(Dispatchers.IO) {
     try {
-      if (!isGenerationCurrent(expectedGeneration) ||
+      if (!PlaybackSession.isCurrentGeneration(generation) ||
         MpvConfigOverridePolicy.ownsAny(MpvConfigControlledFeatures.SUBTITLE_DISCOVERY)
       ) {
         return@withContext
       }
-      if (context != null) {
-        val candidateUri = sourceUri?.takeIf { it.isNotBlank() } ?: videoFilePath
-        if (candidateUri.startsWith("content://") || videoFilePath.startsWith('/')) {
-          val safLoaded =
-            autoloadSafSubtitles(
-              context = context,
-              sourceUri = candidateUri,
-              videoFilePath = videoFilePath,
-              videoFileName = videoFileName,
-              expectedGeneration = expectedGeneration,
-              selectFirst = selectFirst,
-            )
-          if (safLoaded) return@withContext
-        }
+      val candidateUri = sourceUri.ifBlank { videoFilePath }
+      if (candidateUri.startsWith("content://") || videoFilePath.startsWith('/')) {
+        if (autoloadSafSubtitles(context, candidateUri, videoFilePath, videoFileName, generation)) return@withContext
       }
       if (videoFilePath.matches(Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://.*"))) return@withContext
-      autoloadLocalSubtitles(videoFilePath, videoFileName, expectedGeneration, selectFirst)
+      autoloadLocalSubtitles(videoFilePath, videoFileName, generation)
     } catch (cancellation: CancellationException) {
       throw cancellation
     } catch (e: Exception) {
@@ -82,8 +74,7 @@ object SubtitleOps : KoinComponent {
     sourceUri: String,
     videoFilePath: String,
     videoFileName: String,
-    expectedGeneration: Long?,
-    selectFirst: Boolean,
+    generation: Long,
   ): Boolean {
     val item =
       PlaybackItem.fromUri(sourceUri).copy(
@@ -99,7 +90,7 @@ object SubtitleOps : KoinComponent {
         directoryPath = startFolder.uri.toString(),
         videoFileName = videoFileName,
         videoPath = sourceUri,
-        isCurrent = { isGenerationCurrent(expectedGeneration) },
+        isCurrent = { PlaybackSession.isCurrentGeneration(generation) },
       ) { folderUriString, limit, shouldContinue ->
         val folderUri = Uri.parse(folderUriString)
         val entries = mutableListOf<SubtitleDiscovery.Entry>()
@@ -143,41 +134,30 @@ object SubtitleOps : KoinComponent {
         SubtitleDiscovery.Listing(entries, complete)
       }
     if (subtitles.isEmpty()) return false
-    var anyAdded = false
-    for ((index, subtitle) in subtitles.withIndex()) {
-      currentCoroutineContext().ensureActive()
-      if (!isGenerationCurrent(expectedGeneration)) break
-      val resolvedPath = Uri.parse(subtitle.path).resolveUri(context) ?: continue
-      val added =
-        withContext(Dispatchers.Main) {
-          if (!isGenerationCurrent(expectedGeneration)) return@withContext false
-          val loadedPaths =
-            (0 until (PlaybackSession.getPropertyInt("track-list/count") ?: 0).coerceAtMost(512))
-              .mapNotNullTo(hashSetOf()) { PlaybackSession.getPropertyString("track-list/$it/external-filename") }
-          if (resolvedPath in loadedPaths) return@withContext false
-          val flag = if (index == 0 && selectFirst) "select" else "auto"
-          expectedGeneration?.let { generation ->
-            PlaybackSession.commandForGeneration(generation, "sub-add", resolvedPath, flag, subtitle.name)
-          } ?: run {
-            PlaybackSession.command("sub-add", resolvedPath, flag, subtitle.name)
-            true
-          }
-        }
-      if (added) {
-        anyAdded = true
-        Log.d(TAG, "Loaded SAF subtitle: ${subtitle.name}")
-      } else {
-        closeDetachedFdUri(resolvedPath)
-      }
-    }
-    return anyAdded
+    subtitles.forEach { subtitle -> attach(subtitle, generation) { Uri.parse(subtitle.path).resolveUri(context) } }
+    return true
+  }
+
+  private suspend fun attach(
+    subtitle: SubtitleDiscovery.Entry,
+    generation: Long,
+    open: () -> String?,
+  ) {
+    currentCoroutineContext().ensureActive()
+    if (AttachedSubtitles.trackOf(subtitle.path) != null) return
+    val path = open() ?: return
+    val language = SubtitleFileName.of(subtitle.name).language.orEmpty()
+    val isAttached =
+      AttachedSubtitles.trackOf(path) == null &&
+        PlaybackSession.commandForGeneration(generation, "sub-add", path, "auto", subtitle.name, language) &&
+        AttachedSubtitles.trackOf(path) != null
+    if (isAttached) AttachedSubtitles.add(path, subtitle.path, isSaved = false) else closeDetachedFdUri(path)
   }
 
   private suspend fun autoloadLocalSubtitles(
     videoFilePath: String,
     videoFileName: String,
-    expectedGeneration: Long?,
-    selectFirst: Boolean,
+    generation: Long,
   ) {
     val videoFile = File(videoFilePath)
     val videoDirectory = videoFile.canonicalFile.parentFile ?: return
@@ -187,7 +167,7 @@ object SubtitleOps : KoinComponent {
         directoryPath = videoDirectory.path,
         videoFileName = videoFile.name.ifBlank { videoFileName },
         videoPath = videoFile.canonicalPath,
-        isCurrent = { isGenerationCurrent(expectedGeneration) },
+        isCurrent = { PlaybackSession.isCurrentGeneration(generation) },
       ) { path, limit, shouldContinue ->
         val stamp = File(path).lastModified()
         directoryCache.get(path, stamp, limit)?.let { return@find it }
@@ -230,39 +210,6 @@ object SubtitleOps : KoinComponent {
         SubtitleDiscovery.Listing(entries, complete).also { directoryCache.put(path, stamp, it) }
       }
 
-    if (subtitles.isNotEmpty()) {
-      withContext(Dispatchers.Main) {
-        if (!isGenerationCurrent(expectedGeneration)) return@withContext
-        val loadedPaths =
-          (0 until (PlaybackSession.getPropertyInt("track-list/count") ?: 0).coerceAtMost(512))
-            .mapNotNullTo(hashSetOf()) { PlaybackSession.getPropertyString("track-list/$it/external-filename") }
-        subtitles.forEachIndexed { index, subtitle ->
-          currentCoroutineContext().ensureActive()
-          if (!isGenerationCurrent(expectedGeneration)) return@forEachIndexed
-          if (subtitle.path in loadedPaths) return@forEachIndexed
-          // MPV command format: sub-add <url> [<flags> [<title>]]
-          // Keep tracks available while respecting the user's current subtitle-off state.
-          val flag = if (index == 0 && selectFirst) "select" else "auto"
-          val added =
-            expectedGeneration?.let { generation ->
-              PlaybackSession.commandForGeneration(
-                generation,
-                "sub-add",
-                subtitle.path,
-                flag,
-                subtitle.name,
-              )
-            } ?: run {
-              PlaybackSession.command("sub-add", subtitle.path, flag, subtitle.name)
-              true
-            }
-          if (!added) return@forEachIndexed
-          Log.d(TAG, "Loaded local subtitle: ${subtitle.name} (flag=$flag)")
-        }
-      }
-    }
+    subtitles.forEach { subtitle -> attach(subtitle, generation) { subtitle.path } }
   }
-
-  private fun isGenerationCurrent(expectedGeneration: Long?): Boolean =
-    expectedGeneration == null || PlaybackSession.isCurrentGeneration(expectedGeneration)
 }

@@ -91,6 +91,8 @@ import app.gyrolet.mpvrx.ui.player.inAppMusicSheetMiniSource
 import app.gyrolet.mpvrx.ui.player.playerSheetBackdrop
 import app.gyrolet.mpvrx.ui.player.playerSheetMiniPlacement
 import app.gyrolet.mpvrx.ui.player.rememberInAppMusicSheetState
+import app.gyrolet.mpvrx.ui.preferences.AiIntegrationScreen
+import app.gyrolet.mpvrx.ui.preferences.SubtitlesPreferencesScreen
 import app.gyrolet.mpvrx.ui.theme.AppMotion
 import app.gyrolet.mpvrx.ui.theme.AppWallpaperHost
 import app.gyrolet.mpvrx.ui.theme.DarkMode
@@ -135,7 +137,15 @@ open class MainActivity : AppCompatActivity() {
   private val frameLibrary by inject<com.a67med.frame.library.SmartLibraryManager>()
   private var appliedEdgeToEdgeDarkMode: Boolean? = null
   private var openUpdateSheet by mutableStateOf(false)
-  private var openSettingsDestination by mutableStateOf<String?>(null)
+
+  /** The player opens a settings page above itself. Going back from it ends this window and returns to the video. */
+  private val settingsPage: Screen?
+    get() =
+      when (intent.getStringExtra(EXTRA_OPEN_SETTINGS_SCREEN)) {
+        SETTINGS_DEST_AI -> AiIntegrationScreen
+        SETTINGS_DEST_SUBTITLES -> SubtitlesPreferencesScreen
+        else -> null
+      }
   private var mediaDiscoveryJob: Job? = null
 
   // Register the ActivityResultLauncher at class level
@@ -165,8 +175,6 @@ open class MainActivity : AppCompatActivity() {
     super.onCreate(savedInstanceState)
     openUpdateSheet = intent.getBooleanExtra("open_update_sheet", false)
     intent.removeExtra("open_update_sheet")
-    openSettingsDestination = intent.getStringExtra(EXTRA_OPEN_SETTINGS_SCREEN)
-    intent.removeExtra(EXTRA_OPEN_SETTINGS_SCREEN)
 
     PermissionUtils.setMediaAccessLauncher(mediaAccessLauncher)
 
@@ -352,6 +360,7 @@ open class MainActivity : AppCompatActivity() {
   companion object {
     const val EXTRA_OPEN_SETTINGS_SCREEN = "frame_open_settings_screen"
     const val SETTINGS_DEST_AI = "ai_integration"
+    const val SETTINGS_DEST_SUBTITLES = "subtitles"
     private const val SYSTEM_BAR_THEME_SWITCH_PROGRESS = 0.55f
   }
 
@@ -361,10 +370,6 @@ open class MainActivity : AppCompatActivity() {
     if (intent.getBooleanExtra("open_update_sheet", false)) {
       openUpdateSheet = true
       intent.removeExtra("open_update_sheet")
-    }
-    intent.getStringExtra(EXTRA_OPEN_SETTINGS_SCREEN)?.let { dest ->
-      openSettingsDestination = dest
-      intent.removeExtra(EXTRA_OPEN_SETTINGS_SCREEN)
     }
   }
 
@@ -410,18 +415,6 @@ open class MainActivity : AppCompatActivity() {
       LaunchedEffect(hasNavEntries) {
         if (!hasNavEntries) {
           typedBackstack.add(MainScreen)
-        }
-      }
-
-      LaunchedEffect(openSettingsDestination) {
-        when (openSettingsDestination) {
-          SETTINGS_DEST_AI -> {
-            if (typedBackstack.lastOrNull() != app.gyrolet.mpvrx.ui.preferences.AiIntegrationScreen) {
-              typedBackstack.add(app.gyrolet.mpvrx.ui.preferences.AiIntegrationScreen)
-            }
-            openSettingsDestination = null
-          }
-          else -> Unit
         }
       }
 

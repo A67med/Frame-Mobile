@@ -10,9 +10,7 @@
 package app.gyrolet.mpvrx.repository.wyzie
 
 import app.gyrolet.mpvrx.repository.subtitle.readSubtitleBytes
-import android.content.Context
 import android.net.Uri
-import androidx.documentfile.provider.DocumentFile
 import app.gyrolet.mpvrx.network.awaitResponse
 import app.gyrolet.mpvrx.preferences.SubtitlesPreferences
 import app.gyrolet.mpvrx.repository.subtitle.OnlineSubtitle
@@ -21,7 +19,6 @@ import app.gyrolet.mpvrx.repository.subtitle.OnlineSubtitleProvider
 import app.gyrolet.mpvrx.repository.subtitle.OnlineSubtitleSearchRequest
 import app.gyrolet.mpvrx.repository.subtitle.SubtitleProvider
 import app.gyrolet.mpvrx.utils.logging.Log
-import app.gyrolet.mpvrx.utils.media.resolveSubtitleStorageDirectory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -30,7 +27,6 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.io.File
 import java.io.IOException
 import java.net.URLEncoder
 
@@ -74,40 +70,6 @@ data class WyzieTmdbResult(
 @Serializable
 data class WyzieTmdbResponse(
   val results: List<WyzieTmdbResult>,
-)
-
-@Serializable
-data class WyzieSeason(
-  val id: Int? = null,
-  val name: String? = null,
-  val season_number: Int,
-  val episode_count: Int? = null,
-  val poster_path: String? = null,
-  val overview: String? = null,
-)
-
-@Serializable
-data class WyzieEpisode(
-  val id: Int? = null,
-  val name: String? = null,
-  val episode_number: Int,
-  val season_number: Int,
-  val still_path: String? = null,
-  val overview: String? = null,
-)
-
-@Serializable
-data class WyzieTvShowDetails(
-  val id: Int,
-  val name: String,
-  val seasons: List<WyzieSeason> = emptyList(),
-)
-
-@Serializable
-data class WyzieSeasonDetails(
-  val id: String? = null,
-  val season_number: Int,
-  val episodes: List<WyzieEpisode> = emptyList(),
 )
 
 @Serializable
@@ -310,7 +272,6 @@ object WyzieLanguages {
 }
 
 class WyzieSearchRepository(
-  private val context: Context,
   private val client: OkHttpClient,
   private val json: Json,
   private val preferences: SubtitlesPreferences,
@@ -400,21 +361,15 @@ class WyzieSearchRepository(
     withContext(Dispatchers.IO) {
       try {
         if (preferences.wyzieApiKey.get().isBlank()) {
-          throw IOException("Wyzie requires an API key. Add your key in subtitle settings.")
+          throw com.a67med.frame.subtitles.MissingSubtitleKeyException("Wyzie only answers with your own API key. Add it in Settings.")
         }
         var searchId = tmdbId?.toString() ?: query
         if (tmdbId == null && !query.startsWith("tt", ignoreCase = true) && !query.all { it.isDigit() }) {
           val tmdbResults = tmdbSearch(query)
-          if (tmdbResults.isNotEmpty()) {
-            // If year is provided, prefer match with matching release year
-            val result =
-              if (year != null) {
-                tmdbResults.firstOrNull { it.releaseYear == year }
-                  ?: tmdbResults.firstOrNull { it.releaseYear?.startsWith(year.take(3)) == true }
-                  ?: tmdbResults[0]
-              } else {
-                tmdbResults[0]
-              }
+          // A show and a movie often share a name.
+          val sameKind = tmdbResults.filter { (it.mediaType == "tv") == (episode != null) }.ifEmpty { tmdbResults }
+          val result = bestTmdbResult(sameKind, year)
+          if (result != null) {
             searchId = result.id.toString()
           } else {
             return@withContext Result.failure(Exception("Could not find media ID for '$query'"))
@@ -701,81 +656,6 @@ class WyzieSearchRepository(
       }
     }
 
-  /**
-   * Resolves the single best TMDB result for [query], preferring a release-year match and
-   * falling back to the top relevance result. Mirrors the subtitle search selection so
-   * posters/backdrops resolve exactly like the online subtitle flow.
-   */
-  suspend fun findBestMediaMatch(
-    query: String,
-    year: String? = null,
-  ): Result<WyzieTmdbResult?> =
-    withContext(Dispatchers.IO) {
-      try {
-        Result.success(bestTmdbResult(tmdbSearch(query), year))
-      } catch (cancellation: CancellationException) {
-        throw cancellation
-      } catch (e: Exception) {
-        Log.w("WyzieSearchRepository", "TMDB best-match search failed: ${e.message}")
-        Result.failure(e)
-      }
-    }
-
-  suspend fun getTvShowDetails(id: Int): Result<WyzieTvShowDetails> =
-    withContext(Dispatchers.IO) {
-      try {
-        val apiKey = preferences.wyzieApiKey.get().trim()
-        val url = "$baseUrl/api/tmdb/tv/$id${if (apiKey.isNotBlank()) {
-          "?key=${URLEncoder.encode(
-            apiKey,
-            "UTF-8",
-          )}"
-        } else {
-          ""
-        }}"
-        val request = Request.Builder().url(url).build()
-        client.newCall(request).awaitResponse().use { response ->
-          if (!response.isSuccessful) throw IOException("Failed to get TV show details: ${response.code}")
-          val body = response.body.string()
-          Result.success(json.decodeFromString<WyzieTvShowDetails>(body))
-        }
-      } catch (cancellation: CancellationException) {
-        throw cancellation
-      } catch (e: Exception) {
-        Log.e("WyzieSearchRepository", "Failed to get TV show details", e)
-        Result.failure(e)
-      }
-    }
-
-  suspend fun getSeasonEpisodes(
-    id: Int,
-    season: Int,
-  ): Result<List<WyzieEpisode>> =
-    withContext(Dispatchers.IO) {
-      try {
-        val apiKey = preferences.wyzieApiKey.get().trim()
-        val url = "$baseUrl/api/tmdb/tv/$id/$season${if (apiKey.isNotBlank()) {
-          "?key=${URLEncoder.encode(
-            apiKey,
-            "UTF-8",
-          )}"
-        } else {
-          ""
-        }}"
-        val request = Request.Builder().url(url).build()
-        client.newCall(request).awaitResponse().use { response ->
-          if (!response.isSuccessful) throw IOException("Failed to get season episodes: ${response.code}")
-          val body = response.body.string()
-          Result.success(json.decodeFromString<WyzieSeasonDetails>(body).episodes)
-        }
-      } catch (cancellation: CancellationException) {
-        throw cancellation
-      } catch (e: Exception) {
-        Log.e("WyzieSearchRepository", "Failed to get season episodes", e)
-        Result.failure(e)
-      }
-    }
-
   private suspend fun tmdbSearch(query: String): List<WyzieTmdbResult> {
     val apiKey = preferences.wyzieApiKey.get().trim()
     val url =
@@ -800,46 +680,6 @@ class WyzieSearchRepository(
     } catch (e: Exception) {
       Log.w("WyzieSearchRepository", "TMDB search failed: ${e.javaClass.simpleName}")
       throw IOException("TMDB search failed", e)
-    }
-  }
-
-  suspend fun deleteSubtitleFile(uri: Uri): Boolean =
-    withContext(Dispatchers.IO) {
-      try {
-        val file =
-          if (uri.scheme ==
-            "content"
-          ) {
-            DocumentFile.fromSingleUri(context, uri)
-          } else {
-            DocumentFile.fromFile(
-              File(
-                uri.path ?: uri.toString(),
-              ),
-            )
-          }
-        if (file == null || !file.exists()) return@withContext false
-        val deleted = file.delete()
-        if (deleted) {
-          preferences.subtitleSaveFolder.get().takeIf { it.isNotBlank() }?.let {
-            cleanupEmptyFolders(
-              Uri.parse(it),
-            )
-          }
-        }
-        deleted
-      } catch (e: Exception) {
-        Log.e("WyzieSearchRepository", "Delete failed", e)
-        false
-      }
-    }
-
-  private fun cleanupEmptyFolders(saveFolderUri: Uri) {
-    try {
-      val root = resolveSubtitleStorageDirectory(context, saveFolderUri.toString()) ?: return
-      root.listFiles().forEach { if (it.isDirectory && it.listFiles().isEmpty()) it.delete() }
-    } catch (e: Exception) {
-      Log.e("WyzieSearchRepository", "Cleanup failed", e)
     }
   }
 }

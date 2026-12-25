@@ -10,7 +10,6 @@
 package app.gyrolet.mpvrx.ui.player.controls
 
 import app.gyrolet.mpvrx.presentation.components.VideoControlStyle
-import app.gyrolet.mpvrx.preferences.preference.minusAssign
 import android.content.Intent
 import android.content.res.Configuration.ORIENTATION_PORTRAIT
 import androidx.activity.compose.BackHandler
@@ -96,7 +95,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -116,7 +114,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.preferences.AdvancedPreferences
-import app.gyrolet.mpvrx.preferences.AiPreferences
 import app.gyrolet.mpvrx.preferences.AppearancePreferences
 import app.gyrolet.mpvrx.preferences.AudioPreferences
 import app.gyrolet.mpvrx.preferences.BrowserPreferences
@@ -127,6 +124,7 @@ import app.gyrolet.mpvrx.preferences.PlayerButton
 import app.gyrolet.mpvrx.preferences.PlayerPreferences
 import app.gyrolet.mpvrx.preferences.allPlayerButtons
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
+import app.gyrolet.mpvrx.preferences.preference.minusAssign
 import app.gyrolet.mpvrx.preferences.preference.plusAssign
 import app.gyrolet.mpvrx.ui.components.SwipeDismissibleToast
 import app.gyrolet.mpvrx.ui.icons.Icon
@@ -330,10 +328,6 @@ internal fun AudioPlayerScreen(
           viewModel = viewModel,
           sheetShown = sheetShown,
           subtitles = subtitles.toImmutableList(),
-          onToggleSubtitle = viewModel::toggleSubtitle,
-          isSubtitleSelected = viewModel::isSubtitleSelected,
-          subtitleSelectionIndicator = viewModel::subtitleSelectionIndicator,
-          onRemoveSubtitle = viewModel::removeSubtitle,
           audioTracks = audioTracks.toImmutableList(),
           onAddAudio = viewModel::addAudio,
           onSelectAudio = viewModel::selectAudioTrack,
@@ -384,10 +378,7 @@ fun PlayerControls(
 
   val advancedPreferences = koinInject<AdvancedPreferences>()
   val appearancePreferences = koinInject<AppearancePreferences>()
-  val aiPreferences = koinInject<AiPreferences>()
   val showMediaExtensions by koinInject<BrowserPreferences>().showExtensionField.collectAsState()
-  val aiEnabled by aiPreferences.enabled.collectAsState()
-  val realtimeSubsEnabled by aiPreferences.realtimeSubsEnabled.collectAsState()
   val liquidGlassPreference by appearancePreferences.liquidGlassEnabled.collectAsState()
   val liquidGlassInHdr by appearancePreferences.liquidGlassInHdr.collectAsState()
   val hdrOutputPreference by koinInject<DecoderPreferences>().hdrScreenOutput.collectAsState()
@@ -1224,16 +1215,6 @@ fun PlayerControls(
               val holdForMultipleSpeed by playerPreferences.holdForMultipleSpeed.collectAsState()
               val currentPlayerUpdate by viewModel.playerUpdate.collectAsState()
               val isHorizontalSeekActive = currentPlayerUpdate is PlayerUpdates.HorizontalSeek
-              val isTranslatingSub by viewModel.isTranslatingSub.collectAsState()
-              val translationProgress by viewModel.translationProgress.collectAsState()
-              val translationStatus by viewModel.translationStatus.collectAsState()
-              val translatingTrackName by viewModel.translatingTrackName.collectAsState()
-              val isRealtimeSubsActive by viewModel.isRealtimeSubsActive.collectAsState()
-              val realtimeSubsLanguage by viewModel.realtimeSubsLanguage.collectAsState()
-              val realtimeSubsStatus by viewModel.realtimeSubsStatus.collectAsState()
-              val isGeneratingSubtitles by viewModel.isGeneratingSubtitles.collectAsState()
-              val subtitleGenerationProgress by viewModel.subtitleGenerationProgress.collectAsState()
-              val subtitleGenerationStatus by viewModel.subtitleGenerationStatus.collectAsState()
 
               // Overlay visibility — Groups 2 & 5
               val showHoldSpeedOverlay by playerPreferences.showHoldSpeedOverlay.collectAsState()
@@ -2190,20 +2171,12 @@ fun PlayerControls(
                     enter = buildControlsEnterH(controlsAnimStyle, reduceMotion, enterMs) { -it },
                     exit = buildControlsExitH(controlsAnimStyle, reduceMotion, exitMs) { -it },
                   ) {
-                    val showAiIndicators = aiEnabled
-                    val showRealtimeSubs = aiEnabled && realtimeSubsEnabled
                     if (isPortrait) {
                       TopPlayerControlsPortrait(
                         mediaTitle = mediaTitle,
                         onBackPress = onBackPress,
                         onOpenSheet = onOpenSheet,
                         viewModel = viewModel,
-                        isTranslatingSub = showAiIndicators && isTranslatingSub,
-                        isRealtimeSubsActive = showRealtimeSubs && isRealtimeSubsActive,
-                        realtimeSubsLanguage = realtimeSubsLanguage,
-                        realtimeSubsStatus = realtimeSubsStatus,
-                        translationStatus = translationStatus,
-                        translatingTrackName = translatingTrackName,
                       )
                     } else {
                       TopLeftPlayerControlsLandscape(
@@ -2211,12 +2184,6 @@ fun PlayerControls(
                         onBackPress = onBackPress,
                         onOpenSheet = onOpenSheet,
                         viewModel = viewModel,
-                        isTranslatingSub = showAiIndicators && isTranslatingSub,
-                        isRealtimeSubsActive = showRealtimeSubs && isRealtimeSubsActive,
-                        realtimeSubsLanguage = realtimeSubsLanguage,
-                        realtimeSubsStatus = realtimeSubsStatus,
-                        translationStatus = translationStatus,
-                        translatingTrackName = translatingTrackName,
                       )
                     }
                   }
@@ -2395,10 +2362,6 @@ fun PlayerControls(
               viewModel = viewModel,
               sheetShown = page,
               subtitles = subtitles.toImmutableList(),
-              onToggleSubtitle = viewModel::toggleSubtitle,
-              isSubtitleSelected = viewModel::isSubtitleSelected,
-              subtitleSelectionIndicator = viewModel::subtitleSelectionIndicator,
-              onRemoveSubtitle = viewModel::removeSubtitle,
               audioTracks = audioTracks.toImmutableList(),
               onAddAudio = viewModel::addAudio,
               onSelectAudio = viewModel::selectAudioTrack,

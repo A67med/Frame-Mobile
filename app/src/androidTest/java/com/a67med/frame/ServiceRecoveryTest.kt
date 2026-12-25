@@ -194,7 +194,8 @@ class ServiceRecoveryTest {
     prefs.openSubtitlesPassword.set("test")
     prefs.openSubtitlesToken.set("expired")
     val repo = OpenSubtitlesRepository(http, prefs, subs, OnlineSubtitleFileStore(context, subs))
-    val query = OnlineSubtitleSearchRequest("Film", imdbId = "tt1234567")
+    // Without a name there is only one search, by the id.
+    val query = OnlineSubtitleSearchRequest("", imdbId = "tt1234567")
     coroutineScope { List(4) { async { repo.search(query).getOrThrow() } }.awaitAll() }
     assertEquals(1, logins.get())
     assertEquals(4, successes.get())
@@ -208,16 +209,16 @@ class ServiceRecoveryTest {
 
   @Test fun aiSubtitleTranslationUsesConfiguredClientAndRetainsCueTiming() = runBlocking {
     val input = "1\n00:00:01,000 --> 00:00:03,000\nHello"
-    val expected = input.replace("Hello", "مرحبا")
     val calls = AtomicInteger()
     val json = Json { ignoreUnknownKeys = true }
     val translated = OpenAiClient(client { req ->
       check(req.url.toString() == "https://api.openai.com/v1/chat/completions")
       check(req.header("Authorization") == "Bearer fixture")
       val requestText = okio.Buffer().apply { requireNotNull(req.body).writeTo(this) }.readUtf8()
-      check(requestText.contains("TARGET LANGUAGE: Arabic") && requestText.contains("Hello"))
+      check(requestText.contains("TARGET LANGUAGE: Arabic") && requestText.contains("[1] Hello"))
+      check(!requestText.contains("00:00:01")) { "Times stay in the file" }
       calls.incrementAndGet()
-      200 to """{"choices":[{"message":{"role":"assistant","content":${json.encodeToString(expected)}}}]}"""
+      200 to """{"choices":[{"message":{"role":"assistant","content":${json.encodeToString("<think>[1] Hmm</think>[1] مرحبا")}}}]}"""
     }, json)
     val unused = OpenAiClient(client { error("Unselected provider") }, json)
     val ai = AiPreferences(store)
@@ -225,7 +226,7 @@ class ServiceRecoveryTest {
     ai.openaiApiKey.set("fixture")
     ai.selectedModelFor(AiProvider.OPENAI).set("fixture-model")
     val service = AiService(context, ai, unused, unused, translated, unused, unused, unused, unused, json)
-    assertEquals(expected, service.translateSubtitle(input, "Arabic", "srt").getOrThrow())
+    assertEquals(input.replace("Hello", "مرحبا"), service.translateSubtitle(input, "Arabic").getOrThrow())
     assertEquals(1, calls.get())
   }
 }

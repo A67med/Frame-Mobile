@@ -57,10 +57,8 @@ import app.gyrolet.mpvrx.preferences.MpvConfigControlledFeatures
 import app.gyrolet.mpvrx.preferences.MpvConfigOverridePolicy
 import app.gyrolet.mpvrx.preferences.PlayerPreferences
 import app.gyrolet.mpvrx.preferences.SubtitlesPreferences
-import app.gyrolet.mpvrx.ui.components.AppToast
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.utils.logging.Log
-import app.gyrolet.mpvrx.utils.media.PlaybackStateEvents
 import app.gyrolet.mpvrx.utils.storage.FileTypeUtils
 import `is`.xyz.mpv.MPVLib
 import `is`.xyz.mpv.MPVNode
@@ -1984,15 +1982,9 @@ class MediaPlaybackService :
     runCatching {
       framePlaybackSync.save(capturedSnapshot.generation, capturedSnapshot.mediaIdentifier, capturedSnapshot.sourceUri, capturedSnapshot.mediaTitle, capturedSnapshot.isAudio) {
         val oldState = playbackStateRepository.getVideoDataByTitle(identifier)
-        val snapshot =
-          if (capturedSnapshot.externalSubtitles.isBlank() && !oldState?.externalSubtitles.isNullOrBlank()) {
-            capturedSnapshot.copy(externalSubtitles = oldState.externalSubtitles.orEmpty())
-          } else {
-            capturedSnapshot
-          }
         PlaybackStatePersistence.buildEntity(
           oldState = oldState,
-          snapshot = snapshot,
+          snapshot = capturedSnapshot,
           savePositionOnQuit = playerPreferences.savePositionOnQuit.get(),
           watchedThreshold = browserPreferences.watchedThreshold.get(),
         )
@@ -2026,8 +2018,7 @@ class MediaPlaybackService :
         isAudio = resolveNotificationIsAudio(item, usesAudioBackgroundPlayback),
         playbackSpeed = readMpvDouble("speed", oldState?.playbackSpeed ?: DEFAULT_PLAYBACK_STATE_SPEED),
         videoZoom = PlaybackSession.videoZoom.value,
-        sid = readMpvTrackId("sid", oldState?.sid ?: -1),
-        secondarySid = readMpvTrackId("secondary-sid", oldState?.secondarySid ?: -1),
+        subtitles = AttachedSubtitles.choiceToSave(),
         subDelayMs =
           (
             readMpvDouble(
@@ -2045,7 +2036,6 @@ class MediaPlaybackService :
               (oldState?.audioDelay ?: 0) / PLAYBACK_STATE_MILLISECONDS_TO_SECONDS.toDouble(),
             ) * PLAYBACK_STATE_MILLISECONDS_TO_SECONDS
           ).toInt(),
-        externalSubtitles = oldState?.externalSubtitles.orEmpty(),
       )
     }
   }
@@ -2055,7 +2045,7 @@ class MediaPlaybackService :
    * user picked a track by hand for this file and the current track is still that pick
    * (readMpvTrackId reports "no" as -1; the manual convention uses 0 for audio off).
    * External audio needs no field here: the snapshot leaves it blank and buildEntity
-   * keeps the stored list, exactly like externalSubtitles on this path.
+   * keeps the stored list.
    */
   private fun captureSessionManualAudioId(identifier: String): Int? {
     if (MpvConfigOverridePolicy.ownsAny(MpvConfigControlledFeatures.AUDIO_TRACK_SELECTION)) return null

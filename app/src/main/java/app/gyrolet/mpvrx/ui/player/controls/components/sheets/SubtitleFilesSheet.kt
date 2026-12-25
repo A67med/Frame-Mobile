@@ -5,7 +5,6 @@
 package app.gyrolet.mpvrx.ui.player.controls.components.sheets
 
 import android.net.Uri
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -25,7 +24,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -94,9 +92,7 @@ internal fun SubtitleFilesSheet(
     loadFailed = false
     scope.launch {
       try {
-        val loaded = withContext(Dispatchers.IO) {
-          viewModel.addSubtitleSuspend(uri, select = true, silent = true, browserGeneration = session.generation)
-        }
+        val loaded = viewModel.attachSubtitle(uri, session.generation, select = true)
         if (loaded && viewModel.sheetShown.value == Sheets.SubtitleFiles) onReturn() else loadFailed = true
       } finally {
         adding = false
@@ -138,15 +134,11 @@ internal fun SubtitleFilesSheet(
     title = stringResource(R.string.player_subtitle_files),
     leadingIcon = Icons.RoundedFilled.FolderOpen,
     onDismissRequest = onDismissRequest,
+    onBack = { if (folder != null) navigate(folder?.parent) else onReturn() },
     actions = {
-      PlayerSheetAction(Icons.RoundedFilled.ArrowBack, stringResource(R.string.btn_label_subtitles), onReturn)
       PlayerSheetAction(Icons.RoundedFilled.SdCard, locations, { navigate(null) }, enabled = !adding && folder != null)
     },
   ) {
-    val sheetShown by viewModel.sheetShown.collectAsState()
-    BackHandler(enabled = sheetShown == Sheets.SubtitleFiles) {
-      if (folder != null) navigate(folder?.parent) else onReturn()
-    }
     Column(Modifier.fillMaxSize()) {
       if (loadFailed) {
         Text(

@@ -1,485 +1,194 @@
 /*
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as published
- * by the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
+ * Frame for Android — Modified derivative work based on mpvRx (AGPL-3.0).
  */
 
 package app.gyrolet.mpvrx.ui.player.controls.components.sheets
 
-import app.gyrolet.mpvrx.presentation.components.PlayerPanelTokens
-import app.gyrolet.mpvrx.presentation.components.PlayerSheetAction
-import app.gyrolet.mpvrx.preferences.preference.collectAsState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
-import androidx.compose.foundation.border
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.preferences.AiPreferences
-import app.gyrolet.mpvrx.presentation.components.AppComboBoxChip
+import app.gyrolet.mpvrx.preferences.SubtitlesPreferences
+import app.gyrolet.mpvrx.preferences.preference.collectAsState
+import app.gyrolet.mpvrx.presentation.components.PlayerPanelTokens
 import app.gyrolet.mpvrx.presentation.components.PlayerSheet
-import app.gyrolet.mpvrx.presentation.components.RemoteImage
+import app.gyrolet.mpvrx.presentation.components.PlayerSheetAction
+import app.gyrolet.mpvrx.presentation.components.videoPanelMotion
 import app.gyrolet.mpvrx.repository.ai.AiService
-import app.gyrolet.mpvrx.repository.subtitle.OnlineSubtitle
-import app.gyrolet.mpvrx.repository.subtitle.subdlGroupEpisodeRange
-import app.gyrolet.mpvrx.repository.subtitle.withSelectedSubdlGroupEpisode
+import app.gyrolet.mpvrx.repository.wyzie.WyzieLanguages
+import app.gyrolet.mpvrx.ui.components.AppToast
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.theme.spacing
-import app.gyrolet.mpvrx.utils.media.MediaInfoParser
-import kotlinx.collections.immutable.ImmutableList
-import kotlinx.collections.immutable.toImmutableList
+import app.gyrolet.mpvrx.ui.player.PlayerViewModel
+import app.gyrolet.mpvrx.ui.theme.AppMotion
+import app.gyrolet.mpvrx.ui.theme.appPressFeedback
+import com.a67med.frame.subtitles.SubtitleAdding
+import com.a67med.frame.subtitles.SubtitleFinder
+import com.a67med.frame.subtitles.SubtitleFit
+import com.a67med.frame.subtitles.SubtitleMatch
+import com.a67med.frame.subtitles.SubtitleProblem
+import com.a67med.frame.subtitles.SubtitleSearchState
+import com.a67med.frame.subtitles.languageName
+import com.a67med.frame.theme.FrameGhostButton
+import com.a67med.frame.theme.FrameRadius
+import com.a67med.frame.theme.FrameSearchField
+import com.a67med.frame.theme.FrameStatusLabel
+import com.a67med.frame.theme.FrameTheme
+import com.a67med.frame.theme.FrameTone
+import com.a67med.frame.theme.frameItemMotion
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
-import app.gyrolet.mpvrx.presentation.components.AppTextField as OutlinedTextField
-import app.gyrolet.mpvrx.ui.components.AppToast as Toast
 
-sealed class OnlineSubtitleItem {
-  data class OnlineTrack(
-    val subtitle: OnlineSubtitle,
-  ) : OnlineSubtitleItem()
-
-  data class Header(
-    val title: String,
-  ) : OnlineSubtitleItem()
-
-  object Divider : OnlineSubtitleItem()
-}
-
+/** Finds subtitles for the video that is playing. */
 @Composable
-fun OnlineSubtitleSearchSheet(
+internal fun OnlineSubtitleSearchSheet(
+  viewModel: PlayerViewModel,
+  onBack: () -> Unit,
+  onOpenSettings: () -> Unit,
   onDismissRequest: () -> Unit,
-  onDownloadOnline: (OnlineSubtitle) -> Unit,
-  isSearching: Boolean = false,
-  isDownloading: Boolean = false,
-  searchResults: ImmutableList<OnlineSubtitle> = emptyList<OnlineSubtitle>().toImmutableList(),
-  isOnlineSectionExpanded: Boolean = true,
-  onToggleOnlineSection: () -> Unit = {},
-  modifier: Modifier = Modifier,
-  mediaTitle: String = "",
-  showWyzieSelection: Boolean = true,
-  // Autocomplete & Series Selection
-  mediaSearchResults: ImmutableList<app.gyrolet.mpvrx.repository.wyzie.WyzieTmdbResult> =
-    emptyList<app.gyrolet.mpvrx.repository.wyzie.WyzieTmdbResult>()
-      .toImmutableList(),
-  isSearchingMedia: Boolean = false,
-  onSearchMedia: (String) -> Unit = {},
-  onSelectMedia: (app.gyrolet.mpvrx.repository.wyzie.WyzieTmdbResult) -> Unit = {},
-  selectedTvShow: app.gyrolet.mpvrx.repository.wyzie.WyzieTvShowDetails? = null,
-  isFetchingTvDetails: Boolean = false,
-  selectedSeason: app.gyrolet.mpvrx.repository.wyzie.WyzieSeason? = null,
-  onSelectSeason: (app.gyrolet.mpvrx.repository.wyzie.WyzieSeason) -> Unit = {},
-  seasonEpisodes: ImmutableList<app.gyrolet.mpvrx.repository.wyzie.WyzieEpisode> =
-    emptyList<app.gyrolet.mpvrx.repository.wyzie.WyzieEpisode>()
-      .toImmutableList(),
-  isFetchingEpisodes: Boolean = false,
-  selectedEpisode: app.gyrolet.mpvrx.repository.wyzie.WyzieEpisode? = null,
-  onSelectEpisode: (app.gyrolet.mpvrx.repository.wyzie.WyzieEpisode) -> Unit = {},
-  onClearMediaSelection: () -> Unit = {},
-  onReturn: (() -> Unit)? = null,
 ) {
-  val items =
-    remember(searchResults, isSearching, isOnlineSectionExpanded) {
-      val list = mutableListOf<OnlineSubtitleItem>()
+  val finder = viewModel.subtitleFinder
+  val languages = koinInject<SubtitlesPreferences>().subtitleSearchLanguages
+  var isChoosingLanguages by rememberSaveable { mutableStateOf(false) }
+  var languagesBefore by remember { mutableStateOf(languages.get()) }
 
-      // Online Search Results section
-      if (searchResults.isNotEmpty() || isSearching) {
-        val hashMatches = searchResults.count { it.isHashMatch }
-        val headerText =
-          if (hashMatches > 0) {
-            "Verified Matches ($hashMatches) + Others"
-          } else {
-            "Online Results (${searchResults.size})"
-          }
-        list.add(OnlineSubtitleItem.Header(headerText))
-        if (isOnlineSectionExpanded) {
-          list.addAll(searchResults.map { OnlineSubtitleItem.OnlineTrack(it) })
-        }
-      }
+  fun leaveLanguages() {
+    isChoosingLanguages = false
+    if (languages.get() != languagesBefore) finder.retry()
+  }
 
-      list.toImmutableList()
-    }
+  LaunchedEffect(Unit) { viewModel.openSubtitleFinder() }
 
   PlayerSheet(
-    title = stringResource(R.string.pref_subtitles_search_online),
+    title = if (isChoosingLanguages) "Languages to search" else "Find subtitles",
     leadingIcon = Icons.RoundedFilled.Search,
     onDismissRequest = onDismissRequest,
+    onBack = { if (isChoosingLanguages) leaveLanguages() else onBack() },
     actions = {
-      if (onReturn != null) {
-        PlayerSheetAction(Icons.RoundedFilled.ArrowBack, stringResource(R.string.btn_label_subtitles), onReturn)
+      if (!isChoosingLanguages) {
+        PlayerSheetAction(
+          icon = Icons.RoundedFilled.Translate,
+          label = "Languages to search",
+          onClick = {
+            languagesBefore = languages.get()
+            isChoosingLanguages = true
+          },
+        )
       }
     },
   ) {
-    Column(modifier) {
-      val keyboardController = LocalSoftwareKeyboardController.current
-      val context = LocalContext.current
-      val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-      val mediaInfo = remember(mediaTitle) { MediaInfoParser.parse(mediaTitle) }
-      var searchQuery by remember { mutableStateOf(mediaInfo.title) }
-      val aiPreferences = koinInject<AiPreferences>()
-      val aiEnabled by aiPreferences.enabled.collectAsState()
-      val aiSubtitleFormat by aiPreferences.subtitleFormatWithAi.collectAsState()
-      val aiService = koinInject<AiService>()
-      val scope = rememberCoroutineScope()
-      var isAiFormatting by remember { mutableStateOf(false) }
+    Crossfade(
+      targetState = isChoosingLanguages,
+      animationSpec = videoPanelMotion(AppMotion.playerReducedMotion()),
+      label = "search_pages",
+    ) { isLanguages ->
+      if (isLanguages) SearchLanguagesPage() else ResultsPage(finder, onOpenSettings)
+    }
+  }
+}
 
-      // Build the detected info string for display
-      val detectedInfo =
-        remember(mediaInfo) {
-          buildString {
-            append(mediaInfo.title)
-            if (mediaInfo.season != null || mediaInfo.episode != null) {
-              append(" • ")
-              if (mediaInfo.season != null) append("S${String.format("%02d", mediaInfo.season)}")
-              if (mediaInfo.episode != null) append("E${String.format("%02d", mediaInfo.episode)}")
-            }
-            mediaInfo.year?.let { append(" ($it)") }
-          }
-        }
+@Composable
+private fun ResultsPage(
+  finder: SubtitleFinder,
+  onOpenSettings: () -> Unit,
+) {
+  val state by finder.state.collectAsState()
+  val query = state.query
 
-      // Auto-trigger search on open
-      LaunchedEffect(mediaInfo) {
-        if (mediaInfo.title.isNotBlank()) {
-          onSearchMedia(mediaInfo.title)
+  Column(Modifier.fillMaxSize()) {
+    SearchLine(title = query?.title.orEmpty(), onSearch = finder::search)
+    Box(Modifier.fillMaxWidth().height(2.dp)) {
+      if (state.isSearching) {
+        LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(2.dp), color = FrameTheme.colors.progressActive, trackColor = FrameTheme.colors.progressTrack)
+      }
+    }
+    LazyColumn(
+      modifier = Modifier.fillMaxWidth().weight(1f),
+      contentPadding = PlayerPanelTokens.contentPadding,
+      verticalArrangement = Arrangement.spacedBy(PlayerPanelTokens.gap),
+    ) {
+      if (query != null && query.isEpisode) {
+        item(key = "episode") {
+          EpisodeLine(season = query.season ?: 1, episode = query.episode ?: 1, onChange = finder::changeEpisode)
         }
       }
-
-      fun runSearch() {
-        val q = if (searchQuery.isNotBlank()) searchQuery else mediaInfo.title
-        searchQuery = q
-        onSearchMedia(q)
-        keyboardController?.hide()
-      }
-
-      fun formatWithAi() {
-        val input = if (searchQuery.isNotBlank()) searchQuery else mediaInfo.title
-        if (input.isBlank()) {
-          Toast
-            .makeText(
-              context,
-              context.getString(app.gyrolet.mpvrx.R.string.ui_search_query_is_empty),
-              Toast.LENGTH_SHORT,
-            ).show()
-          return
-        }
-        scope.launch {
-          isAiFormatting = true
-          aiService
-            .formatTitleForSubtitleSearch(input)
-            .onSuccess { formatted ->
-              searchQuery = formatted
-              onSearchMedia(formatted)
-              keyboardController?.hide()
-            }.onFailure { e ->
-              Toast
-                .makeText(
-                  context,
-                  context.getString(
-                    R.string.toast_ai_format_failed,
-                    e.message ?: context.getString(R.string.generic_unknown_error),
-                  ),
-                  Toast.LENGTH_SHORT,
-                ).show()
-            }
-          isAiFormatting = false
-        }
-      }
-
-      Column(
-        modifier = Modifier.padding(top = if (isImeVisible) 0.dp else 8.dp),
-      ) {
-        // Detected info chip; dropped while typing so the field stays above the keyboard.
-        if (!isImeVisible && detectedInfo.isNotBlank() && mediaInfo.title.isNotBlank()) {
-          Row(
-            modifier =
-              Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Icon(
-              Icons.RoundedFilled.AutoFixHigh,
-              contentDescription = null,
-              modifier = Modifier.size(14.dp),
-              tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-              text = detectedInfo,
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-              maxLines = 1,
-              modifier = Modifier.basicMarquee(),
-            )
-          }
-        }
-
-        Row(
-          modifier =
-            Modifier
-              .fillMaxWidth()
-              .padding(horizontal = 20.dp, vertical = 8.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
-        ) {
-          OutlinedTextField(
-            value = searchQuery,
-            onValueChange = {
-              searchQuery = it
-            },
-            modifier = Modifier.weight(1f),
-            placeholder = { Text(stringResource(R.string.pref_subtitles_search_online)) },
-            leadingIcon = {
-              IconButton(onClick = {
-                searchQuery = mediaInfo.title
-                onSearchMedia(mediaInfo.title)
-              }) {
-                Icon(Icons.RoundedFilled.AutoFixHigh, null, tint = MaterialTheme.colorScheme.primary)
-              }
-            },
-            trailingIcon = {
-              Row(verticalAlignment = Alignment.CenterVertically) {
-                if (searchQuery.isNotEmpty()) {
-                  IconButton(onClick = {
-                    searchQuery = ""
-                    onClearMediaSelection()
-                  }) {
-                    Icon(Icons.RoundedFilled.Close, null)
-                  }
-                }
-                if (aiEnabled && aiSubtitleFormat) {
-                  if (isAiFormatting) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(4.dp))
-                  } else {
-                    IconButton(onClick = { formatWithAi() }) {
-                      Icon(Icons.RoundedFilled.AutoAwesome, "Format with AI", tint = MaterialTheme.colorScheme.tertiary)
-                    }
-                  }
-                }
-                if (isDownloading || isSearchingMedia) {
-                  CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                  Spacer(Modifier.width(6.dp))
-                }
-                IconButton(onClick = { runSearch() }) {
-                  Icon(Icons.RoundedFilled.Search, null, tint = MaterialTheme.colorScheme.primary)
-                }
-              }
-            },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { runSearch() }),
-            shape = RoundedCornerShape(12.dp),
-            colors =
-              TextFieldDefaults.colors(
-                focusedContainerColor = Color.Transparent,
-                unfocusedContainerColor = Color.Transparent,
-                focusedIndicatorColor = MaterialTheme.colorScheme.primary,
-                unfocusedIndicatorColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-              ),
-          )
-
-          if (showWyzieSelection && selectedTvShow != null) {
-            SeriesSelectionControls(
-              tvShow = selectedTvShow,
-              selectedSeason = selectedSeason,
-              onSelectSeason = onSelectSeason,
-              isFetchingEpisodes = isFetchingEpisodes,
-              episodes = seasonEpisodes,
-              selectedEpisode = selectedEpisode,
-              onSelectEpisode = onSelectEpisode,
-              onClose = onClearMediaSelection,
-            )
-          }
-        }
-      }
-      if (isSearching) {
-        LinearProgressIndicator(
-          modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.spacing.medium).height(2.dp),
-          color = MaterialTheme.colorScheme.primary,
-        )
-      }
-
-      LazyColumn(contentPadding = PaddingValues(bottom = 8.dp)) {
-        // Autocomplete Results - Horizontal Scrollable
-        if (showWyzieSelection && mediaSearchResults.isNotEmpty()) {
-          item(key = "tmdb_results") {
-            Column(
-              modifier =
-                Modifier
-                  .fillMaxWidth()
-                  .padding(horizontal = MaterialTheme.spacing.medium),
-            ) {
-              Text(
-                text = "Found ${mediaSearchResults.size}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier =
-                  Modifier
-                    .padding(bottom = MaterialTheme.spacing.small)
-                    .padding(start = MaterialTheme.spacing.small),
-              )
-              androidx.compose.foundation.lazy.LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
-                modifier =
-                  Modifier
-                    .fillMaxWidth()
-                    .height(160.dp),
-                contentPadding = PaddingValues(horizontal = MaterialTheme.spacing.small),
-              ) {
-                items(count = mediaSearchResults.size, key = { index -> mediaSearchResults[index].id }) { index ->
-                  val result = mediaSearchResults[index]
-                  TmdbMediaCard(
-                    result = result,
-                    onClick = {
-                      searchQuery = result.title
-                      onSelectMedia(result)
-                      keyboardController?.hide()
-                    },
-                  )
-                }
-              }
-            }
-          }
-        }
-        items(
-          items,
-          key = { item ->
-            when (item) {
-              is OnlineSubtitleItem.OnlineTrack -> item.subtitle.id ?: item.hashCode().toString()
-              is OnlineSubtitleItem.Header -> item.title
-              is OnlineSubtitleItem.Divider -> "divider"
-            }
-          },
-          contentType = { item -> item.javaClass.simpleName },
-        ) { item ->
-          when (item) {
-            is OnlineSubtitleItem.OnlineTrack -> {
-              OnlineSubtitleRow(
-                subtitle = item.subtitle,
-                onDownload = onDownloadOnline,
-                modifier = Modifier.padding(horizontal = MaterialTheme.spacing.small, vertical = 2.dp),
-              )
-            }
-            is OnlineSubtitleItem.Header -> {
-              val isOnlineHeader =
-                item.title.startsWith("Online Results") || item.title.startsWith("Verified Matches")
-              Row(
-                modifier =
-                  Modifier
-                    .fillMaxWidth()
-                    .then(if (isOnlineHeader) Modifier.clickable { onToggleOnlineSection() } else Modifier)
-                    .padding(horizontal = MaterialTheme.spacing.medium, vertical = MaterialTheme.spacing.extraSmall),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-              ) {
-                Text(
-                  text = item.title,
-                  style = MaterialTheme.typography.labelLarge,
-                  color = MaterialTheme.colorScheme.primary,
-                  fontWeight = FontWeight.Bold,
-                )
-                if (isOnlineHeader) {
-                  Icon(
-                    imageVector =
-                      if (isOnlineSectionExpanded) {
-                        Icons.RoundedFilled.ExpandLess
-                      } else {
-                        Icons.RoundedFilled.ExpandMore
-                      },
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp),
-                  )
-                }
-              }
-            }
-            OnlineSubtitleItem.Divider -> {
-              HorizontalDivider(
-                modifier =
-                  Modifier.padding(
-                    horizontal = MaterialTheme.spacing.medium,
-                    vertical = MaterialTheme.spacing.small,
-                  ),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+      if (state.suggestions.size > 1 || (query?.tmdbId == null && state.suggestions.isNotEmpty())) {
+        item(key = "titles") {
+          Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(PlayerPanelTokens.gap)) {
+            state.suggestions.forEach { title ->
+              SidePanelFilterCapsule(
+                label = listOfNotNull(title.title, title.year).joinToString(" · "),
+                selected = title.tmdbId == query?.tmdbId,
+                onClick = { finder.choose(title) },
               )
             }
           }
         }
-        if (!isSearching && !isSearchingMedia && searchResults.isEmpty()) {
-          item(key = "online_subtitles_empty") {
-            Column(
-              modifier =
-                Modifier
-                  .fillMaxWidth()
-                  .padding(horizontal = 20.dp, vertical = 28.dp),
-              horizontalAlignment = Alignment.CenterHorizontally,
-              verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-              Text(
-                text = "No subtitles found",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-              )
-              Text(
-                text = "Try a shorter title or search without year/release tags.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
+      }
+      if (state.matches.languages.size > 1 || state.language != null || state.matches.canHideSoundDescriptions) {
+        item(key = "filters") { FilterLine(state, finder) }
+      }
+
+      state.problem?.let { problem ->
+        item(key = "problem") { ProblemCard(problem, onRetry = finder::retry, onOpenSettings = onOpenSettings) }
+      }
+      items(state.shown, key = { it.key }) { match ->
+        MatchRow(match = match, adding = state.adding[match.key], onAdd = { finder.add(match) }, modifier = frameItemMotion())
+      }
+      nothingFound(state)?.let { (title, detail) ->
+        item(key = "nothing") {
+          PanelStateCard(title = title, detail = detail) {
+            if (state.matches.all.isNotEmpty()) {
+              FrameGhostButton(
+                onClick = {
+                  finder.showLanguage(null)
+                  finder.hideSoundDescriptions(false)
+                },
+              ) { Text("Show all", style = MaterialTheme.typography.labelLarge) }
             }
           }
         }
@@ -488,374 +197,240 @@ fun OnlineSubtitleSearchSheet(
   }
 }
 
+private fun nothingFound(state: SubtitleSearchState): Pair<String, String>? =
+  when {
+    state.shown.isNotEmpty() || state.isSearching || state.query == null || state.problem != null -> null
+    state.matches.all.isNotEmpty() -> "Nothing fits these filters" to "Other subtitles were found."
+    state.query?.isEpisode == true -> "No subtitles found" to "Check the title, the season and the episode, or search in more languages."
+    else -> "No subtitles found" to "Check the title, or search in more languages."
+  }
+
 @Composable
-fun OnlineSubtitleRow(
-  subtitle: OnlineSubtitle,
-  onDownload: (OnlineSubtitle) -> Unit,
+private fun SearchLine(
+  title: String,
+  onSearch: (String) -> Unit,
+) {
+  var text by rememberSaveable { mutableStateOf(title) }
+  val keyboard = LocalSoftwareKeyboardController.current
+  val aiPreferences = koinInject<AiPreferences>()
+  val aiService = koinInject<AiService>()
+  val usesAi by aiPreferences.enabled.collectAsState()
+  val cleansTitles by aiPreferences.subtitleFormatWithAi.collectAsState()
+  val scope = rememberCoroutineScope()
+  val context = LocalContext.current
+  var isCleaning by remember { mutableStateOf(false) }
+  // The name of a file turns into the title once it is known.
+  LaunchedEffect(title) { if (title.isNotEmpty()) text = title }
+
+  Row(
+    modifier = Modifier.fillMaxWidth().padding(horizontal = PlayerPanelTokens.inset, vertical = PlayerPanelTokens.gap),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(PlayerPanelTokens.gap),
+  ) {
+    FrameSearchField(
+      query = text,
+      onQueryChange = { text = it },
+      placeholder = "Movie or show",
+      modifier = Modifier.weight(1f),
+      onSearch = {
+        keyboard?.hide()
+        onSearch(text)
+      },
+    )
+    if (usesAi && cleansTitles) {
+      if (isCleaning) {
+        Box(Modifier.size(PlayerPanelTokens.row), contentAlignment = Alignment.Center) { SmallSpinner() }
+      } else {
+        PlayerSheetAction(
+          icon = Icons.RoundedFilled.AutoAwesome,
+          label = "Clean up the title with AI",
+          enabled = text.isNotBlank(),
+          onClick = {
+            keyboard?.hide()
+            isCleaning = true
+            scope.launch {
+              aiService
+                .formatTitleForSubtitleSearch(text)
+                .onSuccess { cleaned ->
+                  text = cleaned
+                  onSearch(cleaned)
+                }.onFailure { error ->
+                  AppToast
+                    .makeText(context, context.getString(R.string.toast_ai_format_failed, error.message ?: context.getString(R.string.generic_unknown_error)), AppToast.LENGTH_SHORT)
+                    .show()
+                }
+              isCleaning = false
+            }
+          },
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun EpisodeLine(
+  season: Int,
+  episode: Int,
+  onChange: (season: Int, episode: Int) -> Unit,
+) {
+  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(PlayerPanelTokens.gap)) {
+    Stepper("Season", season, minimum = 0, onChange = { onChange(it, episode) }, modifier = Modifier.weight(1f))
+    Stepper("Episode", episode, minimum = 1, onChange = { onChange(season, it) }, modifier = Modifier.weight(1f))
+  }
+}
+
+@Composable
+private fun Stepper(
+  label: String,
+  value: Int,
+  minimum: Int,
+  onChange: (Int) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val groupEpisodes = remember(subtitle) { subtitle.subdlGroupEpisodeRange()?.toList().orEmpty() }
-  var selectedGroupEpisode by remember(subtitle.id, subtitle.url, groupEpisodes.firstOrNull()) {
-    mutableStateOf(groupEpisodes.firstOrNull())
+  val colors = FrameTheme.colors
+  Surface(modifier = modifier, shape = FrameRadius.CardShape, color = colors.surfacePanel, border = BorderStroke(1.dp, colors.borderSubtle)) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      PlayerSheetAction(Icons.RoundedFilled.Remove, "$label ${value - 1}", { onChange(value - 1) }, enabled = value > minimum)
+      Column(
+        modifier = Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = colors.textSecondary, maxLines = 1)
+        Text("$value", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary, maxLines = 1)
+      }
+      PlayerSheetAction(Icons.RoundedFilled.Add, "$label ${value + 1}", { onChange(value + 1) })
+    }
   }
-  val subtitleForDownload =
-    selectedGroupEpisode?.let { subtitle.withSelectedSubdlGroupEpisode(it) } ?: subtitle
+}
 
+@Composable
+private fun FilterLine(
+  state: SubtitleSearchState,
+  finder: SubtitleFinder,
+) {
+  Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(PlayerPanelTokens.gap)) {
+    if (state.matches.languages.size > 1 || state.language != null) {
+      SidePanelFilterCapsule("All ${state.matches.all.size}", selected = state.language == null, onClick = { finder.showLanguage(null) })
+      state.matches.languages.forEach { language ->
+        SidePanelFilterCapsule(
+          label = "${languageName(language.code)} ${language.count}",
+          selected = state.language == language.code,
+          onClick = { finder.showLanguage(language.code) },
+        )
+      }
+    }
+    if (state.matches.canHideSoundDescriptions) {
+      SidePanelFilterCapsule(
+        label = "No sound descriptions",
+        selected = state.hidesSoundDescriptions,
+        onClick = { finder.hideSoundDescriptions(!state.hidesSoundDescriptions) },
+        role = Role.Checkbox,
+      )
+    }
+  }
+}
+
+@Composable
+private fun ProblemCard(
+  problem: SubtitleProblem,
+  onRetry: () -> Unit,
+  onOpenSettings: () -> Unit,
+) {
+  PanelStateCard(title = if (problem.needsKey) "A key is missing" else "The search did not work", detail = problem.text, isProblem = !problem.needsKey) {
+    when {
+      problem.needsKey -> FrameGhostButton(onClick = onOpenSettings) { Text("Open settings", style = MaterialTheme.typography.labelLarge) }
+      problem.canRetry -> FrameGhostButton(onClick = onRetry) { Text("Try again", style = MaterialTheme.typography.labelLarge) }
+    }
+  }
+}
+
+@Composable
+private fun MatchRow(
+  match: SubtitleMatch,
+  adding: SubtitleAdding?,
+  onAdd: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val colors = FrameTheme.colors
+  val interactionSource = remember { MutableInteractionSource() }
+  val isAdded = adding == SubtitleAdding.Added
   Surface(
     modifier =
       modifier
         .fillMaxWidth()
-        .clip(MaterialTheme.shapes.medium)
-        .clickable { onDownload(subtitleForDownload) },
-    shape = MaterialTheme.shapes.medium,
-    color =
-      if (subtitle.isHashMatch) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f)
-      } else {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-      },
+        .appPressFeedback(interactionSource, pressedScale = 0.985f)
+        .clip(FrameRadius.CardShape)
+        .clickable(interactionSource, indication = null, enabled = adding != SubtitleAdding.Loading, onClickLabel = "Download and show", role = Role.Button, onClick = onAdd),
+    shape = FrameRadius.CardShape,
+    color = if (isAdded) colors.selectedCapsule else colors.surfacePanel,
+    border = BorderStroke(1.dp, if (isAdded) colors.accent.copy(alpha = 0.35f) else colors.borderSubtle),
   ) {
     Row(
-      modifier =
-        Modifier
-          .padding(horizontal = 12.dp, vertical = 10.dp)
-          .fillMaxWidth(),
+      modifier = Modifier.fillMaxWidth().heightIn(min = PlayerPanelTokens.row).padding(PlayerPanelTokens.rowPadding),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(PlayerPanelTokens.gap),
+      horizontalArrangement = Arrangement.spacedBy(PlayerPanelTokens.inset),
     ) {
-      // Verification badge
-      if (subtitle.isHashMatch) {
-        Icon(
-          imageVector = Icons.RoundedFilled.Check,
-          contentDescription =
-            androidx.compose.ui.res.stringResource(
-              app.gyrolet.mpvrx.R.string.ui_verified_sync,
-            ),
-          tint = MaterialTheme.colorScheme.primary,
-          modifier = Modifier.size(18.dp),
-        )
-      }
-
-      // Main subtitle info
-      Column(
-        modifier = Modifier.weight(1f),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-      ) {
-        // Title row
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          Text(
-            text = subtitle.displayName,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-          )
-
-          // Download count badge
-          subtitle.downloadCount?.let { count ->
-            Surface(
-              color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-              shape = RoundedCornerShape(4.dp),
-              modifier =
-                Modifier
-                  .wrapContentWidth()
-                  .height(20.dp),
-            ) {
-              Row(
-                modifier = Modifier.padding(horizontal = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-              ) {
-                Icon(
-                  Icons.RoundedFilled.Download,
-                  contentDescription = null,
-                  modifier = Modifier.size(12.dp),
-                  tint = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                  text = if (count >= 1000) "${(count / 1000f).toInt()}k" else "$count",
-                  style = MaterialTheme.typography.labelSmall,
-                  color = MaterialTheme.colorScheme.primary,
-                  fontWeight = FontWeight.Bold,
-                )
-              }
-            }
-          }
-        }
-
-        // Metadata row
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-          modifier =
-            Modifier
-              .fillMaxWidth()
-              .height(18.dp),
-        ) {
-          // Language
-          Text(
-            text = subtitle.displayLanguage,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.Bold,
-          )
-
-          // Source
-          subtitle.source?.let { source ->
-            Text(
-              text = "•",
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-            )
-            Text(
-              text = source,
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.weight(1f),
-            )
-          }
-
-          // Format
-          subtitle.format?.let { format ->
-            Text(
-              text = "•",
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-            )
-            Text(
-              text = format.uppercase(),
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              fontWeight = FontWeight.Bold,
-            )
-          }
-
-          // Perfect sync indicator
-          if (subtitle.isHashMatch) {
-            Text(
-              text = "•",
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-            )
-            Text(
-              text =
-                androidx.compose.ui.res
-                  .stringResource(app.gyrolet.mpvrx.R.string.ui_sync),
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.primary,
-              fontWeight = FontWeight.Bold,
-            )
-          }
+      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(match.name, style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(remember(match) { match.facts().joinToString(" · ") }, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+        match.fit.label?.let { FrameStatusLabel(it, if (match.fit == SubtitleFit.SOURCE) FrameTone.NEUTRAL else FrameTone.GOOD, Modifier.padding(top = 2.dp)) }
+        if (adding is SubtitleAdding.Failed) {
+          Text(adding.reason, style = MaterialTheme.typography.bodySmall, color = colors.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         }
       }
-
-      if (groupEpisodes.isNotEmpty()) {
-        SubdlEpisodeDropdown(
-          episodes = groupEpisodes,
-          selectedEpisode = selectedGroupEpisode ?: groupEpisodes.first(),
-          onEpisodeSelected = { selectedGroupEpisode = it },
-        )
-      }
-
-      // Download button
-      IconButton(
-        onClick = { onDownload(subtitleForDownload) },
-        modifier = Modifier.size(PlayerPanelTokens.row),
-      ) {
-        Icon(
-          imageVector = Icons.RoundedFilled.Download,
-          contentDescription =
-            androidx.compose.ui.res
-              .stringResource(app.gyrolet.mpvrx.R.string.ui_download),
-          tint = MaterialTheme.colorScheme.primary,
-          modifier = Modifier.size(20.dp),
-        )
-      }
-    }
-  }
-}
-
-@Composable
-private fun SubdlEpisodeDropdown(
-  episodes: List<Int>,
-  selectedEpisode: Int,
-  onEpisodeSelected: (Int) -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  AppComboBoxChip(
-    options = episodes,
-    selected = selectedEpisode,
-    onSelect = onEpisodeSelected,
-    optionLabel = {
-      androidx.compose.ui.res
-        .stringResource(R.string.online_subtitle_episode, it)
-    },
-    valueText = "Ep $selectedEpisode",
-    modifier = modifier,
-  )
-}
-
-@Composable
-fun TmdbMediaCard(
-  result: app.gyrolet.mpvrx.repository.wyzie.WyzieTmdbResult,
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val posterUrl = tmdbPosterUrl(result.poster, "w154")
-
-  Surface(
-    modifier =
-      modifier
-        .width(110.dp)
-        .height(160.dp)
-        .clickable { onClick() }
-        .border(
-          width = 1.dp,
-          color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-          shape = RoundedCornerShape(8.dp),
-        ),
-    shape = RoundedCornerShape(8.dp),
-    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-  ) {
-    Box {
-      // Poster image
-      if (posterUrl != null) {
-        RemoteImage(
-          url = posterUrl,
-          contentDescription = result.title,
-          modifier =
-            Modifier
-              .matchParentSize()
-              .clip(RoundedCornerShape(8.dp)),
-          contentScale = ContentScale.Crop,
-          alpha = 0.9f,
-        )
-      } else {
-        Icon(
-          Icons.RoundedFilled.Movie,
-          contentDescription = null,
-          tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-          modifier =
-            Modifier
-              .align(Alignment.Center)
-              .size(40.dp),
-        )
-      }
-
-      // Gradient overlay for text
-      Box(
-        modifier =
-          Modifier
-            .align(Alignment.BottomCenter)
-            .fillMaxWidth()
-            .height(60.dp)
-            .background(
-              Brush.verticalGradient(
-                colors =
-                  listOf(
-                    Color.Transparent,
-                    Color.Black.copy(alpha = 0.8f),
-                  ),
-              ),
-            ),
-      )
-
-      // Title + year
-      Column(
-        modifier =
-          Modifier
-            .align(Alignment.BottomStart)
-            .fillMaxWidth()
-            .padding(8.dp),
-        verticalArrangement = Arrangement.Bottom,
-      ) {
-        Text(
-          text = result.title,
-          style = MaterialTheme.typography.labelSmall,
-          fontWeight = FontWeight.Bold,
-          color = Color.White,
-          maxLines = 2,
-          overflow = TextOverflow.Ellipsis,
-          fontSize = MaterialTheme.typography.labelSmall.fontSize,
-        )
-        result.releaseYear?.let {
-          Text(
-            text = it,
-            style = MaterialTheme.typography.labelSmall,
-            color = Color.White.copy(alpha = 0.7f),
-            fontSize = MaterialTheme.typography.labelSmall.fontSize,
-          )
+      Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+        when (adding) {
+          SubtitleAdding.Loading -> SmallSpinner()
+          SubtitleAdding.Added -> Icon(Icons.RoundedFilled.Check, contentDescription = "Added", modifier = Modifier.size(PlayerPanelTokens.icon), tint = colors.iconActive)
+          else -> Icon(Icons.RoundedFilled.Download, contentDescription = null, modifier = Modifier.size(PlayerPanelTokens.icon), tint = colors.iconPrimary)
         }
       }
     }
   }
 }
 
-private fun tmdbPosterUrl(
-  path: String?,
-  size: String,
-): String? {
-  val value = path?.trim()?.takeIf { it.isNotBlank() } ?: return null
-  return when {
-    value.startsWith("http://", ignoreCase = true) || value.startsWith("https://", ignoreCase = true) -> value
-    value.startsWith("/") -> "https://image.tmdb.org/t/p/$size$value"
-    else -> "https://image.tmdb.org/t/p/$size/$value"
-  }
+@Composable
+private fun SmallSpinner() {
+  CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = FrameTheme.colors.accent)
 }
 
+/** The same choice as in Settings, within reach of the search. */
 @Composable
-private fun SeriesSelectionControls(
-  tvShow: app.gyrolet.mpvrx.repository.wyzie.WyzieTvShowDetails,
-  selectedSeason: app.gyrolet.mpvrx.repository.wyzie.WyzieSeason?,
-  onSelectSeason: (app.gyrolet.mpvrx.repository.wyzie.WyzieSeason) -> Unit,
-  isFetchingEpisodes: Boolean,
-  episodes: ImmutableList<app.gyrolet.mpvrx.repository.wyzie.WyzieEpisode>,
-  selectedEpisode: app.gyrolet.mpvrx.repository.wyzie.WyzieEpisode?,
-  onSelectEpisode: (app.gyrolet.mpvrx.repository.wyzie.WyzieEpisode) -> Unit,
-  onClose: () -> Unit,
-) {
-  Row(
-    modifier = Modifier.height(56.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(6.dp),
-  ) {
-    AppComboBoxChip(
-      options = tvShow.seasons,
-      selected = selectedSeason,
-      onSelect = onSelectSeason,
-      optionLabel = { "Season ${it.season_number}" },
-      valueText = selectedSeason?.let { "S${it.season_number}" } ?: "Season",
-    )
+private fun SearchLanguagesPage() {
+  val preference = koinInject<SubtitlesPreferences>().subtitleSearchLanguages
+  val chosen by preference.collectAsState()
+  val isAll = chosen.isEmpty() || ALL_LANGUAGES in chosen
+  var search by rememberSaveable { mutableStateOf("") }
+  // The order must not change while someone picks.
+  val first = remember { preference.get() }
+  val languages = remember(search) { WyzieLanguages.SORTED.entries.filter { it.value.contains(search.trim(), ignoreCase = true) }.sortedBy { it.key !in first } }
 
-    AppComboBoxChip(
-      options = episodes,
-      selected = selectedEpisode,
-      onSelect = onSelectEpisode,
-      optionLabel = { "Ep ${it.episode_number}" },
-      optionSupportingText = { it.name },
-      valueText = selectedEpisode?.let { "E${it.episode_number}" } ?: "Ep",
-      enabled = selectedSeason != null && !isFetchingEpisodes,
-      leadingIcon =
-        if (isFetchingEpisodes) {
-          { CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp) }
-        } else {
-          null
+  LazyColumn(
+    modifier = Modifier.fillMaxSize(),
+    contentPadding = PlayerPanelTokens.contentPadding,
+    verticalArrangement = Arrangement.spacedBy(PlayerPanelTokens.gap),
+  ) {
+    item(key = "search") { FrameSearchField(query = search, onQueryChange = { search = it }, placeholder = "Search languages") }
+    if (search.isBlank()) {
+      item(key = "all") {
+        PanelChoiceRow(title = stringResource(R.string.all_languages), selected = isAll, isCheckbox = true, onClick = { if (!isAll) preference.set(setOf(ALL_LANGUAGES)) })
+      }
+    }
+    items(languages, key = { it.key }) { (code, name) ->
+      PanelChoiceRow(
+        title = name,
+        selected = !isAll && code in chosen,
+        isCheckbox = true,
+        onClick = {
+          val others = chosen - ALL_LANGUAGES
+          val now = if (code in others) others - code else others + code
+          preference.set(now.ifEmpty { setOf(ALL_LANGUAGES) })
         },
-    )
-
-    IconButton(
-      onClick = onClose,
-      modifier = Modifier.size(PlayerPanelTokens.row),
-    ) {
-      Icon(Icons.RoundedFilled.Close, null, modifier = Modifier.size(18.dp))
+        modifier = frameItemMotion(),
+      )
     }
   }
 }
+
+private const val ALL_LANGUAGES = "all"

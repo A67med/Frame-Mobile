@@ -19,19 +19,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.preferences.PlayerButton
-import app.gyrolet.mpvrx.preferences.preference.collectAsState
-import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.liquidglass.liquidGlassActive
 import app.gyrolet.mpvrx.ui.player.Panels
@@ -42,11 +37,11 @@ import app.gyrolet.mpvrx.ui.player.VideoAspect
 import app.gyrolet.mpvrx.ui.player.controls.components.ControlsButton
 import app.gyrolet.mpvrx.ui.player.controls.components.ControlsGroup
 import app.gyrolet.mpvrx.ui.player.controls.components.PlayerTitlePill
+import app.gyrolet.mpvrx.ui.player.controls.components.SubtitleStatusCapsule
 import app.gyrolet.mpvrx.ui.player.controls.components.fadingHorizontalScroll
 import app.gyrolet.mpvrx.ui.player.controls.components.playerButtonContentColor
 import app.gyrolet.mpvrx.ui.theme.spacing
 import dev.vivvvek.seeker.Segment
-import org.koin.compose.koinInject
 
 @Composable
 fun TopPlayerControlsPortrait(
@@ -54,12 +49,6 @@ fun TopPlayerControlsPortrait(
   onBackPress: () -> Unit,
   onOpenSheet: (Sheets) -> Unit,
   viewModel: PlayerViewModel,
-  isTranslatingSub: Boolean = false,
-  isRealtimeSubsActive: Boolean = false,
-  realtimeSubsLanguage: String = "",
-  realtimeSubsStatus: String = "",
-  translationStatus: String = "",
-  translatingTrackName: String = "",
 ) {
   PlayerButtonTheme {
     val playlistModeEnabled = viewModel.hasPlaylistSupport()
@@ -91,58 +80,7 @@ fun TopPlayerControlsPortrait(
         }
       }
 
-      val reducedMotion = app.gyrolet.mpvrx.ui.theme.AppMotion.playerReducedMotion()
-      androidx.compose.animation.AnimatedVisibility(
-        visible = isTranslatingSub || isRealtimeSubsActive,
-        enter =
-          if (reducedMotion) {
-            androidx.compose.animation.EnterTransition.None
-          } else {
-            androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(140)) +
-              androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(160)) { -it }
-          },
-        exit =
-          if (reducedMotion) {
-            androidx.compose.animation.ExitTransition.None
-          } else {
-            androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) +
-              androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(140)) { -it }
-          },
-      ) {
-        androidx.compose.material3.Surface(
-          shape = androidx.compose.foundation.shape.CircleShape,
-          color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.65f),
-          modifier = Modifier.padding(start = 14.dp, top = 10.dp),
-        ) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-          ) {
-            Icon(
-              imageVector = Icons.RoundedFilled.Translate,
-              contentDescription = null,
-              modifier = Modifier.size(14.dp),
-              tint = androidx.compose.ui.graphics.Color.White,
-            )
-            Text(
-              text =
-                if (isRealtimeSubsActive) {
-                  "${stringResource(
-                    R.string.realtime_subtitles_label,
-                  )}: ${realtimeSubsLanguage.ifBlank { "?" }} ${realtimeSubsStatus.ifBlank { "" }}"
-                } else {
-                  "Translating ${translatingTrackName.ifBlank { "subs" }} ${translationStatus.ifBlank { "" }}"
-                },
-              style = MaterialTheme.typography.labelSmall,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              color = androidx.compose.ui.graphics.Color.White,
-            )
-          }
-        }
-      }
-
+      SubtitleStatusCapsule(viewModel, onClick = { onOpenSheet(Sheets.SubtitleTracks) }, modifier = Modifier.padding(start = 14.dp, top = 4.dp))
     }
   }
 }

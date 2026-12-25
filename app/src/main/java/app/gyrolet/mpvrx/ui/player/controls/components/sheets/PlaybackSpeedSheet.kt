@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -46,6 +45,7 @@ import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.player.PlaybackSession
 import app.gyrolet.mpvrx.ui.preferences.components.SwitchPreference
+import com.a67med.frame.theme.FrameChip
 import org.koin.compose.koinInject
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -66,9 +66,6 @@ fun PlaybackSpeedSheet(
   val speedHaptics =
     app.gyrolet.mpvrx.ui.utils
       .rememberAdjustmentHaptics(0.05f, 4f, landmarks = listOf(1f))
-  val actionHaptics =
-    app.gyrolet.mpvrx.ui.utils
-      .rememberAppHaptics()
   val adjustSpeed: (Float) -> Unit = { target ->
     if (kotlin.math.abs(target - speed) > 0.001f) {
       onSpeedChange(target)
@@ -159,36 +156,15 @@ fun PlaybackSpeedSheet(
           horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           items(speedPresets, key = { it }) { presetSpeed ->
-            val isDefault = defaultPresets.any { kotlin.math.abs(it - presetSpeed) < 0.001f }
-
-            FilterChip(
+            FrameChip(
+              label = "${presetSpeed.toFixed(2)}",
               selected = kotlin.math.abs(presetSpeed - speed) < 0.01f,
               onClick = {
                 if (kotlin.math.abs(presetSpeed - speed) > 0.001f) {
                   onSpeedChange(presetSpeed)
-                  actionHaptics.selection(true)
                 }
               },
-              label = { Text("${presetSpeed.toFixed(2)}") },
-              leadingIcon = null,
               enabled = speedControlEnabled,
-              colors =
-                androidx.compose.material3.FilterChipDefaults.filterChipColors(
-                  containerColor =
-                    if (isDefault) {
-                      playerSheetSelectionColor(false)
-                    } else {
-                      MaterialTheme.colorScheme.tertiaryContainer
-                    },
-                  labelColor =
-                    if (isDefault) {
-                      MaterialTheme.colorScheme.onSurface
-                    } else {
-                      MaterialTheme.colorScheme.onTertiaryContainer
-                    },
-                  selectedContainerColor = playerSheetSelectionColor(true),
-                  selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                ),
             )
           }
         }
