@@ -1,8 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <gradient
-        android:angle="135"
-        android:startColor="#35263B"
-        android:centerColor="#1F1726"
-        android:endColor="#0D0A10" />
-</shape>
+<!-- Sample cover for the widget picker. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <path android:pathData="M0,0H96V96H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="96"
+                android:endY="96"
+                android:startX="0"
+                android:startY="0"
+                android:type="linear">
+                <item
+                    android:color="#5B3A78"
+                    android:offset="0" />
+                <item
+                    android:color="#1B1730"
+                    android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:fillColor="#E08A5B"
+        android:pathData="M30,44a30,30 0,1 1,60 0a30,30 0,1 1,-60 0Z" />
+    <path
+        android:fillColor="#F2B679"
+        android:pathData="M39,44a21,21 0,1 1,42 0a21,21 0,1 1,-42 0Z" />
+    <path
+        android:fillColor="#F9DDB0"
+        android:pathData="M48,44a12,12 0,1 1,24 0a12,12 0,1 1,-24 0Z" />
+    <path
+        android:fillColor="#2A1E44"
+        android:pathData="M0,70C22,58 40,74 62,66C78,60 88,66 96,62V96H0Z" />
+</vector>

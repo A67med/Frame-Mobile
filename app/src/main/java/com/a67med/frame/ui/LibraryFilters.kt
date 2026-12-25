@@ -12,6 +12,8 @@ import com.a67med.frame.data.WatchProgressEntity
 import com.a67med.frame.library.ContinueWatchingEligibility
 import com.a67med.frame.library.VersionTraits
 import com.a67med.frame.library.genres
+import com.a67med.frame.library.rating
+import com.a67med.frame.library.showRating
 import com.a67med.frame.library.year
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -178,7 +180,7 @@ internal fun showFilterFacts(
   return FilterFacts(
     genres = series?.genresCsv?.split(',')?.map(String::trim)?.filter(String::isNotEmpty)?.takeIf { it.isNotEmpty() } ?: head.genres,
     year = series?.firstAirDate?.take(4)?.toIntOrNull() ?: head.parsedYear,
-    rating = series?.imdbRating?.takeIf { it > 0 } ?: series?.voteAverage?.takeIf { it > 0 } ?: head.rating,
+    rating = showRating(series, head),
     minutes = null,
     addedAt = episodes.maxOf { it.addedAt },
     lastPlayedAt = progress.maxOf { it?.lastWatchedAt ?: 0L },

@@ -272,7 +272,6 @@ class SmartLibraryManager(
         val enabledFolders = scanMutex.withLock { libraryDao.getFolders().filter { it.enabled } }
         val folders = if (folderIds == null) enabledFolders else enabledFolders.filter { it.id in folderIds }
         if (folders.isEmpty()) {
-          com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
           return@withLock LibraryScanState(statusMessage = "No source folders").also { _scanState.value = it }
         }
         _scanState.value = LibraryScanState(isScanning = true, statusMessage = "Looking through your folders")
@@ -433,7 +432,6 @@ class SmartLibraryManager(
             lastError = failed.takeIf { it.isNotEmpty() }?.joinToString(prefix = "Couldn’t read "),
             totalCount = discovered.size,
           )
-          com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
           syncCollections()
         } catch (e: CancellationException) {
           _scanState.value =
@@ -486,7 +484,6 @@ class SmartLibraryManager(
     withContext(Dispatchers.IO) {
       scanMutex.withLock { mediaIds.toList().chunked(500).forEach { libraryDao.forgetMissing(it) } }
     }
-    com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
   }
 
   /** Remembers which copy of a title to play when several files hold it. */
@@ -497,7 +494,6 @@ class SmartLibraryManager(
     withContext(Dispatchers.IO) {
       scanMutex.withLock { libraryDao.setPreferredVersion(preferredId, versionIds) }
     }
-    com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
   }
 
   /**
@@ -600,7 +596,6 @@ class SmartLibraryManager(
               }
             }
           libraryDao.updateMedia(updated)
-          com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
           if (updated.collectionTmdbId != null) syncCollections()
           updated
         }.onFailure { if (it is CancellationException) throw it }
@@ -642,7 +637,6 @@ class SmartLibraryManager(
               matchMisses.remove(current.scanQuery())
               val enriched = enrichWithTmdb(current, ScanCache())
               libraryDao.updateMedia(enriched)
-              com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
               enriched
             }.onFailure { if (it is CancellationException) throw it }
           }
@@ -682,7 +676,6 @@ class SmartLibraryManager(
         if (media.mediaKind == LocalMediaKind.EPISODE.name || media.hidden) return@withLock false
         libraryDao.setMediaHidden(mediaId, hidden = true)
         accessibilityChange.value++
-        com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
         true
       }
     }
@@ -698,7 +691,6 @@ class SmartLibraryManager(
         }
         libraryDao.unhideAliases(aliases.ifEmpty { listOf(media.documentUri) })
         accessibilityChange.value++
-        com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
         true
       }
     }
@@ -756,7 +748,6 @@ class SmartLibraryManager(
     // Remove ONLY the library index row; preserve historical watch records in frame_watch_progress.
     libraryDao.removeIndexedMovie(media.id, folder)
     accessibilityChange.value++
-    com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
   }
 
   fun observeContinueWatching(): Flow<List<ContinueItem>> =
@@ -823,7 +814,7 @@ class SmartLibraryManager(
     }
   }
 
-  private fun canRead(uri: String): Boolean {
+  internal fun canRead(uri: String): Boolean {
     val parsed = uri.toUri()
     return when (parsed.scheme) {
       "content" -> runCatching { resolver.openAssetFileDescriptor(parsed, "r")?.use { true } == true }.getOrDefault(false)

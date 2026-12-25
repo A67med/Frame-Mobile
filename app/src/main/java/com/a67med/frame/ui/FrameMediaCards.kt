@@ -54,11 +54,7 @@ import com.a67med.frame.core.FrameTmdbClient
 import com.a67med.frame.data.LibraryMediaEntity
 import com.a67med.frame.data.LocalMediaKind
 import com.a67med.frame.library.ContinueItem
-import com.a67med.frame.library.formatRating
-import com.a67med.frame.library.formatRuntime
 import com.a67med.frame.library.formatTimeLeft
-import com.a67med.frame.library.genres
-import com.a67med.frame.library.year
 import com.a67med.frame.theme.FramePosterOverlay
 import com.a67med.frame.theme.FrameProgressLine
 import com.a67med.frame.theme.FrameRadius
@@ -72,22 +68,6 @@ import org.koin.compose.koinInject
 /** The poster keeps this key on every screen, so it can travel into the details page. */
 internal val LibraryMediaEntity.posterKey: String?
   get() = if (mediaKind == LocalMediaKind.EPISODE.name) null else "poster-movie-${tmdbId?.takeIf { it > 0 } ?: id}"
-
-/** IMDb's rating when Frame has it, otherwise TMDB's. */
-internal val LibraryMediaEntity.rating: Double get() = imdbRating?.takeIf { it > 0.0 } ?: voteAverage
-
-/** Year, length and rating in one line: the text under a movie everywhere. */
-internal fun LibraryMediaEntity.movieFacts(withGenre: Boolean = false): String =
-  listOfNotNull(
-    year?.toString(),
-    runtimeMinutes?.takeIf { it > 0 }?.let(::formatRuntime),
-    if (withGenre) genres.firstOrNull() else null,
-    formatRating(rating)?.let { "★ $it" },
-  ).joinToString(" · ")
-
-/** The same, short enough to stand under a poster. */
-internal fun LibraryMediaEntity.posterFacts(): String =
-  listOfNotNull(year?.toString(), formatRating(rating)?.let { "★ $it" }).joinToString(" · ")
 
 @Composable
 fun FramePosterCard(
@@ -110,9 +90,11 @@ fun FramePosterCard(
   val motion = frameMotion()
   val style by koinInject<FramePreferences>().surfaceStyle.collectAsState()
   val interaction = remember { MutableInteractionSource() }
+  val flight = rememberPictureFlight(sharedElementKey)
   Column(
     modifier =
       modifier
+        .then(flight.card)
         .appPressFeedback(interaction, pressedScale = 0.965f, reduceMotion = motion.reduced)
         .combinedClickable(
           interactionSource = interaction,
@@ -127,7 +109,7 @@ fun FramePosterCard(
         Modifier
           .fillMaxWidth()
           .aspectRatio(2f / 3f)
-          .posterSharedElement(sharedElementKey)
+          .then(flight.picture)
           .clip(shape)
           .background(colors.surfacePanel),
     ) {
@@ -342,9 +324,11 @@ fun FrameMediaRow(
   )
   val content = if (isSelected == true) colors.onAccentContainer else colors.textPrimary
   val secondary = if (isSelected == true) colors.onAccentContainer.copy(alpha = 0.82f) else colors.textSecondary
+  val flight = rememberPictureFlight(sharedElementKey)
   Row(
     modifier =
       modifier
+        .then(flight.card)
         .fillMaxWidth()
         .then(if (onClick != null) Modifier.appPressFeedback(interaction, pressedScale = 0.985f, reduceMotion = motion.reduced) else Modifier)
         .clip(FrameRadius.CardShape)
@@ -373,7 +357,7 @@ fun FrameMediaRow(
       Modifier
         .width(artwork.width)
         .aspectRatio(artwork.ratio)
-        .posterSharedElement(sharedElementKey)
+        .then(flight.picture)
         .clip(shape)
         .background(colors.surfaceElevated),
     ) {

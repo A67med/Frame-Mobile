@@ -28,6 +28,7 @@ import com.a67med.frame.music.MusicCrossfadeController
 import com.a67med.frame.music.MusicLibraryStore
 import com.a67med.frame.music.MusicPlayback
 import com.a67med.frame.subtitles.OpenSubtitlesRepository
+import com.a67med.frame.widget.FrameWidgetSync
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 
@@ -58,6 +59,7 @@ val FrameModule =
     single { MusicLibraryStore(androidContext(), get(), get(), get(), get(), get(), get(), get()) }
     single { MusicPlayback(androidContext(), get(), get()) }
     single { MusicCovers(androidContext(), get(), get()) }
+    single { FrameWidgetSync(androidContext(), get(), get(), get(), get(), get(), get(), get()) }
     single { FrameMusicFeed(get(), get(), get(), get(), get()) }
     single { FrameSearchFeed(get(), get(), get(), get(), get(), get()) }
   }

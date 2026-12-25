@@ -21,7 +21,11 @@ import com.a67med.frame.library.episodeCode
 import com.a67med.frame.library.formatRating
 import com.a67med.frame.library.formatTimeLeft
 import com.a67med.frame.library.genres
+import com.a67med.frame.library.isIdentified
+import com.a67med.frame.library.movieFacts
+import com.a67med.frame.library.posterFacts
 import com.a67med.frame.library.posterProgress
+import com.a67med.frame.library.rating
 import com.a67med.frame.theme.PosterBadges
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

@@ -25,6 +25,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transform
 
+/** Whether TMDB knows this file. Until it does, a file keeps the title and kind its name suggests. */
+val LibraryMediaEntity.isIdentified: Boolean get() = tmdbId != null || seriesTmdbId != null
+
 /** The visible library and its watch history at one moment, with the lookups every screen needs. */
 class LibrarySnapshot(
   /** Every readable file, hidden ones left out, newest first. */
@@ -51,6 +54,8 @@ class LibrarySnapshot(
   /** One row per movie, episode or unidentified file: what the library shows and counts. */
   val titles: List<LibraryMediaEntity> get() = versions.titles
   val movies: List<LibraryMediaEntity> by lazy { titles.filter { it.mediaKind != LocalMediaKind.EPISODE.name } }
+
+  val unidentifiedMovies: List<LibraryMediaEntity> by lazy { movies.filter { !it.isIdentified } }
 
   /** Episodes of each show in order, one row per episode. */
   val shows: Map<String, List<LibraryMediaEntity>> by lazy { localShowGroups(titles) }

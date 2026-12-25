@@ -1,8 +1,52 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <gradient
-        android:angle="135"
-        android:startColor="#1C332B"
-        android:centerColor="#12221D"
-        android:endColor="#09110E" />
-</shape>
+<!-- Sample picture for the widget picker: northern lights over a forest. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="160dp"
+    android:height="90dp"
+    android:viewportWidth="160"
+    android:viewportHeight="90">
+    <path android:pathData="M0,0H160V90H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="0"
+                android:endY="90"
+                android:startX="0"
+                android:startY="0"
+                android:type="linear">
+                <item
+                    android:color="#081420"
+                    android:offset="0" />
+                <item
+                    android:color="#123040"
+                    android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M0,34C30,10 56,40 86,22C112,7 136,26 160,12V46C132,54 112,34 84,48C54,62 30,36 0,56Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="0"
+                android:endY="60"
+                android:startX="0"
+                android:startY="6"
+                android:type="linear">
+                <item
+                    android:color="#0055D6A0"
+                    android:offset="0" />
+                <item
+                    android:color="#9955D6A0"
+                    android:offset="0.5" />
+                <item
+                    android:color="#004FB8C9"
+                    android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:fillColor="#0B1D24"
+        android:pathData="M0,78C40,66 92,76 160,68V90H0Z" />
+    <path
+        android:fillColor="#050E13"
+        android:pathData="M6,60L16.2,90L-4.2,90ZM18,52L30.9,90L5.1,90ZM30,63L39.2,90L20.8,90ZM44,48L58.3,90L29.7,90ZM58,59L68.5,90L47.5,90ZM72,54L84.2,90L59.8,90ZM86,62L95.5,90L76.5,90ZM100,50L113.6,90L86.4,90ZM114,60L124.2,90L103.8,90ZM128,47L142.6,90L113.4,90ZM142,57L153.2,90L130.8,90ZM154,53L166.6,90L141.4,90Z" />
+</vector>

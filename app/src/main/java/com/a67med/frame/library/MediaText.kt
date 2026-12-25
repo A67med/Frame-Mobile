@@ -7,6 +7,7 @@
 package com.a67med.frame.library
 
 import com.a67med.frame.data.LibraryMediaEntity
+import com.a67med.frame.data.SeriesEntity
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -27,6 +28,28 @@ val LibraryMediaEntity.year: Int?
 
 val LibraryMediaEntity.genres: List<String>
   get() = genresCsv.split(',').map(String::trim).filter(String::isNotEmpty)
+
+/** IMDb's rating when Frame has it, otherwise TMDB's. */
+val LibraryMediaEntity.rating: Double get() = imdbRating?.takeIf { it > 0.0 } ?: voteAverage
+
+/** The same for a show. [episode] is any of its files, for shows nothing else is known about. */
+fun showRating(
+  series: SeriesEntity?,
+  episode: LibraryMediaEntity,
+): Double = series?.imdbRating?.takeIf { it > 0.0 } ?: series?.voteAverage?.takeIf { it > 0.0 } ?: episode.rating
+
+/** Year, length and rating in one line: the text under a movie everywhere. */
+fun LibraryMediaEntity.movieFacts(withGenre: Boolean = false): String =
+  listOfNotNull(
+    year?.toString(),
+    runtimeMinutes?.takeIf { it > 0 }?.let(::formatRuntime),
+    if (withGenre) genres.firstOrNull() else null,
+    formatRating(rating)?.let { "★ $it" },
+  ).joinToString(" · ")
+
+/** The same, short enough to stand under a poster. */
+fun LibraryMediaEntity.posterFacts(): String =
+  listOfNotNull(year?.toString(), formatRating(rating)?.let { "★ $it" }).joinToString(" · ")
 
 /** Time still to watch, rounded up so it never says that nothing is left. */
 fun formatTimeLeft(remainingMs: Long): String {

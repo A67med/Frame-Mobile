@@ -34,6 +34,7 @@ import com.a67med.frame.data.LibraryMediaEntity
 import com.a67med.frame.library.FrameLibraryStore
 import com.a67med.frame.library.SmartLibraryManager
 import com.a67med.frame.library.countOf
+import com.a67med.frame.library.movieFacts
 import com.a67med.frame.library.posterProgress
 import com.a67med.frame.theme.FrameGhostButton
 import com.a67med.frame.theme.FrameScreen

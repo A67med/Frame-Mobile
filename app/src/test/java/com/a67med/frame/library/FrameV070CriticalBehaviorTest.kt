@@ -130,23 +130,11 @@ class FrameV070CriticalBehaviorTest {
       )
     val allMedia = listOf(active1, active2, hidden, deleted, completed, ep, unreadable)
 
-    val homeCandidates =
-      ContinueWatchingEligibility.resolveCandidates(
-        history = history,
-        media = allMedia,
-        moviesOnly = false,
-        canRead = { it != unreadable.documentUri },
-      )
-    assertEquals(listOf("Show", "Recent Movie", "Older Movie"), homeCandidates.map { it.progress.title })
-
-    val smartResumeMovies =
-      ContinueWatchingEligibility.resolveCandidates(
-        history = history,
-        media = allMedia,
-        moviesOnly = true,
-        canRead = { it != unreadable.documentUri },
-      )
-    assertEquals(listOf("Recent Movie", "Older Movie"), smartResumeMovies.map { it.progress.title })
+    val visible = allMedia.filter { it.available && !it.hidden }
+    val library = LibrarySnapshot(visible, history = history, hiddenUris = setOf(hidden.documentUri))
+    val offered = buildContinueWatching(library, now = 700L, canRead = { it != unreadable.documentUri })
+    assertEquals(listOf("Show", "Recent Movie", "Older Movie"), offered.map { it.title })
+    assertEquals(listOf("Recent Movie", "Older Movie"), offered.filterNot { it.isEpisode }.map { it.title })
   }
 
   @Test

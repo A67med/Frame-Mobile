@@ -21,6 +21,7 @@ import app.gyrolet.mpvrx.ui.player.isDefinitelyAudioOnly
 import app.gyrolet.mpvrx.utils.history.RecentlyPlayedOps
 import app.gyrolet.mpvrx.utils.logging.Log
 import app.gyrolet.mpvrx.utils.media.MediaUtils
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -57,6 +58,7 @@ class MusicPlayback(
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private val files = SavedMusicQueueFiles(context.noBackupFilesDir)
   private val saved = MutableStateFlow<SavedMusicQueue?>(null)
+  private val wasRead = CompletableDeferred<Unit>()
   private var isStarted = false
 
   val nowPlaying: StateFlow<NowPlaying?> =
@@ -71,6 +73,15 @@ class MusicPlayback(
       if (now != null || library == null) null else saved?.restoredFrom(library)
     }.distinctUntilChanged()
 
+  /** The song that played last, whether or not it is still in the library. */
+  val lastPath: Flow<String?> = saved.map { it?.run { paths.getOrNull(index) } }.distinctUntilChanged()
+
+  /** [leftOff] for a widget, which may be drawn before anything was read. */
+  suspend fun readLeftOff(): RestoredQueue? {
+    wasRead.await()
+    return saved.value?.restoredFrom(store.current())
+  }
+
   /** Called once when the app starts, because music can also be started by a widget or a headset. */
   @OptIn(FlowPreview::class)
   @Synchronized
@@ -79,6 +90,7 @@ class MusicPlayback(
     isStarted = true
     scope.launch {
       saved.value = files.read()
+      wasRead.complete(Unit)
       PlaybackSession.queue
         .filter { it.isFromLibrary }
         .distinctUntilChanged { old, new -> old.items === new.items && old.shuffleOrder == new.shuffleOrder }

@@ -80,7 +80,6 @@ class FramePlaybackSync(
     if (!audio) db.withTransaction { record(uri, title, state, audio) }
     PlaybackStateEvents.notifyChanged(identity)
     revision++
-    if (!audio) com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
   }
 
   private fun identities(entry: WatchProgressEntity): Set<String> = buildSet {
@@ -108,7 +107,6 @@ class FramePlaybackSync(
         revision++
         native.applyPendingResets()
         ids.forEach(PlaybackStateEvents::notifyChanged)
-        com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
       }
       if (canUndo) Removal(records, states, revision) else null
     }
@@ -121,7 +119,6 @@ class FramePlaybackSync(
       removal.states.forEach { native.upsert(it) }
       db.withTransaction { removal.entries.forEach { history.upsertProgress(it) } }
       revision++
-      com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
     }
     true
   }
@@ -135,7 +132,6 @@ class FramePlaybackSync(
       }
     }
     revision++
-    com.a67med.frame.widget.FrameVideoWidgetUpdater.requestUpdateAll(context)
     Unit
   }
 

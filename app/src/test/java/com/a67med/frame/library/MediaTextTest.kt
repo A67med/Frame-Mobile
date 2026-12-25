@@ -37,6 +37,15 @@ class MediaTextTest {
   }
 
   @Test
+  fun thePlayerNamesTheEpisode() {
+    val episode = testEpisode(1, season = 1, episode = 4)
+    assertEquals("Show · S1 E4", episode.playerTitle())
+    assertEquals("Show · S1 E4", episode.copy(episodeTitle = " ").playerTitle())
+    assertEquals("Show · S1 E4 · Borrowed Air", episode.copy(episodeTitle = "Borrowed Air").playerTitle())
+    assertEquals("Movie 2", testMovie(2).playerTitle())
+  }
+
+  @Test
   fun missingFactsStayMissing() {
     assertNull(episodeCode(1, null))
     assertEquals("S0 E3", episodeCode(0, 3))

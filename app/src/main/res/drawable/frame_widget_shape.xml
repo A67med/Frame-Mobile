@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gives a widget its outline. The ground that lies on it has the color of the theme. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#FF0C1217" />
+    <corners android:radius="@dimen/frame_widget_corner_radius" />
+</shape>

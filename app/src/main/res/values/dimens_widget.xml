@@ -2,4 +2,6 @@
 <resources>
     <dimen name="frame_widget_corner_radius">20dp</dimen>
     <dimen name="frame_widget_inner_radius">12dp</dimen>
+    <!-- Every widget of one row has this height, whatever the launcher makes of a row. -->
+    <dimen name="frame_widget_bar_height">72dp</dimen>
 </resources>

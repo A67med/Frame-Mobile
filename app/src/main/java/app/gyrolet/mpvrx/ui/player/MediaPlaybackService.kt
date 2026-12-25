@@ -60,6 +60,8 @@ import app.gyrolet.mpvrx.preferences.SubtitlesPreferences
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.utils.logging.Log
 import app.gyrolet.mpvrx.utils.storage.FileTypeUtils
+import com.a67med.frame.player.AttachedSubtitles
+import com.a67med.frame.widget.FrameWidgets
 import `is`.xyz.mpv.MPVLib
 import `is`.xyz.mpv.MPVNode
 import kotlinx.coroutines.CoroutineScope
@@ -654,8 +656,6 @@ class MediaPlaybackService :
       thumbnailRepository.cacheRevision.drop(1).collect {
         replaceOwnedThumbnail(null)
         updateMediaSessionMetadata()
-        MediaPlayerWidget.clearArtworkCache()
-        MediaPlayerWidget.requestUpdate(this@MediaPlaybackService)
         PlaybackSession.queue.value.currentItem
           ?.let(::loadSessionArtwork)
       }
@@ -1219,7 +1219,7 @@ class MediaPlaybackService :
 
   private fun refreshTransportControls() {
     updateMediaSessionPlaybackState()
-    MediaPlayerWidget.requestUpdate(this)
+    FrameWidgets.refreshMusic(this)
   }
 
   private fun togglePlaybackFromNotification() {
@@ -1255,7 +1255,7 @@ class MediaPlaybackService :
     backgroundRequested = false
     mediaSession.isActive = false
     leaveForeground("playback was closed")
-    MediaPlayerWidget.requestUpdate(this)
+    FrameWidgets.refreshMusic(this)
     // A stop while the full player is on screen closes that player too, instead of leaving it on
     // an emptied session.
     if (closeVisiblePlayer && activityForeground) playerActivity?.get()?.onPlaybackClosedFromMediaControls()

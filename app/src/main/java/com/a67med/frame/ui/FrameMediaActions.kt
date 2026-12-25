@@ -53,6 +53,7 @@ import com.a67med.frame.library.VersionTraits
 import com.a67med.frame.library.countOf
 import com.a67med.frame.library.episodeCode
 import com.a67med.frame.library.formatTimeLeft
+import com.a67med.frame.library.movieFacts
 import com.a67med.frame.theme.FrameActionRow
 import com.a67med.frame.theme.FrameButton
 import com.a67med.frame.theme.FrameDialog

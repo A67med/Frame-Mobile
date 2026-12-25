@@ -85,6 +85,7 @@ import com.a67med.frame.data.LibraryDao
 import com.a67med.frame.data.LibraryMediaEntity
 import com.a67med.frame.library.SmartLibraryManager
 import com.a67med.frame.library.countOf
+import com.a67med.frame.library.movieFacts
 import com.a67med.frame.theme.FrameButton
 import com.a67med.frame.theme.FrameIconButton
 import com.a67med.frame.theme.FrameProgressLine
@@ -372,7 +373,6 @@ private fun RowScope.QuickAccess(
   val colors = FrameTheme.colors
   FrameSecondaryButton(onClick = onClick, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
     Icon(icon, null, Modifier.size(17.dp), tint = colors.textSecondary)
-    Spacer(Modifier.width(9.dp))
     Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
   }
 }
@@ -407,8 +407,9 @@ private fun NextWatchRow(
 ) {
   val colors = FrameTheme.colors
   val interaction = remember { MutableInteractionSource() }
+  val flight = rememberPictureFlight(movie.posterKey)
   Row(
-    Modifier
+    flight.card
       .fillMaxWidth()
       .appPressFeedback(interaction, pressedScale = 0.98f, reduceMotion = frameMotion().reduced)
       .combinedClickable(interaction, indication = null, onClick = { actions.open(movie) }, onLongClickLabel = "Actions", onLongClick = { actions.show(movie) })
@@ -421,7 +422,7 @@ private fun NextWatchRow(
       localUri = movie.documentUri,
       contentDescription = null,
       maxDimensionPx = 320,
-      modifier = Modifier.width(45.dp).height(67.dp).posterSharedElement(movie.posterKey).clip(FrameRadius.PosterShape),
+      modifier = Modifier.width(45.dp).height(67.dp).then(flight.picture).clip(FrameRadius.PosterShape),
       placeholderContent = { FrameMark(Modifier.size(18.dp)) },
     )
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -512,7 +513,6 @@ private fun SurpriseCard(
           }
           FrameButton(onClick = { actions.play(shown) }, modifier = Modifier.padding(top = 4.dp)) {
             Icon(Icons.RoundedFilled.PlayArrow, null, Modifier.size(15.dp))
-            Spacer(Modifier.width(7.dp))
             Text("Play", style = MaterialTheme.typography.labelLarge)
           }
         }

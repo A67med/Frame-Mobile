@@ -1,127 +1,175 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- What the picker shows for the compact music player. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="HardcodedText"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
     <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="@dimen/media_widget_pill_height"
-        android:layout_gravity="center_vertical"
-        android:background="@drawable/media_widget_pill_background"
-        android:clipToOutline="true">
+        android:layout_height="@dimen/frame_widget_bar_height"
+        android:background="@drawable/frame_widget_shape"
+        android:clipToOutline="true"
+        android:foreground="@drawable/frame_widget_press_card"
+        android:layout_gravity="center_vertical">
+
+        <ImageView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY"
+            android:src="@drawable/frame_widget_fill"
+            android:tint="#0C1217" />
+
+        <ImageView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:importantForAccessibility="no"
+            android:scaleType="centerCrop"
+            android:src="@drawable/frame_widget_preview_music_soft" />
+
+        <ImageView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY"
+            android:src="@drawable/frame_widget_soft_scrim" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="8dp"
-            android:paddingEnd="10dp">
+            android:paddingEnd="6dp"
+            android:paddingStart="10dp">
 
-            <ImageView
-                android:layout_width="@dimen/media_widget_pill_art"
-                android:layout_height="@dimen/media_widget_pill_art"
-                android:background="@drawable/media_widget_pill_art_frame"
-                android:contentDescription="@null"
-                android:padding="2dp"
-                android:scaleType="centerCrop"
-                android:src="@drawable/media_widget_pill_art_placeholder" />
+            <FrameLayout
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:background="@drawable/frame_widget_shape_inner"
+                android:clipToOutline="true">
+
+                <ImageView
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@null"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/frame_widget_fill_inner"
+                    android:tint="#17222B" />
+
+                <ImageView
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@null"
+                    android:importantForAccessibility="no"
+                    android:scaleType="centerCrop"
+                    android:src="@drawable/frame_widget_preview_music_art" />
+            </FrameLayout>
 
             <LinearLayout
                 android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_marginStart="8dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
                 android:layout_weight="1"
-                android:gravity="center_vertical"
                 android:orientation="vertical">
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="2dp"
                     android:ellipsize="end"
-                    android:fontFamily="@font/inter_variable"
+                    android:fontFamily="sans-serif-medium"
                     android:includeFontPadding="false"
                     android:maxLines="1"
-                    android:paddingStart="8dp"
-                    android:paddingEnd="8dp"
-                    android:text="Midnight City · M83"
-                    android:textColor="#FFFFFFFF"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
+                    android:paddingHorizontal="8dp"
+                    android:text="Slow Orbit · The Paper Planets"
+                    android:textColor="#F3F6F9"
+                    android:textSize="14sp" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="@dimen/media_widget_pill_button"
+                    android:layout_height="40dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
                     <ImageButton
-                        android:layout_width="@dimen/media_widget_pill_button"
-                        android:layout_height="@dimen/media_widget_pill_button"
-                        android:background="@drawable/media_widget_control_background_dark"
-                        android:contentDescription="@null"
-                        android:padding="8dp"
-                        android:src="@drawable/media_widget_pill_heart"
-                        android:tint="#FFFFFFFF" />
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:background="@drawable/frame_widget_press"
+                        android:contentDescription="@string/notification_add_to_favorites"
+                        android:layout_weight="1"
+                        android:padding="9dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/frame_widget_heart" />
+
+                    <ImageButton
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:background="@drawable/frame_widget_press"
+                        android:contentDescription="@string/pref_gesture_media_previous"
+                        android:layout_weight="1"
+                        android:padding="9dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/media_widget_previous" />
 
                     <FrameLayout
                         android:layout_width="0dp"
-                        android:layout_height="1dp"
-                        android:layout_weight="1" />
+                        android:layout_height="match_parent"
+                        android:layout_weight="1">
+
+                        <ImageView
+                            android:layout_width="34dp"
+                            android:layout_height="34dp"
+                            android:contentDescription="@null"
+                            android:importantForAccessibility="no"
+                            android:layout_gravity="center"
+                            android:scaleType="fitXY"
+                            android:src="@drawable/frame_widget_pill"
+                            android:tint="#F3AE69" />
+
+                        <ImageButton
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:background="@drawable/frame_widget_press"
+                            android:contentDescription="@string/ui_play"
+                            android:padding="9dp"
+                            android:scaleType="fitCenter"
+                            android:src="@drawable/media_widget_pause"
+                            android:tint="#1A1208" />
+                    </FrameLayout>
 
                     <ImageButton
-                        android:layout_width="@dimen/media_widget_pill_button"
-                        android:layout_height="@dimen/media_widget_pill_button"
-                        android:background="@drawable/media_widget_control_background_dark"
-                        android:contentDescription="@null"
-                        android:padding="7dp"
-                        android:src="@drawable/media_widget_previous"
-                        android:tint="#FFFFFFFF" />
-
-                    <FrameLayout
                         android:layout_width="0dp"
-                        android:layout_height="1dp"
-                        android:layout_weight="1" />
+                        android:layout_height="match_parent"
+                        android:background="@drawable/frame_widget_press"
+                        android:contentDescription="@string/pref_gesture_media_next"
+                        android:layout_weight="1"
+                        android:padding="9dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/media_widget_next" />
 
                     <ImageButton
-                        android:layout_width="@dimen/media_widget_pill_button"
-                        android:layout_height="@dimen/media_widget_pill_button"
-                        android:background="@drawable/media_widget_control_background_dark"
-                        android:contentDescription="@null"
-                        android:padding="7dp"
-                        android:src="@drawable/media_widget_pause"
-                        android:tint="#F3AE69" />
-
-                    <FrameLayout
                         android:layout_width="0dp"
-                        android:layout_height="1dp"
-                        android:layout_weight="1" />
-
-                    <ImageButton
-                        android:layout_width="@dimen/media_widget_pill_button"
-                        android:layout_height="@dimen/media_widget_pill_button"
-                        android:background="@drawable/media_widget_control_background_dark"
-                        android:contentDescription="@null"
-                        android:padding="7dp"
-                        android:src="@drawable/media_widget_next"
-                        android:tint="#FFFFFFFF" />
-
-                    <FrameLayout
-                        android:layout_width="0dp"
-                        android:layout_height="1dp"
-                        android:layout_weight="1" />
-
-                    <ImageButton
-                        android:layout_width="@dimen/media_widget_pill_button"
-                        android:layout_height="@dimen/media_widget_pill_button"
-                        android:background="@drawable/media_widget_control_background_dark"
-                        android:contentDescription="@null"
-                        android:padding="7dp"
-                        android:src="@drawable/media_widget_pill_shuffle"
-                        android:tint="#F3AE69" />
+                        android:layout_height="match_parent"
+                        android:background="@drawable/frame_widget_press"
+                        android:contentDescription="@string/btn_label_shuffle"
+                        android:layout_weight="1"
+                        android:padding="9dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_frame_widget_shuffle" />
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>
+
+        <ImageView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:importantForAccessibility="no"
+            android:src="@drawable/frame_widget_border" />
     </FrameLayout>
 </FrameLayout>

@@ -1,50 +1,64 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- What the picker shows for Continue Watching. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="HardcodedText"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
     <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="@dimen/media_widget_pill_height"
-        android:layout_gravity="center_vertical"
-        android:background="@drawable/frame_widget_card_bg"
-        android:clipToOutline="true">
+        android:layout_height="@dimen/frame_widget_bar_height"
+        android:background="@drawable/frame_widget_shape"
+        android:clipToOutline="true"
+        android:foreground="@drawable/frame_widget_press_card"
+        android:layout_gravity="center_vertical">
+
+        <ImageView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY"
+            android:src="@drawable/frame_widget_fill"
+            android:tint="#0C1217" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="10dp"
-            android:paddingTop="8dp"
-            android:paddingEnd="12dp"
-            android:paddingBottom="8dp">
+            android:paddingEnd="14dp"
+            android:paddingStart="10dp">
 
             <FrameLayout
-                android:layout_width="88dp"
+                android:layout_width="92dp"
                 android:layout_height="52dp"
-                android:background="@drawable/frame_widget_inner_card_bg"
+                android:background="@drawable/frame_widget_shape_inner"
                 android:clipToOutline="true">
 
                 <ImageView
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:contentDescription="@null"
-                    android:scaleType="centerCrop"
-                    android:src="@drawable/frame_widget_preview_art_1" />
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/frame_widget_fill_inner"
+                    android:tint="#17222B" />
 
                 <ImageView
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:contentDescription="@null"
-                    android:src="@drawable/frame_widget_poster_scrim" />
+                    android:importantForAccessibility="no"
+                    android:scaleType="centerCrop"
+                    android:src="@drawable/frame_widget_preview_art_1" />
             </FrameLayout>
 
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:layout_marginEnd="10dp"
+                android:layout_marginHorizontal="12dp"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
@@ -52,49 +66,64 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
+                    android:fontFamily="sans-serif-medium"
                     android:includeFontPadding="false"
                     android:maxLines="1"
-                    android:text="Interstellar"
-                    android:textColor="#FFFFFF"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
+                    android:text="Across the Dunes"
+                    android:textColor="#F3F6F9"
+                    android:textSize="14sp" />
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
                     android:ellipsize="end"
+                    android:fontFamily="sans-serif"
                     android:includeFontPadding="false"
+                    android:layout_marginTop="3dp"
                     android:maxLines="1"
-                    android:text="2014 · 48 min left"
-                    android:textColor="#B8C0CC"
-                    android:textSize="11sp" />
+                    android:text="2023 · 48 min left"
+                    android:textColor="#A2B2BE"
+                    android:textSize="12sp" />
 
-                <ProgressBar
-                    style="?android:attr/progressBarStyleHorizontal"
+                <ImageView
                     android:layout_width="match_parent"
-                    android:layout_height="3dp"
-                    android:layout_marginTop="6dp"
-                    android:max="100"
-                    android:progress="64"
-                    android:progressBackgroundTint="#38FFFFFF"
-                    android:progressTint="#F3AE69" />
+                    android:layout_height="4dp"
+                    android:contentDescription="@null"
+                    android:importantForAccessibility="no"
+                    android:layout_marginTop="7dp"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/frame_widget_progress_sample" />
             </LinearLayout>
 
             <FrameLayout
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:background="@drawable/frame_widget_pill_bg"
-                android:backgroundTint="#F3AE69">
+                android:layout_width="40dp"
+                android:layout_height="40dp">
 
                 <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:layout_gravity="center"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
                     android:contentDescription="@null"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/frame_widget_pill"
+                    android:tint="#F3AE69" />
+
+                <ImageView
+                    android:layout_width="17dp"
+                    android:layout_height="17dp"
+                    android:contentDescription="@null"
+                    android:importantForAccessibility="no"
+                    android:layout_gravity="center"
                     android:src="@drawable/ic_frame_widget_play"
-                    android:tint="#0C1217" />
+                    android:tint="#1A1208" />
             </FrameLayout>
         </LinearLayout>
+
+        <ImageView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:importantForAccessibility="no"
+            android:src="@drawable/frame_widget_border" />
     </FrameLayout>
 </FrameLayout>

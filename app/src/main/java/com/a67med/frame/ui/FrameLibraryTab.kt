@@ -6,6 +6,7 @@
 
 package com.a67med.frame.ui
 
+import android.content.Context
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -68,10 +69,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
-import app.gyrolet.mpvrx.ui.utils.LocalNavigationPageActive
 import app.gyrolet.mpvrx.ui.icons.AppIcon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
+import app.gyrolet.mpvrx.ui.utils.LocalNavigationPageActive
 import app.gyrolet.mpvrx.ui.utils.navigateTo
 import app.gyrolet.mpvrx.ui.utils.rememberAppHaptics
 import com.a67med.frame.core.FrameImageCache
@@ -88,8 +89,13 @@ import com.a67med.frame.library.formatRating
 import com.a67med.frame.library.formatRuntime
 import com.a67med.frame.library.formatTimeLeft
 import com.a67med.frame.library.genres
+import com.a67med.frame.library.movieFacts
+import com.a67med.frame.library.posterFacts
 import com.a67med.frame.library.posterProgress
+import com.a67med.frame.library.rating
+import com.a67med.frame.library.showRating
 import com.a67med.frame.library.year
+import com.a67med.frame.music.initialOf
 import com.a67med.frame.theme.FrameChip
 import com.a67med.frame.theme.FrameIconButton
 import com.a67med.frame.theme.FrameSearchField
@@ -334,6 +340,7 @@ fun FrameLibraryTab(
         AnimatedVisibility(isSearching || searchText.isNotEmpty(), enter = motion.expand(), exit = motion.collapse()) {
           FrameSearchField(
             query = searchText,
+            opensForTyping = true,
             onQueryChange = { searchText = it },
             placeholder =
               when (section) {
@@ -645,32 +652,35 @@ private fun MovieGrid(
   val now = remember(library) { System.currentTimeMillis() }
   val context = LocalContext.current
   PrefetchPosters(movies.size, { FrameTmdbClient.posterUrl(movies[it].posterPath) }, movies) { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
-  LazyVerticalGrid(
-    state = state,
-    columns = GridCells.Adaptive(minSize = 104.dp),
-    contentPadding = frameGridPadding(bottomPadding),
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
-    verticalArrangement = Arrangement.spacedBy(16.dp),
-    modifier = Modifier.fillMaxSize(),
-  ) {
-    item(key = "tools", span = { GridItemSpan(maxLineSpan) }) { header() }
-    items(movies, key = { it.selectionKey }, contentType = { "poster" }) { movie ->
-      val progress = library.progressOf(movie)
-      val key = movie.selectionKey
-      FramePosterCard(
-        title = movie.title,
-        subtitle = movie.sortedFact(sort?.criterion, progress) { Formatter.formatShortFileSize(context, it) } ?: movie.posterFacts(),
-        posterUrl = FrameTmdbClient.posterUrl(movie.posterPath),
-        localUri = movie.documentUri,
-        badges = PosterBadges.forMovie(progress?.watched == true, library.isInProgress(movie), movie.addedAt, now, library.versions.of(movie).size),
-        progress = progress?.posterProgress(),
-        sharedElementKey = movie.posterKey,
-        isSelected = if (selected.isEmpty()) null else key in selected,
-        onClick = { if (selected.isEmpty()) actions.open(movie) else onToggle(key) },
-        onLongClick = { if (selected.isEmpty()) actions.show(movie) else onToggle(key) },
-        modifier = frameItemMotion(),
-      )
+  Box(Modifier.fillMaxSize()) {
+    LazyVerticalGrid(
+      state = state,
+      columns = GridCells.Adaptive(minSize = 104.dp),
+      contentPadding = frameGridPadding(bottomPadding),
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+      verticalArrangement = Arrangement.spacedBy(16.dp),
+      modifier = Modifier.fillMaxSize(),
+    ) {
+      item(key = "tools", span = { GridItemSpan(maxLineSpan) }) { header() }
+      items(movies, key = { it.selectionKey }, contentType = { "poster" }) { movie ->
+        val progress = library.progressOf(movie)
+        val key = movie.selectionKey
+        FramePosterCard(
+          title = movie.title,
+          subtitle = movie.sortedFact(sort?.criterion, progress) { Formatter.formatShortFileSize(context, it) } ?: movie.posterFacts(),
+          posterUrl = FrameTmdbClient.posterUrl(movie.posterPath),
+          localUri = movie.documentUri,
+          badges = PosterBadges.forMovie(progress?.watched == true, library.isInProgress(movie), movie.addedAt, now, library.versions.of(movie).size),
+          progress = progress?.posterProgress(),
+          sharedElementKey = movie.posterKey,
+          isSelected = if (selected.isEmpty()) null else key in selected,
+          onClick = { if (selected.isEmpty()) actions.open(movie) else onToggle(key) },
+          onLongClick = { if (selected.isEmpty()) actions.show(movie) else onToggle(key) },
+          modifier = frameItemMotion(),
+        )
+      }
     }
+    FrameScrollBar(bottomPadding, firstItems = 1, gridState = state) { movies.getOrNull(it)?.scrollLabel(sort, library, context) }
   }
 }
 
@@ -686,13 +696,17 @@ private fun MovieList(
   bottomPadding: Dp,
   header: @Composable () -> Unit,
 ) {
+  val context = LocalContext.current
   PrefetchPosters(movies.size, { FrameTmdbClient.posterUrl(movies[it].posterPath, "w185") }, movies) { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
-  LazyColumn(state = state, contentPadding = frameGridPadding(bottomPadding), verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
-    item(key = "tools") { header() }
-    items(movies, key = { it.selectionKey }, contentType = { "row" }) { movie ->
-      val key = movie.selectionKey
-      MovieRow(movie, library, actions, frameItemMotion(), sort, isSelected = if (selected.isEmpty()) null else key in selected, onToggle = { onToggle(key) })
+  Box(Modifier.fillMaxSize()) {
+    LazyColumn(state = state, contentPadding = frameGridPadding(bottomPadding), verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
+      item(key = "tools") { header() }
+      items(movies, key = { it.selectionKey }, contentType = { "row" }) { movie ->
+        val key = movie.selectionKey
+        MovieRow(movie, library, actions, frameItemMotion(), sort, isSelected = if (selected.isEmpty()) null else key in selected, onToggle = { onToggle(key) })
+      }
     }
+    FrameScrollBar(bottomPadding, firstItems = 1, listState = state) { movies.getOrNull(it)?.scrollLabel(sort, library, context) }
   }
 }
 
@@ -746,30 +760,33 @@ private fun ShowGrid(
 ) {
   val now = remember(library) { System.currentTimeMillis() }
   PrefetchPosters(shows.size, { index -> FrameTmdbClient.posterUrl(library.posterOf(shows[index])) }, shows) { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
-  LazyVerticalGrid(
-    state = state,
-    columns = GridCells.Adaptive(minSize = 104.dp),
-    contentPadding = frameGridPadding(bottomPadding),
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
-    verticalArrangement = Arrangement.spacedBy(16.dp),
-    modifier = Modifier.fillMaxSize(),
-  ) {
-    item(key = "tools", span = { GridItemSpan(maxLineSpan) }) { header() }
-    items(shows, key = { it.first }, contentType = { "poster" }) { show ->
-      val (key, head, episodes) = show
-      val watched = episodes.count(library::isWatched)
-      FramePosterCard(
-        title = library.seriesOf(key)?.title?.takeIf(String::isNotBlank) ?: head.title,
-        subtitle = showFact(sort?.criterion, library, key, head, episodes) ?: countOf(episodes.size, "episode"),
-        posterUrl = FrameTmdbClient.posterUrl(library.posterOf(show)),
-        localUri = head.documentUri,
-        badges = PosterBadges.forShow(episodes.size, watched, watched > 0 || episodes.any(library::isInProgress), episodes.maxOf { it.addedAt }, now),
-        isSelected = if (selected.isEmpty()) null else key in selected,
-        onClick = { if (selected.isEmpty()) actions.openSeries(key, head) else onToggle(key) },
-        onLongClick = { if (selected.isEmpty()) actions.showSeries(key) else onToggle(key) },
-        modifier = frameItemMotion(),
-      )
+  Box(Modifier.fillMaxSize()) {
+    LazyVerticalGrid(
+      state = state,
+      columns = GridCells.Adaptive(minSize = 104.dp),
+      contentPadding = frameGridPadding(bottomPadding),
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+      verticalArrangement = Arrangement.spacedBy(16.dp),
+      modifier = Modifier.fillMaxSize(),
+    ) {
+      item(key = "tools", span = { GridItemSpan(maxLineSpan) }) { header() }
+      items(shows, key = { it.first }, contentType = { "poster" }) { show ->
+        val (key, head, episodes) = show
+        val watched = episodes.count(library::isWatched)
+        FramePosterCard(
+          title = library.seriesOf(key)?.title?.takeIf(String::isNotBlank) ?: head.title,
+          subtitle = showFact(sort?.criterion, library, key, head, episodes) ?: countOf(episodes.size, "episode"),
+          posterUrl = FrameTmdbClient.posterUrl(library.posterOf(show)),
+          localUri = head.documentUri,
+          badges = PosterBadges.forShow(episodes.size, watched, watched > 0 || episodes.any(library::isInProgress), episodes.maxOf { it.addedAt }, now),
+          isSelected = if (selected.isEmpty()) null else key in selected,
+          onClick = { if (selected.isEmpty()) actions.openSeries(key, head) else onToggle(key) },
+          onLongClick = { if (selected.isEmpty()) actions.showSeries(key) else onToggle(key) },
+          modifier = frameItemMotion(),
+        )
+      }
     }
+    FrameScrollBar(bottomPadding, firstItems = 1, gridState = state) { index -> shows.getOrNull(index)?.let { showScrollLabel(sort, library, it) } }
   }
 }
 
@@ -786,11 +803,14 @@ private fun ShowList(
   header: @Composable () -> Unit,
 ) {
   PrefetchPosters(shows.size, { index -> FrameTmdbClient.posterUrl(library.posterOf(shows[index]), "w185") }, shows) { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
-  LazyColumn(state = state, contentPadding = frameGridPadding(bottomPadding), verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
-    item(key = "tools") { header() }
-    items(shows, key = { it.first }, contentType = { "row" }) { (key, head, episodes) ->
-      ShowRow(key, head, episodes, library, actions, frameItemMotion(), sort, isSelected = if (selected.isEmpty()) null else key in selected, onToggle = { onToggle(key) })
+  Box(Modifier.fillMaxSize()) {
+    LazyColumn(state = state, contentPadding = frameGridPadding(bottomPadding), verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
+      item(key = "tools") { header() }
+      items(shows, key = { it.first }, contentType = { "row" }) { (key, head, episodes) ->
+        ShowRow(key, head, episodes, library, actions, frameItemMotion(), sort, isSelected = if (selected.isEmpty()) null else key in selected, onToggle = { onToggle(key) })
+      }
     }
+    FrameScrollBar(bottomPadding, firstItems = 1, listState = state) { index -> shows.getOrNull(index)?.let { showScrollLabel(sort, library, it) } }
   }
 }
 
@@ -818,7 +838,7 @@ internal fun ShowRow(
       listOfNotNull(
         if (seasons > 1) countOf(seasons, "season") else null,
         countOf(episodes.size, "episode"),
-        formatRating(series?.imdbRating?.takeIf { it > 0 } ?: series?.voteAverage ?: 0.0)?.let { "★ $it" },
+        formatRating(showRating(series, head))?.let { "★ $it" },
         series?.genresCsv?.substringBefore(',')?.trim()?.takeIf(String::isNotEmpty) ?: head.genres.firstOrNull(),
       ).joinToString(" · "),
     supporting = series?.overview?.takeIf { !plain && it.isNotBlank() },
@@ -868,9 +888,39 @@ private fun showFact(
   when (criterion) {
     LibrarySortCriterion.LAST_PLAYED -> episodes.maxOf { library.progressOf(it)?.lastWatchedAt ?: 0L }.takeIf { it > 0 }?.let { "Played ${formatAgo(it)}" }
     LibrarySortCriterion.RELEASE_DATE -> library.seriesOf(key)?.firstAirDate?.take(4)?.takeIf(String::isNotBlank) ?: head.year?.toString()
-    LibrarySortCriterion.IMDB_RATING -> library.seriesOf(key)?.let { formatRating(it.imdbRating?.takeIf { rating -> rating > 0 } ?: it.voteAverage) }?.let { "★ $it" }
+    LibrarySortCriterion.IMDB_RATING -> formatRating(showRating(library.seriesOf(key), head))?.let { "★ $it" }
     else -> null
   }
+
+/** What the scroll bar says while it is pulled past this movie. */
+private fun LibraryMediaEntity.scrollLabel(
+  sort: LibrarySortSpec?,
+  library: LibrarySnapshot,
+  context: Context,
+): String? =
+  when (sort?.criterion) {
+    LibrarySortCriterion.TITLE -> initialOf(title)
+    LibrarySortCriterion.ADDED_DATE -> monthOf(addedAt)
+    LibrarySortCriterion.IMDB_RATING -> formatRating(rating)
+    LibrarySortCriterion.LAST_PLAYED -> monthOf(library.progressOf(this)?.lastWatchedAt ?: 0L)
+    LibrarySortCriterion.WATCH_PROGRESS -> library.progressOf(this)?.posterProgress()?.let { "${(it * 100).toInt()}%" }
+    LibrarySortCriterion.POPULARITY, null -> null
+    else -> sortedFact(sort.criterion, library.progressOf(this)) { Formatter.formatShortFileSize(context, it) }
+  }
+
+private fun showScrollLabel(
+  sort: LibrarySortSpec?,
+  library: LibrarySnapshot,
+  show: Triple<String, LibraryMediaEntity, List<LibraryMediaEntity>>,
+): String? {
+  val (key, head, episodes) = show
+  return when (sort?.criterion) {
+    LibrarySortCriterion.TITLE -> initialOf(library.seriesOf(key)?.title?.takeIf(String::isNotBlank) ?: head.title)
+    LibrarySortCriterion.ADDED_DATE -> monthOf(episodes.maxOf { it.addedAt })
+    LibrarySortCriterion.LAST_PLAYED -> monthOf(episodes.maxOf { library.progressOf(it)?.lastWatchedAt ?: 0L })
+    else -> showFact(sort?.criterion, library, key, head, episodes)
+  }
+}
 
 /** Loads the next posters before they are scrolled to, so a long list fills in without flicker. */
 @Composable

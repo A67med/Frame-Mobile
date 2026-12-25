@@ -27,7 +27,8 @@ fun testMovie(
   relativePath = fileName,
   fileSize = size,
   lastModified = id,
-  mediaKind = if (tmdbId == null) LocalMediaKind.UNMATCHED.name else LocalMediaKind.MOVIE.name,
+  // The scanner calls every file a movie whose name does not say otherwise, identified or not.
+  mediaKind = LocalMediaKind.MOVIE.name,
   parsedTitle = title,
   title = title,
   tmdbId = tmdbId,

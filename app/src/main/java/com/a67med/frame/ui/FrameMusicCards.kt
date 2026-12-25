@@ -6,7 +6,6 @@
 
 package com.a67med.frame.ui
 
-import android.graphics.Bitmap
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -75,6 +74,7 @@ import com.a67med.frame.core.searchKey
 import com.a67med.frame.music.CoverSize
 import com.a67med.frame.music.MusicCovers
 import com.a67med.frame.music.MusicSong
+import com.a67med.frame.music.softened
 import com.a67med.frame.music.hasArtwork
 import com.a67med.frame.theme.FrameRadius
 import com.a67med.frame.theme.FrameTheme
@@ -136,43 +136,6 @@ internal fun SoftCover(
   val shown by animateFloatAsState(if (soft != null) 1f else 0f, frameMotion().fade(), label = "softCover")
   if (soft != null) {
     Image(soft, contentDescription = null, contentScale = ContentScale.FillBounds, modifier = modifier.graphicsLayer { alpha = shown })
-  }
-}
-
-/** Blurs a few pixels instead of the whole picture. This works on every version of Android and costs next to nothing. */
-private fun softened(cover: Bitmap): Bitmap {
-  val side = 24
-  val small = Bitmap.createScaledBitmap(cover, side, side, true).copy(Bitmap.Config.ARGB_8888, true)
-  val pixels = IntArray(side * side)
-  small.getPixels(pixels, 0, side, 0, 0, side, side)
-  repeat(3) { softenPixels(pixels, side) }
-  small.setPixels(pixels, 0, side, 0, 0, side, side)
-  return small
-}
-
-/** Every pixel becomes the average of those around it. The edge repeats itself. */
-internal fun softenPixels(
-  pixels: IntArray,
-  side: Int,
-  reach: Int = 2,
-) {
-  val count = (2 * reach + 1) * (2 * reach + 1)
-  val source = pixels.copyOf()
-  for (y in 0 until side) {
-    for (x in 0 until side) {
-      var red = 0
-      var green = 0
-      var blue = 0
-      for (dy in -reach..reach) {
-        for (dx in -reach..reach) {
-          val pixel = source[(y + dy).coerceIn(0, side - 1) * side + (x + dx).coerceIn(0, side - 1)]
-          red += pixel shr 16 and 0xFF
-          green += pixel shr 8 and 0xFF
-          blue += pixel and 0xFF
-        }
-      }
-      pixels[y * side + x] = 0xFF shl 24 or (red / count shl 16) or (green / count shl 8) or (blue / count)
-    }
   }
 }
 
@@ -441,8 +404,10 @@ internal fun FrameMusicCard(
   val motion = frameMotion()
   val interaction = remember { MutableInteractionSource() }
   val align = if (isCentered) TextAlign.Center else TextAlign.Start
+  val flight = rememberPictureFlight(sharedElementKey)
   Column(
     modifier
+      .then(flight.card)
       .appPressFeedback(interaction, pressedScale = 0.965f, reduceMotion = motion.reduced)
       .combinedClickable(
         interactionSource = interaction,
@@ -452,7 +417,7 @@ internal fun FrameMusicCard(
         onLongClickLabel = if (onLongClick != null) "Actions" else null,
       ).then(if (isSelected != null) Modifier.semantics { selected = isSelected } else Modifier),
   ) {
-    Box(Modifier.fillMaxWidth().aspectRatio(1f).posterSharedElement(sharedElementKey)) {
+    Box(Modifier.fillMaxWidth().aspectRatio(1f).then(flight.picture)) {
       cover(Modifier.fillMaxSize())
       if (isSelected != null) {
         val shade by animateColorAsState(

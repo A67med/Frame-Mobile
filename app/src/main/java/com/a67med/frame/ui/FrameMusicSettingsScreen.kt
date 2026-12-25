@@ -38,7 +38,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -53,7 +52,6 @@ import app.gyrolet.mpvrx.ui.browser.music.MusicTab
 import app.gyrolet.mpvrx.ui.browser.music.orderedMusicTabs
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.player.MediaPlayerWidget
 import app.gyrolet.mpvrx.ui.preferences.AudioPreferencesScreen
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.dragElevation
@@ -95,7 +93,6 @@ import kotlin.math.roundToInt
 object FrameMusicSettingsScreen : Screen {
   @Composable
   override fun Content() {
-    val context = LocalContext.current
     val backStack = LocalBackStack.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -313,11 +310,7 @@ object FrameMusicSettingsScreen : Screen {
             FrameSwitchRow(
               title = "Covers on music widgets",
               checked = widgetArtwork,
-              onCheckedChange = {
-                audio.musicWidgetShowArtwork.set(it)
-                MediaPlayerWidget.clearArtworkCache()
-                MediaPlayerWidget.requestUpdate(context)
-              },
+              onCheckedChange = audio.musicWidgetShowArtwork::set,
             )
             FrameDivider()
             FrameSwitchRow(
@@ -369,7 +362,6 @@ object FrameMusicSettingsScreen : Screen {
           audio.musicWidgetShowArtwork.set(true)
           audio.musicNotificationShowFavorite.set(true)
           frame.musicDynamicAlbumColors.set(false)
-          MediaPlayerWidget.requestUpdate(context)
           say("Music settings are back to how they came")
         },
       )
