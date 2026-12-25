@@ -60,6 +60,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -105,15 +106,18 @@ import com.a67med.frame.library.ContinueWatchingEligibility
 import com.a67med.frame.library.FrameLibraryStore
 import com.a67med.frame.library.LibrarySnapshot
 import com.a67med.frame.library.LocalCastSummary
+import com.a67med.frame.library.LocalCredits
 import com.a67med.frame.library.SmartLibraryManager
 import com.a67med.frame.library.VersionTraits
 import com.a67med.frame.library.countOf
+import com.a67med.frame.library.creditsOf
 import com.a67med.frame.library.episodeCode
 import com.a67med.frame.library.formatRating
 import com.a67med.frame.library.formatRuntime
 import com.a67med.frame.library.formatTimeLeft
 import com.a67med.frame.library.genres
 import com.a67med.frame.library.localShowNameKey
+import com.a67med.frame.library.posterProgress
 import com.a67med.frame.theme.FrameActionRow
 import com.a67med.frame.theme.FrameButton
 import com.a67med.frame.theme.FrameChip
@@ -132,6 +136,8 @@ import com.a67med.frame.theme.FrameTone
 import com.a67med.frame.theme.PosterBadges
 import com.a67med.frame.theme.frameListPadding
 import com.a67med.frame.theme.frameMotion
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.koin.compose.koinInject
@@ -709,13 +715,16 @@ data class FramePersonDetailScreen(
   override fun Content() {
     val backStack = LocalBackStack.current
     val tmdb = koinInject<FrameTmdbClient>()
-    val store = koinInject<FrameLibraryStore>()
-    val library by store.snapshot.collectAsState()
+    val library by koinInject<FrameLibraryStore>().snapshot.collectAsState()
     var person by remember { mutableStateOf<TmdbPersonDetail?>(null) }
     var isLoading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var role by rememberSaveable { mutableStateOf("any") }
     var attempt by remember { mutableIntStateOf(0) }
+    // Known without a connection, because the cast of every title in the library is stored with it.
+    val local by produceState<LocalCredits?>(null, library) {
+      value = withContext(Dispatchers.Default) { library.creditsOf(personId) }
+    }
     LaunchedEffect(personId, attempt) {
       isLoading = true
       error = null
@@ -726,10 +735,10 @@ data class FramePersonDetailScreen(
       isLoading = false
     }
     val listState = rememberLazyListState()
-    val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 8 } }
-    FrameScreen(person?.name ?: "Person", { backStack.popSafely() }, isScrolled = scrolled) { bars ->
+    val name = person?.name ?: local?.person?.name
+    FrameScreen(name ?: "Person", { backStack.popSafely() }, isScrolled = rememberIsScrolled(listState)) { bars ->
       val shown = person
-      if (shown == null) {
+      if (name == null) {
         Box(Modifier.fillMaxSize().padding(bars), contentAlignment = Alignment.Center) {
           if (isLoading) {
             FrameLoadingState()
@@ -742,36 +751,33 @@ data class FramePersonDetailScreen(
       val credits =
         remember(shown, role) {
           RadarAggregator
-            .filterFilmography(shown.combinedCredits?.cast.orEmpty(), shown.combinedCredits?.crew.orEmpty(), role)
+            .filterFilmography(shown?.combinedCredits?.cast.orEmpty(), shown?.combinedCredits?.crew.orEmpty(), role)
             .distinctBy { "${it.first.mediaType}:${it.first.id}" }
             .sortedByDescending { it.first.displayDate ?: "0000-00-00" }
         }
-      LazyColumn(
-        state = listState,
-        contentPadding = frameListPadding(bars),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.fillMaxSize(),
-      ) {
-        item(key = "person", contentType = "person") {
-          Row(Modifier.padding(4.dp, 6.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            FrameAsyncImage(FrameTmdbClient.profileUrl(shown.profilePath, "w342"), null, Modifier.size(92.dp).clip(CircleShape))
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-              Text(
-                shown.name,
-                style = MaterialTheme.typography.headlineSmall,
-                fontFamily = fontFamilyForText(shown.name),
-                fontWeight = FontWeight.SemiBold,
-                color = FrameTheme.colors.textPrimary,
-              )
-              val department = shown.knownForDepartment
-              if (!department.isNullOrBlank()) Text(department, style = MaterialTheme.typography.bodyMedium, color = FrameTheme.colors.textSecondary)
+      LazyColumn(state = listState, contentPadding = frameListPadding(bars, horizontal = 0.dp), modifier = Modifier.fillMaxSize()) {
+        item(key = "person", contentType = "person") { PersonHeading(name, shown?.profilePath ?: local?.person?.profilePath, shown?.knownForDepartment) }
+        val biography = shown?.biography
+        if (!biography.isNullOrBlank()) item(key = "biography", contentType = "text") { DetailText(biography, Modifier.padding(20.dp, 12.dp, 20.dp, 0.dp)) }
+        local?.let { credit ->
+          item(key = "local", contentType = "shelf") { LocalCreditsShelf(credit, library, { backStack.navigateTo(it) }, Modifier.padding(top = 16.dp)) }
+        }
+        if (shown == null) {
+          item(key = "filmography", contentType = "state") {
+            if (isLoading) {
+              FrameLoadingState(modifier = Modifier.padding(vertical = 32.dp))
+            } else {
+              FrameErrorState("The full filmography couldn’t be loaded", error ?: "Add your TMDB key in Settings to see it.", onRetry = { attempt++ })
             }
           }
+          return@LazyColumn
         }
-        val biography = shown.biography
-        if (!biography.isNullOrBlank()) item(key = "biography", contentType = "text") { DetailText(biography, Modifier.padding(horizontal = 4.dp)) }
         item(key = "roles", contentType = "roles") {
-          LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          LazyRow(
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(top = 20.dp, bottom = 10.dp),
+          ) {
             items(listOf("any" to "All credits", "acting" to "Acting", "directing" to "Directing")) { (value, label) ->
               FrameChip(label, role == value, { role = value }, count = credits.size.takeIf { role == value })
             }
@@ -788,9 +794,73 @@ data class FramePersonDetailScreen(
             imageUrl = FrameTmdbClient.posterUrl(credit.posterPath, "w185"),
             status = if (isLocal) "In your library" to FrameTone.GOOD else null,
             onClick = { backStack.navigateTo(if (isShow) FrameSeriesDetailScreen(seriesTmdbId = credit.id) else FrameMovieDetailScreen(tmdbId = credit.id)) },
-            modifier = Modifier,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
           )
         }
+      }
+    }
+  }
+}
+
+@Composable
+private fun PersonHeading(
+  name: String,
+  profilePath: String?,
+  department: String?,
+) {
+  Row(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+    FrameAsyncImage(
+      FrameTmdbClient.profileUrl(profilePath, "w342"),
+      null,
+      Modifier.size(92.dp).clip(CircleShape),
+      placeholderContent = { Text(initialsOf(name), style = MaterialTheme.typography.titleLarge, color = FrameTheme.colors.textTertiary) },
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      Text(
+        name,
+        style = MaterialTheme.typography.headlineSmall,
+        fontFamily = fontFamilyForText(name),
+        fontWeight = FontWeight.SemiBold,
+        color = FrameTheme.colors.textPrimary,
+      )
+      if (!department.isNullOrBlank()) Text(department, style = MaterialTheme.typography.bodyMedium, color = FrameTheme.colors.textSecondary)
+    }
+  }
+}
+
+/** What can be watched right away comes before the filmography. */
+@Composable
+private fun LocalCreditsShelf(
+  credits: LocalCredits,
+  library: LibrarySnapshot,
+  onOpen: (Screen) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Column(modifier) {
+    FrameSectionHeader(title = "In your library")
+    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      items(credits.movies, key = { it.id }, contentType = { "poster" }) { movie ->
+        val progress = library.progressOf(movie)
+        FramePosterCard(
+          title = movie.title,
+          subtitle = movie.posterFacts(),
+          posterUrl = FrameTmdbClient.posterUrl(movie.posterPath),
+          localUri = movie.documentUri,
+          badges = if (progress?.watched == true) PosterBadges(PosterBadges.State.Watched) else PosterBadges.None,
+          progress = progress?.posterProgress(),
+          onClick = { onOpen(movie.detailsScreen()) },
+          modifier = Modifier.width(118.dp),
+        )
+      }
+      items(credits.shows, key = { it.key }, contentType = { "poster" }) { show ->
+        FramePosterCard(
+          title = show.title,
+          subtitle = countOf(show.episodes.size, "episode"),
+          posterUrl = FrameTmdbClient.posterUrl(show.series?.posterPath ?: show.head.posterPath),
+          localUri = show.head.documentUri,
+          onClick = { onOpen(FrameSeriesDetailScreen(show.head.seriesTmdbId, show.title, show.key)) },
+          modifier = Modifier.width(118.dp),
+        )
       }
     }
   }
